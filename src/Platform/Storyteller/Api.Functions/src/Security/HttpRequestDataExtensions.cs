@@ -15,21 +15,29 @@ using HttpRequestData = Microsoft.Azure.Functions.Worker.Http.HttpRequestData;
 namespace _42.Platform.Storyteller.Api.Security;
 
 // The outcome of GetSecretRightsAsync: the caller, and per direction whether a right of the machine was withheld
-// because the request has no mTLS. A refusal names mTLS only for a right the machine has, where mTLS would help.
+// because the project limits its secrets to other machines (KeyValuePolicy.SecretDeliveryKinds, here DeliveryKinds). A
+// refusal names them only for a right the machine has: without the scope, no other credentials would help.
 // IsReadWithheldByActor is the same for a user acting through an actor under NoSecretReveal: the role gives the read
 // right and the actor withholds it. Writes are never withheld by an actor. IsReadWithheldByStepUp and
 // IsWriteWithheldByStepUp are the rights the role gives a user whose sign-in is not recent (Auth:StepUp); the actor wins
-// for reads, because a new sign-in does not lift NoSecretReveal. A user is never withheld for mTLS, a machine never by
-// an actor or the step-up.
-public sealed record SecretRights(KeyValueCaller Caller, bool IsReadWithheldByMtls, bool IsWriteWithheldByMtls)
+// for reads, because a new sign-in does not lift NoSecretReveal. A user is never withheld by the delivery, a machine never
+// by an actor or the step-up.
+public sealed record SecretRights(KeyValueCaller Caller, bool IsReadWithheldByDelivery, bool IsWriteWithheldByDelivery)
 {
     public const string WithheldHeader = "X-2S-Secrets-Withheld";
 
+    // Only machines with a certificate get the secrets, or these and federated ones.
     public const string WithheldByMtls = "mtls-required";
+
+    // Only federated machines get the secrets.
+    public const string WithheldByFederation = "federation-required";
 
     public const string WithheldByActor = "actor-restricted";
 
     public const string WithheldByStepUp = "step-up-required";
+
+    // The machines the project limits its secrets to; empty for a user.
+    public IReadOnlyList<SecretDeliveryKind> DeliveryKinds { get; init; } = [];
 
     public bool IsReadWithheldByActor { get; init; }
 
@@ -45,7 +53,7 @@ public sealed record SecretRights(KeyValueCaller Caller, bool IsReadWithheldByMt
     {
         get
         {
-            return IsReadWithheldByMtls ? WithheldByMtls
+            return IsReadWithheldByDelivery ? (DeliveryKinds.Contains(SecretDeliveryKind.Certificate) ? WithheldByMtls : WithheldByFederation)
                 : IsReadWithheldByActor ? WithheldByActor
                 : IsReadWithheldByStepUp ? WithheldByStepUp
                 : null;
@@ -153,7 +161,8 @@ public static class HttpRequestDataExtensions
 
     // Who the caller is for key/value secrets, and what it may do with secret values. A machine reads them with
     // Secrets.Read and writes them with Secrets.Write, each stored on the machine and carried by its credentials, in
-    // every build; when the project delivers secrets only over mTLS and the request has none, both are withheld, and
+    // every build; when the project limits its secrets to other machines (SecretDelivery: by the validated certificate or
+    // the token of a federated machine this request came with, never by the stored credential kind), both are withheld, and
     // each is reported withheld only when the machine has it. A user needs ContributorWithSecrets for both, and no scope
     // gives them; Debug builds (DEV_AUTH) skip that role check. An actor under NoSecretReveal withholds the read right
     // of the user it acts for, in every build, and it is reported withheld only when the role gives it; the write right
@@ -176,13 +185,15 @@ public static class HttpRequestDataExtensions
             var granted = machine is null ? new HashSet<MachineScope>() : GetGrantedScopes(@this, machine);
             var canRead = granted.Contains(MachineScope.SecretsRead);
             var canWrite = granted.Contains(MachineScope.SecretsWrite);
-            var channel = @this.FunctionContext.Items.ContainsKey(FunctionContextItemKeys.PresentingCertificateThumbprint)
-                ? KeyValueChannel.MachineMtls
-                : KeyValueChannel.MachineToken;
+            var hasCertificate = @this.FunctionContext.Items.ContainsKey(FunctionContextItemKeys.PresentingCertificateThumbprint);
+            var channel = hasCertificate ? KeyValueChannel.MachineMtls : KeyValueChannel.MachineToken;
             var policy = await policies.GetAsync(organization, project);
-            var withheld = policy.RequireMtlsForSecretDelivery && channel != KeyValueChannel.MachineMtls;
+            var withheld = !SecretDelivery.Accepts(policy.SecretDeliveryKinds, hasCertificate, FederatedMachineAccess.IsFederated(@this.FunctionContext));
             var machineCaller = new KeyValueCaller(actor, canRead && !withheld, canWrite && !withheld, channel) { CorrelationId = correlationId };
-            return new SecretRights(machineCaller, IsReadWithheldByMtls: canRead && withheld, IsWriteWithheldByMtls: canWrite && withheld);
+            return new SecretRights(machineCaller, IsReadWithheldByDelivery: canRead && withheld, IsWriteWithheldByDelivery: canWrite && withheld)
+            {
+                DeliveryKinds = policy.SecretDeliveryKinds,
+            };
         }
 
 #if DEV_AUTH
@@ -211,7 +222,7 @@ public static class HttpRequestDataExtensions
             canReadSecrets && !withheldByActor && !readWithheldByStepUp,
             canWriteSecrets && !writeWithheldByStepUp,
             KeyValueChannel.User) { CorrelationId = correlationId };
-        return new SecretRights(user, IsReadWithheldByMtls: false, IsWriteWithheldByMtls: false)
+        return new SecretRights(user, IsReadWithheldByDelivery: false, IsWriteWithheldByDelivery: false)
         {
             IsReadWithheldByActor = withheldByActor,
             IsReadWithheldByStepUp = readWithheldByStepUp,

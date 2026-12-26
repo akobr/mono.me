@@ -10,6 +10,11 @@ public record class KeyValuePolicyUpdate
 
     public KeyValueProtection? DefaultSecretProtection { get; init; }
 
+    // The only machines that get secrets; empty: every machine with the scope.
+    public IReadOnlyList<SecretDeliveryKind>? SecretDeliveryKinds { get; init; }
+
+    // For older clients. Alone, true keeps the machines that were chosen, or chooses those with a certificate, and false
+    // chooses none. Next to SecretDeliveryKinds it must say the same: true exactly when that is not empty.
     public bool? RequireMtlsForSecretDelivery { get; init; }
 
     public TimeSpan? HsmRotationInterval { get; init; }

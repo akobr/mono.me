@@ -111,7 +111,16 @@ public static class ErrorCodes
     public const string AccessAuditUnavailable = "AccessAuditUnavailable";
     public const string CustomerKeyInvalid = "CustomerKeyInvalid";
     public const string ByokNotConfigured = "ByokNotConfigured";
+
+    // The project limits its secrets to other machines than the caller (KeyValuePolicy.SecretDeliveryKinds): to those with
+    // a certificate, possibly next to federated ones, or to federated ones alone.
     public const string MtlsRequired = "MtlsRequired";
+    public const string FederationRequired = "FederationRequired";
+
+    // A change of SecretDeliveryKinds that contradicts itself, and one that chooses machines whose credential kinds the
+    // project doesn't enable or the deployment doesn't offer.
+    public const string InvalidSecretDelivery = "InvalidSecretDelivery";
+    public const string SecretDeliveryKindNotAvailable = "SecretDeliveryKindNotAvailable";
     public const string HttpsRequired = "HttpsRequired";
     public const string InvalidClientEncryptedValue = "InvalidClientEncryptedValue";
     public const string UnknownRecipient = "UnknownRecipient";

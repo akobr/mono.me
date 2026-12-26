@@ -62,10 +62,13 @@ internal static class KeyValueRequests
     }
 }
 
+// requireMtls: only machines with a certificate get secrets; policy replaces it.
 internal sealed class FixedKeyValuePolicies(bool requireMtls = true, KeyValuePolicy? policy = null) : IKeyValuePolicyStore
 {
+    public static FixedKeyValuePolicies For(params SecretDeliveryKind[] machines) => new(policy: new KeyValuePolicy { SecretDeliveryKinds = machines, Version = 3 });
+
     public Task<KeyValuePolicy> GetAsync(string organization, string project, CancellationToken cancellationToken = default)
-        => Task.FromResult(policy ?? new KeyValuePolicy { RequireMtlsForSecretDelivery = requireMtls });
+        => Task.FromResult(policy ?? new KeyValuePolicy { SecretDeliveryKinds = requireMtls ? [SecretDeliveryKind.Certificate] : [] });
 
     public Task<KeyValuePolicy> GetCurrentAsync(string organization, string project, CancellationToken cancellationToken = default)
         => GetAsync(organization, project, cancellationToken);
@@ -305,6 +308,8 @@ internal sealed class RecordingPolicyService : IKeyValuePolicyService
 
     public KeyValueCaller? LastCaller { get; private set; }
 
+    public KeyValuePolicyUpdate? LastUpdate { get; private set; }
+
     public KeyValuePolicy Policy { get; set; } = new();
 
     public Task<KeyValuePolicy> GetAsync(string organization, string project, CancellationToken cancellationToken = default)
@@ -316,6 +321,7 @@ internal sealed class RecordingPolicyService : IKeyValuePolicyService
     public Task<KeyValuePolicy> UpdateAsync(string organization, string project, KeyValuePolicyUpdate update, KeyValueCaller caller, CancellationToken cancellationToken = default)
     {
         Calls.Add("update");
+        LastUpdate = update;
         LastCaller = caller;
         return Task.FromResult(Policy);
     }

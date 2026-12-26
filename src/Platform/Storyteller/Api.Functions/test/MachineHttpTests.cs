@@ -7,6 +7,7 @@ using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1;
+using _42.Platform.Storyteller.KeyValues.Policy;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -185,6 +186,58 @@ public class MachineHttpTests
         (await http.PutMachineAuthentication(TestRequests.DelegatedUser(method: "PUT", body: policy), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
 
         store.Caller.ShouldBeUserCaller(via: TestRequests.ActorId);
+    }
+
+    // An actor under NoSecretReveal (an AI assistant) may not enable a credential kind whose machines then get the secrets,
+    // in every build: refused only when the project chose that kind (or none) and has such a machine with a Secrets scope
+    // (424-480).
+    [Theory]
+    [InlineData(new SecretDeliveryKind[0], MachineCredentialKind.ApiKey, MachineScope.SecretsRead, true)]
+    [InlineData(new SecretDeliveryKind[0], MachineCredentialKind.ApiKey, MachineScope.SecretsWrite, true)]
+    [InlineData(new[] { SecretDeliveryKind.Federated }, MachineCredentialKind.Federated, MachineScope.SecretsRead, true)]
+    [InlineData(new[] { SecretDeliveryKind.Federated }, MachineCredentialKind.ApiKey, MachineScope.SecretsRead, false)]
+    [InlineData(new SecretDeliveryKind[0], MachineCredentialKind.ApiKey, MachineScope.ConfigurationRead, false)]
+    public async Task PutMachineAuthentication_ThatLetsMachinesInThatGetSecrets_ThroughARestrictedActor_IsActorRestricted(
+        SecretDeliveryKind[] chosen,
+        MachineCredentialKind enabled,
+        MachineScope scope,
+        bool isRefused)
+    {
+        var access = new RecordingAccess(Machine() with { CredentialKind = enabled, Scopes = [MachineScope.AnnotationRead, scope] }) { Role = AccountRole.Administrator };
+        var store = new PolicyStore { Stored = new MachineAuthenticationPolicy { CredentialKind = MachineCredentialKind.ClientCredentials } };
+        var http = CreateHttp(access, store, FixedKeyValuePolicies.For(chosen));
+        var body = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ClientCredentials, enabled] });
+
+        if (!isRefused)
+        {
+            (await http.PutMachineAuthentication(RestrictedActorRequest("PUT", body), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
+            return;
+        }
+
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => http.PutMachineAuthentication(RestrictedActorRequest("PUT", body), "org1.proj1"));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.ActorRestricted);
+        exception.Message.ShouldContain("more machines");
+        store.Caller.ShouldBeNull("nothing was stored");
+
+        (await http.PutMachineAuthentication(TestRequests.DelegatedUser([], "PUT", body), "org1.proj1")).ShouldBeOfType<OkObjectResult>("an actor that may reveal secrets");
+    }
+
+    // A person enables what they want, and through a restricted actor a kind that is enabled already, or fewer kinds, pass.
+    [Fact]
+    public async Task PutMachineAuthentication_ThatLetsNoMoreMachinesIn_ThroughARestrictedActor_IsStored()
+    {
+        var access = new RecordingAccess(Machine() with { CredentialKind = MachineCredentialKind.ApiKey, Scopes = [MachineScope.SecretsRead] }) { Role = AccountRole.Administrator };
+        var store = new PolicyStore { Stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials] } };
+        var http = CreateHttp(access, store, FixedKeyValuePolicies.For());
+        var fewer = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { CredentialKind = MachineCredentialKind.ApiKey });
+        var more = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.Federated] });
+
+        (await http.PutMachineAuthentication(RestrictedActorRequest("PUT", fewer), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
+        store.Stored!.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey]);
+
+        (await http.PutMachineAuthentication(ContributorRequest(more), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
+        store.Stored!.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.Federated]);
     }
 
     [Fact]
@@ -907,7 +960,7 @@ public class MachineHttpTests
         return error;
     }
 
-    private static AccessHttp CreateHttp(RecordingAccess access, IMachineAuthenticationPolicyStore? policyStore = null)
+    private static AccessHttp CreateHttp(RecordingAccess access, IMachineAuthenticationPolicyStore? policyStore = null, IKeyValuePolicyStore? keyValuePolicies = null)
     {
         var options = Options.Create(new MachineAuthenticationOptions
         {
@@ -915,7 +968,7 @@ public class MachineHttpTests
             CertificateLifetimeDays = 180,
         });
 
-        return new AccessHttp(access, FunctionTestDoubles.ApiJsonOptions, NullLogger<AccessHttp>.Instance, policyStore: policyStore, machineOptions: options);
+        return new AccessHttp(access, FunctionTestDoubles.ApiJsonOptions, NullLogger<AccessHttp>.Instance, policyStore: policyStore, machineOptions: options, keyValuePolicies: keyValuePolicies);
     }
 
     private static RecordingAccess Administrator() => new(Machine()) { Role = AccountRole.Administrator };
