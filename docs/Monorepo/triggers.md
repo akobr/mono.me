@@ -340,11 +340,11 @@ jobs:
 
   # The one check to require. It always runs, because GitHub takes a skipped check as passed. For the same reason a stage with
   # something to run has to end with success. An edited title or description skips it too, so it has another name there: a failed
-  # gate of the same commit has to stay failed.
+  # gate of the same commit has to stay failed. (GitHub shows the name of a skipped job as it is written here.)
   gate:
     needs: [plan, stage1, stage2, stage3]
     if: always() && (github.event.action != 'edited' || github.event.changes.base != null)
-    name: ${{ (github.event.action != 'edited' || github.event.changes.base != null) && 'gate' || 'gate (only the text was edited)' }}
+    name: ${{ needs.plan.result == 'skipped' && 'gate (skipped)' || 'gate' }}
     runs-on: ubuntu-latest
     steps:
       - if: >-
