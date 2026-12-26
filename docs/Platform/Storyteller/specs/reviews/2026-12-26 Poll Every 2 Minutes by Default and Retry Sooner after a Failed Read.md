@@ -64,11 +64,29 @@ Two rounds of a review by several agents, each finding checked by another agent,
 - **Docs:** the guide told to answer every degraded worker with `200`, also one that is not ready yet. Four pages said that every failed read is tried again sooner, but only temporary failures are. The playground's page called the default a demo value.
 - **Tests:** the `Retry-After` test asserted the wrong behaviour, a failing ancestor had no test, and one test had a `ReadTimeout` of 200 ms, too short for a loaded machine.
 
-**CodeRabbit** left four comments on the pull request (`8d6ccb12e`):
+**CodeRabbit** left four comments in its first round (`8d6ccb12e`):
 
 - A run with a slow change callback could end the retries of a newer failure. Fixed, with a test.
 - The readme of the Key Vault package and `hosting.md` did not say that a longer interval, or none, changes how long to keep an old secret. Fixed.
 - The first poll of a watch goes out during a `Retry-After`. That stays: the application asked for that read, as it asks for a `TryRefreshAsync`. `hosting.md` says so now.
+
+And four in its second round (`a8b397235`, and the third one with the review below):
+
+- `hosting.md` did not say what `PollInterval` 0 means for a replaced secret. Fixed.
+- The test of the slow change callback could pass without the overlap it is about. Fixed.
+- `hosting.md` gave 2 minutes and 12 seconds as the latest time without the time of the poll itself, which the provider's page names. Fixed.
+- A run with a slow change callback arms the timer again when it ends, so the retry of a newer failure can come one wait later: 30 s after that failure instead of 15 in a test. That stays, as it happens once, and every run has always armed the timer from its own end.
+
+**Grok** reviewed the pull request before these fixes, without a blocking finding. What it says about the behaviour was tried in tests that are not kept. One finding is fixed:
+
+- The release notes named `AddStoryteller` for the way back to 30 seconds, but `builder.Services.AddStoryteller(…)` ignores `RefreshInterval`. They name the two calls that take it now.
+
+The others stay as they are:
+
+- **A `Retry-After` has no upper limit**, holds after a good refresh, and counts with every error status. True, and as asked: the issue says never before `Retry-After`. The API itself answers 5 seconds, or what Key Vault told it. A limit would guard against a wrong header of a proxy, and break the rule for a right one, so it is a decision of its own.
+- **After a first document that gets a `Retry-After`, the poll still reads the others.** While the platform throttles, the circuit refuses them: every poll after the first sent one document read, with 8 as with 200 subscriptions. They go out only when the circuit is still closed, as in any poll without a failure before it. And the header can be about one document only, whose secrets need a key that is not reachable, so it must not hold back the other tenants.
+- **A postponed poll may wait a whole interval** when a caller cancels a `SwitchKeyAsync` that got the `Retry-After`. The next poll comes 120 s later with and without a poll that waited for the switch, because the end of every run arms the timer again. The interval is what the application asked for.
+- **Some tests of Hosting wait on the real clock** for the circuit breaker, which has no other one here. They wait at least as long as they need, so a slow machine does not fail them, apart from the poll within a break of 2 s.
 
 ## Checks
 
