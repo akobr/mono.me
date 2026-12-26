@@ -58,7 +58,7 @@ As planned: `--secrets-for`, the warnings of `machine create` and `machine-auth`
 
 ### 10. Tests
 
-Every project named in the plan has its tests. The automation suites follow the new setting. The admin UI's case 166 keeps the method name `SecretsPolicy_TurnOffMtls_AsksFirstAndIsKept`, because the snapshot of the cases gives the case to this name. The page object `SecretDeliveryDialog.cs` is ready, but no case uses it yet.
+Every project named in the plan has its tests. The automation suites follow the new setting. The ten cases of Testiny that described the old mTLS rule have their new steps (166, 188, 32 and 141 of `2SP`; 385, 442, 443, 444, 460 and 462 of `2SC`), and the snapshot `Narration/case-steps.json` was read again. The test of case 166 is now `SecretsPolicy_MoreMachines_AsksFirstAndIsKept`. The page object `SecretDeliveryDialog.cs` is ready, but no case uses it yet.
 
 ### 11. Documentation and scripts
 
@@ -118,7 +118,7 @@ Not verified:
 ## Rollout and follow-ups
 
 - **Deploy the API before the admin UI and the MCP server.** A rollback of the API loses the ticked boxes within a day; the runbook says what to note before it ("Rolling back the API").
-- **Testiny.** The cases 166, 188, 32 and 141 of `2SP` and 385, 442, 443, 444, 460 and 462 of `2SC` need their new steps. Then read the snapshot again (`CaseStepsSnapshotUpdate`), rename the method of case 166 and record the changed tests. New cases are missing for the question with three answers, for a box that can't be ticked and for the hint.
+- **Testiny.** New cases are missing for the question with three answers, for a box that can't be ticked and for the hint.
 - **The MCP tool `set_key_value_policy`** takes `secretDeliveryKinds` in place of `requireMtlsForSecretDelivery`. An assistant reads the parameters when it connects. A script that calls the tool with the old name has to change.
 - **The branch `feat/424-274`** (public security pages, in review) describes the old rule in `security.md` and `auth-machine.md`. Whichever branch is merged second has to correct them.
 - **424-461** (certificates in production) assumed that the strict rule is the default. It is not any more.
