@@ -36,9 +36,9 @@ export function link(item, className) {
     : element('span', { class: className }, item.label)
 }
 
-// Scrolls the item into the view of its scrolling box, never the page.
+// Scrolls the item into the view of its scrolling box, never the page. An item that a filter hides has no place in it.
 export function reveal(box, item) {
-  if (box.scrollHeight <= box.clientHeight + 1) {
+  if (item.offsetHeight === 0 || box.scrollHeight <= box.clientHeight + 1) {
     return
   }
 
@@ -51,11 +51,11 @@ export function reveal(box, item) {
 }
 
 // Whether the key belongs to the element that has the focus: a text field and a select keep every key, and a control
-// keeps the Space that works it.
+// keeps the Space that works it, which a slider does not know.
 export function keepsKey(target, key) {
   if (target?.closest?.('select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"]), [contenteditable]')) {
     return true
   }
 
-  return key === ' ' && Boolean(target?.closest?.('button, a, summary, input, video'))
+  return key === ' ' && Boolean(target?.closest?.('button, a, summary, input:not([type="range"]), video'))
 }

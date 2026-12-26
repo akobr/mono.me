@@ -142,6 +142,14 @@ export function filesOf({ caseId = '12', date = '2026-12-24', commit, variant = 
   return { base, files }
 }
 
+// The set with nothing in place of the first event of its first step, which its schema does not tell.
+export function damaged(set) {
+  const name = `${set.base}.timeline.json`
+  const timeline = JSON.parse(set.files[name])
+  timeline.steps[0].events[0] = null
+  return { ...set, files: { ...set.files, [name]: Buffer.from(JSON.stringify(timeline)) } }
+}
+
 // A video of the timeline, encoded by the browser of the page (VP8, a frame each 100 ms): its scenes, { fromMs, color,
 // boxes: [{ x, y, w, h, color }] } in shares of the picture, and the label of each action but a page's opening, which
 // the recorder draws offsetMs away from the action's start.

@@ -41,7 +41,7 @@ describe('reading a WebM', () => {
   it('finds the video track with its codec, size, duration and frames', () => {
     for (const isEndless of [true, false]) {
       const webm = readWebm(recorded({ isEndless }))
-      assert.deepEqual({ ...webm, frames: framesOf(webm) }, { codec: 'vp8', width: 1280, height: 800, durationMs: 2000, frames: Frames })
+      assert.deepEqual({ ...webm, frames: framesOf(webm) }, { codec: 'vp8', width: 1280, height: 800, durationMs: 2000, isCut: false, frames: Frames })
     }
   })
 
@@ -56,9 +56,17 @@ describe('reading a WebM', () => {
     assert.deepEqual([webm.width, webm.height, webm.durationMs, framesOf(webm)], [640, 400, 300, [[0, true, [1]], [100_000, false, [2]], [200_000, true, [3]]]])
   })
 
-  it('keeps what came before the end of a file that was cut', () => {
+  it('keeps what came before the end of a file that was cut, and lasts as long as that', () => {
     const bytes = recorded()
-    assert.deepEqual(framesOf(readWebm(bytes.subarray(0, bytes.length - 3))), Frames.slice(0, 3))
+    const webm = readWebm(bytes.subarray(0, bytes.length - 3))
+    assert.deepEqual(framesOf(webm), Frames.slice(0, 3))
+    assert.deepEqual([webm.isCut, webm.durationMs], [true, 1000])
+  })
+
+  it('misses nothing when only the index after the frames was cut', () => {
+    const cues = element(0x1c53bb6b, [Buffer.alloc(20)])
+    const webm = readWebm(Buffer.concat([recorded(), cues.subarray(0, 12)]))
+    assert.deepEqual([webm.isCut, webm.durationMs, webm.frames.length], [false, 2000, 4])
   })
 
   it('names no codec that a browser would not know', () => {

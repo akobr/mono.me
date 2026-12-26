@@ -1,6 +1,6 @@
 // The page of the local helper: recordings of a store and of Testiny, found and opened.
-import { click, filesOf, timelineOf, visible } from './support/recordings.mjs'
-import { expect, test } from './support/site.mjs'
+import { click, damaged, filesOf, timelineOf, visible } from './support/recordings.mjs'
+import { expect, test, uploadOf } from './support/site.mjs'
 
 const steps = [{ title: 'Open the machines', expected: 'The list shows them.', events: [click('link "Machines"'), visible('heading "Machines"')] }]
 const setOf = (options, title) => filesOf({ ...options, timeline: timelineOf({ steps, caseTitle: title }) })
@@ -35,6 +35,18 @@ test('a recording of a Testiny case is found by its title and opened', async ({ 
   await page.locator('#source-cases').getByRole('button', { name: /TC-12/ }).click()
   await page.locator('#source-sets').getByRole('button', { name: /^2026-12-24 · 3e91e25/ }).click()
   await expect(page.locator('#title')).toHaveText('Machines are listed')
+})
+
+test('a file with something else in it than its schema says is told where it was chosen', async ({ page, store, storeSite }) => {
+  const set = await store.add('12', damaged(setOf({ commit: '3e91e25' }, 'Machines are listed')))
+  await page.goto(storeSite)
+  await page.getByRole('button', { name: 'Find' }).click()
+  await page.locator('#source-cases button').click()
+  await page.locator('#source-sets button.set').click()
+  await expect(page.locator('#source-status')).toContainText('case-12-20261224-3e91e25 cannot be shown')
+  await page.locator('#files').setInputFiles(uploadOf(set))
+  await expect(page.locator('#problem')).toContainText('case-12-20261224-3e91e25 cannot be shown')
+  await expect(page.locator('#source-status')).toHaveText('12: 1 recording(s), the newest first.')
 })
 
 test('the public page asks no helper', async ({ page, publicPage }) => {

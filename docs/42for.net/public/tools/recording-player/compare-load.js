@@ -27,12 +27,15 @@ async function readFacts({ set }, signal) {
   return timeline && { timeline, output }
 }
 
+// Whether the names of two entries are of one case, which a store may spell in other letters.
+export const isOfOneCase = (entry, other) => entry.caseId?.toLowerCase() === other.caseId?.toLowerCase()
+
 const casesOf = timeline => (timeline?.test?.cases ?? []).map(({ id }) => String(id))
 
 // Whether two recordings are of one case, by the names of their files, else by what their timelines say.
 function isSameCase(entry, timeline, other, otherTimeline) {
   if (entry.caseId && other.caseId) {
-    return entry.caseId === other.caseId
+    return isOfOneCase(entry, other)
   }
 
   return timeline?.test?.id === otherTimeline?.test?.id || casesOf(timeline).some(id => casesOf(otherTimeline).includes(id))
@@ -110,6 +113,7 @@ export function guessText({ objections }) {
 // What is missing on a side, what that is called with none, and what follows.
 const Gaps = {
   'no-timeline': ['a timeline', 'the steps are paired by their numbers, and their expected results and transcripts are not compared'],
+  'no-timeline-steps': ['steps in its timeline', 'the steps are paired by their numbers, and their expected results and transcripts are not compared'],
   'no-steps': ['any steps', 'what happened is compared as a whole'],
   'no-input': ['an input model', 'what the tests were given is only compared as far as the timelines tell'],
   'no-output': ['an output model', 'what the product showed is not compared'],

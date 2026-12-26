@@ -172,6 +172,7 @@ describe('the timeline', () => {
   it('refuses a JSON that is not a timeline', () => {
     assert.throws(() => readTimeline('{"schema":"other"}'), /not a recording's timeline/)
     assert.throws(() => readTimeline('not json'), /not JSON/)
+    assert.throws(() => readTimeline(JSON.stringify({ ...timeline, steps: {} })), /The timeline has no list of steps/)
     assert.equal(readTimeline(JSON.stringify(timeline)).outcome, 'Passed')
   })
 
@@ -395,6 +396,7 @@ describe('the input and output models', () => {
     assert.throws(() => readInput('{'), /The input model is not JSON/)
     assert.throws(() => readInput(JSON.stringify(output)), /42\.ui-automation\.input\./)
     assert.throws(() => readOutput('null'), /not a test's output model/)
+    assert.throws(() => readOutput(JSON.stringify({ ...output, steps: {} })), /The output model has no list of steps/)
   })
 
   it('gives what the Model tab shows, as text', () => {

@@ -4,7 +4,7 @@
 import { createClock, Sides } from './compare-clock.js'
 import { createPane } from './pane.js'
 
-// Below this pace a video is moved picture by picture, because browsers play no slower than about 0.06.
+// Below this rate a video is moved picture by picture, because browsers play no slower than about 0.06.
 const SlowestRate = 0.2
 
 // The time between two pictures of a recording (25 a second).
@@ -28,19 +28,22 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
   let used = 'newer'
   // The times to which the page itself moved the videos while each is on its own: no move of the viewer.
   const placed = { older: null, newer: null }
+  const isPlaced = (side, ms) => placed[side] !== null && videos[side].paused && Math.abs(ms - placed[side]) < FrameMs
+  const isReady = side => panes[side].loaded && videos[side].readyState >= 1
 
   const panes = Object.fromEntries(Sides.map(side => [side, createPane(videos[side], {
     onTime(ms) {
       onPicture(side, ms)
-      if (together || (placed[side] !== null && videos[side].paused && Math.abs(ms - placed[side]) < FrameMs)) {
+      if (together || isPlaced(side, ms)) {
         return
       }
 
       placed[side] = null
       if (side === used) {
         position = clock.positionOf(side, ms)
-        onPosition(position)
       }
+
+      onPosition(position)
     },
     onReady() {
       onLength(side)
@@ -55,15 +58,24 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
     onError: () => onError(side),
   })]))
 
+  for (const side of Sides) {
+    // The viewer moves a video by its own bar, which uses it as much as playing it.
+    videos[side].addEventListener('seeking', () => {
+      if (!together && Sides.every(each => videos[each].paused) && !isPlaced(side, panes[side].timeMs)) {
+        used = side
+      }
+    })
+  }
+
   function drive(side, target, pace, exact) {
     const video = videos[side]
-    if (!panes[side].loaded || video.readyState < 1) {
+    if (!isReady(side)) {
       return
     }
 
     const time = clamp(target / 1000, 0, Number.isFinite(video.duration) ? video.duration : target / 1000)
     const drift = time - video.currentTime
-    if (!playing || pace < SlowestRate || time >= video.duration) {
+    if (!playing || rate * pace < SlowestRate || time >= video.duration) {
       if (!video.paused) {
         video.pause()
       }
@@ -100,7 +112,7 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
       }
     } else if (exact) {
       for (const side of Sides) {
-        if (panes[side].loaded && videos[side].readyState >= 1) {
+        if (isReady(side)) {
           placed[side] = Math.min(times[side], panes[side].durationMs || times[side])
           videos[side].currentTime = placed[side] / 1000
         }
@@ -130,6 +142,12 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
 
     get position() {
       return position
+    },
+
+    // The time of each recording on the page: the clock's, or that of a video on its own.
+    get times() {
+      const times = clock.timesAt(position)
+      return Object.fromEntries(Sides.map(side => [side, !together && isReady(side) ? panes[side].timeMs : times[side]]))
     },
 
     get playing() {
@@ -195,10 +213,17 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
       duet.playing ? duet.pause() : duet.play()
     },
 
-    // One picture on (1) or back (-1).
+    // One picture on (1) or back (-1); of two videos on their own only the one that was used last.
     step(direction) {
       duet.pause()
-      duet.seek(position + direction * FrameMs)
+      if (together || !isReady(used)) {
+        duet.seek(position + direction * FrameMs)
+        return
+      }
+
+      const video = videos[used]
+      placed[used] = null
+      video.currentTime = clamp(video.currentTime + (direction * FrameMs) / 1000, 0, Number.isFinite(video.duration) ? video.duration : Infinity)
     },
 
     get rate() {
@@ -220,10 +245,11 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
 
     // Together under the clock, or each on its own with the browser's controls.
     set together(value) {
-      if (value !== together) {
-        duet.pause()
+      if (value === together) {
+        return
       }
 
+      duet.pause()
       together = value
       for (const side of Sides) {
         videos[side].controls = !together
@@ -231,6 +257,7 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
       }
 
       place()
+      onPosition(position)
     },
 
     // Leaves both recordings, without a call back.

@@ -3,7 +3,7 @@
 // reads and compares; this shows it, and picture-view.js what differs in the pictures. The page (player.js) owns the address and what else it shows.
 import { createClock, Sides } from './compare-clock.js'
 import { comparisonNotices, guessText } from './compare-load.js'
-import { countsText, detailNodes, givenNodes, isChange, nameOfRow, rowItems, segmentItems, sideChips, statusNode, statusOf, updateRow } from './compare-panels.js'
+import { countsText, detailNodes, givenNodes, isChange, nameOfRow, rowItems, segmentItems, sideChips, statusNode, statusOf, updateRow, updateSegment } from './compare-panels.js'
 import { createDuet } from './compare-play.js'
 import { byId, element, link, reveal } from './dom.js'
 import { titleOf } from './panels.js'
@@ -36,14 +36,24 @@ export function createComparison({ onPick, onAlone, onMove }) {
   const pictures = createPictureView({
     settings,
     onChange() {
-      shown.rows.forEach((row, index) => updateRow(list.children[index], row))
-      byId('compare-details').querySelector('h2 .status')?.replaceWith(statusNode(shown.rows[shown.chosen]))
+      const { rows, clock, chosen } = shown
+      rows.forEach((row, index) => updateRow(list.children[index], row))
+      for (const segment of segments.querySelectorAll('[data-row]')) {
+        updateSegment(segment, rows[segment.dataset.row], clock.startOf(segment.dataset.row))
+      }
+
+      if (chosen >= 0) {
+        byId('compare-details').querySelector('h2 .status').replaceWith(statusNode(rows[chosen]))
+        tellRow(rows[chosen])
+      }
     },
   })
 
   // The comparison on the page: loadComparison's result with its entries, the clock, the row of the time and the chosen
-  // one, which differ for a row whose time is not known.
+  // one, which differ for a row whose time is not known, and the side that waits in a step that it does not have.
   let shown = null
+  // What loads for it, as long as it is on the page, whatever the viewer chooses meanwhile.
+  let loading = new AbortController()
 
   const status = text => {
     const node = byId('compare-status')
@@ -51,6 +61,8 @@ export function createComparison({ onPick, onAlone, onMove }) {
       node.textContent = text
     }
   }
+
+  const tellRow = row => status(`${nameOfRow(row)}: ${statusOf(row)}`)
 
   // Why a side shows no picture, in its place.
   function tell(side, text) {
@@ -70,7 +82,7 @@ export function createComparison({ onPick, onAlone, onMove }) {
     }
 
     const { clock, rows } = shown
-    const times = clock.timesAt(position)
+    const { times } = duet
     slider.value = String(Math.round(position))
     shown.playhead.style.left = `${clock.length > 0 ? Math.min(100, (position / clock.length) * 100) : 0}%`
     const time = Sides.map(side => `${Words[side]} ${formatTime(times[side])}`).join(' · ')
@@ -79,20 +91,22 @@ export function createComparison({ onPick, onAlone, onMove }) {
       slider.setAttribute('aria-valuetext', time)
     }
 
+    // On its own a video waits for nothing.
     const at = clock.rowAt(position)
-    if (at === shown.at) {
-      return
+    const waiting = duet.together && clock.isTimed && at >= 0 ? Sides.find(side => !rows[at][side]) ?? null : null
+    if (waiting !== shown.waiting) {
+      shown.waiting = waiting
+      for (const side of Sides) {
+        byId(`missing-${side}`).hidden = side !== waiting
+        byId(`pane-${side}`).classList.toggle('waiting', side === waiting)
+      }
     }
 
-    shown.at = at
-    for (const side of Sides) {
-      const isMissing = clock.isTimed && at >= 0 && !rows[at][side]
-      byId(`missing-${side}`).hidden = !isMissing
-      byId(`pane-${side}`).classList.toggle('waiting', isMissing)
-    }
-
-    if (at >= 0) {
-      choose(at)
+    if (at !== shown.at) {
+      shown.at = at
+      if (at >= 0) {
+        choose(at)
+      }
     }
   }
 
@@ -136,7 +150,7 @@ export function createComparison({ onPick, onAlone, onMove }) {
     reveal(byId('compare-list'), list.children[index])
     renderDetails()
     pictures.showRow(index)
-    status(`${nameOfRow(shown.rows[index])}: ${statusOf(shown.rows[index])}`)
+    tellRow(shown.rows[index])
   }
 
   function renderDetails() {
@@ -145,13 +159,21 @@ export function createComparison({ onPick, onAlone, onMove }) {
       const row = rows.find(item => item.key === key)
       return !row ? key : row.key.endsWith('preparation') ? 'the preparation' : `step ${(row.newer ?? row.older).caseStep ?? (row.newer ?? row.older).index}`
     }
-    byId('compare-details').replaceChildren(...(chosen < 0 ? [] : detailNodes(rows[chosen], {
+    const details = byId('compare-details')
+    const hadFocus = details.contains(document.activeElement)
+    details.replaceChildren(...(chosen < 0 ? [] : detailNodes(rows[chosen], {
       result,
       nameOf,
       eventsOf: (side, step) => shown[side].recording.rows.find(row => row.key === stepKeyOf(step.index))?.events ?? [],
       onSeek: seekSide,
-      onChooseKey: key => go(rows.findIndex(row => row.key === key)),
+      onChooseKey(key) {
+        go(rows.findIndex(row => row.key === key))
+        details.querySelector('h2').scrollIntoView({ block: 'nearest' })
+      },
     })))
+    if (hadFocus) {
+      details.querySelector('h2')?.focus({ preventScroll: true })
+    }
   }
 
   // The viewer goes to a row: its differences, and both videos at its start.
@@ -234,8 +256,15 @@ export function createComparison({ onPick, onAlone, onMove }) {
     byId('compare-counts').textContent = rows.length > 0 ? `${countsText(rows)}.` : 'Neither recording has steps to compare.'
     for (const side of Sides) {
       byId(`choose-${side}`).replaceChildren(...entries.map(entry => element('option', { value: entry.key }, entry.label)))
-      byId(`choose-${side}`).value = shown[side].entry.key
       byId(`facts-${side}`).replaceChildren(...sideChips(shown[side]))
+    }
+
+    nameSides()
+  }
+
+  function nameSides() {
+    for (const side of Sides) {
+      byId(`choose-${side}`).value = shown[side].entry.key
     }
   }
 
@@ -281,16 +310,17 @@ export function createComparison({ onPick, onAlone, onMove }) {
 
   const comparison = {
     // Shows what loadComparison gave for the entries, at the row of the step (a key of a link). place is where the link
-    // of the comparison points, null for the files of the viewer; the signal ends the loading of the videos.
-    show(compared, { entries, place = null, step = null, signal }) {
+    // of the comparison points, null for the files of the viewer.
+    show(compared, { entries, place = null, step = null }) {
       comparison.close()
+      loading = new AbortController()
       const { rows } = compared.result
-      shown = { ...compared, entries, place, rows, at: -1, chosen: -1, lengths: Object.fromEntries(Sides.map(side => [side, lengthOf(compared[side].recording)])) }
+      shown = { ...compared, entries, place, rows, at: -1, chosen: -1, waiting: null, lengths: Object.fromEntries(Sides.map(side => [side, lengthOf(compared[side].recording)])) }
       renderHeading()
       renderLogs()
       list.replaceChildren(...rowItems(rows, { onChoose: go }))
-      applySettings()
       useClock()
+      applySettings()
       const asked = step ? rows.findIndex(row => row.key === step) : -1
       if (step && asked < 0) {
         const notice = byId('compare-notice')
@@ -311,22 +341,19 @@ export function createComparison({ onPick, onAlone, onMove }) {
         renderDetails()
       }
 
-      return openVideos(signal)
+      openVideos(loading.signal)
     },
 
-    // Another pair that cannot be compared: this one stays, and says why.
-    refuse(text) {
+    // Another pair that was chosen is not shown: this one stays, and the selects name it again.
+    keep() {
       if (shown) {
-        for (const side of Sides) {
-          byId(`choose-${side}`).value = shown[side].entry.key
-        }
-
-        byId('compare-told').textContent = text
+        nameSides()
       }
     },
 
     // Leaves the comparison: its videos and what it reads for them.
     close() {
+      loading.abort()
       shown = null
       pictures.clear()
       duet.clear()
@@ -338,7 +365,6 @@ export function createComparison({ onPick, onAlone, onMove }) {
       }
 
       byId('compare-status').textContent = ''
-      byId('compare-told').textContent = ''
       list.replaceChildren()
       segments.replaceChildren()
       byId('compare-details').replaceChildren()

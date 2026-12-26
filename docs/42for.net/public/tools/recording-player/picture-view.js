@@ -5,17 +5,23 @@ import { Sides } from './compare-clock.js'
 import { byId, element } from './dom.js'
 import { openPictures, readFrames } from './frames.js'
 import { stepsWithToasts } from './output-compare.js'
-import { comparePictures, objectionToPictures } from './picture-compare.js'
+import { comparePictures, endsOf, objectionToPictures } from './picture-compare.js'
 import { formatTime } from './recording-set.js'
 import { createShared } from './shared.js'
 
-const Names = { older: 'older', newer: 'newer' }
+// Why the picture of a step is not compared, by the reason of picture-compare.js and the sides that have it.
+const inRecordings = (sides, both) => `in ${sides.length === 2 ? both : `the ${sides[0]} recording`}`
+const Missing = {
+  moving: sides => `No settled picture was found at the end of the step ${inRecordings(sides, 'either recording')}: the page was moving until the next step began.`,
+  white: sides => `The page is white at the end of the step ${inRecordings(sides, 'both recordings')}.`,
+  over: sides => `The video ends before the step does ${inRecordings(sides, 'both recordings')}.`,
+}
 
 // The colour of the cells that differ: red, green, blue and alpha.
 const Tint = [234, 88, 12, 130]
 
 // The videos that were read, for every comparison that needs them.
-const readings = createShared({ load: readFrames, limit: 200 * 1024 * 1024, parallel: 2 })
+const readings = createShared({ load: ({ file, ends }, options) => readFrames(file, { ...options, ends }), limit: 200 * 1024 * 1024, parallel: 2 })
 
 // A share in percent as a reader wants it: "12 %", "3.4 %".
 export function percent(share) {
@@ -51,8 +57,12 @@ export function createPictureView({ settings, onChange }) {
   let shown = null
   let drawn = 0
 
+  // The text is a status, which is read out each time it is written: only another one is, never the same per frame.
   const tell = (text, share = null) => {
-    byId('compare-pictures').textContent = text
+    if (byId('compare-pictures').textContent !== text) {
+      byId('compare-pictures').textContent = text
+    }
+
     byId('compare-reading').hidden = share === null
     byId('compare-reading').value = share ?? 0
   }
@@ -66,12 +76,15 @@ export function createPictureView({ settings, onChange }) {
     const { rows, clock, found } = shown
     for (const [index, { share }] of found.stills) {
       const counts = share !== null && share > threshold()
-      rows[index].picture = { counts, marks: counts ? [{ text: `picture ${percent(share)}` }] : [] }
+      const mark = share === null ? { text: 'no settled picture', muted: true } : counts ? { text: `picture ${percent(share)}` } : null
+      rows[index].picture = { counts, marks: mark ? [mark] : [] }
     }
 
     const compared = [...found.stills.values()].filter(({ share }) => share !== null)
     const count = compared.filter(({ share }) => share > threshold()).length
-    tell(`The picture differs at the end of ${count} of ${compared.length} ${compared.length === 1 ? 'step' : 'steps'}.`)
+    const missing = found.stills.size - compared.length
+    const rest = missing === 0 ? '' : `; ${missing} more ${missing === 1 ? 'step has' : 'steps have'} no settled picture`
+    tell(`The picture differs at the end of ${count} of ${compared.length} ${compared.length === 1 ? 'step' : 'steps'}${rest}.`)
     shown.changes = found.changesAbove(threshold())
     byId('compare-marks').replaceChildren(...shown.changes.map(change => {
       const start = clock.startOf(change.index)
@@ -87,13 +100,16 @@ export function createPictureView({ settings, onChange }) {
   }
 
   function describe(still) {
-    const missing = Sides.filter(side => still[side] === null)
-    if (missing.length > 0) {
-      return `No settled picture was found at the end of the step in ${missing.length === 2 ? 'either recording' : `the ${Names[missing[0]]} recording`}: the page was moving until the next step began.`
+    if (still.share === null) {
+      return Object.entries(Missing)
+        .map(([why, sentence]) => [sentence, Sides.filter(side => still.why[side] === why)])
+        .filter(([, sides]) => sides.length > 0)
+        .map(([sentence, sides]) => sentence(sides))
+        .join(' ')
     }
 
     if (still.share === 0) {
-      return 'Nothing in the picture differs.'
+      return still.hasToast ? 'Nothing differs outside the notification, which is not compared.' : 'Nothing in the picture differs.'
     }
 
     return `${percent(still.share)} of the picture differs${still.share > threshold() ? '.' : `, which does not count: it is not more than ${settings.threshold} %.`}`
@@ -124,6 +140,20 @@ export function createPictureView({ settings, onChange }) {
     }))
   }
 
+  const timeOf = side => byId(`video-${side}`).currentTime * 1000
+
+  // Whether a change is marked over the videos. Together only those of the row on the screen are: one video can already be
+  // in the next row, at a picture that the other one does not show yet. Where that row starts, both can still be in a
+  // change of the row before. On their own each video can be in another row.
+  const isOnScreen = change => !settings.together || change.index === shown.row
+    || (change.index < shown.row && Sides.every(side => timeOf(side) >= change[side][0] && timeOf(side) < change[side][1]))
+
+  // Marks what differs over the video of a side at its time.
+  function follow(side, ms) {
+    const cells = shown && settings.highlight ? shown.found.cellsAt(shown.changes.filter(isOnScreen), side, ms) : null
+    paint(byId(`tint-${side}`), shown?.found.grid, cells)
+  }
+
   // The stills of a row, or none for one that only one recording has.
   function showRow(index) {
     if (!shown) {
@@ -131,6 +161,11 @@ export function createPictureView({ settings, onChange }) {
     }
 
     shown.row = index
+    // Videos that stand still do not ask for their marks.
+    for (const side of Sides) {
+      follow(side, timeOf(side))
+    }
+
     const still = stillOf(index)
     byId('compare-picture').hidden = !still
     if (!still) {
@@ -159,6 +194,11 @@ export function createPictureView({ settings, onChange }) {
   function enlarge(side) {
     const { found, row } = shown
     const still = stillOf(row)
+    // Until a side is drawn, its canvas has the picture of the step before.
+    if (Sides.some(each => still[each] !== null && byId(`still-${each}`).classList.contains('drawing'))) {
+      return
+    }
+
     byId('large-title').textContent = shown.nameOf(row)
     for (const each of Sides) {
       const from = byId(`still-picture-${each}`)
@@ -211,15 +251,24 @@ export function createPictureView({ settings, onChange }) {
         return
       }
 
+      // Ends both readings: when the viewer leaves, and when one of them fails.
+      const reading = new AbortController()
+      const stop = () => reading.abort(signal.reason)
+      signal.addEventListener('abort', stop)
       try {
+        signal.throwIfAborted()
         const done = { older: 0, newer: 0 }
         tell('Reading the pictures…', 0)
-        const frames = await Promise.all(Sides.map(side => readings.get(`${sides[side].entry.key}|${files[side].name}|${files[side].size}`, files[side], {
-          signal,
+        const frames = await Promise.all(Sides.map(side => readings.get(`${sides[side].entry.key}|${files[side].name}|${files[side].size}`, { file: files[side], ends: endsOf(recordings[side].rows) }, {
+          signal: reading.signal,
           onProgress(share) {
-            done[side] = share
-            tell('Reading the pictures…', (done.older + done.newer) / 2)
+            if (!reading.signal.aborted) {
+              done[side] = share
+              tell('Reading the pictures…', (done.older + done.newer) / 2)
+            }
           },
+        }).catch(error => {
+          throw new Error(`the ${side} video cannot be read.`, { cause: error })
         })))
         signal.throwIfAborted()
         const found = comparePictures(rows, Object.fromEntries(Sides.map((side, index) => {
@@ -230,19 +279,17 @@ export function createPictureView({ settings, onChange }) {
         judge()
         showRow(row())
       } catch (error) {
+        reading.abort()
         if (!signal.aborted) {
           tell(`The pictures are not compared: ${error.message}`)
         }
+      } finally {
+        signal.removeEventListener('abort', stop)
       }
     },
 
     showRow,
-
-    // The cells that differ over the video of a side at its time.
-    follow(side, ms) {
-      const cells = shown?.found && settings.highlight ? shown.found.cellsAt(shown.changes, side, ms) : null
-      paint(byId(`tint-${side}`), shown?.found.grid, cells)
-    },
+    follow,
 
     // The viewer chose another threshold, or whether to mark what differs.
     apply() {

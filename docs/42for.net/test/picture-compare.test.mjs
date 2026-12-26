@@ -28,8 +28,11 @@ const Page = paint(White, [0, 0, 0.15, 0.9, 200], [0.2, 0.1, 0.6, 0.05, 60])
 const List = paint(Page, [0.2, 0.3, 0.6, 0.2, 120])
 const Dialog = paint(Page, [0.3, 0.3, 0.4, 0.4, 90])
 
-// A video of the timeline: its scenes, { fromMs, cells } each, and the labels of its actions offsetMs away from them.
-function videoOf(timeline, scenes, { offsetMs = 0 } = {}) {
+const Cursor = [0.5, 0.5, 0.03, 0.05, 0]
+
+// A video of the timeline: its scenes, { fromMs, cells } each, and the labels of its actions offsetMs away from them, with
+// the cursor that the recorder moves to their targets when it is asked for.
+function videoOf(timeline, scenes, { offsetMs = 0, hasCursor = false } = {}) {
   const actions = [...timeline.events, ...timeline.steps.flatMap(step => step.events)].filter(event => event.kind === 'action' && event.name !== 'goto')
   const { durationMs } = timeline.video
   const drawn = new Map()
@@ -38,7 +41,7 @@ function videoOf(timeline, scenes, { offsetMs = 0 } = {}) {
     const { cells } = scenes.findLast(({ fromMs }) => fromMs <= ms)
     const isLabelled = actions.some(({ startMs }) => ms >= startMs + offsetMs && ms < startMs + offsetMs + LabelMs)
     const key = `${scenes.findIndex(scene => scene.cells === cells)} ${isLabelled}`
-    drawn.set(key, drawn.get(key) ?? (isLabelled ? paint(cells, [0, 0.94, 1, 0.06, 127]) : cells))
+    drawn.set(key, drawn.get(key) ?? (isLabelled ? paint(cells, [0, 0.94, 1, 0.06, 127], ...(hasCursor ? [Cursor] : [])) : cells))
     frames.times.push(ms)
     frames.cells.push(drawn.get(key))
   }
@@ -93,10 +96,45 @@ describe('the stills of the steps', () => {
   })
 
   it('do not come from the next step when the clocks are apart', () => {
-    for (const offsetMs of [-300, 300]) {
+    for (const offsetMs of [-700, 700]) {
       const moved = scenes().map((scene, index) => ({ ...scene, fromMs: index === 0 ? 0 : scene.fromMs + offsetMs }))
       assert.deepEqual(shares(compared({ newerFrames: videoOf(Newer, moved, { offsetMs }) })), [0, 0, 0], `${offsetMs}`)
     }
+  })
+
+  // The first step ends at 4000 ms, and the first frame with the cursor of the next action is the one of 4040.
+  const Last = 4000
+
+  it('are found when the page stood still for only a moment before the cursor of the next action', () => {
+    const moving = videoOf(Newer, scenes(), { hasCursor: true })
+    moving.cells = moving.cells.map((cells, index) => (moving.times[index] > 1000 && moving.times[index] < Last - 120 ? paint(cells, [0.2 + (index % 10) / 20, 0.6, 0.1, 0.1, 60]) : cells))
+    const result = compared({ newerFrames: moving })
+    assert.deepEqual(shares(result), [0, 0, 0])
+    assert.equal(result.stills.get(1).newer, Last)
+  })
+
+  it('show the page after the last action took effect, also when that was just before the end', () => {
+    const late = [{ fromMs: 0, cells: Page }, { fromMs: Last - 80, cells: List }, { fromMs: 4500, cells: Dialog }]
+    const result = compared({ newerFrames: videoOf(Newer, late) })
+    assert.deepEqual(shares(result), [0, 0, 0], 'no false difference')
+    const other = [{ fromMs: 0, cells: Page }, { fromMs: Last - 80, cells: Dialog }]
+    assert.ok(shares(compared({ olderFrames: videoOf(Older, [{ fromMs: 0, cells: Page }, { fromMs: 4500, cells: Dialog }]), newerFrames: videoOf(Newer, other) }))[1] > 0.1, 'no missed one')
+  })
+
+  it('are not the last frame, in which the recorder has scrolled to the next target', () => {
+    const scrolled = { fromMs: Last, cells: paint(White, [0.2, 0.7, 0.6, 0.2, 120]) }
+    const settled = compared({ newerFrames: videoOf(Newer, [...scenes().slice(0, 2), scrolled, scenes()[2]]) })
+    assert.deepEqual(shares(settled), [0, 0, 0])
+    assert.equal(settled.stills.get(1).newer, Last - 80, 'the frame before the scrolling is not settled either')
+    const late = videoOf(Newer, [scenes()[0], { fromMs: Last - 80, cells: List }, scrolled, scenes()[2]])
+    assert.deepEqual(shares(compared({ newerFrames: late })), [0, 0, 0])
+  })
+
+  it('end with the first action of the next step, not where that step begins', () => {
+    const waiting = structuredClone(Newer)
+    Object.assign(waiting.steps[1].events[0], { startMs: 5000, endMs: 5080 })
+    const late = [{ fromMs: 0, cells: Page }, { fromMs: 4400, cells: List }, { fromMs: 5500, cells: Dialog }]
+    assert.deepEqual(shares(compared({ newer: waiting, newerFrames: videoOf(waiting, late) })), [0, 0, 0])
   })
 
   it('leave out the label of an action that only one of them still shows', () => {
@@ -112,14 +150,32 @@ describe('the stills of the steps', () => {
     assert.equal(shares(compared({ newerFrames, toasts: new Set([1]) }))[1], 0)
   })
 
-  it('are missing where a page never settles, or stays white', () => {
+  it('are missing where a page never settles, or ends white, and say why', () => {
     const moving = videoOf(Newer, scenes())
     moving.cells = moving.cells.map((cells, index) => (moving.times[index] > 1000 && moving.times[index] < 4000 ? paint(cells, [0.2 + (index % 10) / 20, 0.6, 0.1, 0.1, 60]) : cells))
     const result = compared({ newerFrames: moving })
     assert.equal(result.stills.get(1).newer, null)
     assert.equal(result.stills.get(1).share, null)
     assert.ok(result.stills.get(1).older > 0)
-    assert.equal(compared({ newerFrames: videoOf(Newer, scenes(White)) }).stills.get(1).newer, null)
+    assert.deepEqual(result.stills.get(1).why, { older: null, newer: 'moving' })
+    const white = compared({ newerFrames: videoOf(Newer, scenes(White)) }).stills.get(1)
+    assert.equal(white.newer, null)
+    assert.deepEqual(white.why, { older: null, newer: 'white' })
+  })
+
+  it('are those of a page with only a few words too', () => {
+    const [thanks, wrong] = [[0.05, 0.05, 0.1, 0.05, 40], [0.05, 0.05, 0.3, 0.05, 40]].map(words => scenes(paint(White, words)))
+    assert.deepEqual(shares(compared({ olderFrames: videoOf(Older, thanks), newerFrames: videoOf(Newer, wrong) })), [0, 0.01, 0])
+  })
+
+  it('are missing from the step in which a video that was cut ends', () => {
+    const whole = videoOf(Newer, scenes())
+    const kept = whole.times.filter(ms => ms <= 4400)
+    const cut = { ...whole, times: kept, cells: whole.cells.slice(0, kept.length), durationMs: 4400, isCut: true }
+    const result = compared({ newerFrames: cut })
+    assert.deepEqual(shares(result), [0, 0, null])
+    assert.deepEqual(result.stills.get(2).why, { older: null, newer: 'over' })
+    assert.deepEqual(result.changesAbove(0.01), [], 'its last picture is not that of the rest')
   })
 
   it('are not the white of the page that the next step opens', () => {
@@ -161,6 +217,19 @@ describe('what differs while they play', () => {
     assert.deepEqual(result.changesAbove(0.03), [], 'nothing differs by more than 3 %')
   })
 
+  it('ends with its step, and goes on as one of the next step', () => {
+    const [older, newer] = [1, 2].map(() => timelineOf({ steps: [{ ...Steps[0], ms: 2950 }, Steps[1]] }))
+    const always = [{ fromMs: 0, cells: Page }, { fromMs: 1500, cells: changed }, { fromMs: 4500, cells: paint(Dialog, [0.2, 0.75, 0.2, 0.1, 60]) }]
+    const [first, second, ...rest] = compared({ older, newer, newerFrames: videoOf(newer, always) }).changesAbove(0.01)
+    assert.deepEqual([first.index, second.index, rest.length], [1, 2, 0])
+    assert.deepEqual([first.older[1], first.newer[1]], [second.older[0], second.newer[0]])
+  })
+
+  it('is no page that one of them opened a moment before its step and the other one after', () => {
+    const at = fromMs => [{ fromMs: 0, cells: Page }, { fromMs: 1500, cells: List }, { fromMs, cells: Dialog }]
+    assert.deepEqual(compared({ olderFrames: videoOf(Older, at(3800)), newerFrames: videoOf(Newer, at(4600)) }).changesAbove(0.01), [])
+  })
+
   it('is no transition that was caught at another moment', () => {
     const late = [{ fromMs: 0, cells: Page }, { fromMs: 1500, cells: changed }, { fromMs: 1800, cells: List }, { fromMs: 4500, cells: Dialog }]
     assert.deepEqual(compared({ newerFrames: videoOf(Newer, late) }).changesAbove(0.01), [])
@@ -174,9 +243,14 @@ describe('recordings whose pictures are not compared', () => {
     assert.equal(objectionToPictures({ older: recording, newer: recording }), null)
     assert.match(objectionToPictures({ older: recording, newer: { ...recording, video: null } }), /video is missing/)
     assert.match(objectionToPictures({ older: { ...recording, timeline: null }, newer: recording }), /without a timeline/)
-    assert.match(objectionToPictures({ older: { ...recording, log: '$ sform' }, newer: recording }), /terminal/)
+    assert.match(objectionToPictures({ older: { ...recording, log: '$ sform' }, newer: recording }), /terminal.*Its logs are below\.$/)
     const terminal = timelineOf({ preparation: { ms: 0, events: [] }, steps: [{ title: 'Run', events: [{ ...click('the terminal'), name: 'run' }] }] })
-    assert.match(objectionToPictures({ older: { ...recording, timeline: terminal }, newer: recording }), /terminal/)
+    assert.match(objectionToPictures({ older: { ...recording, timeline: terminal }, newer: recording }), /terminal.*always differ\.$/, 'without a log there is none below')
+  })
+
+  it('are not those of a page that is only looked at', () => {
+    const checks = timelineOf({ preparation: { ms: 0, events: [] }, steps: [{ title: 'Look', events: [visible('table')] }] })
+    assert.equal(objectionToPictures({ older: { ...recording, timeline: checks }, newer: { ...recording, timeline: checks } }), null)
   })
 
   it('are those of two proportions', () => {

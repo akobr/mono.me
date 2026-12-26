@@ -5,7 +5,7 @@
 // Everything stays in the browser: files become blob: URLs, and the page's CSP allows no connection but to the helper
 // that serves it.
 import { createComparison } from './compare.js'
-import { entryOf, loadComparison } from './compare-load.js'
+import { entryOf, isOfOneCase, loadComparison } from './compare-load.js'
 import { byId, element, keepsKey, reveal } from './dom.js'
 import { droppedItems, hasFiles, itemsOf } from './files.js'
 import { createPane } from './pane.js'
@@ -54,7 +54,7 @@ const comparison = createComparison({
   onMove: () => followAddress(),
 })
 
-// What the viewer chose last: a later choice ends the one before it, with its reads and downloads.
+// What the viewer chose last: a later choice ends the one before it, with its reads and with what the page said about it.
 let choice = new AbortController()
 
 function begin() {
@@ -62,16 +62,22 @@ function begin() {
   choice = new AbortController()
   problem('')
   linked(null)
+  say('')
   return choice.signal
 }
 
 function show(name) {
+  const focused = document.activeElement
   for (const [key, node] of Object.entries(views)) {
     node.hidden = key !== name
   }
 
   byId('open').hidden = name === 'empty'
   byId('to-source').hidden = name === 'empty' || byId('source').hidden
+  // The focus of a button that went with its view goes to the heading of the new one, not to the start of the page.
+  if (focused?.closest('[hidden]')) {
+    views[name].querySelector('h1').focus()
+  }
 }
 
 function reset() {
@@ -90,6 +96,22 @@ function problem(text) {
   const node = byId('problem')
   node.textContent = text
   node.hidden = !text
+}
+
+// Says where the viewer is how the last choice goes, such as that it is read or refused; '' takes it back, and the list of
+// the helper says again what it says of itself.
+function say(text) {
+  for (const id of ['player-status', 'compare-told', 'pick-problem']) {
+    byId(id).textContent = text
+  }
+
+  byId('source-status').textContent = text || listStatus
+}
+
+// Leaves what cannot be shown for the start page, which says why: at the list of the helper, or at the files.
+function giveUp({ place }, text) {
+  showStart()
+  place ? say(text) : problem(text)
 }
 
 function notify(text) {
@@ -126,8 +148,8 @@ async function openFiles(items, signal = begin()) {
 // Two of the dropped recordings to compare: the newest and the next one of its case, unless the viewer chooses others.
 function offerComparison(library) {
   const { entries } = library
-  const newer = entries.find(entry => entries.some(other => other !== entry && other.caseId === entry.caseId)) ?? entries[0]
-  const older = entries.find(entry => entry !== newer && entry.caseId === newer.caseId) ?? entries[1]
+  const newer = entries.find(entry => entries.some(other => other !== entry && isOfOneCase(other, entry))) ?? entries[0]
+  const older = entries.find(entry => entry !== newer && isOfOneCase(entry, newer)) ?? entries[1]
   for (const [id, chosen] of [['pick-newer', newer], ['pick-older', older]]) {
     byId(id).replaceChildren(...entries.map(entry => element('option', { value: entry.key }, entry.label)))
     byId(id).value = chosen.key
@@ -141,7 +163,9 @@ function offerComparison(library) {
 
 // Opens a recording that the viewer chose, and names it in the address.
 async function open(library, entry, { step = null } = {}) {
-  if (await play(library, entry, { signal: begin(), step })) {
+  const signal = begin()
+  await play(library, entry, { signal, step })
+  if (!signal.aborted) {
     setAddress(currentLink())
   }
 }
@@ -150,98 +174,98 @@ async function open(library, entry, { step = null } = {}) {
 // the page has to say about why it shows this one.
 async function play(library, entry, { signal, step = null, notice = null }) {
   const { set } = entry
-  let recording
-  let file = null
   try {
-    [recording, file] = await Promise.all([
+    const [recording, video] = await Promise.all([
       readRecording(set, { signal }),
       set.video ? fileOf(set.video, { signal }).catch(error => error) : null,
     ])
     signal.throwIfAborted()
-  } catch (error) {
-    if (signal.aborted) {
-      return false
+    say('')
+    const notices = [notice, ...noticesOf(recording)].filter(Boolean)
+    if (video instanceof Error) {
+      notices.push(`${set.video.name}: ${video.message}`)
     }
 
-    throw error
-  }
+    const row = recording.rows.find(item => item.key === step)
+    if (step && !row) {
+      notices.push(`The link names ${step}, which this recording does not have.`)
+    }
 
-  const notices = [notice, ...noticesOf(recording)].filter(Boolean)
-  if (file instanceof Error) {
-    notices.push(`${set.video.name}: ${file.message}`)
-    file = null
+    reset()
+    shown = { ...Nothing, rows: recording.rows, totalMs: lengthOf(recording), entry, library }
+    pane.open({ file: video instanceof Error ? null : video, captions: recording.captions, chapters: recording.chapters, size: recording.size })
+    render(recording)
+    notify(notices.join(' '))
+    show('player')
+    if (row) {
+      pane.seek(row.startMs)
+    } else {
+      highlight(0)
+    }
+  } catch (error) {
+    // A file may have the schema of a recording's and something else in it.
+    if (!signal.aborted) {
+      giveUp(library, `${set.base} cannot be shown: ${error.message}`)
+    }
   }
-
-  const row = recording.rows.find(item => item.key === step)
-  if (step && !row) {
-    notices.push(`The link names ${step}, which this recording does not have.`)
-  }
-
-  reset()
-  shown = { ...Nothing, rows: recording.rows, totalMs: lengthOf(recording), entry, library }
-  pane.open({ file, captions: recording.captions, chapters: recording.chapters, size: recording.size })
-  render(recording)
-  notify(notices.join(' '))
-  show('player')
-  if (row) {
-    pane.seek(row.startMs)
-  } else {
-    highlight(0)
-  }
-
-  return true
 }
 
 // Reads two recordings of a library and compares them; keys are { newer, older }, null for the page's own choice. The
 // address follows, unless the comparison comes from it.
 async function compare(library, { newer = null, older = null }, { signal = begin(), step = null, keepAddress = false } = {}) {
-  const say = text => {
-    sourceStatus(text)
-    byId('compare-told').textContent = text
-    byId('player-status').textContent = text
-  }
   say('Reading the recordings…')
   let compared
   try {
     compared = await loadComparison(library.entries, { newer, older }, { signal })
+    signal.throwIfAborted()
   } catch (error) {
     if (!signal.aborted) {
-      say(`The recordings could not be compared: ${error.message}`)
+      refuse(`The recordings could not be compared: ${error.message}`)
     }
 
     return
   }
 
-  if (signal.aborted) {
-    return
-  }
-
   say('')
   if (compared.problem) {
-    await tellProblem(library, compared, signal)
+    await tellProblem(library, compared, { signal, keepAddress })
     return
   }
 
   reset()
   shown = { ...Nothing, library }
   show('compare')
-  const videos = comparison.show(compared, { ...library, step, signal })
+  try {
+    comparison.show(compared, { ...library, step })
+  } catch (error) {
+    giveUp(library, `The recordings cannot be compared: ${error.message}`)
+  }
+
   if (!keepAddress) {
     setAddress(currentLink())
   }
-
-  await videos
 }
 
-// Two recordings that cannot be compared: one alone is shown by itself, and the rest is said where the viewer is.
-async function tellProblem(library, { problem, key }, signal) {
+// A choice that leads nowhere: what is on the page stays, and the viewer is told why.
+function refuse(text) {
+  say(text)
+  comparison.keep()
+}
+
+// Two recordings that cannot be compared: one alone is shown by itself, and the rest is said where the viewer is. Only a
+// link that led here is replaced by the address of what is shown.
+async function tellProblem(library, { problem, key }, { signal, keepAddress }) {
   if (problem === 'alone') {
     const notice = 'This case has nothing older to compare this recording with.'
     const entry = library.entries.find(item => item.key === key)
     if (entry === shown.entry) {
-      byId('player-status').textContent = notice
-    } else if (await play(library, entry, { signal, notice })) {
-      setAddress(currentLink(), { replace: true })
+      say(notice)
+      return
+    }
+
+    await play(library, entry, { signal, notice })
+    if (!signal.aborted) {
+      setAddress(currentLink(), { replace: keepAddress })
     }
 
     return
@@ -253,8 +277,7 @@ async function tellProblem(library, { problem, key }, signal) {
     empty: 'No test published a recording to this case yet.',
   }[problem]
   if (views.empty.hidden) {
-    byId('pick-problem').textContent = text
-    comparison.refuse(text)
+    refuse(text)
   } else {
     linked({ title: 'These recordings cannot be compared', text })
   }
@@ -425,8 +448,11 @@ const source = createSource({ fetch: (...request) => fetch(...request) })
 // The helper answers; offered is null while it cannot read its source, or without a helper.
 let offered = null
 let search = new AbortController()
+// What the list of the helper says of itself.
+let listStatus = ''
 
 const sourceStatus = text => {
+  listStatus = text
   byId('source-status').textContent = text
 }
 
@@ -497,12 +523,10 @@ async function findSets(project, testCase) {
 
 async function openListed(library, index, { signal = begin(), step = null, keepAddress = false } = {}) {
   const entry = library.entries[index]
-  sourceStatus(`Downloading ${entry.set.base}…`)
-  if (await play(library, entry, { signal, step })) {
-    sourceStatus('')
-    if (!keepAddress) {
-      setAddress(currentLink())
-    }
+  say(`Downloading ${entry.set.base}…`)
+  await play(library, entry, { signal, step })
+  if (!signal.aborted && !keepAddress) {
+    setAddress(currentLink())
   }
 }
 

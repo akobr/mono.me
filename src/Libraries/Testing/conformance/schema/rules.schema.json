@@ -36,7 +36,7 @@
     "events": {
       "type": "object",
       "additionalProperties": false,
-      "required": [ "weights", "threshold" ],
+      "required": [ "weights", "threshold", "data" ],
       "properties": {
         "weights": {
           "type": "object",
@@ -48,19 +48,31 @@
             "text": { "type": "number", "minimum": 0, "maximum": 1 }
           }
         },
-        "threshold": { "type": "number", "minimum": 0, "maximum": 1, "description": "The likeness of two events in one place that are one, changed." }
+        "threshold": { "type": "number", "minimum": 0, "maximum": 1, "description": "The likeness of two events in one place that are one, changed." },
+        "data": {
+          "description": "The actions whose value is test data: another one is shown and not counted.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1
+        }
       }
     },
     "blocks": {
       "type": "object",
       "additionalProperties": false,
-      "required": [ "threshold", "context" ],
+      "required": [ "threshold", "changeThreshold", "context" ],
       "properties": {
         "threshold": {
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "The likeness of the removed and of the added lines of two blocks that are nearly the same."
+          "description": "The likeness of the removed and of the added lines of two blocks that are nearly the same, by their letters and numbers."
+        },
+        "changeThreshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The likeness of the words that the two blocks replace, and of those they replace them by."
         },
         "context": { "description": "The unchanged lines shown around a block.", "type": "integer", "minimum": 0 }
       }
@@ -86,7 +98,7 @@
     "soft": {
       "description": "More such values, used only to tell why an event changed.",
       "type": "array",
-      "items": { "$ref": "#/definitions/rule" },
+      "items": { "$ref": "#/definitions/softRule" },
       "minItems": 1
     }
   },
@@ -97,6 +109,17 @@
       "required": [ "pattern", "replacement" ],
       "properties": {
         "about": { "type": "string", "minLength": 1 },
+        "pattern": { "type": "string", "minLength": 1 },
+        "replacement": { "type": "string", "minLength": 1 }
+      }
+    },
+    "softRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "pattern", "replacement" ],
+      "properties": {
+        "about": { "type": "string", "minLength": 1 },
+        "only": { "enum": [ "action", "verification" ], "description": "The kind of event the rule is for; without it, any." },
         "pattern": { "type": "string", "minLength": 1 },
         "replacement": { "type": "string", "minLength": 1 }
       }

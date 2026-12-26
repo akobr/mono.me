@@ -2,7 +2,7 @@
 // and no network. The .NET output report (OutputModelDiff) follows the same rules; the vectors in
 // src/Libraries/Testing/conformance keep the two together.
 import { Rules } from './comparison-rules.js'
-import { isAlike, lcs, mapNames, onlyOrdered, replaceAll, sameNames, targetNamesOf } from './comparison-text.js'
+import { groupsOf, isAlike, knownNames, lcs, mapNames, onlyOrdered, replaceAll, replacedWords, sameNames, targetNamesOf } from './comparison-text.js'
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const kindOf = observation => (isObject(observation) && typeof observation.kind === 'string' ? observation.kind : null)
@@ -126,7 +126,7 @@ function pairObservations(older, newer, read) {
 
 // The values of two observations of one kind that are to compare: { path, older, newer } with the lines of both. An
 // array is its elements, one line each, so one that is put in does not move the others; a stream that is missing is an
-// empty one.
+// empty one. A text that reads like another kind of value on the other side is quoted: "3" is not 3.
 function valuesOf(older, newer, path = '$') {
   const has = (value, name) => Object.hasOwn(value, name)
   if (isObject(older) && isObject(newer)) {
@@ -134,8 +134,14 @@ function valuesOf(older, newer, path = '$') {
     return names.flatMap(name => valuesOf(has(older, name) ? older[name] : undefined, has(newer, name) ? newer[name] : undefined, pathOf(path, name)))
   }
 
-  const linesOf = value => (value === undefined ? [] : Array.isArray(value) ? value.map(lineOf) : [lineOf(value)])
-  return [{ path, older: linesOf(older), newer: linesOf(newer) }]
+  const itemsOf = value => (value === undefined ? [] : Array.isArray(value) ? value : [value])
+  const linesOf = (value, other) => {
+    const others = new Set(itemsOf(other).filter(item => typeof item !== 'string').map(lineOf))
+    return itemsOf(value).map(item => (typeof item === 'string' && others.has(item) ? JSON.stringify(item) : lineOf(item)))
+  }
+  const lines = [linesOf(older, newer), linesOf(newer, older)]
+  const isListOfOne = (list, value) => Array.isArray(list) && list.length === 1 && value !== undefined && !Array.isArray(value) && lines[0][0] === lines[1][0]
+  return [{ path, older: isListOfOne(older, newer) ? [lineOf(older)] : lines[0], newer: isListOfOne(newer, older) ? [lineOf(newer)] : lines[1] }]
 }
 
 const indentOf = line => line.length - line.trimStart().length
@@ -144,21 +150,35 @@ const dedent = (...lists) => {
   return lists.map(lines => lines.map(line => line.slice(least)))
 }
 
-// Whether a line stands several times in a list, sorted by the generated names in it.
-function isSortedByNames(lines, key) {
-  const values = lines.filter(line => line.key === key).map(line => line.names.join('\n'))
-  return values.length > 1 && values.every((value, index) => index === 0 || values[index - 1] <= value)
+// Whether the lines of one text are lists that are sorted by the generated names in them and cut after some lines, so
+// each may end with others: the names rise on both sides, and one that the other side does not have stands behind its
+// last one there.
+function areCutLists(older, newer, names) {
+  const back = new Map([...names].map(([from, to]) => [to, from]))
+  const rises = lines => lines.length > 1 && lines.every((line, index) => index === 0 || lines[index - 1].names.join('\n') < line.names.join('\n'))
+  const fits = (lines, others, map) => {
+    const theirs = others.map(line => line.names.join('\n'))
+    return lines.every(line => {
+      const value = line.names.map(name => map.get(name)).join('\n')
+      return line.names.every(name => map.has(name)) && (theirs.includes(value) || value > theirs.at(-1))
+    })
+  }
+  return rises(older) && rises(newer) && fits(older, newer, names) && fits(newer, older, back)
 }
 
 // The changed lines of two lists, in blocks: runs of lines that have no equal one on the other side. Equal lines whose
-// generated names break the map of the names (why: 'name') are changed too; unless they are only in another order
-// ('order'), because the same names stand in it, or because it is sorted by them on both sides (a list that is cut then
-// ends with others). A toast's lines are blocks of their own.
+// generated names break the map of the names (why: 'name') are changed too; unless the lines of one text are only in
+// another order ('order'), because the same names stand in them, or because they are sorted by them and cut. A toast's
+// lines are blocks of their own.
 function blocksOf({ older, newer, pairs }, names) {
   const broken = pairs.filter(([o, n]) => !sameNames(older[o].names, newer[n].names, names))
-  const isPermutation = broken.length > 0 && onlyOrdered(broken.map(([o, n]) => [older[o].names, newer[n].names]), names)
-  const whys = new Map(broken.map(([o]) => [o, isPermutation || [older, newer].every(lines => isSortedByNames(lines, older[o].key)) ? 'order' : 'name']))
+  const whys = new Map(groupsOf(broken, ([o]) => older[o].key).flatMap(group => {
+    const [left, right] = [older, newer].map(lines => lines.filter(({ key }) => key === older[group[0][0]].key))
+    const isOrder = onlyOrdered(group.map(([o, n]) => [older[o].names, newer[n].names]), names) || areCutLists(left, right, names)
+    return group.map(([o]) => [o, isOrder ? 'order' : 'name'])
+  }))
   const toast = { older: isInToast(older.map(line => line.key)), newer: isInToast(newer.map(line => line.key)) }
+  const kept = new Set(pairs.filter(([o]) => !whys.has(o)).map(([, n]) => n))
   const blocks = []
   let run = null
   const flush = () => {
@@ -170,6 +190,8 @@ function blocksOf({ older, newer, pairs }, names) {
           why: run.order ? 'order' : run.names === run.older.length && run.names === run.newer.length ? 'name' : null,
           toast: inToast,
           at: added[0] ?? run.at,
+          end: added.length > 0 ? added.at(-1) + 1 : run.at,
+          isChanged: index => !kept.has(index),
           removed: removed.map(index => older[index]),
           added: added.map(index => newer[index]),
         })
@@ -208,6 +230,22 @@ function blocksOf({ older, newer, pairs }, names) {
   }
 
   return blocks
+}
+
+// Whether two changes are nearly the same: their lines are alike, and so are the words that they replace and those that
+// come in their place. The lines alone are not enough, because in a long line another word is a small part.
+function isNearly(left, right) {
+  const { threshold, changeThreshold } = Rules.blocks
+  const editOf = ({ texts: [removed, added] }) => {
+    const runs = replacedWords(removed, added)
+    return [0, 1].map(side => runs.map(run => run[side]).join(' '))
+  }
+  if (!left.texts.every((text, side) => isAlike(text, right.texts[side], threshold))) {
+    return false
+  }
+
+  const [edit, other] = [editOf(left), editOf(right)]
+  return edit.every((text, side) => isAlike(text, other[side], changeThreshold))
 }
 
 // Compares the output models of paired steps: steps is [{ key, older, newer }] with the steps' indexes, normalize the
@@ -258,19 +296,21 @@ export function compareOutputs(older, newer, steps, { normalize, named, kept = [
           row.cut.push(name)
         }
 
-        const count = row.values.length
+        const values = []
         let differs = false
         for (const { path, older: removed, newer: added } of valuesOf(x, y)) {
           const lines = { older: removed.map(read.older), newer: added.map(read.newer) }
           const pairs = lcs(lines.older.map(line => line.key), lines.newer.map(line => line.key))
           votes.push(...pairs.map(([o, n]) => [lines.older[o].names, lines.newer[n].names]).filter(([names]) => names.length > 0))
           differs ||= pairs.length < lines.older.length || pairs.length < lines.newer.length
-          row.values.push({ ...value, path, change: 'lines', ...lines, pairs })
+          values.push({ ...value, path, change: 'lines', ...lines, pairs })
         }
 
         if (renamed && !differs) {
-          row.values.splice(count)
           add('renamed', [from], [to])
+          row.values.at(-1).unless = values
+        } else {
+          row.values.push(...values)
         }
       }
     }
@@ -278,7 +318,7 @@ export function compareOutputs(older, newer, steps, { normalize, named, kept = [
     return row
   })
 
-  const names = mapNames(votes)
+  const names = mapNames(votes, named ? knownNames(older, newer, normalize) : [])
   const roots = []
   const rows = new Map()
   for (const row of compared) {
@@ -287,7 +327,9 @@ export function compareOutputs(older, newer, steps, { normalize, named, kept = [
       row.page.again = [...rows].find(([, item]) => item.page && same(item.page))?.[0] ?? null
     }
 
-    const blocks = row.values.flatMap(value => blocksOf(value, names).map(block => {
+    // A command that is only called otherwise is that change alone, unless its output has the wrong one of two names.
+    const values = row.values.flatMap(({ unless = [], ...value }) => (unless.some(item => blocksOf(item, names).some(({ why }) => why === 'name')) ? unless : [value]))
+    const blocks = values.flatMap(value => blocksOf(value, names).map(block => {
       const [removed, added] = dedent(block.removed.map(line => line.key), block.added.map(line => line.key))
       return { ...block, value, texts: [removed.join('\n'), added.join('\n')] }
     }))
@@ -297,9 +339,9 @@ export function compareOutputs(older, newer, steps, { normalize, named, kept = [
     const same = (root, block) => root.value.observation === block.value.observation && root.value.path === block.value.path && root.value.change === block.value.change && root.toast === block.toast && root.why === block.why
     const free = new Set(roots)
     const found = new Map()
-    for (const [near, isEqual] of [[false, (a, b) => a === b], [true, (a, b) => isAlike(a, b, Rules.blocks.threshold)]]) {
+    for (const [near, isFound] of [[false, (root, block) => root.texts.every((text, side) => text === block.texts[side])], [true, isNearly]]) {
       for (const block of blocks.filter(block => !found.has(block))) {
-        const root = [...free].find(root => same(root, block) && root.texts.every((text, side) => isEqual(text, block.texts[side])))
+        const root = [...free].find(root => same(root, block) && isFound(root, block))
         if (root) {
           found.set(block, { root, near })
           free.delete(root)
@@ -309,9 +351,9 @@ export function compareOutputs(older, newer, steps, { normalize, named, kept = [
 
     const result = { page: row.page, blocks: [], again: [], cut: row.cut }
     for (const block of blocks) {
-      const { value, why, toast, at, removed, added } = block
+      const { value, why, toast, at, end, isChanged, removed, added } = block
       const { context } = Rules.blocks
-      const end = added.length > 0 ? at + added.length : at
+      const around = (from, to) => value.newer.slice(from, to).filter((_, index) => !isChanged(from + index)).map(({ line }) => line)
       const shown = {
         observation: value.observation,
         previous: value.previous,
@@ -323,8 +365,8 @@ export function compareOutputs(older, newer, steps, { normalize, named, kept = [
         at,
         removed: removed.map(line => line.line),
         added: added.map(line => line.line),
-        before: value.newer.slice(Math.max(0, at - context), at).map(line => line.line),
-        after: value.newer.slice(end, end + context).map(line => line.line),
+        before: around(Math.max(0, at - context), at),
+        after: around(end, end + context),
         alsoIn: [],
         nearlyIn: [],
       }
