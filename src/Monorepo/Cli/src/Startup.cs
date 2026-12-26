@@ -10,6 +10,9 @@ using _42.Monorepo.Cli.Model;
 using _42.Monorepo.Cli.Operations;
 using _42.Monorepo.Cli.Operations.Strategies;
 using _42.Monorepo.Cli.Scripting;
+using _42.Monorepo.Cli.Triggers;
+using _42.Monorepo.Cli.Triggers.Dependencies;
+using _42.Monorepo.Cli.Triggers.Ranges;
 using _42.Monorepo.Texo.Core.Markdown;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -54,6 +57,8 @@ namespace _42.Monorepo.Cli
             services.AddSingleton<IMarkdownService, MarkdownService>();
             services.AddSingleton<IFeatureProvider, FeatureProvider>();
             services.AddSingleton<IGitHistoryService, GitHistoryService>();
+
+            ConfigureTriggers(services);
         }
 
         public void ConfigureApplication(IConfigurationBuilder builder)
@@ -102,6 +107,18 @@ namespace _42.Monorepo.Cli
             services.Configure<LoggingOptions>(configuration.GetSection(ConfigurationSections.LOGGING));
             services.Configure<MonoRepoOptions>(configuration.GetSection(ConfigurationSections.REPO));
             services.Configure<ReleaseOptions>(configuration.GetSection(ConfigurationSections.RELEASE));
+        }
+
+        private static void ConfigureTriggers(IServiceCollection services)
+        {
+            services.AddSingleton<IProcessEnvironment, ProcessEnvironment>();
+            services.AddSingleton<GitHubActionsContextProvider>();
+            services.AddSingleton<LocalContextProvider>();
+            services.AddSingleton<IChangeDetector, ChangeDetector>();
+            services.AddSingleton<IDependencyProvider, MsBuildDependencyProvider>();
+            services.AddSingleton<IDependencyProvider, NpmDependencyProvider>();
+            services.AddSingleton<IDependencyProvider, ManualDependencyProvider>();
+            services.AddSingleton<ITriggerPlanService, TriggerPlanService>();
         }
 
         private static void ConfigureOpStrategies(IOpStrategiesRegister register)
