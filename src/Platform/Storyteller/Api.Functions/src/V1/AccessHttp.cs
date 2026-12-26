@@ -767,7 +767,8 @@ public class AccessHttp
     // the project gives secrets to machines of that kind (SecretDelivery) and has one with a Secrets scope. Without such a
     // machine nothing is given out, because the actor can't create one either. Not a role check, so it runs in every
     // build, DEV_AUTH included, after the role check. It returns what it compared, for a write that fails when the policy or
-    // the machines that get secrets are others meanwhile; null without the restriction.
+    // the choice of the machines that get secrets (SecretDeliveryKinds) is another meanwhile; null without the restriction.
+    // The list of the machines is not part of it: they are stored in another container, so no write can hold to both.
     private async Task<MachineAuthenticationPrecondition?> EnsureActorMayEnableMachinesAsync(
         HttpRequestData request,
         string organization,
