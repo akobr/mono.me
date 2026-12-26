@@ -39,6 +39,7 @@ internal sealed class VolumeCluster : IAsyncDisposable
                 .AddSingleton(blobs)
                 .AddCrumble()
                 .AddCrumbs()
+                .AddBlobVolumes()
                 .AddVolumeActions(static settings =>
                 {
                     settings.PoolingInterval = Interval;
