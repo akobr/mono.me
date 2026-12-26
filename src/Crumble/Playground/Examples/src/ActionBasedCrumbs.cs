@@ -1,6 +1,6 @@
 namespace _42.Crumble.Playground.Examples;
 
-public class ActionBasedCrumbs
+public class ActionBasedCrumbs(IVolumeClient volume)
 {
     [TimeAction("*/5 * * * *", TimeZone = "UTC")] // Every 5 minutes
     [Crumb]
@@ -41,10 +41,21 @@ public class ActionBasedCrumbs
         throw new InvalidOperationException("This crumb always fails.");
     }
 
+    /// <summary>The client works in the volume of the trigger, so the path is enough to open the file.</summary>
     [VolumeAction]
     [Crumb]
-    public void Filed(string filePath)
+    public async Task Filed(string filePath)
     {
+        await using var content = await volume.GetContent(filePath);
+
+        if (content is null)
+        {
+            Console.WriteLine($"File received, and it is gone already: {filePath}");
+            return;
+        }
+
+        using var reader = new StreamReader(content);
         Console.WriteLine($"File received: {filePath}");
+        Console.WriteLine(await reader.ReadToEndAsync());
     }
 }

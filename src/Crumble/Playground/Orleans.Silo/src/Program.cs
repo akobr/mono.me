@@ -22,6 +22,7 @@ builder.Services.Configure<RedisStorageOptions>("Default", static options => opt
 builder.Services
     .AddCrumble()
     .AddCrumbs()
+    .AddBlobVolumes()
     .AddTimeActions()
     .AddMessageActions(static settings =>
     {
