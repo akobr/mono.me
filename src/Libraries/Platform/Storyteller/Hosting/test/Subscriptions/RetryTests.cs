@@ -3,6 +3,7 @@ using System.Net;
 using _42.Platform.Storyteller.Sdk.Configuring;
 using _42.Platform.Storyteller.Sdk.Hosting.UnitTests.Informer;
 using _42.Platform.Storyteller.Sdk.Resilience;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace _42.Platform.Storyteller.Sdk.Hosting.UnitTests.Subscriptions;
 
@@ -84,37 +85,55 @@ public sealed class RetryTests : IDisposable
 
     // The failures of a, b and c open the circuit of the documents, which refuses the rest. After its break, the first read
     // of the next poll decides whether it closes: one of d, that was only refused. The read of a, which keeps failing, would
-    // open it for the others again, in every poll.
-    [Fact]
-    public async Task AfterAnOutage_ATenantThatKeepsFailing_DoesNotDecideAboutTheCircuit()
+    // open it for the others again, in every poll. A poll within the break, which it refuses as a whole, changes nothing.
+    [Theory]
+    [InlineData(false, 500)]
+    [InlineData(true, 2000)]
+    public async Task AfterAnOutage_ATenantThatKeepsFailing_DoesNotDecideAboutTheCircuit(bool hasPollWithinTheBreak, int breakMilliseconds)
     {
-        var breakDuration = TimeSpan.FromMilliseconds(500);
-
-        foreach (var subject in new[] { "a", "b", "c", "d", "e", "f" })
-        {
-            Subscribe(subject);
-            _configurations.Fail(Execution(subject), HttpStatusCode.ServiceUnavailable);
-        }
-
-        await using var harness = Start(
-            options => options.MaxConcurrentReads = 1,
-            new StorytellerResilienceOptions { BaseDelay = TimeSpan.Zero, MaxRetryAttempts = 0, MinimumThroughput = 3, BreakDuration = breakDuration });
+        var breakDuration = TimeSpan.FromMilliseconds(breakMilliseconds);
+        SubscribeFailing("a", "b", "c", "d", "e", "f");
+        await using var harness = StartWithCircuit(breakDuration);
         await harness.StartAndPollAsync();
-        _configurations.AllReads().Count.ShouldBe(3);
         harness.Subscriptions.Status.Pending.Count.ShouldBe(6);
 
-        foreach (var subject in new[] { "b", "c", "d", "e", "f" })
+        if (hasPollWithinTheBreak)
         {
-            _configurations.Heal(Execution(subject));
+            await ShouldPollNextAfterAsync(harness, TimeSpan.FromSeconds(15));
         }
 
-        // The circuit runs on the system clock.
-        await Task.Delay(breakDuration * 1.5, TestContext.Current.CancellationToken);
+        _configurations.AllReads().Count.ShouldBe(3);
+        Heal("b", "c", "d", "e", "f");
+
+        await WaitForTheEndOfTheBreakAsync(breakDuration);
         await ShouldPollNextAfterAsync(harness, TimeSpan.FromSeconds(15));
 
         _configurations.AllReads()[3].Uri.AbsolutePath.ShouldEndWith($"{Execution("d")}/resolved");
         harness.Subscriptions.GetAll().Select(subscription => subscription.Subject).ShouldBe(["b", "c", "d", "e", "f"]);
         harness.Subscriptions.Status.Pending.ShouldHaveSingleItem().Key.ShouldBe(FakeCatalog.Full(Execution("a")));
+    }
+
+    // Every tenant failed for real, so the first one decides, and it keeps failing: next time it is another one's turn.
+    [Fact]
+    public async Task AfterAnOutage_TheTenantsTakeTurns_UntilOneReadsWell()
+    {
+        var breakDuration = TimeSpan.FromMilliseconds(500);
+        SubscribeFailing("a", "b", "c");
+        await using var harness = StartWithCircuit(breakDuration);
+        await harness.StartAndPollAsync();
+        _configurations.AllReads().Count.ShouldBe(3);
+        Heal("b", "c");
+
+        await WaitForTheEndOfTheBreakAsync(breakDuration);
+        await ShouldPollNextAfterAsync(harness, TimeSpan.FromSeconds(15));
+        _configurations.Reads(Execution("a")).Count.ShouldBe(2);
+        _configurations.AllReads().Count.ShouldBe(4);
+
+        await WaitForTheEndOfTheBreakAsync(breakDuration);
+        await ShouldPollNextAfterAsync(harness, TimeSpan.FromSeconds(15));
+
+        _configurations.AllReads()[4].Uri.AbsolutePath.ShouldEndWith($"{Execution("b")}/resolved");
+        harness.Subscriptions.GetAll().Select(subscription => subscription.Subject).ShouldBe(["b", "c"]);
     }
 
     // As a circuit whose break is over takes one read and refuses the ones next to it.
@@ -144,19 +163,29 @@ public sealed class RetryTests : IDisposable
     }
 
     // The acceptance of 424-479: a worker with the default options, whose platform is away for the first 30 seconds. The
-    // retries and the circuit of the default resilience options are in place, without their delays.
+    // retries and the circuit of the default resilience options are in place, without their delays. A watch of the
+    // application that fails next to the subscriptions must not open their circuit, which would refuse the third poll.
     [Theory]
-    [InlineData(0.0)]
-    [InlineData(0.5)]
-    [InlineData(0.999999)]
-    public async Task WaitUntilReadyOnStart_SurvivesAnOutageOf30Seconds(double random)
+    [InlineData(0.0, false)]
+    [InlineData(0.5, false)]
+    [InlineData(0.999999, false)]
+    [InlineData(0.0, true)]
+    [InlineData(0.999999, true)]
+    public async Task WaitUntilReadyOnStart_SurvivesAnOutageOf30Seconds(double random, bool hasWatch)
     {
         Subscribe("northwind");
         _catalog.Fail(FakeCatalog.ResponsibilityKey, HttpStatusCode.ServiceUnavailable);
+        _catalog.FailPage("executions", null, HttpStatusCode.ServiceUnavailable);
         await using var harness = Start(
             options => options.WaitUntilReadyOnStart = true,
             new StorytellerResilienceOptions { BaseDelay = TimeSpan.Zero },
             random);
+        await using var probe = hasWatch
+            ? new PollProbe<StorytellerAnnotationChange<StorytellerExecution>>(
+                harness.Services.GetRequiredService<IStorytellerCatalog>().WatchAsync(StorytellerTarget.ExecutionsOf(FakeCatalog.ResponsibilityKey)),
+                _fixture.Time)
+            : null;
+        var loops = hasWatch ? 2 : 1;
         var startedAt = _fixture.Time.GetUtcNow();
         var start = harness.StartAsync();
         var second = TimeSpan.FromSeconds(1);
@@ -170,7 +199,7 @@ public sealed class RetryTests : IDisposable
             }
 
             // A poll that a second starts ends before the next one: it arms the timer of the poll after it.
-            await WaitAsync(() => start.IsCompleted || _fixture.Time.Active == 1);
+            await WaitAsync(() => start.IsCompleted || _fixture.Time.Active == loops);
             _fixture.Time.Advance(second);
         }
 
@@ -200,9 +229,23 @@ public sealed class RetryTests : IDisposable
         }
     }
 
+    // The circuit runs on the system clock.
+    private static Task WaitForTheEndOfTheBreakAsync(TimeSpan breakDuration)
+    {
+        return Task.Delay(breakDuration + TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
+    }
+
     private Task WaitForHeldAsync(int count)
     {
         return WaitAsync(() => _configurations.Held >= count);
+    }
+
+    // The documents are read one after the other, and the third failure opens their circuit.
+    private SubscriptionsHarness StartWithCircuit(TimeSpan breakDuration)
+    {
+        return Start(
+            options => options.MaxConcurrentReads = 1,
+            new StorytellerResilienceOptions { BaseDelay = TimeSpan.Zero, MaxRetryAttempts = 0, MinimumThroughput = 3, BreakDuration = breakDuration });
     }
 
     // The subscriptions with the default interval, which the harness replaces otherwise.
@@ -226,6 +269,23 @@ public sealed class RetryTests : IDisposable
     {
         _catalog.Subscribe(subject);
         _configurations.PutApp(Execution(subject), subject);
+    }
+
+    private void SubscribeFailing(params string[] subjects)
+    {
+        foreach (var subject in subjects)
+        {
+            Subscribe(subject);
+            _configurations.Fail(Execution(subject), HttpStatusCode.ServiceUnavailable);
+        }
+    }
+
+    private void Heal(params string[] subjects)
+    {
+        foreach (var subject in subjects)
+        {
+            _configurations.Heal(Execution(subject));
+        }
     }
 
     // Nothing is listed a millisecond before, and one poll starts then.

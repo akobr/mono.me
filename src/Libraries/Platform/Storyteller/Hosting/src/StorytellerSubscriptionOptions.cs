@@ -16,7 +16,7 @@ public sealed class StorytellerSubscriptionOptions
     // The read of the documents; null: the mode of the options (STORYTELLER_MODE, Resolved when unset).
     public StorytellerReadMode? Mode { get; set; }
 
-    // Reads of one poll at once, the lists, the annotations and the documents: 1 to 64.
+    // Reads of one poll at once, the annotations and then the documents: 1 to 64.
     public int MaxConcurrentReads { get; set; } = 4;
 
     // The host's start waits until the subscriptions are ready (IStorytellerSubscriptions.WaitUntilReadyAsync), and

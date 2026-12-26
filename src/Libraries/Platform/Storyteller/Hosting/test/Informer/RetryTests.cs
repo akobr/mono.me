@@ -1,5 +1,6 @@
 using System.Net;
 using _42.Platform.Storyteller.Sdk.Configuring;
+using _42.Platform.Storyteller.Sdk.Resilience;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace _42.Platform.Storyteller.Sdk.Hosting.UnitTests.Informer;
@@ -120,25 +121,80 @@ public sealed class RetryTests : IDisposable
         await ShouldPollNextAfterAsync(probe, TimeSpan.FromSeconds(300));
     }
 
-    // The documents and the annotations are read over transports of their own, with one credential.
+    // The annotation reads, but its subject does not: whether the ancestors are active is not known, so nothing is reported.
     [Fact]
-    public async Task TheRetryAfterOfAnotherRead_HoldsBackThePolls()
+    public async Task AnAncestorThatFails_BringsTheNextPollForward()
+    {
+        var target = StorytellerTarget.ExecutionsOf(FakeCatalog.ResponsibilityKey).RequiringActiveAncestors();
+        _catalog.PutWithAncestors(FakeCatalog.ExecutionKey("northwind"));
+        _catalog.Fail("sbt.northwind", HttpStatusCode.ServiceUnavailable);
+        await using var probe = new PollProbe<string>(
+            BuildServices().GetRequiredService<IStorytellerCatalog>().WatchAsync(target).Select(change => change.Annotation.Key),
+            _fixture.Time);
+        (await probe.FirstPollAsync()).ShouldBeEmpty();
+        _catalog.Heal();
+
+        (await ShouldPollNextAfterAsync(probe, TimeSpan.FromSeconds(15))).Count.ShouldBe(1);
+
+        await ShouldPollNextAfterAsync(probe, Normal);
+    }
+
+    // The documents and the annotations are read over transports of their own, with one credential. The watch waits already
+    // when the other read gets the header.
+    [Theory]
+    [InlineData(Watch.Executions)]
+    [InlineData(Watch.Descendants)]
+    public async Task TheRetryAfterOfAnotherRead_HoldsBackThePolls(Watch watch)
     {
         var services = BuildServices();
-        await using var probe = Start(Watch.Executions, services);
+        await using var probe = Start(watch, services);
         await probe.FirstPollAsync();
         _fixture.Http.Respond(HttpStatusCode.TooManyRequests, null, ("Retry-After", "300"));
         await Should.ThrowAsync<StorytellerConfigurationException>(
             () => services.GetRequiredService<IStorytellerDocuments>().GetAsync(FakeCatalog.ExecutionKey("northwind"), TestContext.Current.CancellationToken));
 
-        // The poll that waits already keeps its time; the next one waits for the rest of the pause.
-        await ShouldPollNextAfterAsync(probe, Normal);
+        // At its time the loop only arms the timer of the rest of the pause.
+        var polls = _catalog.Lists("executions").Count;
+        await probe.NextPollAsync(Normal);
+        _catalog.Lists("executions").Count.ShouldBe(polls);
+
         await ShouldPollNextAfterAsync(probe, TimeSpan.FromSeconds(300) - Normal);
+        await ShouldPollNextAfterAsync(probe, Normal);
     }
 
-    // A circuit whose break is over takes one call and refuses those next to it.
+    // Two failed polls must not open the circuit of the default options, or it refuses the retry after 30 seconds. The reads
+    // of the start leave its sampling window first, as they have long left it when a running worker loses its platform.
+    [Theory]
+    [InlineData(Watch.Executions)]
+    [InlineData(Watch.Descendants)]
+    public async Task AnOutageOf30Seconds_IsOverWithTheSecondRetry(Watch watch)
+    {
+        var sampling = TimeSpan.FromSeconds(1);
+        var services = _fixture.BuildServices(options =>
+        {
+            options.NextRandom = () => _random;
+            options.Resilience = new StorytellerResilienceOptions { BaseDelay = TimeSpan.Zero, MaxRetryAttempts = 0, SamplingDuration = sampling };
+        });
+        await using var probe = Start(watch, services);
+        await probe.FirstPollAsync();
+        await Task.Delay(sampling * 1.1, TestContext.Current.CancellationToken);
+
+        foreach (var list in new[] { "executions", "usages" })
+        {
+            _catalog.FailPage(list, null, HttpStatusCode.ServiceUnavailable);
+        }
+
+        await ShouldPollNextAfterAsync(probe, Normal);
+        await ShouldPollNextAfterAsync(probe, TimeSpan.FromSeconds(15));
+        _catalog.Heal();
+        _catalog.Subscribe("contoso");
+
+        (await ShouldPollNextAfterAsync(probe, TimeSpan.FromSeconds(15))).Count.ShouldBe(1);
+    }
+
+    // So a failed poll is one failure for the circuit, and its first call after a break goes alone.
     [Fact]
-    public async Task AfterAFailure_TheFirstListIsReadAlone()
+    public async Task TheUsagesAreListed_OnlyAfterTheExecutions()
     {
         await using var probe = Start(Watch.Executions);
         await probe.FirstPollAsync();
@@ -146,14 +202,11 @@ public sealed class RetryTests : IDisposable
         var usages = _catalog.Lists("usages").Count;
 
         await ShouldPollNextAfterAsync(probe, Normal);
-        _catalog.Lists("usages").Count.ShouldBe(usages + 1);
-
-        await ShouldPollNextAfterAsync(probe, TimeSpan.FromSeconds(15));
-        _catalog.Lists("usages").Count.ShouldBe(usages + 1);
+        _catalog.Lists("usages").Count.ShouldBe(usages);
 
         _catalog.Heal();
         await ShouldPollNextAfterAsync(probe, TimeSpan.FromSeconds(15));
-        _catalog.Lists("usages").Count.ShouldBe(usages + 2);
+        _catalog.Lists("usages").Count.ShouldBe(usages + 1);
     }
 
     public void Dispose()

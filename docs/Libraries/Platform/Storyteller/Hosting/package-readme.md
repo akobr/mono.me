@@ -48,7 +48,7 @@ builder.Services.AddStoryteller()
 - The settings are the provider's: `STORYTELLER_ENDPOINT`, `STORYTELLER_KEY` and the variables of the machine's credential, or the same options in code.
 - Who am I and the catalogs need `Annotation.Read`; the subscriptions also need `Configuration.Read`, and `Secrets.Read` for secrets. The informer needs an unrestricted machine, or one restricted to the responsibility. A machine restricted to an annotation targets that annotation and those under it.
 - A new child does not move its parent's `Modified`, so a watch raises no change of the parent for it: watch the children's type instead.
-- The subscriptions poll, every 2 minutes by default (`PollInterval`), so a change arrives after a minute on average. After a failed read they keep the last good document of a subject, and poll again about 15, 30 and 60 seconds after the failure.
+- The subscriptions poll, every 2 minutes by default (`PollInterval`), so a change arrives after a minute on average. After a failed read they keep the last good document of a subject. A temporary failure (the network, a timeout, `429`, most of `5xx`) is tried again about 15, 30 and 60 seconds later, any other at the interval.
 - It uses internals of `42.Platform.Storyteller.Configuration`, and depends on the Configuration package built from the same commit, which has its own version number. Let Hosting bring it: do not reference or update `42.Platform.Storyteller.Configuration` on its own to another version. The dependency is not pinned exactly yet, so NuGet would accept a newer one, which can fail at run time.
 
 ## Documentation

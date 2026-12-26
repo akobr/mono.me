@@ -72,7 +72,7 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            poll.Start(isRetry: schedule.IsFailing);
+            poll.Failures = new PollFailures();
             SubscriptionBatch batch;
 
             try
@@ -97,7 +97,7 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
 
             // Now, as the consumer has read the documents of the batch.
             schedule.Record(batch.Failures.HasTransient);
-            await Task.Delay(schedule.NextDelay(_pages.RetryAfter), _timeProvider, cancellationToken).ConfigureAwait(false);
+            await schedule.DelayAsync(() => _pages.RetryAfter, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -124,22 +124,11 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
                 await CheckResponsibilityAsync(poll, cancellationToken).ConfigureAwait(false);
             }
 
-            var executionList = ReadListAsync(poll, AnnotationList.Executions, cancellationToken);
-
-            // A circuit whose break is over lets one call through and refuses those next to it, so after a failure the
-            // first list goes alone.
-            if (poll.IsRetry)
-            {
-                await executionList.ConfigureAwait(false);
-            }
-
-            var usageList = ReadListAsync(poll, AnnotationList.Usages, cancellationToken);
-
-            // Both end before a failure is thrown, so none is left unobserved. A failure seen after a stop escapes the
-            // filter below, and ReadAsync turns it into the stop.
-            await Task.WhenAll(executionList, usageList).ConfigureAwait(false);
-            executions = await executionList.ConfigureAwait(false);
-            usages = await usageList.ConfigureAwait(false);
+            // One after the other, so a failed poll is one failure for the circuit, which then opens at the third poll and
+            // not at the second (PollSchedule), and so the first call after its break, the only one it takes, goes alone.
+            // A failure seen after a stop escapes the filter below, and ReadAsync turns it into the stop.
+            executions = await ReadListAsync(poll, AnnotationList.Executions, cancellationToken).ConfigureAwait(false);
+            usages = await ReadListAsync(poll, AnnotationList.Usages, cancellationToken).ConfigureAwait(false);
         }
         catch (StorytellerConfigurationException exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -470,7 +459,7 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
     }
 
     // What one enumeration holds: the subscriptions it reported, by the full key of the execution, whether a poll
-    // completed, and about the running poll whether it follows a failure and what failed in it.
+    // completed, and what failed in the running poll.
     private sealed class PollState
     {
         public PollState(SubscriptionScope scope, SemaphoreSlim limiter)
@@ -487,15 +476,7 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
 
         public bool HasCompleted { get; set; }
 
-        public bool IsRetry { get; private set; }
-
-        public PollFailures Failures { get; private set; } = new();
-
-        public void Start(bool isRetry)
-        {
-            IsRetry = isRetry;
-            Failures = new PollFailures();
-        }
+        public PollFailures Failures { get; set; } = new();
     }
 
     // An execution in the context whose usage is listed, with the fingerprints of both list items.

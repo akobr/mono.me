@@ -187,7 +187,7 @@ The options are the provider's `StorytellerConfigurationOptions`, so one delegat
 - **Read at the call.** The options are read and validated when `AddStoryteller` is called. A missing endpoint or an invalid key throws `StorytellerConfigurationException` there, so a misconfigured process fails at its start.
 - **The first registration wins.** A later `services.AddStoryteller(…)` returns a builder over the first one, without reading its options.
 - **One credential.** Who am I, the catalogs, `IStorytellerDocuments` and the subscriptions share one bound credential, and with it one token cache. The provider reads its own settings and binds its own copy, and so does an `IStorytellerDocuments` that `AddStorytellerDocuments` registered before.
-- **Separate transports.** The catalog (who am I, both catalogs and their informers), the application's `IStorytellerDocuments` and the subscriptions' documents each have their own `HttpClient` and circuit breaker, built as the provider's is (see [Transport](configuration-provider.md#transport)). A failing tenant cannot open the breaker of the application's own reads.
+- **Separate transports.** The catalog (who am I, both catalogs and their watches), the application's `IStorytellerDocuments`, the informer of the subscriptions and the subscriptions' documents each have their own `HttpClient` and circuit breaker, built as the provider's is (see [Transport](configuration-provider.md#transport)). A failing tenant cannot open the breaker of the application's own reads, and a watch that fails next to the subscriptions cannot delay a start that waits for them.
 
 ### One call
 
@@ -639,7 +639,7 @@ The execution is checked before the usage. In a watch of a target of `IStorytell
 ### One poll
 
 1. **The responsibility.** Until a poll has completed, the poll first reads `rst.{responsibility}`. The lists of a responsibility that does not exist are empty, which would read as no subscriptions for ever, so a `404` fails the poll with a definitive `StorytellerConfigurationException`: "The responsibility R does not exist".
-2. **Two lists**, `…/annotations/rst.{responsibility}/executions` and `…/annotations/rst.{responsibility}/usages`, of active annotations only. Each list follows its continuation tokens until the platform answers none. An empty page with a token is legal. A key listed twice keeps the item listed last. A token answered twice, or more than 1000 pages, fails the list with a message that asks to update the API: a Storyteller API without the paging fix answers the first page again.
+2. **Two lists**, `…/annotations/rst.{responsibility}/executions` and then `…/annotations/rst.{responsibility}/usages`, of active annotations only. Each list follows its continuation tokens until the platform answers none. An empty page with a token is legal. A key listed twice keeps the item listed last. A token answered twice, or more than 1000 pages, fails the list with a message that asks to update the API: a Storyteller API without the paging fix answers the first page again.
 3. **Join.** The candidates are the executions in context C whose usage is listed. The platform does not filter the context of the list, so all contexts of the responsibility are listed and filtered here.
 4. **Fingerprints.** Each list item is fingerprinted by its `Modified` stamp (instant, actor kind and id), or, when it has none, by a hash of its members.
 5. **Diff** against the held subscriptions:
@@ -648,7 +648,7 @@ The execution is checked before the usage. In a watch of a target of `IStorytell
    - a held subscription that is no candidate any more: both are read, deleted ones included. The first that is deleted, inactive or gone gives `Removed` with its reason. Both active means the list missed it: it stays, without an event.
 6. **Order.** `Removed`, then `Changed`, then `Added`, each by key.
 
-- **Reads** of a poll, the lists, the annotations and the confirmations, run at most 4 at once, or `MaxConcurrentReads` of the [subscriptions](#subscription-options).
+- **Reads** of a poll, the annotations and the confirmations, run at most 4 at once, or `MaxConcurrentReads` of the [subscriptions](#subscription-options).
 - **A point read that fails** leaves that subscription as it was, without an event, and the next poll diffs it again. A failure other than a `404` logs a warning with the failure's message; for a `403`, it names the restriction or the scope the machine lacks. A transient one brings the next poll [sooner](#after-a-failed-poll).
 - **A failed poll** emits nothing, keeps what is held, logs a warning with the failure's message, and polls again, [sooner than the interval](#after-a-failed-poll) when the failure is transient. With a zero interval, the failure of the one poll is thrown.
 - **The wrong context.** A first poll that lists executions of the responsibility, but none in the context, logs one warning that names the contexts it saw, up to ten.
@@ -661,7 +661,8 @@ The informers follow the provider's schedule (see [After a failed read](configur
 
 - **A part of a poll counts as well.** An annotation, an ancestor or a document of the [subscriptions](#subscriptions) that could not be read for a transient reason brings the next poll sooner, although the poll itself completed.
 - **The steps belong to the loop**, not to what failed. One tenant whose document fails for hours brings one minute of retries, and then polls at the interval, for all tenants; while it lasts, an outage of the platform brings no sooner polls either. The steps are ready again after a poll without a transient failure.
-- **One read goes first.** After its break, the circuit breaker lets one call through and refuses the others while that one is on its way. So after a transient failure, the informer of the subscriptions reads the list of the executions before that of the usages, and the subscriptions read one document before the others: preferably one that did not fail itself.
+- **One read goes first.** After its break, the circuit breaker lets one call through and refuses the others while that one is on its way. So after a transient failure the subscriptions read one document before the others: one whose last read did not fail for a transient reason, otherwise the one that failed longest ago. This way a tenant that keeps failing does not keep the breaker open for the others.
+- **The lists go one after the other**, so a failed poll is one failure for the breaker. It opens at the third one, about 30 s after the first, and its break is over at the next poll.
 
 ## Subscriptions
 
@@ -692,13 +693,13 @@ builder.Services.AddStoryteller()
 | --- | --- | --- |
 | `PollInterval` | 2 minutes | `0` polls once; otherwise 1 s to 45 days. With a jitter of ±10 %, counted from the end of a poll. Every poll reads the document of every subscription again, so this is also how old a document may get. |
 | `Mode` | `null` | The read mode of the documents. `null` takes the options' `Mode` (`STORYTELLER_MODE`, `Resolved` when unset). |
-| `MaxConcurrentReads` | 4 | 1 to 64. The reads of one poll at once: the lists and annotations, then the documents. |
+| `MaxConcurrentReads` | 4 | 1 to 64. The reads of one poll at once: the annotations, then the documents. |
 | `WaitUntilReadyOnStart` | `false` | The host's start waits until the subscriptions are ready. |
 | `StartTimeout` | 60 s | Positive, or `Timeout.InfiniteTimeSpan`. Used with `WaitUntilReadyOnStart` only. |
 
 ### The loop
 
-A `BackgroundService` owns the polling informer of [One poll](#one-poll) and a document service of its own, built from the Hosting settings, with its own transport, circuit breaker and memory cache. After each poll it:
+A `BackgroundService` owns the polling informer of [One poll](#one-poll) and a document service, both built from the Hosting settings, each with its own transport and circuit breaker, and the document service with its own memory cache. After each poll it:
 
 1. applies the changes of the informer;
 2. reads the document of every held subscription, at most `MaxConcurrentReads` at once, in the subscriptions' mode;

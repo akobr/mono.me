@@ -57,6 +57,9 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
     private StorytellerConfigurationException? _lastPollError;
     private int _consecutivePollFailures;
 
+    // The polls that completed; the number of the running one while its documents are read.
+    private long _polls;
+
     private int _isDisposed;
 
     // pages: the catalog's reader, which the polling source lists and reads through. loggerFactory: the container's,
@@ -341,6 +344,7 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
             return;
         }
 
+        _polls++;
         var removed = ApplyChanges(batch.Changes, out var annotationsChanged);
         var reads = await ReadDocumentsAsync(batch.DirtyKeys, stoppingToken).ConfigureAwait(false);
         var now = _timeProvider.GetUtcNow();
@@ -366,6 +370,7 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
                 tracked.LastSucceededAt = now;
                 tracked.LastError = null;
                 tracked.LastErrorAt = null;
+                tracked.FailedInPoll = 0;
             }
             else if (isRead)
             {
@@ -373,6 +378,14 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
                 tracked.LastError = read!.Failure;
                 tracked.LastErrorAt = now;
                 batch.Failures.Add(read.Failure!);
+
+                // A refused read says nothing about the document. A definitive failure is an answer, which the circuit
+                // counts as a success.
+                if (!ReadFailures.IsRefusedByCircuit(read.Failure!))
+                {
+                    tracked.FailedInPoll = read.Failure!.IsTransient ? _polls : 0;
+                }
+
                 LogFailedRead(tracked, read.Failure!);
             }
 
@@ -481,7 +494,10 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
 
         if (targets.Any(tracked => tracked.LastError is { IsTransient: true }))
         {
-            var first = targets.MinBy(FailureRank)!;
+            // The one that most likely reads well decides about the circuit: a document that did not fail temporarily when it
+            // was last read, otherwise the one whose failure is the oldest. So one that keeps failing does not open the
+            // circuit for the others in every poll.
+            var first = targets.MinBy(tracked => tracked.FailedInPoll)!;
             targets.Remove(first);
             reads.Add((first.KeyText, ReadDocumentAsync(first.Key, limiter, stoppingToken)));
             await reads[0].Read.ConfigureAwait(false);
@@ -500,18 +516,6 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
         }
 
         return results;
-    }
-
-    // The document that most likely reads well decides about the circuit: one that did not fail, then one that was only
-    // refused, then one that really failed.
-    private static int FailureRank(Tracked tracked)
-    {
-        return tracked.LastError switch
-        {
-            null => 0,
-            { } refused when ReadFailures.IsRefusedByCircuit(refused) => 1,
-            _ => 2,
-        };
     }
 
     private async Task<DocumentRead> ReadDocumentAsync(FullKey key, SemaphoreSlim limiter, CancellationToken stoppingToken)
@@ -723,6 +727,9 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
         public StorytellerConfigurationException? LastError { get; set; }
 
         public DateTimeOffset? LastErrorAt { get; set; }
+
+        // The number of the poll in which its read last failed temporarily; 0 after an answer, or without a read.
+        public long FailedInPoll { get; set; }
 
         public StorytellerSubscription? Published { get; private set; }
 
