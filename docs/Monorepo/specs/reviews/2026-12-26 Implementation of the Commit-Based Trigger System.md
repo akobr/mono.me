@@ -61,7 +61,7 @@ The action has one more input, `secrets`: a JSON object that becomes `MREPO_SECR
 
 - `gate` accepts a skipped stage only when the plan has nothing for it (`[]`). GitHub empties an output that contains the value of a secret; the stage was then skipped, and the first version of the gate was green.
 - A stage starts only when every stage before it succeeded or had nothing to run.
-- `cancel-in-progress` is an expression: a newer commit or a changed target cancels the older run, an edited title does not.
+- A newer commit or a changed target cancels the older run. An edited title or description runs nothing. GitHub sends the same type `edited` for it as for a changed target, so the plan would otherwise run again for every edit, also for the ones of CodeRabbit. Such a run is a concurrency group of its own, because it could cancel the waiting run of a commit, and its skipped `gate` has another name, because GitHub takes a skipped check as passed.
 
 ### 10. This repository
 

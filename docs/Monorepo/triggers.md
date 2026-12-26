@@ -219,16 +219,18 @@ The composite action [`src/Monorepo/GitHubAction`](../../src/Monorepo/GitHubActi
 name: Triggers
 
 on:
-  # Without a filter of paths or branches. The type edited is the one that a changed target branch sends.
+  # Without a filter of paths or branches. A changed target branch sends only the type edited, and so does a changed title or
+  # description, which runs nothing: see the condition of plan.
   pull_request:
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
-# A newer commit or a changed target cancels the older run of a pull request; an edited title waits for it.
+# A newer commit or a changed target cancels the older run of a pull request. An edited title or description is a group of its
+# own; it would otherwise cancel the run of a commit.
 concurrency:
-  group: triggers-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event.action != 'edited' || github.event.changes.base != null }}
+  group: triggers-${{ (github.event.action != 'edited' || github.event.changes.base != null) && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -238,6 +240,8 @@ env:
 
 jobs:
   plan:
+    # Not for an edited title or description: the commits are the same. All other jobs are skipped with this one.
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     outputs:
       stage1: ${{ steps.plan.outputs.stage1 }}
@@ -335,10 +339,12 @@ jobs:
           secrets: ${{ matrix.environment != '' && toJSON(secrets) || '' }}
 
   # The one check to require. It always runs, because GitHub takes a skipped check as passed. For the same reason a stage with
-  # something to run has to end with success.
+  # something to run has to end with success. An edited title or description skips it too, so it has another name there: a failed
+  # gate of the same commit has to stay failed.
   gate:
     needs: [plan, stage1, stage2, stage3]
-    if: always()
+    if: always() && (github.event.action != 'edited' || github.event.changes.base != null)
+    name: ${{ (github.event.action != 'edited' || github.event.changes.base != null) && 'gate' || 'gate (only the text was edited)' }}
     runs-on: ubuntu-latest
     steps:
       - if: >-
@@ -350,6 +356,8 @@ jobs:
 ```
 
 Keep all three stages, also when you use only one now: an event of a stage without a job would never run.
+
+An edited title or description of a pull request starts a run too, because GitHub has only one type of event for it and for a changed target branch. All jobs of that run are skipped, so it costs nothing, and the checks of the commit stay as they are.
 
 The summary of the job `plan` shows what started, what did not, and why. The whole plan is the artifact `mrepo-plan`. The jobs run what this file says, so also a job that you run again days later does the same.
 

@@ -4,23 +4,26 @@ name: Monorepo-triggers
 # what runs. To add a build, declare an event in mrepo.json; this file does not change.
 # Usage: docs/Monorepo/triggers.md.
 on:
-  # Without a filter of paths or branches. The type edited is the one that a changed target branch sends.
+  # Without a filter of paths or branches. A changed target branch sends only the type edited, and so does a changed title or
+  # description, which runs nothing: see the condition of plan.
   pull_request:
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
-# A newer commit or a changed target cancels the older run of a pull request; an edited title waits for it. On main every run is
-# a group of its own, so none is cancelled.
+# A newer commit or a changed target cancels the older run of a pull request. On main every run is a group of its own, so none is
+# cancelled, and so is an edited title or description, which would otherwise cancel the run of a commit.
 concurrency:
-  group: Monorepo-triggers-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event.action != 'edited' || github.event.changes.base != null }}
+  group: Monorepo-triggers-${{ (github.event.action != 'edited' || github.event.changes.base != null) && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   plan:
+    # Not for an edited title or description: the commits are the same. All other jobs are skipped with this one.
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -166,10 +169,12 @@ jobs:
           item: ${{ matrix.item }}
           requires: ${{ toJSON(matrix.requires) }}
 
-  # The one check for all builds. It always runs, because GitHub takes a skipped check as passed.
+  # The one check for all builds. It always runs, because GitHub takes a skipped check as passed. An edited title or description
+  # skips it too, so it has another name there: a failed gate of the same commit has to stay failed.
   gate:
     needs: [plan, stage1, stage2, stage3]
-    if: always()
+    if: always() && (github.event.action != 'edited' || github.event.changes.base != null)
+    name: ${{ (github.event.action != 'edited' || github.event.changes.base != null) && 'gate' || 'gate (only the text was edited)' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
