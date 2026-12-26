@@ -59,7 +59,7 @@ These never become sections: `Auth`, `MachineAuth`, `Kestrel`, `AllowedHosts`, `
 | `STORYTELLER_ENDPOINT` | The API's own base URL, `/api` included |
 | `STORYTELLER_KEY` | The full key of the configuration |
 | `STORYTELLER_CLIENT_ID` with `STORYTELLER_MANAGED_IDENTITY_RESOURCE` (a deployment), `STORYTELLER_API_KEY` (locally), or another [credential](configuration-provider.md#credentials) | A machine of `42dotnet.main`; required by a Release build. Outside `Development` any credential but a Federated one (a key, a client secret, a certificate, a token file) is logged as a warning: a deployment reads as its Federated machine |
-| `STORYTELLER_REFRESH_INTERVAL` | Optional: 30 s by default; production polls every 150 s |
+| `STORYTELLER_REFRESH_INTERVAL` | Optional: 2 minutes by default; the Aspire host sets 10 s, and production polls every 150 s |
 
 - **An explicit switch.** `sform` reads the same `STORYTELLER_*` variables, so a developer's shell never turns the API's own configuration on.
 - **Wrong settings stop the start**, as other wrong app settings do: the switch on without a key or an endpoint, or, in a Release build, without a credential (it would read anonymously and get `401` at every poll).
@@ -74,8 +74,8 @@ The platform < the environment variables (the app settings, and locally `local.s
 The source starts [deferred](configuration-provider.md#deferred-startup): the API never waits for its own answer, and no answer of the platform can stop it.
 
 1. `Build()` reads nothing. Until the first read, the API serves the values of its other sources.
-2. When the host has started (the worker is connected to the Functions host, and `ValidateOnStart` has run), `AddStorytellerConfiguration()` starts the first read. A lone instance answers its own read: the Functions host holds the request until the worker serves it. The provider tries each attempt for 5 s, three times again within `ReadTimeout`, and the poll after it covers a slower start.
-3. Then it polls every `RefreshInterval`. A changed document reaches `IOptionsMonitor` at once; a failed read keeps what is applied and logs a warning.
+2. When the host has started (the worker is connected to the Functions host, and `ValidateOnStart` has run), `AddStorytellerConfiguration()` starts the first read. A lone instance answers its own read: the Functions host holds the request until the worker serves it. The provider tries each attempt for 5 s, three times again within `ReadTimeout`, and the polls [about 15, 30 and 60 seconds](configuration-provider.md#after-a-failed-read) after its failure cover a slower start.
+3. Then it polls every `RefreshInterval`. A changed document reaches `IOptionsMonitor` at once; a failed read keeps what is applied, logs a warning and is tried again sooner.
 
 ### Credentials
 

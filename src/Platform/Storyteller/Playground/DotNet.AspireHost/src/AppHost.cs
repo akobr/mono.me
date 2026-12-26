@@ -16,11 +16,13 @@ var storyteller = builder.AddStoryteller("storyteller", builder.AddParameter("st
     .WithApiKey(builder.AddParameter("storyteller-api-key", secret: true));
 
 // The configuration of the responsibility as IConfiguration. It starts without the platform while that is unreachable,
-// and shows the document as added keys when the platform answers.
+// and shows the document as added keys when the platform answers. It polls every 10 seconds for this demo only, to show a
+// change soon; a real application keeps the default of 2 minutes.
 builder.AddProject<Projects.DotNet_SimpleConfiguration>("simple-configuration")
     .WithReference(storyteller)
     .WithStorytellerKey($"rst.{responsibility}")
-    .WithEnvironment("STORYTELLER_OPTIONAL", "true");
+    .WithEnvironment("STORYTELLER_OPTIONAL", "true")
+    .WithEnvironment("STORYTELLER_REFRESH_INTERVAL", "10s");
 
 // Every subject of the responsibility in the context, and every change of them from then on.
 builder.AddProject<Projects.DotNet_SimpleExecutor>("simple-executor")

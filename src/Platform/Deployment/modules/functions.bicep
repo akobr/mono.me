@@ -79,7 +79,7 @@ param ownConfigurationMachineId string
 @description('The full key of the API\'s configuration.')
 param ownConfigurationKey string
 
-@description('STORYTELLER_REFRESH_INTERVAL; left out while empty (30s, the provider\'s default).')
+@description('STORYTELLER_REFRESH_INTERVAL; left out while empty (2 minutes, the provider\'s default).')
 param ownConfigurationRefreshInterval string
 
 @description('The current version of the Customer License Agreement; the four Legal__ settings are left out unless the two versions and the two URLs are all set, and the API then asks for no agreements. main.bicep refuses a part of them.')
