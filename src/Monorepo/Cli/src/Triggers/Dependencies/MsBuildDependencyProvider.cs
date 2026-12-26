@@ -105,7 +105,7 @@ public sealed partial class MsBuildDependencyProvider : IDependencyProvider
         foreach (var include in document
                      .Descendants()
                      .Where(element => element.Name.LocalName == PROJECT_REFERENCE)
-                     .SelectMany(GetIncludes))
+                     .SelectMany(element => GetPaths(element, "Include")))
         {
             if (Resolve(projectFile, include) is not { } path)
             {
@@ -145,13 +145,12 @@ public sealed partial class MsBuildDependencyProvider : IDependencyProvider
         var includes = document
             .Descendants()
             .Where(element => element.Parent?.Name.LocalName == "ItemGroup" && element.Name.LocalName != PROJECT_REFERENCE)
-            .SelectMany(element => GetIncludes(element).Select(include => (Include: include, IsPath: FileItems.Contains(element.Name.LocalName))));
+            .SelectMany(element => GetPaths(element, "Include").Select(include => (Include: include, IsPath: FileItems.Contains(element.Name.LocalName))));
 
         var imports = document
             .Descendants()
             .Where(element => element.Name.LocalName == "Import")
-            .Select(element => element.Attribute("Project")?.Value)
-            .OfType<string>()
+            .SelectMany(element => GetPaths(element, "Project"))
             .Select(include => (Include: include, IsPath: true));
 
         foreach (var (include, isPath) in includes.Concat(imports))
@@ -222,9 +221,10 @@ public sealed partial class MsBuildDependencyProvider : IDependencyProvider
         }
     }
 
-    private static string[] GetIncludes(XElement element)
+    // An import can be a list too.
+    private static string[] GetPaths(XElement element, string attribute)
     {
-        return element.Attribute("Include")?.Value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+        return element.Attribute(attribute)?.Value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
     }
 
     private static string? Resolve(string projectFile, string include)

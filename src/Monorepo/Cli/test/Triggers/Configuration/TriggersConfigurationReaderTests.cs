@@ -120,6 +120,8 @@ public class TriggersConfigurationReaderTests
     [InlineData("""{ "triggers": { "events": { "a": { "stage": 1, "on": [{ "push": { "commitTypes": [] } }] } } } }""", "triggers.events.a.on[0].push.commitTypes: an empty list allows nothing")]
     [InlineData("""{ "items": [{ "path": "src/A", "events": { "b": {} } }] }""", "items['src/A'].events.b: there is no event 'b'")]
     [InlineData("""{ "items": [{ "events": {} }] }""", "items[0].path: is missing")]
+    [InlineData("""{ "items": [{ "scripts": { "test": "a" } }] }""", "items[0].path: is missing")]
+    [InlineData("""{ "items": [{ "path": "src/A" }, { "type": "t" }] }""", "items[1].path: is missing")]
     [InlineData("""{ "items": [{ "path": "src/A" }, { "path": "src/A/" }] }""", "items['src/A']: is defined twice")]
     [InlineData("""{ "types": { "t": { "events": { "b": false } } } }""", "types.t.events.b: expected an object, found false")]
     [InlineData("""{ "items": [{ "path": "src/A", "dependencies": "src/B" }] }""", "items['src/A'].dependencies: expected a list of texts")]

@@ -75,10 +75,18 @@ public class DependencyProviderTests
     {
         var graph = CreateGraph(new()
         {
-            [APP] = """<Project><Import Project="..\..\Lib\build\Lib.targets" /><Import Project="Sdk.props" Sdk="X" /></Project>""",
+            [APP] = """
+                <Project>
+                  <Import Project="..\..\Lib\build\Lib.targets" />
+                  <Import Project="../../Lib/build/A.props; ../../Lib/build/B%3B.props" />
+                  <Import Project="Sdk.props" Sdk="X" />
+                </Project>
+                """,
         });
 
         graph.GetUsersOfFile("src/A/Lib/build/Lib.targets").ShouldBe([APP]);
+        graph.GetUsersOfFile("src/A/Lib/build/A.props").ShouldBe([APP]);
+        graph.GetUsersOfFile("src/A/Lib/build/B;.props").ShouldBe([APP]);
     }
 
     [Fact]

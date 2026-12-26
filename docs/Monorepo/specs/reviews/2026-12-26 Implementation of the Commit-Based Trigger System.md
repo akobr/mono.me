@@ -76,7 +76,7 @@ As planned. The guide also has a section "Limits", with the ones that only a rea
 
 ### 12. Tests
 
-`42.Monorepo.Cli.UnitTests` has 462 tests, in the folders of the code. They cover what the plan lists, with one difference: there is no golden file of a fixture repository. `TriggerPlanServiceTests` makes the whole plan of a temporary git repository instead and compares its parts, which says more when it fails.
+`42.Monorepo.Cli.UnitTests` has 464 tests, in the folders of the code. They cover what the plan lists, with one difference: there is no golden file of a fixture repository. `TriggerPlanServiceTests` makes the whole plan of a temporary git repository instead and compares its parts, which says more when it fails.
 
 Three groups are more than the plan asked for: `TriggerCommandTests` run the two commands with their exit codes, `ProgramTests` start the real tool with a broken `mrepo.json`, and `ItemOptionsProviderTests` cover the normalised paths.
 
@@ -84,8 +84,8 @@ Three groups are more than the plan asked for: `TriggerCommandTests` run the two
 
 | Check | Result |
 |---|---|
-| Unit tests on Windows | 462 tests: 459 passed, 3 skipped (they need a POSIX shell), 0 failed |
-| Unit tests in a Linux container (.NET SDK 10), started by `mrepo trigger run` | 456 tests: 455 passed, 1 skipped (it needs `cmd`), 0 failed |
+| Unit tests on Windows | 464 tests: 461 passed, 3 skipped (they need a POSIX shell), 0 failed |
+| Unit tests in a Linux container (.NET SDK 10), started by `mrepo trigger run` | 458 tests: 457 passed, 1 skipped (it needs `cmd`), 0 failed |
 | The jobs of the workflow simulated in that container: the merge commit of a pull request, the real steps of the action, the tool packed from the commit | `verify src/Monorepo` is planned and runs; an event that is not in the plan is refused with 2 |
 | A changed file in each of the 102 projects of this repository, compared with the graph that MSBuild evaluates | 101 equal. The other one, `sdk.typescript`, also reaches the two npm packages that use it, which MSBuild does not know |
 | The last 60 commits of `main`, compared with the path filters of 8 workflows | No build is lost without a good reason. 4 times only the workflow would start, because its filter names more than its tests use. 4 times only the plan would start, because `Directory.Packages.props` also reaches npm items (phase 5) |
@@ -108,6 +108,7 @@ Independent reviewers read the branch three times, and others tried to refute ea
 | 6, of the fixes for both | 11 | 11 | The wording of a note and of the guide, scripts that are no text, two more names of a branch |
 | 7, by CodeRabbit, of those fixes | 6 | 6 | Rare input: the words `using namespace` in a text, a script defined twice, `%E9` in a path, a branch with the name `0` |
 | 8, of the fixes for them | 2 | 2 | A pattern of the schema that refused letters outside of ASCII, a sentence of the guide |
+| 9, by CodeRabbit, of the whole branch | 3 | 3 | An import of several files in one text, an item without a path, an empty list of secrets in the schema |
 
 None of the findings was of high severity. The confirmed ones are fixed, except for these:
 
