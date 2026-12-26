@@ -144,3 +144,48 @@ test('a file of no recording is refused', async ({ page, publicPage }) => {
   await page.locator('#files').setInputFiles([{ name: 'notes.log.json', mimeType: 'application/json', buffer: Buffer.from('{}') }])
   await expect(page.getByRole('alert')).toContainText('None of the files is part of a recording')
 })
+
+test('the keys work while a checkbox or a button has the focus, which keeps its Space', async ({ page, publicPage, video }) => {
+  await page.goto(publicPage)
+  await page.locator('#files').setInputFiles(uploadOf(await recording(video)))
+  await page.getByLabel('Actions in the steps').click()
+  await page.keyboard.press('n')
+  await expect(current(page)).toHaveText('Open the machines')
+  await page.keyboard.press('Space')
+  await expect(page.getByLabel('Actions in the steps')).not.toBeChecked()
+  expect(await page.locator('#video').evaluate(node => node.paused)).toBe(true)
+
+  await page.locator('#speed').focus()
+  await page.keyboard.press('n')
+  await expect(current(page)).toHaveText('Open the machines')
+})
+
+test('the speed stays when another recording opens', async ({ page, publicPage, video }) => {
+  const player = page.locator('#video')
+  await page.goto(publicPage)
+  await page.locator('#files').setInputFiles(uploadOf(await recording(video)))
+  await page.locator('#speed').selectOption('2')
+  await expect.poll(() => player.evaluate(node => node.playbackRate)).toBe(2)
+
+  await page.locator('#files').setInputFiles(uploadOf(await recording(video, { timeline: { caseTitle: 'Another case' } })))
+  await expect(page.locator('#title')).toHaveText('Another case')
+  await expect.poll(() => player.evaluate(node => node.readyState)).toBeGreaterThan(0)
+  expect(await player.evaluate(node => node.playbackRate)).toBe(2)
+  await expect(page.locator('#speed')).toHaveValue('2')
+})
+
+test('the review names a case of repository mode by its own id', async ({ page, publicPage }) => {
+  const timeline = timelineOf({ steps, caseId: 'SCH-TYP-06', system: 'Repository' })
+  const review = {
+    schema: '42.ui-automation.review.v1',
+    cases: [{ id: 'SCH-TYP-06', title: 'A type is restored', verdict: 'covered', steps: [{ number: 2, action: 'Create a machine', verdict: 'covered' }] }],
+  }
+  await page.goto(publicPage)
+  await page.locator('#files').setInputFiles(uploadOf(filesOf({ caseId: 'SCH-TYP-06', commit: '3e91e25', timeline, review })))
+  await page.getByRole('tab', { name: 'Review' }).click()
+  await expect(page.locator('#review h3')).toContainText('SCH-TYP-06 · A type is restored')
+  await expect(page.locator('#review h3')).not.toContainText('TC-')
+  await page.locator('#review').getByRole('button', { name: /^Step 2/ }).click()
+  await page.getByRole('tab', { name: 'Steps' }).click()
+  await expect(current(page)).toHaveText('Create a machine')
+})

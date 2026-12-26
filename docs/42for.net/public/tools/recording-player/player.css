@@ -246,6 +246,32 @@ main {
   margin-bottom: 1rem;
 }
 
+.heading .actions {
+  margin: 0.6rem 0 0;
+}
+
+.copied {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* What a link names that cannot be opened here */
+.linked {
+  border-style: solid;
+}
+
+.linked pre {
+  background: var(--bg-mute);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  padding: 0.5rem 0.75rem;
+}
+
+.linked a.button {
+  display: inline-block;
+  text-decoration: none;
+}
+
 .subtitle {
   color: var(--muted);
   font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
@@ -418,10 +444,14 @@ video::cue {
 }
 
 .steps {
+  padding-right: 0.25rem;
+  position: relative;
+}
+
+.steps ol {
   list-style: none;
   margin: 0;
-  padding: 0 0.25rem 0 0;
-  position: relative;
+  padding: 0;
 }
 
 .step {
@@ -554,8 +584,8 @@ video::cue {
   color: var(--muted);
 }
 
-.steps:not(.with-actions) .event.action.passed,
-.steps.with-actions .action-count {
+.steps ol:not(.with-actions) .event.action.passed,
+.steps .with-actions .action-count {
   display: none;
 }
 

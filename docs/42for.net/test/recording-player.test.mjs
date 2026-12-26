@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { afterEach, describe, it } from 'node:test'
 import {
   caseLabel,
+  caseNameOf,
   chaptersOf,
   classify,
   countsText,
@@ -13,7 +14,9 @@ import {
   groupFiles,
   humanize,
   linksOf,
+  missingOf,
   modelOf,
+  newestOf,
   parseVtt,
   partsOf,
   rawPathOf,
@@ -23,6 +26,8 @@ import {
   readTimeline,
   reviewOf,
   rowAt,
+  setKeyOf,
+  setLabel,
   sourceOf,
   srtToVtt,
   stepsOf,
@@ -107,6 +112,40 @@ describe('classify and groupFiles', () => {
     assert.deepEqual(sets.map(set => set.base), ['B/recording', 'A/recording'])
     assert.equal(sets[0].timeline, undefined)
     assert.equal(sets[1].video, undefined)
+  })
+
+  it('never joins the files of two published sets', () => {
+    const mixed = ['case-2-20261203-6eeca7d.timeline.json', 'case-2-20261224-3e91e25.webm']
+    assert.deepEqual(groupFiles(mixed.map(name => ({ name }))).map(set => [set.base, partsOf(set)]), [['case-2-20261224-3e91e25', 'video'], ['case-2-20261203-6eeca7d', 'timeline']])
+    // A second download of a file is still the file, and a renamed one belongs to the only set there is.
+    assert.equal(groupFiles([{ name: 'case-2-20261203-6eeca7d (1).webm' }, { name: 'case-2-20261203-6eeca7d.timeline.json' }]).length, 1)
+    assert.equal(groupFiles([{ name: 'renamed.webm' }, { name: 'case-2-20261203-6eeca7d.timeline.json' }]).length, 1)
+  })
+
+  it('tells what a listed set lacks, and opens the newest whole one', () => {
+    const listed = (base, ...suffixes) => ({ base, files: suffixes.map(suffix => ({ name: `${base}.${suffix}` })) })
+    const whole = listed('case-2-20261203-6eeca7d', 'webm', 'timeline.json', 'output.json')
+    const old = listed('case-2-20261202-1111111', 'webm', 'timeline.json')
+    const uploading = listed('case-2-20261224-3e91e25', 'timeline.json')
+    assert.deepEqual([whole, old, uploading].map(missingOf), [[], ['no models'], ['no video', 'no models']])
+    assert.equal(newestOf([uploading, whole, old]), whole)
+    assert.equal(newestOf([uploading]), uploading)
+    assert.equal(newestOf([]), null)
+  })
+
+  it('names a set by its day, commit and variant', () => {
+    assert.equal(setKeyOf('case-2-20261203-6eeca7d'), '20261203-6eeca7d')
+    assert.equal(setKeyOf('case-SCH-TYP-06-20261219-3a6b6db-two_words'), '20261219-3a6b6db-two_words')
+    assert.equal(setKeyOf('A/recording'), null)
+    assert.equal(setLabel({ date: '2026-12-19', commit: '3a6b6db', variant: 'two-words' }), '2026-12-19 · 3a6b6db · two-words')
+  })
+
+  it('names a case as its timeline does', () => {
+    const timeline = { test: { cases: [{ id: '491', system: 'Repository' }, { id: '12' }] } }
+    assert.equal(caseNameOf(timeline, '491'), '491')
+    assert.equal(caseNameOf(timeline, '12'), 'TC-12')
+    assert.equal(caseNameOf(null, '12'), 'TC-12')
+    assert.equal(caseNameOf(null, 'SCH-TYP-06'), 'SCH-TYP-06')
   })
 })
 
