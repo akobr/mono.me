@@ -75,7 +75,7 @@ The source starts [deferred](configuration-provider.md#deferred-startup): the AP
 
 1. `Build()` reads nothing. Until the first read, the API serves the values of its other sources.
 2. When the host has started (the worker is connected to the Functions host, and `ValidateOnStart` has run), `AddStorytellerConfiguration()` starts the first read. A lone instance answers its own read: the Functions host holds the request until the worker serves it. The provider tries each attempt for 5 s, three times again within `ReadTimeout`, and the polls [about 15, 30 and 60 seconds](configuration-provider.md#after-a-failed-read) after its failure cover a slower start.
-3. Then it polls every `RefreshInterval`. A changed document reaches `IOptionsMonitor` at once; a failed read keeps what is applied, logs a warning and is tried again sooner.
+3. Then it polls every `RefreshInterval`. A changed document reaches `IOptionsMonitor` at once; a failed read keeps what is applied and logs a warning, and a temporary failure is tried again [sooner](configuration-provider.md#after-a-failed-read).
 
 ### Credentials
 

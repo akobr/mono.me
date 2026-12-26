@@ -114,6 +114,9 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
         Failed,
         NotLoaded,
         Stopped,
+
+        // A poll that came due while another run got a Retry-After: it read nothing, and the timer waits for the rest.
+        Postponed,
     }
 
     public string ActiveKey => Snapshot.Identity.Key;
@@ -940,6 +943,12 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
                     if (!_isLoaded)
                     {
                         return new RunResult(RunState.NotLoaded);
+                    }
+
+                    // A poll (neither a switch nor a refresh that was asked for) that waited here for the run that got it.
+                    if (target is null && queued is null && _settings.RetryAfterPause.Remaining > TimeSpan.Zero)
+                    {
+                        return new RunResult(RunState.Postponed);
                     }
 
                     previous = _snapshot;

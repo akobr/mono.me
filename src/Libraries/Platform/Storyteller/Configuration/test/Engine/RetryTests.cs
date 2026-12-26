@@ -172,7 +172,8 @@ public sealed class RetryTests : IDisposable
         _fixture.RespondDocument("one", EngineFixture.Tag(1));
         var (_, engine) = _fixture.Build(options =>
         {
-            options.ReadTimeout = TimeSpan.FromMilliseconds(200);
+            // Long enough for a startup on a loaded machine.
+            options.ReadTimeout = TimeSpan.FromSeconds(1);
             options.Resilience = new StorytellerResilienceOptions { MaxRetryAttempts = 1, MinimumThroughput = 1000 };
         });
         _fixture.Http.Otherwise = (_, _) => Task.FromResult(StubHttpHandler.Response(HttpStatusCode.TooManyRequests, null, ("Retry-After", "40")));
@@ -193,6 +194,34 @@ public sealed class RetryTests : IDisposable
         (await engine.TryRefreshAsync()).ShouldBeTrue();
 
         await ShouldReadNextAfterAsync(engine, TimeSpan.FromSeconds(200));
+    }
+
+    // The poll came due while the refresh was on its way, and the refresh got the header.
+    [Fact]
+    public async Task APollThatWaitedForARefresh_KeepsToTheRetryAfterOfThatRefresh()
+    {
+        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _fixture.RespondDocument("one", EngineFixture.Tag(1));
+        var (_, engine) = _fixture.Build();
+        _fixture.Http.Respond((_, _) =>
+        {
+            sent.SetResult();
+            return answer.Task;
+        });
+        _fixture.Http.Otherwise = (_, _) => Task.FromResult(EngineFixture.NotModified(EngineFixture.Tag(1)));
+        var refresh = engine.TryRefreshAsync();
+        await sent.Task.WaitAsync(EngineFixture.Patience, TestContext.Current.CancellationToken);
+        _fixture.Time.Advance(Normal);
+        var poll = engine.TimerRun;
+        poll.IsCompleted.ShouldBeFalse();
+
+        answer.SetResult(StubHttpHandler.Response(HttpStatusCode.TooManyRequests, null, ("Retry-After", "300")));
+
+        (await refresh).ShouldBeFalse();
+        await poll.WaitAsync(EngineFixture.Patience, TestContext.Current.CancellationToken);
+        _fixture.Http.Requests.Count.ShouldBe(2);
+        await ShouldReadNextAfterAsync(engine, TimeSpan.FromSeconds(300));
     }
 
     public void Dispose()

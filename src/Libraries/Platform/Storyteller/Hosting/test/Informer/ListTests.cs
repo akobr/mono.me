@@ -182,29 +182,26 @@ public sealed class ListTests : IDisposable
         exception.IsTransient.ShouldBe(isTransient);
     }
 
-    [Fact]
-    public async Task AStopWhileOneListPagesOn_AfterTheOtherFailed_EndsWithOperationCanceledException()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AListThatFailsAsTheStopComes_EndsWithOperationCanceledException(bool isUsages)
     {
-        var usagesAsked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pages.Pages = (list, _) => list == AnnotationList.Executions
-            ? throw new StorytellerConfigurationException("The executions did not come.", "@acme.billing.default.rst.invoicing", 503, null, true)
-            : ScriptedPages.Page(null);
-        _pages.BeforePage = async (list, _, cancellationToken) =>
-        {
-            if (list == AnnotationList.Usages)
-            {
-                usagesAsked.TrySetResult();
-                await Task.Delay(Timeout.Infinite, cancellationToken);
-            }
-        };
+        var failing = isUsages ? AnnotationList.Usages : AnnotationList.Executions;
         using var cancellation = new CancellationTokenSource();
-        var reading = ReadAllAsync(Source(Interval), cancellation.Token);
+        _pages.Pages = (list, _) =>
+        {
+            if (list != failing)
+            {
+                return ScriptedPages.Page(null);
+            }
 
-        await usagesAsked.Task.WaitAsync(HostingFixture.Patience);
-        await cancellation.CancelAsync();
+            cancellation.Cancel();
+            throw new StorytellerConfigurationException("The list did not come.", "@acme.billing.default.rst.invoicing", 503, null, true);
+        };
 
         // Shouldly makes its own exception of a cancelled task; awaiting it throws the one the enumeration threw.
-        var exception = await Record.ExceptionAsync(() => reading);
+        var exception = await Record.ExceptionAsync(() => ReadAllAsync(Source(Interval), cancellation.Token));
         exception.ShouldBeOfType<OperationCanceledException>().InnerException.ShouldBeOfType<StorytellerConfigurationException>().StatusCode.ShouldBe(503);
     }
 

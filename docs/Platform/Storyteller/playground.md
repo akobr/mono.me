@@ -71,7 +71,7 @@ dotnet run --project src/Platform/Storyteller/Playground/DotNet.SimpleConfigurat
 dotnet run --project src/Platform/Storyteller/Playground/DotNet.SimpleExecutor/src -- units-of-execution --context production --format env
 ```
 
-`STORYTELLER_REFRESH_INTERVAL=1s` makes `DotNet.SimpleConfiguration` react at once; the default is 2 minutes, too slow to watch. Both are for a demo only: a real application leaves the variable out. The tests of both projects run against a small fake of the API, and need no platform.
+`STORYTELLER_REFRESH_INTERVAL=1s` makes `DotNet.SimpleConfiguration` react at once; the default is 2 minutes, too slow to watch. This 1 s, and the 10 s that the AppHost sets, are for a demo only: a real application leaves the variable out and keeps the default. The tests of both projects run against a small fake of the API, and need no platform.
 
 ## `DotNet.SimpleConfiguration`
 

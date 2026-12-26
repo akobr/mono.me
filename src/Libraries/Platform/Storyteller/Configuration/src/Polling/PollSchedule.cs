@@ -44,9 +44,6 @@ internal sealed class PollSchedule
         _nextRandom = nextRandom;
     }
 
-    // Whether the last run failed for a reason that may be over soon.
-    public bool IsFailing => _failingSince is not null;
-
     // The outcome of a run. isTransientFailure: it failed for a reason that may be over soon. Only that is worth an earlier
     // try: a wrong key, a refused credential or a document that does not bind gets the same answer again, so it ends the
     // retries as a success does.
@@ -73,7 +70,27 @@ internal sealed class PollSchedule
             delay = Min(delay, Scale(wait, lengthening));
         }
 
-        return pause > TimeSpan.Zero ? Max(delay, Scale(pause, lengthening)) : delay;
+        return pause > TimeSpan.Zero ? Max(delay, Outlast(pause, lengthening)) : delay;
+    }
+
+    // Waits for the next poll of a loop. findPause: what is left of a Retry-After; asked again when the wait is over, as
+    // another read of the application may have got one meanwhile. Throws OperationCanceledException.
+    public async Task DelayAsync(Func<TimeSpan> findPause, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(findPause);
+
+        await Task.Delay(NextDelay(findPause()), _timeProvider, cancellationToken).ConfigureAwait(false);
+
+        while (findPause() is var pause && pause > TimeSpan.Zero)
+        {
+            await Task.Delay(Outlast(pause, 1 + (0.1 * _nextRandom())), _timeProvider, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // In whole milliseconds, rounded up: a timer cuts the rest off, and would fire before the end of the pause.
+    private static TimeSpan Outlast(TimeSpan pause, double lengthening)
+    {
+        return TimeSpan.FromMilliseconds(Math.Ceiling(Scale(pause, lengthening).TotalMilliseconds));
     }
 
     // Capped at the longest due time of a system timer: a throw here would end a loop, or come after a committed startup.

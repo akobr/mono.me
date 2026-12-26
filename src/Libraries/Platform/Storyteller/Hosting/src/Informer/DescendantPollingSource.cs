@@ -85,7 +85,7 @@ internal sealed class DescendantPollingSource
             }
 
             schedule.Record(poll.Failures.HasTransient);
-            await Task.Delay(schedule.NextDelay(_pages.RetryAfter), _timeProvider, cancellationToken).ConfigureAwait(false);
+            await schedule.DelayAsync(() => _pages.RetryAfter, cancellationToken).ConfigureAwait(false);
         }
     }
 

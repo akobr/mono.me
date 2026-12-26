@@ -14,9 +14,6 @@ internal sealed class ScriptedPages : IAnnotationPages
     // The page of a list at a token (null: the first); throws as a failed page does.
     public Func<AnnotationList, string?, AnnotationPage> Pages { get; set; } = (_, _) => new AnnotationPage([], null);
 
-    // Awaited before a page is answered, with the read's token; null: none.
-    public Func<AnnotationList, string?, CancellationToken, Task>? BeforePage { get; set; }
-
     // Run before a point read is answered; throws as a failed read does. Null: none.
     public Action<FullKey>? BeforeRead { get; set; }
 
@@ -61,19 +58,14 @@ internal sealed class ScriptedPages : IAnnotationPages
         return JObject.Parse(json).ToObject<Annotation>()!;
     }
 
-    public async Task<AnnotationPage> ReadPageAsync(FullKey responsibility, AnnotationList list, string? continuationToken, CancellationToken cancellationToken)
+    public Task<AnnotationPage> ReadPageAsync(FullKey responsibility, AnnotationList list, string? continuationToken, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
             _pages.Add((list, continuationToken));
         }
 
-        if (BeforePage is { } before)
-        {
-            await before(list, continuationToken, cancellationToken);
-        }
-
-        return Pages(list, continuationToken);
+        return Task.FromResult(Pages(list, continuationToken));
     }
 
     // The subscriptions' informer reads no descendants of other lists.

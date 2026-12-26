@@ -100,11 +100,9 @@ public sealed class PollScheduleTests
         Fail(schedule);
         Advance(300);
         Fail(schedule).ShouldBe(TimeSpan.FromSeconds(108));
-        schedule.IsFailing.ShouldBeTrue();
 
         schedule.Record(isTransientFailure: false);
 
-        schedule.IsFailing.ShouldBeFalse();
         Next(schedule).ShouldBe(TimeSpan.FromSeconds(108));
         Advance(300);
         Fail(schedule).ShouldBe(TimeSpan.FromSeconds(15));
@@ -153,6 +151,33 @@ public sealed class PollScheduleTests
         schedule.Record(isFailing);
 
         schedule.NextDelay(TimeSpan.FromSeconds(pause)).TotalSeconds.ShouldBe(seconds, 0.001);
+    }
+
+    // A timer cuts off what is below a millisecond.
+    [Fact]
+    public void ARetryAfter_IsRoundedUpToAWholeMillisecond()
+    {
+        _random = 0;
+
+        Schedule().NextDelay(TimeSpan.FromSeconds(300) + TimeSpan.FromTicks(1)).ShouldBe(TimeSpan.FromMilliseconds(300_001));
+    }
+
+    // Another read of the application got it after the wait had begun.
+    [Fact]
+    public async Task TheWait_LastsUntilTheEndOfARetryAfterThatCameMeanwhile()
+    {
+        _random = 0;
+        var end = _time.GetUtcNow();
+        var wait = Schedule().DelayAsync(() => end - _time.GetUtcNow(), TestContext.Current.CancellationToken);
+        end += TimeSpan.FromSeconds(300);
+
+        Advance(108);
+        wait.IsCompleted.ShouldBeFalse();
+        Advance(191.999);
+        wait.IsCompleted.ShouldBeFalse();
+        Advance(0.001);
+
+        await wait.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
     }
 
     [Theory]
