@@ -168,6 +168,20 @@
       ]
     },
     {
+      "name": "secrets withheld for another reason, federated machines only, fail loudly too",
+      "read": "resolved",
+      "start": {
+        "response": { "status": 200, "headers": { "ETag": "W/\"r.0000000000000000000001\"", "Cache-Control": "private, no-cache" }, "json": { "AnnotationKey": "sbt.northwind", "Version": 3, "Content": { "App": { "Name": "one", "Port": 80 } }, "Modified": { "At": "2026-10-19T08:30:00Z", "By": { "Kind": "Account", "Id": "user_1" } }, "Hash": "a1b2c3d3" } },
+        "keys": { "App:Name": "one", "App:Port": "80" }
+      },
+      "steps": [
+        {
+          "response": { "status": 200, "headers": { "ETag": "W/\"r.0000000000000000000002\"", "Cache-Control": "private, no-cache", "X-2S-Secrets-Withheld": "federation-required" }, "json": { "AnnotationKey": "sbt.northwind", "Version": 4, "Content": { "App": { "Name": "two", "Port": 80 } }, "Modified": { "At": "2026-10-19T08:30:00Z", "By": { "Kind": "Account", "Id": "user_1" } }, "Hash": "a1b2c3d4" } },
+          "expect": { "refreshed": false, "keys": { "App:Name": "one", "App:Port": "80" }, "notifications": 0, "ifNoneMatch": "W/\"r.0000000000000000000001\"", "error": { "status": 200, "errorCode": null, "transient": false } }
+        }
+      ]
+    },
+    {
       "name": "an effective read does not check withheld secrets",
       "read": "effective",
       "start": {

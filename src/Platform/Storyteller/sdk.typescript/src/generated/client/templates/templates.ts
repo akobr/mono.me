@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.80.62243
+ * OpenAPI spec version: 0.10.82.46448
  */
 import type {
   ConfigurationTemplate,

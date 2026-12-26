@@ -24,8 +24,14 @@
     {
       "name": "403 MtlsRequired is definitive and keeps its code",
       "read": "resolved",
-      "response": { "status": 403, "json": { "Message": "Secret values are delivered to machines only over mTLS in this project.", "ErrorCode": "MtlsRequired" } },
+      "response": { "status": 403, "json": { "Message": "This project gives its secrets only to machines that present a certificate (mTLS).", "ErrorCode": "MtlsRequired" } },
       "error": { "status": 403, "errorCode": "MtlsRequired", "transient": false }
+    },
+    {
+      "name": "403 FederationRequired is definitive and keeps its code",
+      "read": "resolved",
+      "response": { "status": 403, "json": { "Message": "This project gives its secrets only to federated machines.", "ErrorCode": "FederationRequired" } },
+      "error": { "status": 403, "errorCode": "FederationRequired", "transient": false }
     },
     {
       "name": "404 without a body is definitive",

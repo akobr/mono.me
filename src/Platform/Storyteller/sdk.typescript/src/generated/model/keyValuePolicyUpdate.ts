@@ -3,16 +3,18 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.80.62243
+ * OpenAPI spec version: 0.10.82.46448
  */
 import type { ByokSettingsUpdate } from "./byokSettingsUpdate";
 import type { KeyValuePolicyUpdateAllowedProtectionsItem } from "./keyValuePolicyUpdateAllowedProtectionsItem";
 import type { KeyValuePolicyUpdateDefaultSecretProtection } from "./keyValuePolicyUpdateDefaultSecretProtection";
+import type { KeyValuePolicyUpdateSecretDeliveryKindsItem } from "./keyValuePolicyUpdateSecretDeliveryKindsItem";
 
 export interface KeyValuePolicyUpdate {
   AllowedProtections?: KeyValuePolicyUpdateAllowedProtectionsItem[];
   /** @nullable */
   DefaultSecretProtection?: KeyValuePolicyUpdateDefaultSecretProtection;
+  SecretDeliveryKinds?: KeyValuePolicyUpdateSecretDeliveryKindsItem[];
   /** @nullable */
   RequireMtlsForSecretDelivery?: boolean | null;
   /** @nullable */
