@@ -48,6 +48,43 @@ const ArtifactNames = {
 // A second download of a file gets " (1)" before its extension.
 const DownloadCopy = / \(\d+\)(?=\.[^.]+$)/
 
+// A case id that can name a set (RecordingSetName): letters, digits, '.', '_' and '-', starting and ending with a letter
+// or a digit, e.g. 181 or SCH-TYP-06.
+export const CaseId = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/
+
+// A set's file: case-<id>-<yyyyMMdd>-<commit7>, -<variant> for a set of a variant of a data-driven test, and its suffix
+// (RecordingSetName). The id runs up to the last -<date>-<commit> before the variant or the suffix, so it may contain
+// '-': case-SCH-TYP-06-20261219-3a6b6db.timeline.json is the timeline of SCH-TYP-06. The commit is at most 7 letters,
+// digits and '_'; the variant is its $name with each '-' written as '_', case-491-20261219-3a6b6db-two_words.webm.
+// Groups: 1 the base name, 2 the case id, 3 the day, 4 the commit, 5 the variant, 6 the suffix.
+export const SetFile = /^(case-([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)-(\d{8})-([A-Za-z0-9_]{1,7})(?:-([A-Za-z0-9_]+))?)\.(.+)$/
+
+// The parts of a set's file name ({ base, caseId, date: "yyyy-MM-dd", commit, variant, suffix }; variant the $name with
+// '-' again, null without one), or null for another name, such as one whose date is no real day.
+export function setFileOf(name) {
+  const match = SetFile.exec(String(name ?? ''))
+  if (!match) {
+    return null
+  }
+
+  const [, base, caseId, digits, commit, variant, suffix] = match
+  const date = `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`
+  return isDay(date) ? { base, caseId, date, commit, variant: variant?.replaceAll('_', '-') ?? null, suffix } : null
+}
+
+// Whether yyyy-MM-dd is a real day: 2026-02-30 would be read as 2026-03-02.
+function isDay(date) {
+  const read = new Date(`${date}T00:00:00Z`)
+  return !Number.isNaN(read.getTime()) && read.toISOString().startsWith(date)
+}
+
+// The name of a set without its case, as links write it: "20261224-3e91e25", "20261224-3e91e25-two_words". Null for the
+// base of no published set, such as "recording" of a run's artifacts.
+export function setKeyOf(base) {
+  const set = setFileOf(`${base}.webm`)
+  return set ? set.base.slice(`case-${set.caseId}-`.length) : null
+}
+
 // The kind and the base name of a file of a recording set, or null for a file of no set. "case-2-20261203-6eeca7d.webm"
 // is the video of the set "case-2-20261203-6eeca7d", "case-SCH-TYP-06-20261219-3a6b6db.webm" (a store's, whose case id
 // may contain '-') of the set "case-SCH-TYP-06-20261219-3a6b6db"; "recording.webm" of a run's artifacts is the video of
@@ -71,7 +108,8 @@ export function classify(name, folder = '') {
 
 // The recording sets in the given files ({ name, folder? } and anything else, kept as the set's parts), newest name
 // first. Files of one folder and of one kind each, whatever their names, are one set: the viewer dropped one recording.
-// Files of separate folders stay separate sets.
+// Files of separate folders stay separate sets, and so do those that name two different published sets: the timeline of
+// one recording never goes with the video of another.
 export function groupFiles(files) {
   const sets = new Map()
   const known = []
@@ -92,7 +130,8 @@ export function groupFiles(files) {
 
   if (sets.size > 1) {
     const kinds = known.map(item => item.kind)
-    if (new Set(kinds).size === kinds.length && new Set(known.map(item => item.folder)).size === 1) {
+    const named = known.map(item => setFileOf(item.file.name.replace(DownloadCopy, ''))?.base).filter(Boolean)
+    if (new Set(kinds).size === kinds.length && new Set(known.map(item => item.folder)).size === 1 && new Set(named).size <= 1) {
       const merged = { base: (known.find(item => item.kind === 'video') ?? known[0]).base }
       for (const item of known) {
         merged[item.kind] = item.file
@@ -113,6 +152,22 @@ export function groupFiles(files) {
 export function partsOf(set) {
   return ['video', 'captions', 'srt', 'chapters', 'timeline', 'input', 'output', 'review', 'log'].filter(kind => set[kind]).join(', ')
 }
+
+// What a listed set ({ files: [{ name }] }) lacks, in words: without a video or a timeline it is no whole recording, and
+// without models its steps' output cannot be compared.
+export function missingOf(set) {
+  const kinds = new Set(set.files.map(file => classify(file.name)?.kind))
+  return [['video', 'no video'], ['timeline', 'no steps'], ['output', 'no models']].filter(([kind]) => !kinds.has(kind)).map(([, words]) => words)
+}
+
+// Whether a listed set can be watched with its steps.
+export const isComplete = set => !missingOf(set).some(words => words !== 'no models')
+
+// The set to open for a link that names none: the newest whole one, else the newest. The sets come newest first.
+export const newestOf = sets => sets.find(isComplete) ?? sets[0] ?? null
+
+// A listed set in words: its day, commit and variant.
+export const setLabel = set => [set.date, set.commit, set.variant].filter(Boolean).join(' · ')
 
 // An SRT file as WebVTT: the header, and a dot before the milliseconds.
 export function srtToVtt(text) {
@@ -514,6 +569,12 @@ export function sourceOf(answer) {
 // A case as its source names it: TC-12 in Testiny, the id itself in a store, such as SCH-TYP-06.
 export function caseLabel(source, id) {
   return source?.store ? String(id) : `TC-${id}`
+}
+
+// A case of a recording as its timeline names it (linksOf), else a number as Testiny's TC-12 and any other id as it is.
+export function caseNameOf(timeline, id) {
+  const named = timeline ? linksOf(timeline).cases.find(item => item.label === String(id) || item.label === `TC-${id}`) : null
+  return named?.label ?? (/^\d+$/.test(String(id)) ? `TC-${id}` : String(id))
 }
 
 // The helper's path of a file of a listed set: a blob of Testiny ({ id, blobId }), or a file of the case in a store

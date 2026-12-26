@@ -22,6 +22,14 @@
 
   <main id="main">
     <section id="empty" class="empty" aria-labelledby="empty-title">
+      <!-- What the page's address names, when it cannot be opened here (player.js). -->
+      <div id="linked" class="drop linked" role="status" hidden>
+        <h2 id="linked-title"></h2>
+        <p id="linked-text"></p>
+        <pre id="linked-help"><code id="linked-command"></code></pre>
+        <a id="linked-open" class="button primary" href="#">Open the link on this computer</a>
+      </div>
+
       <div class="drop">
         <h1 id="empty-title">Watch a test recording</h1>
         <p>Drop the files of one recording here, or choose them together. These are the files of a set, on its Testiny case or in a recording store, which share a name such as <code>case-2-20261203-6eeca7d</code> or <code>case-SCH-TYP-06-20261219-3a6b6db</code>:</p>
@@ -69,6 +77,10 @@
         <h1 id="title"></h1>
         <p id="subtitle" class="subtitle"></p>
         <p id="chips" class="chips"></p>
+        <p class="actions">
+          <button type="button" id="copy-link" class="button" hidden>Copy link</button>
+          <span id="copied" class="copied" role="status"></span>
+        </p>
       </div>
       <p id="notice" class="notice" role="status" hidden></p>
 
@@ -100,7 +112,9 @@
             <button type="button" id="tab-model" class="tab" role="tab" aria-selected="false" aria-controls="model" hidden>Model</button>
             <button type="button" id="tab-log" class="tab" role="tab" aria-selected="false" aria-controls="log" hidden>Log</button>
           </div>
-          <ol id="steps" class="steps" role="tabpanel" aria-labelledby="tab-steps"></ol>
+          <div id="steps" class="steps" role="tabpanel" aria-labelledby="tab-steps">
+            <ol id="step-list"></ol>
+          </div>
           <div id="review" class="review" role="tabpanel" aria-labelledby="tab-review" tabindex="0" hidden></div>
           <div id="model" class="model" role="tabpanel" aria-labelledby="tab-model" tabindex="0" hidden></div>
           <pre id="log" class="log" role="tabpanel" aria-labelledby="tab-log" tabindex="0" hidden></pre>

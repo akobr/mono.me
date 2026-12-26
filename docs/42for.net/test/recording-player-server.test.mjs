@@ -13,7 +13,6 @@ import {
   azureCliToken,
   blobStore,
   caseIdOf,
-  completeSetsOf,
   containerOf,
   createHelper,
   everyPage,
@@ -34,6 +33,7 @@ import {
   storeCases,
   storeFileOf,
   storeOf,
+  storeSetsOf,
   userSecrets,
   withLocalConnect,
 } from '../tools/recording-player-server.mjs'
@@ -136,7 +136,7 @@ describe('the names of recording sets', () => {
       ['case-12-20261219-3a6b6db-type', 'type', 2],
     ])
     assert.equal(found[2].title, 'Recording 2026-12-19 3a6b6db (type)')
-    const listed = completeSetsOf('12', names.map((name, index) => ({ name, size: 1, lastModified: index })))
+    const listed = storeSetsOf('12', names.map((name, index) => ({ name, size: 1, lastModified: index })))
     assert.deepEqual(listed.map(set => [set.variant, set.files.length]), [[null, 1], ['two-words', 2], ['type', 2]])
   })
 
@@ -160,8 +160,8 @@ describe('the names of recording sets', () => {
     assert.equal(storeFileOf('case-SCH-TYP-06-20261219-3a6b6db.web m', 'SCH-TYP-06'), null)
   })
 
-  it('lists the complete sets of a case only, newest first: by day, then by their newest file', () => {
-    const sets = completeSetsOf('SCH-TYP-06', [
+  it('lists every set of a case, newest first: by day, then by their newest file', () => {
+    const sets = storeSetsOf('SCH-TYP-06', [
       { name: 'case-SCH-TYP-06-20261218-1111111.webm', size: 1, lastModified: 50 },
       { name: 'case-SCH-TYP-06-20261219-2b2b2b2.webm', size: 2, lastModified: 10 },
       { name: 'case-SCH-TYP-06-20261219-3a6b6db.webm', size: 3, lastModified: 20 },
@@ -170,14 +170,14 @@ describe('the names of recording sets', () => {
       { name: 'case-SCH-TYP-07-20261221-5555555.webm', size: 6, lastModified: 99 },
       { name: 'notes.txt', size: 7, lastModified: 99 },
     ])
-    assert.deepEqual(sets.map(set => set.base), ['case-SCH-TYP-06-20261219-3a6b6db', 'case-SCH-TYP-06-20261219-2b2b2b2', 'case-SCH-TYP-06-20261218-1111111'])
-    assert.deepEqual(sets[0], {
+    assert.deepEqual(sets.map(set => set.base), ['case-SCH-TYP-06-20261220-4444444', 'case-SCH-TYP-06-20261219-3a6b6db', 'case-SCH-TYP-06-20261219-2b2b2b2', 'case-SCH-TYP-06-20261218-1111111'])
+    assert.deepEqual(sets[1], {
       base: 'case-SCH-TYP-06-20261219-3a6b6db',
       date: '2026-12-19',
       commit: '3a6b6db',
       variant: null,
       title: null,
-      files: [{ name: 'case-SCH-TYP-06-20261219-3a6b6db.timeline.json', size: 4 }, { name: 'case-SCH-TYP-06-20261219-3a6b6db.webm', size: 3 }],
+      files: [{ name: 'case-SCH-TYP-06-20261219-3a6b6db.timeline.json', size: 4, modified: 19 }, { name: 'case-SCH-TYP-06-20261219-3a6b6db.webm', size: 3, modified: 20 }],
     })
   })
 })
@@ -383,10 +383,10 @@ describe('the helper with a folder store', () => {
     assert.deepEqual(await storeCases(folderStore('missing', { cwd: directory }), ''), [])
   })
 
-  it('lists a case\'s complete sets, newest first, and opens their files', async () => {
-    const sets = completeSetsOf('SCH-TYP-06', await store.files('SCH-TYP-06'))
-    assert.deepEqual(sets.map(set => set.base), [setOf('SCH-TYP-06', '20261219', '3a6b6db'), setOf('SCH-TYP-06', '20261219', '2b2b2b2'), setOf('SCH-TYP-06', '20261218', '1111111')])
-    assert.deepEqual(sets[0].files.map(file => file.name), [
+  it('lists a case\'s sets, newest first, and opens their files', async () => {
+    const sets = storeSetsOf('SCH-TYP-06', await store.files('SCH-TYP-06'))
+    assert.deepEqual(sets.map(set => set.base), [setOf('SCH-TYP-06', '20261220', '4444444'), setOf('SCH-TYP-06', '20261219', '3a6b6db'), setOf('SCH-TYP-06', '20261219', '2b2b2b2'), setOf('SCH-TYP-06', '20261218', '1111111')])
+    assert.deepEqual(sets[1].files.map(file => file.name), [
       `${setOf('SCH-TYP-06', '20261219', '3a6b6db')}.timeline.json`,
       `${setOf('SCH-TYP-06', '20261219', '3a6b6db')}.vtt`,
       `${setOf('SCH-TYP-06', '20261219', '3a6b6db')}.webm`,
@@ -406,7 +406,7 @@ describe('the helper with a folder store', () => {
     assert.deepEqual((await get(port, '/store/cases?q=sch')).json.map(item => item.id), ['SCH-TYP-06', 'SCH-TYP-07'])
 
     const sets = (await get(port, '/store/sets?case=SCH-TYP-06')).json
-    assert.deepEqual(sets.map(set => `${set.date} ${set.commit} ${set.files.length}`), ['2026-12-19 3a6b6db 3', '2026-12-19 2b2b2b2 1', '2026-12-18 1111111 1'])
+    assert.deepEqual(sets.map(set => `${set.date} ${set.commit} ${set.files.length}`), ['2026-12-20 4444444 1', '2026-12-19 3a6b6db 3', '2026-12-19 2b2b2b2 1', '2026-12-18 1111111 1'])
     assert.deepEqual((await get(port, '/store/sets?case=NONE-01')).json, [])
 
     const video = await get(port, `/store/raw/SCH-TYP-06/${encodeURIComponent(`${setOf('SCH-TYP-06', '20261219', '3a6b6db')}.webm`)}`)
@@ -518,14 +518,15 @@ describe('the helper with an Azure Blob container', () => {
     await closing(blobService)
   })
 
-  it('reads the cases and the complete sets of the prefix with the SAS, every page', async () => {
+  it('reads the cases and the sets of the prefix with the SAS, every page', async () => {
     requests.length = 0
     const store = blobStore(containerUrl, { prefix: 'cli', sas: `?${sas}` })
     assert.deepEqual((await storeCases(store, '')).map(item => item.id), ['SCH-TYP-06', 'SCH-TYP-07'])
 
-    const sets = completeSetsOf('SCH-TYP-06', await store.files('SCH-TYP-06'))
-    assert.deepEqual(sets.map(set => set.base), [setOf('SCH-TYP-06', '20261219', '3a6b6db'), setOf('SCH-TYP-06', '20261218', '1111111')])
-    assert.deepEqual(sets[0].files, [{ name: `${setOf('SCH-TYP-06', '20261219', '3a6b6db')}.timeline.json`, size: 2 }, { name: `${setOf('SCH-TYP-06', '20261219', '3a6b6db')}.webm`, size: 12 }])
+    const sets = storeSetsOf('SCH-TYP-06', await store.files('SCH-TYP-06'))
+    assert.deepEqual(sets.map(set => set.base), [setOf('SCH-TYP-06', '20261220', '4444444'), setOf('SCH-TYP-06', '20261219', '3a6b6db'), setOf('SCH-TYP-06', '20261218', '1111111')])
+    assert.deepEqual(sets[1].files.map(({ name, size }) => ({ name, size })), [{ name: `${setOf('SCH-TYP-06', '20261219', '3a6b6db')}.timeline.json`, size: 2 }, { name: `${setOf('SCH-TYP-06', '20261219', '3a6b6db')}.webm`, size: 12 }])
+    assert.ok(sets[1].files.every(file => file.modified > 0), 'the time of each file')
     assert.equal((await store.open('SCH-TYP-06', `${setOf('SCH-TYP-06', '20261219', '3a6b6db')}.webm`)).toString('utf8'), 'newest video')
 
     assert.ok(requests.some(item => item.query.get('marker') === '2'), 'a second page was read')
@@ -564,7 +565,7 @@ describe('the helper with an Azure Blob container', () => {
       assert.deepEqual(source.json, { kind: 'blob', name: `127.0.0.1:${new URL(containerUrl).port}${container}/cli` })
 
       const sets = await get(port, '/store/sets?case=SCH-TYP-06')
-      assert.deepEqual(sets.json.map(set => set.base), [setOf('SCH-TYP-06', '20261219', '3a6b6db'), setOf('SCH-TYP-06', '20261218', '1111111')])
+      assert.deepEqual(sets.json.map(set => set.base), [setOf('SCH-TYP-06', '20261220', '4444444'), setOf('SCH-TYP-06', '20261219', '3a6b6db'), setOf('SCH-TYP-06', '20261218', '1111111')])
 
       const video = await get(port, `/store/raw/SCH-TYP-06/${setOf('SCH-TYP-06', '20261218', '1111111')}.webm`)
       assert.equal(video.status, 200)

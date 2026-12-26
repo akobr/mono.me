@@ -25,8 +25,8 @@
 // secrets and the settings it names no project, such as the 0 of a setting that is not set.
 //
 // A recording store (Recording:Store of the tests): the sets of a case are the files
-// <prefix>/<case id>/case-<id>-<yyyyMMdd>-<commit7>[-<variant>].<suffix>, a set per variant of a data-driven test, and
-// only a complete set, whose video is there, is listed. --prefix is the store's Recording:Store:Prefix. A folder's path
+// <prefix>/<case id>/case-<id>-<yyyyMMdd>-<commit7>[-<variant>].<suffix>, a set per variant of a data-driven test. Every
+// set is listed, also one without its video yet, which the page marks. --prefix is the store's Recording:Store:Prefix. A folder's path
 // is relative to the directory the command was run in. A container, https://<account>.blob.core.windows.net/<container>,
 // is read with the SAS of RECORDINGS_SAS, or else with a token of `az account get-access-token --resource
 // https://storage.azure.com/` (the Storage Blob Data Reader role); its URL takes no query, so that no SAS is on a command
@@ -42,7 +42,7 @@
 //   GET /testiny/sets?project=<id>&case=<id>      [{ base, date, commit, variant, title, files: [{ id, blobId, name }] }], newest first
 //   GET /testiny/raw/<id>/<blobId>                the file's content, as an inert download
 //   GET /store/cases?q=<text>                     [{ id, title: null }], the cases whose id holds the text
-//   GET /store/sets?case=<id>                     [{ base, date, commit, variant, title: null, files: [{ name, size }] }], the complete sets, newest first
+//   GET /store/sets?case=<id>                     [{ base, date, commit, variant, title: null, files: [{ name, size, modified }] }], newest first
 //   GET /store/raw/<case id>/<file name>          the file's content, as an inert download
 //
 // The variant of a set is the $name of the variant of the test it recorded, null for a test without JSON models.
@@ -52,6 +52,10 @@ import { createServer } from 'node:http'
 import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { CaseId, SetFile, setFileOf } from '../public/tools/recording-player/recording-set.js'
+
+// The names of recording sets are the page's (RecordingSetName).
+export { CaseId, SetFile, setFileOf }
 
 const Api = 'https://app.testiny.io/api/v1/'
 const Options = ['--port', '--secrets-project', '--project', '--store', '--prefix']
@@ -68,39 +72,9 @@ const Types = {
   '.cast': 'application/x-asciicast; charset=utf-8',
 }
 
-// A case id that can name a set (RecordingSetName): letters, digits, '.', '_' and '-', starting and ending with a letter
-// or a digit, e.g. 181 or SCH-TYP-06.
-export const CaseId = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/
-
-// A set's file: case-<id>-<yyyyMMdd>-<commit7>, -<variant> for a set of a variant of a data-driven test, and its suffix
-// (RecordingSetName). The id runs up to the last -<date>-<commit> before the variant or the suffix, so it may contain
-// '-': case-SCH-TYP-06-20261219-3a6b6db.timeline.json is the timeline of SCH-TYP-06. The commit is at most 7 letters,
-// digits and '_'; the variant is its $name with each '-' written as '_', case-491-20261219-3a6b6db-two_words.webm.
-// Groups: 1 the base name, 2 the case id, 3 the day, 4 the commit, 5 the variant, 6 the suffix.
-export const SetFile = /^(case-([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)-(\d{8})-([A-Za-z0-9_]{1,7})(?:-([A-Za-z0-9_]+))?)\.(.+)$/
-
 // The characters of a file a store keeps (RecordingStoreSets): no separator, space or other character a path could
 // misread.
 const StoreName = /^[A-Za-z0-9._-]+$/
-
-// The parts of a set's file name ({ base, caseId, date: "yyyy-MM-dd", commit, variant, suffix }; variant the $name with
-// '-' again, null without one), or null for another name, such as one whose date is no real day.
-export function setFileOf(name) {
-  const match = SetFile.exec(String(name ?? ''))
-  if (!match) {
-    return null
-  }
-
-  const [, base, caseId, digits, commit, variant, suffix] = match
-  const date = `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`
-  return isDay(date) ? { base, caseId, date, commit, variant: variant?.replaceAll('_', '-') ?? null, suffix } : null
-}
-
-// Whether yyyy-MM-dd is a real day: 2026-02-30 would be read as 2026-03-02.
-function isDay(date) {
-  const read = new Date(`${date}T00:00:00Z`)
-  return !Number.isNaN(read.getTime()) && read.toISOString().startsWith(date)
-}
 
 // The sets in the blobs of a case, newest first (the largest blob id of a set is its newest upload).
 export function setsOf(blobs) {
@@ -161,9 +135,9 @@ export function storeFileOf(name, caseId) {
   return file && file.caseId.toLowerCase() === String(caseId ?? '').toLowerCase() ? file : null
 }
 
-// The complete sets of a case among a store's files ({ name, size, lastModified } of the case's folder), newest first: by
-// day, then by their newest file. A set without its video is left out: a publisher writes the video last.
-export function completeSetsOf(caseId, files) {
+// The sets of a case among a store's files ({ name, size, lastModified } of the case's folder), newest first: by day, then
+// by their newest file. A set may lack a file, such as the video, which a publisher writes last; the page says so.
+export function storeSetsOf(caseId, files) {
   const sets = new Map()
   for (const item of files) {
     const file = storeFileOf(item.name, caseId)
@@ -171,17 +145,15 @@ export function completeSetsOf(caseId, files) {
       continue
     }
 
-    const set = sets.get(file.base) ?? { base: file.base, date: file.date, commit: file.commit, variant: file.variant, title: null, newest: 0, video: false, files: [] }
-    set.files.push({ name: item.name, size: Number(item.size) || 0 })
+    const set = sets.get(file.base) ?? { base: file.base, date: file.date, commit: file.commit, variant: file.variant, title: null, newest: 0, files: [] }
+    set.files.push({ name: item.name, size: Number(item.size) || 0, modified: Number(item.lastModified) || 0 })
     set.newest = Math.max(set.newest, Number(item.lastModified) || 0)
-    set.video ||= file.suffix.toLowerCase() === 'webm'
     sets.set(file.base, set)
   }
 
   return [...sets.values()]
-    .filter(set => set.video)
     .sort((left, right) => right.date.localeCompare(left.date) || right.newest - left.newest || right.base.localeCompare(left.base))
-    .map(({ newest, video, ...set }) => ({ ...set, files: set.files.sort((left, right) => left.name.localeCompare(right.name)) }))
+    .map(({ newest, ...set }) => ({ ...set, files: set.files.sort((left, right) => left.name.localeCompare(right.name)) }))
 }
 
 // The cases of a store whose id holds the text (without regard to case), in the order of their ids; at most 200.
@@ -735,7 +707,7 @@ async function serveStore(store, url, response) {
       return json(response, { error: 'case is not a case id' }, 400)
     }
 
-    return json(response, completeSetsOf(id, await store.files(id)))
+    return json(response, storeSetsOf(id, await store.files(id)))
   }
 
   const raw = /^\/store\/raw\/([^/]+)\/([^/]+)$/.exec(url.pathname)
