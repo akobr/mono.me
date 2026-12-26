@@ -9,6 +9,7 @@ builder.AddOrleansServiceDefaults();
 
 builder.AddKeyedRedisClient("redis");
 builder.AddAzureQueueServiceClient("queues");
+builder.AddAzureBlobServiceClient("blobs");
 builder.UseOrleans(siloBuilder =>
 {
     siloBuilder.AddActivityPropagation();
@@ -29,8 +30,14 @@ builder.Services
         settings.VisibilityTimeout = TimeSpan.FromSeconds(35);
         settings.MaxDequeueCount = 3;
     })
+    .AddVolumeActions(static settings =>
+    {
+        // the shortest interval of Orleans, to see something soon; the default is ten minutes
+        settings.PoolingInterval = TimeSpan.FromMinutes(1);
+        settings.SettlingTime = TimeSpan.FromSeconds(5);
+    })
 
-    // The shortest interval of Orleans, to see something soon. The default is ten minutes.
+    // the same for the time actions
     .Configure<TimeActionsSettings>(static settings => settings.SchedulingInterval = TimeSpan.FromMinutes(1));
 
 var app = builder.Build();
