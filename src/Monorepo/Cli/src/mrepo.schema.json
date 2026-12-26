@@ -6,7 +6,7 @@
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^[^!{}\\[\\]\\s][^{}\\[\\]]*$"
+        "pattern": "^[^!{}\\[\\]\\s]([^{}\\[\\]]*[^{}\\[\\]\\s])?$"
       }
     },
     "filter": {
@@ -24,11 +24,11 @@
       "minItems": 1,
       "items": {
         "type": "string",
+        "pattern": "^\\S(.*\\S)?$",
         "examples": [
           "feat",
           "release"
-        ],
-        "pattern": "\\S"
+        ]
       }
     },
     "triggerConditions": {
@@ -74,7 +74,7 @@
           "title": "Script",
           "description": "The name of the script to run; the name of the event by default.",
           "type": "string",
-          "pattern": "\\S"
+          "pattern": "^[^:]*[^:\\s][^:]*$"
         },
         "on": { "$ref": "#/definitions/triggerConditions" },
         "environment": {
@@ -207,11 +207,12 @@
         "shell": {
           "$id": "#root/repo/shell",
           "title": "Shell",
-          "description": "The shell of all scripts. The default is powershell on Windows and pwsh elsewhere.",
+          "description": "The shell of all scripts. The default is powershell on Windows and pwsh elsewhere. On Windows bash is the one of WSL; for Git Bash set its full path.",
           "type": "string",
           "examples": [
             "pwsh",
-            "bash"
+            "bash",
+            "C:/Program Files/Git/bin/bash.exe"
           ]
         },
         "scripts": {
@@ -661,7 +662,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "\\S"
+              "pattern": "^\\S(.*\\S)?$"
             }
           },
           "events": { "$ref": "#/definitions/itemEvents" }

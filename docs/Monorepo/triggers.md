@@ -50,11 +50,10 @@ The plan is made of commits only. It reads `mrepo.json` and the project files fr
 
 ## Which items are affected
 
-For every changed file, `mrepo` takes the first rule that fits:
+A project that **reads** a changed file is always affected, also when the file is ignored: a project file names it, or an entry in `dependencies` does. For everybody else the first rule that fits the file counts:
 
 | Rule | Who is affected |
 |---|---|
-| A project reads the file: a link in a project file, or an entry in `dependencies` | That project, also when the file is ignored |
 | The file is in `ignore` | Nobody |
 | The file is in `shared` | Every item |
 | The name of the file is in `inherited` | The item with the file, and everything below its folder |
@@ -69,7 +68,9 @@ After that come the items that **use** an affected one, directly or through othe
 
 The project files are what depends on each other, not the items. When only the tests of `A` use `B`, a change of `B` affects `A`, but not the projects that use `A`.
 
-A reference that contains an MSBuild property (`$(SomeFolder)`) cannot be followed. The plan has a note about it; add the item to `dependencies`. A `PackageReference` is no such dependency either, also when the package comes from the same repository: a published version does not change.
+In a project file the case of a path makes no difference, as on Windows. A file in a git submodule counts as the submodule, whose new version is the only thing a commit knows of it.
+
+A path with an MSBuild property (`$(SomeFolder)/…`) cannot be followed. The plan has a note about it; add the file or the item to `dependencies`. A `PackageReference` is no such dependency either, also when the package comes from the same repository: a published version does not change.
 
 ## Configuration
 
@@ -162,7 +163,7 @@ An item is covered by the **nearest** declaration: its own one, or the one of th
 
 ### Mistakes
 
-`mrepo trigger plan` checks all of this and names every problem with its place, such as an unknown property, an event that is not defined, a script or a dependency that does not exist. A misspelled trigger would otherwise be a build that never runs.
+`mrepo trigger plan` checks all of this and names every problem with its place, such as an unknown property, an event that is not defined, a script or a dependency that does not exist. A misspelled trigger would otherwise be a build that never runs. What is allowed but probably wrong, such as an item with an unknown `type`, is a note of the plan.
 
 ## The script
 
@@ -171,7 +172,7 @@ It runs in the folder of the item, as with [`mrepo run`](building.md), and knows
 | Variable | Value |
 |---|---|
 | `MREPO_EVENT` | The name of the event |
-| `MREPO_AFFECTED` | The affected items the declaration covers, one path per line. The path of the declaring item means that all of it is affected |
+| `MREPO_AFFECTED` | The affected items the declaration covers, one path per line. The path of the declaring item means that all of it is affected; after a release, except the items with a `version.json` of their own, which are released only when they are in the list too |
 | `MREPO_TRIGGER_REASON` | The reason, as in the plan |
 
 Its exit code is the result of the job.
@@ -191,7 +192,7 @@ The trailer is `Mrepo-Trigger: <event> <path of the item>`, and a commit can hav
 - For an event with an `environment` the path must be the item that declares it, so a deployment never does more than was asked for.
 - An unknown event or item is a problem. A pull request with one fails before it is merged. After a push the other events still run, and the workflow fails at the end.
 
-When GitHub squashes a pull request, the messages of its commits end up in the middle of the new one, where a trailer does not count. The plan has a note about it. Write the trailer at the end of the squash message, or merge by rebase.
+When GitHub squashes a pull request, it joins the messages of its commits. A trailer then counts only when it is still at the end: usually the one of a single commit, or of the last one of several. The plan has a note about the others. So look at the message before you merge: write the trailer at its end when the event should start on `main`, and remove it when not. Or merge by rebase.
 
 ## Releases
 
@@ -222,9 +223,10 @@ on:
   push:
     branches: [main]
 
+# A newer commit or a changed target cancels the older run of a pull request; an edited title waits for it.
 concurrency:
   group: triggers-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action != 'edited' || github.event.changes.base != null }}
 
 permissions:
   contents: read
@@ -237,6 +239,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       stage1: ${{ steps.plan.outputs.stage1 }}
+      stage2: ${{ steps.plan.outputs.stage2 }}
       stage3: ${{ steps.plan.outputs.stage3 }}
       problems: ${{ steps.plan.outputs.problems }}
     steps:
@@ -271,10 +274,34 @@ jobs:
           item: ${{ matrix.item }}
           requires: ${{ toJSON(matrix.requires) }}
 
-  # A stage 2 is the same as this one, without the input secrets, and stage 3 then needs it too.
-  stage3:
+  stage2:
     needs: [plan, stage1]
     # With !cancelled(), because a skipped stage would otherwise skip every later one.
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && needs.plan.outputs.stage2 != '' && needs.plan.outputs.stage2 != '[]'
+    name: ${{ matrix.event }} ${{ matrix.item }}
+    runs-on: ${{ matrix.runner }}
+    environment: ${{ matrix.environment }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.stage2) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: akobr/mono.me/src/Monorepo/GitHubAction@<commit>
+        with:
+          command: run
+          cli-version: ${{ env.MREPO_VERSION }}
+          event: ${{ matrix.event }}
+          item: ${{ matrix.item }}
+          requires: ${{ toJSON(matrix.requires) }}
+
+  stage3:
+    needs: [plan, stage1, stage2]
     if: >-
       !cancelled() && needs.plan.result == 'success'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -282,7 +309,7 @@ jobs:
     name: ${{ matrix.event }} ${{ matrix.item }}
     runs-on: ${{ matrix.runner }}
     environment: ${{ matrix.environment }}
-    # One deployment of an item at a time, and none of the waiting ones is dropped.
+    # One deployment of an item at a time, and none of the waiting ones is dropped. The order is not guaranteed, see "Limits".
     concurrency:
       group: triggers-${{ matrix.event }}-${{ matrix.item }}
       queue: max
@@ -304,17 +331,22 @@ jobs:
           # Only here, see "Secrets".
           secrets: ${{ matrix.environment != '' && toJSON(secrets) || '' }}
 
-  # The one check to require. It always runs, because GitHub takes a skipped check as passed.
+  # The one check to require. It always runs, because GitHub takes a skipped check as passed. For the same reason a stage with
+  # something to run has to end with success.
   gate:
-    needs: [plan, stage1, stage3]
+    needs: [plan, stage1, stage2, stage3]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - if: >-
           needs.plan.result != 'success' || needs.plan.outputs.problems != '0'
-          || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+          || (needs.plan.outputs.stage1 != '[]' && needs.stage1.result != 'success')
+          || (needs.plan.outputs.stage2 != '[]' && needs.stage2.result != 'success')
+          || (needs.plan.outputs.stage3 != '[]' && needs.stage3.result != 'success')
         run: exit 1
 ```
+
+Keep all three stages, also when you use only one now: an event of a stage without a job would never run.
 
 The summary of the job `plan` shows what started, what did not, and why. The whole plan is the artifact `mrepo-plan`. The jobs run what this file says, so also a job that you run again days later does the same.
 
@@ -340,6 +372,7 @@ An event with an environment that allows only `main` must not start on pull requ
 - **No run, no build.** GitHub starts no workflow for a commit with `[skip ci]`, nor for a push with the `GITHUB_TOKEN` of another workflow. The next push does not make up for it. Ask for the event with a trailer.
 - **A failed run is not repeated** by the next push when that one does not affect the item. Run the failed jobs again, or use a trailer.
 - **A failure stops the later stages for all items**, not only for the one that failed.
+- **Deployments have no order.** The runs of two pushes do not know each other, so a slow older one can deploy after a newer one, and a job that you run again deploys its old commit. When this matters, let the script refuse a commit that is older than the deployed one (`git merge-base --is-ancestor`), and ask for a new deployment with a trailer instead of running an old job again.
 - A plan with more than 256 events is an error; that is the most GitHub runs in one matrix. Declare events on worksteads.
 - A generic job runs a script. A marketplace action needs a job of its own in the workflow.
-- `mrepo` reads project files as text, without MSBuild. Conditions are not evaluated: a reference under a condition always counts.
+- `mrepo` reads project files as text, without MSBuild. Conditions are not evaluated: a reference under a condition always counts. A pattern that starts above a git submodule does not reach into it.

@@ -65,6 +65,7 @@ All configuration for the monorepo, his behaviour and CLI toolset is done by one
       "path": "src/Monorepo",
       "name": "Monorepo",
       "description": "Tooling around mono-repository.",
+      "scripts": { "test": "dotnet test" },
       // what the item needs and no project file says: items, folders, files or patterns
       "dependencies": [ "docs/Monorepo/schema.json" ],
       // run the script "test" when something in the item is affected
