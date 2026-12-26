@@ -8,7 +8,7 @@
 
 export type GetKeyValueParams = {
   /**
-   * Return the value of a secret (ContributorWithSecrets, or Secrets.Read under the project's mTLS rule).
+   * Return the value of a secret (ContributorWithSecrets, or Secrets.Read, for the machines the project gives its secrets to).
    */
   reveal?: boolean;
   /**

@@ -63,7 +63,7 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
 
         await Step(6, "Reload Settings");
 
-        // A deployed API caches the policy per instance, so a reload may at first show the policy from before the save.
+        // A deployed API from before 424-480 caches the policy per instance, so a reload may at first show the old one.
         await OpenUntilPolicyShowsAsync(
             () => settings.ReloadAsync(),
             async () =>

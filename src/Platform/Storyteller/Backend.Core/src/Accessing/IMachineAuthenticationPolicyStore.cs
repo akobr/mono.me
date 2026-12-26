@@ -10,6 +10,8 @@ public interface IMachineAuthenticationPolicyStore
         return GetAsync(organization, project);
     }
 
-    // A changed policy writes the caller's access audit record with it.
-    Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller);
+    // A changed policy writes the caller's access audit record with it. With expected, the policy a check was made for (an
+    // empty one while none is stored), a project whose stored policy is another one meanwhile fails with Conflict and keeps
+    // it; without expected the last write wins.
+    Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPolicy? expected = null);
 }

@@ -24,6 +24,13 @@ public static class KeyValueErrors
             ErrorCodes.KeyValueVersionMismatch);
     }
 
+    public static ConflictException PolicyVersionMismatch(ulong expected, ulong actual)
+    {
+        return new ConflictException(
+            $"The policy is at version {actual}, not {expected}; reload and retry.",
+            ErrorCodes.PolicyVersionMismatch);
+    }
+
     public static ConflictException ProtectionNotAllowed(KeyValueProtection protection)
     {
         return new ConflictException(

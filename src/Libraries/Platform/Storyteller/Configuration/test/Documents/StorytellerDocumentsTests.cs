@@ -256,7 +256,7 @@ public sealed class StorytellerDocumentsTests : IDisposable
         exception.IsTransient.ShouldBeFalse();
         exception.Key.ShouldBe(TestDocuments.Key);
         exception.Message.ShouldContain("mtls-required");
-        exception.Message.ShouldContain("STORYTELLER_CLIENT_CERTIFICATE");
+        exception.Message.ShouldContain("Read with a machine of a kind the project accepts");
         Respond(Content, EngineFixture.Tag(1));
         await documents.GetAsync(TestDocuments.Key);
         _fixture.Http.Requests[2].Headers.ShouldNotContainKey("If-None-Match");

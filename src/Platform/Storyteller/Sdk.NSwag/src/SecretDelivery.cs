@@ -26,6 +26,16 @@ public static class SecretDelivery
         return policy.RequireMtlsForSecretDelivery ? [SecretDeliveryKinds.Certificate] : [];
     }
 
+    // Whether an update that chose machines stored nothing, by the policy it answered. An API from before SecretDeliveryKinds
+    // stores no choice that equals its own default, the machines with a certificate, while the project has no stored policy;
+    // after an upgrade of the API such a project gives its secrets to every machine.
+    public static bool IsNotStored(KeyValuePolicy updated)
+    {
+        ArgumentNullException.ThrowIfNull(updated);
+
+        return updated.SecretDeliveryKinds is null && updated.Version == 0;
+    }
+
     // The names of the credential kinds whose machines a choice stands for.
     public static IReadOnlyList<string> CredentialKindsOf(SecretDeliveryKinds kind)
     {

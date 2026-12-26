@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.KeyValues.Policy;
+using Newtonsoft.Json;
+using JsonSerializer = System.Text.Json.JsonSerializer;
 
 namespace _42.Platform.Storyteller.Backend.Core.UnitTests;
 
@@ -139,15 +141,36 @@ public class SecretDeliveryTests
     [InlineData("""{"RequireMtlsForSecretDelivery":true,"SecretDeliveryKinds":null,"Version":4}""", new[] { Certificate })]
     public void Policy_Stored_IsReadInAnyShape(string json, SecretDeliveryKind[] expected)
     {
-        var policy = JsonSerializer.Deserialize<KeyValuePolicy>(json, JsonOptions)!;
-
-        policy.SecretDeliveryKinds.ShouldBe(expected);
-        policy.RequireMtlsForSecretDelivery.ShouldBe(expected.Length > 0);
-        policy.Version.ShouldBe(4u);
+        // Newtonsoft reads the stored policy too: the default serializer of the Cosmos client.
+        foreach (var policy in new[] { JsonSerializer.Deserialize<KeyValuePolicy>(json, JsonOptions)!, JsonConvert.DeserializeObject<KeyValuePolicy>(json)! })
+        {
+            policy.SecretDeliveryKinds.ShouldBe(expected);
+            policy.RequireMtlsForSecretDelivery.ShouldBe(expected.Length > 0);
+            policy.Version.ShouldBe(4u);
+        }
     }
 
-    // An older API and an older client read only the old member: it says "limited" for every choice, so they deliver to
-    // fewer machines, never to more.
+    // The stored levels replace the default ones, and what Newtonsoft writes back is what it read (DbCreator writes the
+    // whole access point).
+    [Fact]
+    public void Policy_ReadAndWrittenByNewtonsoft_KeepsItsLists()
+    {
+        const string json = """{"AllowedProtections":["Public","Standard","Hsm"],"DefaultSecretProtection":"Hsm","RequireMtlsForSecretDelivery":true,"SecretDeliveryKinds":["Federated"],"Version":4}""";
+
+        var policy = JsonConvert.DeserializeObject<KeyValuePolicy>(json)!;
+        var written = JsonConvert.DeserializeObject<KeyValuePolicy>(JsonConvert.SerializeObject(policy))!;
+
+        foreach (var read in new[] { policy, written })
+        {
+            read.AllowedProtections.ShouldBe([KeyValueProtection.Public, KeyValueProtection.Standard, KeyValueProtection.Hsm]);
+            read.SecretDeliveryKinds.ShouldBe([Federated]);
+        }
+
+        JsonConvert.DeserializeObject<KeyValuePolicy>("""{"Version":4}""")!.AllowedProtections.ShouldBe([KeyValueProtection.Public, KeyValueProtection.Standard]);
+    }
+
+    // An older API and an older client read only the old member: it says "limited" for every choice, so the secrets never
+    // open to every machine.
     [Theory]
     [InlineData(new SecretDeliveryKind[0], false)]
     [InlineData(new[] { Certificate }, true)]

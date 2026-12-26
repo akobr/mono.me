@@ -343,7 +343,7 @@ public class MachineToolsTests
     [InlineData(
         new[] { "ApiKey" },
         new[] { Sdk.SecretDeliveryKinds.Federated },
-        "No machine gets the secrets of this project: it gives them only to federated machines, and no credential kind of such machines is enabled. To open them, an Administrator enables Federated for the project, or changes which machines get secrets, in the admin UI or with sform.")]
+        "No machine gets the secrets of this project: it gives them only to federated machines, and no credential kind of such machines is enabled. To open them, an Administrator enables a kind for them that this deployment offers (Federated) for the project, or changes which machines get secrets, in the admin UI or with sform.")]
     [InlineData(
         new[] { "ApiKey", "Federated" },
         new[] { Sdk.SecretDeliveryKinds.Certificate, Sdk.SecretDeliveryKinds.Federated },

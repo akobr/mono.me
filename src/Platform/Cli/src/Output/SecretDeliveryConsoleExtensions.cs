@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
 using _42.Platform.Storyteller.Sdk;
@@ -18,21 +17,26 @@ internal static class SecretDeliveryConsoleExtensions
     // After a 403 whose message names the machines the project accepts.
     internal const string RefusedHint = $"Call as a machine the project accepts, or sign in as a user with the ContributorWithSecrets role. An Administrator changes which machines get secrets with '{SettingCommand}'.";
 
+    // How long the read behind a warning may hold back a command whose change is already done.
+    private static readonly TimeSpan PolicyReadTimeout = TimeSpan.FromSeconds(5);
+
     // The codes of a 403 that refuses a machine because of the setting.
     public static bool IsMachineRefusal(string? errorCode)
     {
         return errorCode is "MtlsRequired" or "FederationRequired";
     }
 
-    // The policy for a warning after a change that is already done; null when it can't be read, because the change stands
-    // and its result matters more than the warning.
+    // The policy for a warning after a change that is already done; null when it can't be read, whatever goes wrong, because
+    // the change stands and its result matters more than the warning.
     public static async Task<KeyValuePolicy?> TryGetPolicyAsync(this IKeyValuesApiClient @this, string organization, string project)
     {
+        using var timeout = new CancellationTokenSource(PolicyReadTimeout);
+
         try
         {
-            return await @this.GetKeyValuePolicyAsync(organization, project);
+            return await @this.GetKeyValuePolicyAsync(organization, project, timeout.Token);
         }
-        catch (Exception exception) when (exception is ApiException or HttpRequestException or IOException or OperationCanceledException)
+        catch (Exception)
         {
             return null;
         }
@@ -86,7 +90,7 @@ internal static class SecretDeliveryConsoleExtensions
             : $"No machine gets the secrets of this project: it gives them only to {SecretDelivery.Describe(kinds)}, and no credential kind of such machines is enabled.");
         @this.WriteLine(toEnable.Count < 1
             ? $"To open them, an Administrator changes which machines get secrets with '{SettingCommand}'."
-            : $"To open them, an Administrator adds {string.Join(" or ", toEnable)} to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with '{SettingCommand}'.");
+            : $"To open them, an Administrator adds a kind for them that this deployment offers ({string.Join(" or ", toEnable)}) to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with '{SettingCommand}'.");
     }
 
     // The chosen machines that the API says have no enabled credential kind; none from an older API, which does not say it.

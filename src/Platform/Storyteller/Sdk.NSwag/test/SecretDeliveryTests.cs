@@ -17,6 +17,17 @@ public class SecretDeliveryTests
         SecretDelivery.Of(policy).ShouldBe(expected);
     }
 
+    // Version 0 is a project without a stored policy; an API that knows the choice always answers it.
+    [Theory]
+    [InlineData("""{ "RequireMtlsForSecretDelivery": true, "Version": 0 }""", true)]
+    [InlineData("""{ "RequireMtlsForSecretDelivery": true, "Version": 1 }""", false)]
+    [InlineData("""{ "SecretDeliveryKinds": ["Certificate"], "RequireMtlsForSecretDelivery": true, "Version": 1 }""", false)]
+    [InlineData("""{ "SecretDeliveryKinds": [], "RequireMtlsForSecretDelivery": false, "Version": 0 }""", false)]
+    public void IsNotStored_WhenAnOlderApiAnswersAPolicyThatWasNeverSaved(string json, bool expected)
+    {
+        SecretDelivery.IsNotStored(JsonConvert.DeserializeObject<KeyValuePolicy>(json)!).ShouldBe(expected);
+    }
+
     // The table of the setting: per choice, which credential kinds get secrets.
     [Theory]
     [InlineData(new SecretDeliveryKinds[0], "ApiKey,Certificate,CertificateAndApiKey,ClientCredentials,Federated")]

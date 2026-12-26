@@ -115,6 +115,15 @@ public class KeyValuePolicySetCommand : KeyValueCommandBase
         }
 
         var policy = await KeyValues.SetKeyValuePolicyAsync(Context.OrganizationName, Context.ProjectName, update);
+
+        // Before the machines are compared: what an older API answers then is its default, not a choice.
+        if (update.RequireMtlsForSecretDelivery is not null && SecretDelivery.IsNotStored(policy))
+        {
+            Console.WriteImportant($"Which machines get secrets was not saved: the API is older than this setting and did not store the choice for {Context.OrganizationName}.{Context.ProjectName}.");
+            Console.WriteLine("Set it again after the API is upgraded, because a project without a stored policy then gives its secrets to every machine whose scopes allow it.");
+            return ExitCodes.ERROR_WRONG_INPUT;
+        }
+
         var applied = SecretDelivery.Of(policy);
         var isApplied = secretsFor is null || applied.ToHashSet().SetEquals(secretsFor);
 

@@ -79,7 +79,7 @@ public class KeyValuePolicyHttp
         string project)
     {
         await KeyValueAuthorization.CheckAdministratorAsync(request, _access, organization, project);
-        var (update, invalidBody) = await request.ReadJsonBodyAsync<KeyValuePolicyUpdate>(_bodyJsonOptions, "a key/value policy update", RequestBodyLimits.Control);
+        var (update, invalidBody) = await request.ReadJsonBodyAsync<KeyValuePolicyUpdate>(_bodyJsonOptions, "a key/value policy update", RequestBodyLimits.Control, errorCodeAt: ErrorCodeAt);
 
         if (invalidBody is not null)
         {
@@ -316,8 +316,8 @@ public class KeyValuePolicyHttp
 
     // An actor under NoSecretReveal may not give the secrets to more machines; everything else of the policy, and fewer
     // machines, stay allowed. Not a role check, so it runs in every build, DEV_AUTH included, after the role check. The
-    // update is then only for the version that was compared: after a change in between it fails (PolicyVersionMismatch)
-    // instead of widening what this check never saw.
+    // update is then only for the version that was compared, and one sent for another version is refused here: after a
+    // change in between it fails (PolicyVersionMismatch) instead of widening what this check never saw.
     private async Task<KeyValuePolicyUpdate> EnsureActorMayUpdateAsync(HttpRequestData request, string organization, string project, KeyValuePolicyUpdate update)
     {
         if (!request.HasActorRestriction(ActorRestrictions.NoSecretReveal))
@@ -332,7 +332,21 @@ public class KeyValuePolicyHttp
             throw KeyValueErrors.ActorMayNotWidenSecretDelivery();
         }
 
-        return update with { ExpectedVersion = update.ExpectedVersion ?? current.Version };
+        if (update.ExpectedVersion is { } expected && expected != current.Version)
+        {
+            throw KeyValueErrors.PolicyVersionMismatch(expected, current.Version);
+        }
+
+        return update with { ExpectedVersion = current.Version };
+    }
+
+    // The machines that get secrets have a code of their own, also when the body names one that does not exist; the other
+    // members have none.
+    private static string? ErrorCodeAt(string path)
+    {
+        return path.StartsWith($"$.{nameof(KeyValuePolicyUpdate.SecretDeliveryKinds)}", StringComparison.OrdinalIgnoreCase)
+            ? ErrorCodes.InvalidSecretDelivery
+            : null;
     }
 
     private async Task<KeyValueCaller> GetCallerAsync(HttpRequestData request, string organization, string project)

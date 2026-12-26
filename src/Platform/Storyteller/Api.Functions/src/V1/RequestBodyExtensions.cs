@@ -10,7 +10,8 @@ namespace _42.Platform.Storyteller.Api.V1;
 // fails an empty body, a JSON null or a missing content type with an exception before the function runs (500).
 // Here an empty body or null is no value, for the handler to name (400), and JSON that does not fit is a 400 too,
 // a body without a required member included. The content type is not checked. A body larger than the handler reads
-// (RequestBodyLimits) is a 413, before any of it is parsed.
+// (RequestBodyLimits) is a 413, before any of it is parsed. The error code of a 400 is errorCode, or for a member with a
+// code of its own what errorCodeAt gives for the path of the JSON that does not fit ($.Scopes[0]).
 internal static class RequestBodyExtensions
 {
     private const int CopyBufferBytes = 81920;
@@ -25,7 +26,8 @@ internal static class RequestBodyExtensions
         JsonSerializerOptions options,
         string description,
         int maxBytes,
-        string? errorCode = null)
+        string? errorCode = null,
+        Func<string, string?>? errorCodeAt = null)
         where T : class
     {
         var cancellationToken = request.FunctionContext.CancellationToken;
@@ -53,7 +55,8 @@ internal static class RequestBodyExtensions
         catch (JsonException exception)
         {
             var at = string.IsNullOrEmpty(exception.Path) ? string.Empty : $" (at {exception.Path})";
-            return (null, new BadRequestObjectResult(new ErrorResponse($"The request body is not {description}{at}.") { ErrorCode = errorCode }));
+            var code = errorCodeAt?.Invoke(exception.Path ?? string.Empty) ?? errorCode;
+            return (null, new BadRequestObjectResult(new ErrorResponse($"The request body is not {description}{at}.") { ErrorCode = code }));
         }
     }
 
