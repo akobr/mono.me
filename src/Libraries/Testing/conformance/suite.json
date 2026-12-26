@@ -1,0 +1,13 @@
+{
+  "$schema": "./schema/suite.schema.json",
+  "name": "ui-automation-comparison",
+  "version": "1.0.0",
+  "description": "How two recordings of a test case are compared: the normalisation of their texts, which step is which, and what their output models show differently. The recording player and the .NET output report run the same files. A vector is identified by its file and its name.",
+  "files": [
+    { "path": "rules.json", "kind": "rules" },
+    { "path": "normalize.json", "kind": "normalize" },
+    { "path": "steps.json", "kind": "steps" },
+    { "path": "outputs.json", "kind": "outputs" },
+    { "path": "comparisons.json", "kind": "comparisons" }
+  ]
+}

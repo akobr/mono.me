@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "The pairs of the steps of two recordings",
+  "description": "A file of kind steps: two timelines and which step of the one is which of the other.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [ "description", "vectors" ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "description": { "type": "string", "minLength": 1 },
+    "vectors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "name", "older", "newer", "rows" ],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "older": { "$ref": "#/definitions/timeline" },
+          "newer": { "$ref": "#/definitions/timeline" },
+          "rows": { "type": "array", "items": { "$ref": "#/definitions/row" }, "minItems": 1 }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "definitions": {
+    "timeline": {
+      "description": "A timeline (42.ui-automation.timeline.v1) with the members that matter.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "steps" ],
+      "properties": {
+        "outcome": { "type": "string", "minLength": 1 },
+        "events": { "type": "array", "items": { "$ref": "#/definitions/event" } },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [ "index", "caseStep", "title", "events" ],
+            "properties": {
+              "index": { "type": "integer", "minimum": 1 },
+              "caseStep": { "type": [ "integer", "null" ] },
+              "title": { "type": "string", "minLength": 1 },
+              "expected": { "type": [ "string", "null" ] },
+              "events": { "type": "array", "items": { "$ref": "#/definitions/event" } }
+            }
+          }
+        }
+      }
+    },
+    "event": {
+      "description": "An event of a timeline.",
+      "type": "object",
+      "required": [ "kind", "name", "target", "text" ],
+      "properties": {
+        "kind": { "type": "string", "enum": [ "action", "verification" ] },
+        "name": { "type": "string", "minLength": 1 },
+        "target": { "type": "string" },
+        "text": { "type": "string", "minLength": 1 },
+        "passed": { "type": "boolean" }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "older", "newer", "how" ],
+      "properties": {
+        "older": { "type": [ "integer", "null" ], "minimum": 0 },
+        "newer": { "type": [ "integer", "null" ], "minimum": 0 },
+        "how": { "type": "string", "enum": [ "paired", "moved", "replaced", "added", "removed", "not-reached" ] }
+      }
+    }
+  }
+}

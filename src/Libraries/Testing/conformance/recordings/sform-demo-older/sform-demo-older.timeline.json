@@ -1,0 +1,221 @@
+{
+ "schema": "42.ui-automation.timeline.v1",
+ "test": {
+  "id": "demo/RecordTheSformWithoutATarget",
+  "class": "TerminalRecordingDemo",
+  "method": "RecordTheSformWithoutATarget",
+  "displayName": "RecordTheSformWithoutATarget",
+  "cases": [],
+  "sourceHash": null,
+  "source": null
+ },
+ "run": {
+  "runId": "demo",
+  "commit": null,
+  "branch": null,
+  "pullRequest": null,
+  "target": null,
+  "profile": null,
+  "browser": "chromium",
+  "device": null,
+  "os": "Microsoft Windows NT 10.0.26300.0",
+  "viewport": {
+   "width": 1280,
+   "height": 800
+  },
+  "startedAt": "2026-12-26T21:42:19.4601723+00:00",
+  "attempt": 1
+ },
+ "video": {
+  "file": "recording.webm",
+  "durationMs": 12050,
+  "size": {
+   "width": 1280,
+   "height": 800
+  }
+ },
+ "outcome": "Passed",
+ "steps": [
+  {
+   "index": 1,
+   "caseStep": 1,
+   "title": "Print the version of sform",
+   "expected": "A version number such as 1.2.3",
+   "startMs": 500.0004,
+   "endMs": 4062.046,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "run",
+     "target": "the terminal",
+     "text": "sform --version",
+     "startMs": 500.0004,
+     "endMs": 2062.046,
+     "passed": true,
+     "value": "exit 0",
+     "expected": null,
+     "negated": null,
+     "because": null,
+     "error": null,
+     "isVerification": false,
+     "caption": "✔ sform --version"
+    },
+    {
+     "kind": "verification",
+     "name": "verify",
+     "target": "the run",
+     "text": "sform succeeded (exit 0)",
+     "startMs": 2662.046,
+     "endMs": 2662.046,
+     "passed": true,
+     "value": null,
+     "expected": null,
+     "negated": null,
+     "because": null,
+     "error": null,
+     "isVerification": true,
+     "caption": "✔ sform succeeded (exit 0)"
+    },
+    {
+     "kind": "verification",
+     "name": "verify",
+     "target": "the run",
+     "text": "the standard output matches /\\d+\\.\\d+/",
+     "startMs": 3362.046,
+     "endMs": 3362.046,
+     "passed": true,
+     "value": null,
+     "expected": null,
+     "negated": null,
+     "because": null,
+     "error": null,
+     "isVerification": true,
+     "caption": "✔ the standard output matches /\\d+\\.\\d+/"
+    }
+   ],
+   "label": "Step 1 · Print the version of sform"
+  },
+  {
+   "index": 2,
+   "caseStep": 2,
+   "title": "List the commands",
+   "expected": "The help lists account and storyteller",
+   "startMs": 4062.046,
+   "endMs": 7944.334500000001,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "run",
+     "target": "the terminal",
+     "text": "sform --help",
+     "startMs": 4062.046,
+     "endMs": 5244.334500000001,
+     "passed": true,
+     "value": "exit 0",
+     "expected": null,
+     "negated": null,
+     "because": null,
+     "error": null,
+     "isVerification": false,
+     "caption": "✔ sform --help"
+    },
+    {
+     "kind": "verification",
+     "name": "verify",
+     "target": "the run",
+     "text": "sform succeeded (exit 0)",
+     "startMs": 5844.334500000001,
+     "endMs": 5844.334500000001,
+     "passed": true,
+     "value": null,
+     "expected": null,
+     "negated": null,
+     "because": null,
+     "error": null,
+     "isVerification": true,
+     "caption": "✔ sform succeeded (exit 0)"
+    },
+    {
+     "kind": "verification",
+     "name": "verify",
+     "target": "the run",
+     "text": "the standard output contains \"account\"",
+     "startMs": 6544.334500000001,
+     "endMs": 6544.334500000001,
+     "passed": true,
+     "value": null,
+     "expected": null,
+     "negated": null,
+     "because": null,
+     "error": null,
+     "isVerification": true,
+     "caption": "✔ the standard output contains \"account\""
+    },
+    {
+     "kind": "verification",
+     "name": "verify",
+     "target": "the run",
+     "text": "the standard output contains \"storyteller\"",
+     "startMs": 7244.334500000001,
+     "endMs": 7244.334500000001,
+     "passed": true,
+     "value": null,
+     "expected": null,
+     "negated": null,
+     "because": null,
+     "error": null,
+     "isVerification": true,
+     "caption": "✔ the standard output contains \"storyteller\""
+    }
+   ],
+   "label": "Step 2 · List the commands"
+  },
+  {
+   "index": 3,
+   "caseStep": 3,
+   "title": "Mistype a command",
+   "expected": "sform ends with the parse code -1 and suggests the command",
+   "startMs": 7944.334500000001,
+   "endMs": 10542.154200000003,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "run",
+     "target": "the terminal",
+     "text": "sform storytelr",
+     "startMs": 7944.334500000001,
+     "endMs": 9242.154200000003,
+     "passed": true,
+     "value": "exit -1",
+     "expected": null,
+     "negated": null,
+     "because": null,
+     "error": null,
+     "isVerification": false,
+     "caption": "✔ sform storytelr"
+    },
+    {
+     "kind": "verification",
+     "name": "verify",
+     "target": "the run",
+     "text": "sform exited with -1 (InputParsing)",
+     "startMs": 9842.154200000003,
+     "endMs": 9842.154200000003,
+     "passed": true,
+     "value": null,
+     "expected": null,
+     "negated": null,
+     "because": null,
+     "error": null,
+     "isVerification": true,
+     "caption": "✔ sform exited with -1 (InputParsing)"
+    }
+   ],
+   "label": "Step 3 · Mistype a command"
+  }
+ ],
+ "events": []
+}

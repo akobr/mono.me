@@ -1,0 +1,320 @@
+{
+  "$schema": "./schema/comparisons.schema.json",
+  "description": "Two recordings of the folder recordings, and everything that changed between them. A row per step in the order of the newer recording, by the indexes of the steps (0 is the preparation). differs: title, expected result or outcome. events: how many events of the transcript changed, by their change or, when one is known, by the reason. output: as in outputs.json. inputs: the rows of the input table, lines the changed lines of the declared model. notices: what could not be compared. A runner that compares steps and outputs only leaves out differs, events, inputs, notices, code and counts, and reads a changed row as a paired one.",
+  "vectors": [
+    {
+      "name": "TC-19: step 5 is new, and the steps after it have other numbers",
+      "older": "case-19-20261208-2b20650",
+      "newer": "case-19-20261216-dde5190",
+      "expected": {
+        "code": "changed",
+        "notices": ["no-input:older", "no-output:older", "no-input:newer", "no-output:newer"],
+        "rows": [
+          { "older": 0, "newer": 0, "status": "same" },
+          { "older": 1, "newer": 1, "status": "same" },
+          { "older": 2, "newer": 2, "status": "same" },
+          { "older": 3, "newer": 3, "status": "same" },
+          { "older": 4, "newer": 4, "status": "same" },
+          { "newer": 5, "status": "added" },
+          { "older": 5, "newer": 6, "status": "same" },
+          { "older": 6, "newer": 7, "status": "same" },
+          { "older": 7, "newer": 8, "status": "same" },
+          { "older": 8, "newer": 9, "status": "same" }
+        ],
+        "counts": { "added": 1, "same": 9 }
+      }
+    },
+    {
+      "name": "TC-166: every step changed, and the page of the settings changed once",
+      "older": "case-166-20261224-3e91e25",
+      "newer": "case-166-20261226-6de347e",
+      "expected": {
+        "code": "changed",
+        "inputs": [
+          { "label": "Test", "older": "SecretsPolicy_TurnOffMtls_AsksFirstAndIsKept", "newer": "SecretsPolicy_MoreMachines_AsksFirstAndIsKept" },
+          { "label": "Generated words", "older": "812565837", "newer": "680120295", "muted": true }
+        ],
+        "rows": [
+          {
+            "older": 0,
+            "newer": 0,
+            "status": "changed",
+            "events": { "added": 10 },
+            "output": {
+              "page": { "older": "/<organization>/<disposable-project>/default/annotations", "newer": "/<organization>/<disposable-project>/settings" },
+              "blocks": []
+            }
+          },
+          {
+            "older": 1,
+            "newer": 1,
+            "status": "changed",
+            "differs": ["expected"],
+            "events": { "changed": 1, "added": 1 },
+            "output": {
+              "blocks": [
+                {
+                  "observation": "page",
+                  "path": "$.aria",
+                  "removed": ["  - checkbox \"Federated\""],
+                  "added": ["  - checkbox \"Federated\" [checked]"],
+                  "alsoIn": [3, 4, 5, 6, 7]
+                },
+                {
+                  "observation": "page",
+                  "path": "$.aria",
+                  "removed": [
+                    "- text: What the forms offer when a secret is created. Machines",
+                    "- switch \"Machines\" [checked]",
+                    "- text: Require mTLS for secret delivery Secrets reach machines only with an mTLS certificate when this is on (recommended)."
+                  ],
+                  "added": [
+                    "- text: What the forms offer when a secret is created.",
+                    "- group \"Only these machines get secrets\":",
+                    "  - text: Only these machines get secrets",
+                    "  - paragraph: With no box ticked, every machine with a Secrets scope gets secrets. It counts for reading and for writing secrets, and never affects people.",
+                    "  - checkbox \"Machines with a certificate\" [disabled]",
+                    "  - text: Machines with a certificate",
+                    "  - paragraph:",
+                    "    - text: No credential kind for them is enabled. Enable one first in",
+                    "    - link \"Machine authentication\":",
+                    "      - /url: /<organization>/<disposable-project>/settings#machine-authentication",
+                    "    - text: .",
+                    "  - checkbox \"Federated machines\" [checked]",
+                    "  - text: Federated machines",
+                    "  - paragraph: Now only federated machines get secrets; machines with an API key do not."
+                  ],
+                  "alsoIn": [3, 6, 7],
+                  "nearlyIn": [4, 5]
+                }
+              ]
+            }
+          },
+          {
+            "older": 2,
+            "newer": 2,
+            "status": "changed",
+            "differs": ["title", "expected"],
+            "events": { "changed": 3, "added": 1 },
+            "output": {
+              "blocks": [
+                {
+                  "observation": "page",
+                  "path": "$.aria",
+                  "removed": [
+                    "- dialog \"Deliver secrets to machines without mTLS?\":",
+                    "  - heading \"Deliver secrets to machines without mTLS?\" [level=2]",
+                    "  - paragraph: Machines with an API key or a bearer token alone will receive secret values when they hold the Secrets.Read scope."
+                  ],
+                  "added": [
+                    "- group \"Only these machines get secrets\":",
+                    "  - paragraph: Now only federated machines get secrets; machines with an API key do not.",
+                    "  - paragraph: After you save, every machine with a Secrets scope gets secrets.",
+                    "- dialog \"Give secrets to more machines?\":",
+                    "  - heading \"Give secrets to more machines?\" [level=2]",
+                    "  - paragraph: Machines with an API key will read secrets with Secrets.Read and write them with Secrets.Write."
+                  ]
+                },
+                {
+                  "observation": "page",
+                  "path": "$.aria",
+                  "removed": ["  - button \"Turn off the mTLS rule\""],
+                  "added": ["  - button \"Give them secrets\""]
+                }
+              ]
+            }
+          },
+          {
+            "older": 3,
+            "newer": 3,
+            "status": "changed",
+            "differs": ["expected"],
+            "events": { "changed": 3 },
+            "output": { "blocks": [], "again": [{ "from": 1 }, { "from": 1 }] }
+          },
+          {
+            "older": 4,
+            "newer": 4,
+            "status": "changed",
+            "differs": ["title"],
+            "events": { "changed": 4 },
+            "output": { "blocks": [], "again": [{ "from": 1 }, { "from": 1, "near": true }] }
+          },
+          {
+            "older": 5,
+            "newer": 5,
+            "status": "changed",
+            "differs": ["expected"],
+            "events": { "added": 2, "changed": 1 },
+            "output": { "blocks": [], "again": [{ "from": 1 }, { "from": 1, "near": true }] }
+          },
+          {
+            "older": 6,
+            "newer": 6,
+            "status": "changed",
+            "differs": ["title", "expected"],
+            "events": { "changed": 2, "added": 1 },
+            "output": { "blocks": [], "again": [{ "from": 1 }, { "from": 1 }] }
+          },
+          {
+            "older": 7,
+            "newer": 7,
+            "status": "changed",
+            "differs": ["expected"],
+            "events": { "added": 1, "changed": 1 },
+            "output": { "blocks": [], "again": [{ "from": 1 }, { "from": 1 }] }
+          }
+        ],
+        "counts": { "changed": 8 }
+      }
+    },
+    {
+      "name": "TC-141: one check changed in step 5, and the texts of the page changed once",
+      "older": "case-141-20261224-3e91e25",
+      "newer": "case-141-20261226-6de347e",
+      "expected": {
+        "code": "changed",
+        "rows": [
+          { "older": 0, "newer": 0, "status": "same" },
+          {
+            "older": 1,
+            "newer": 1,
+            "status": "changed",
+            "output": {
+              "blocks": [
+                {
+                  "observation": "page",
+                  "path": "$.aria",
+                  "removed": [
+                    "    - paragraph: Receives the values of key/value secrets (over mTLS when the project requires it). Needs Configuration.Read as well."
+                  ],
+                  "added": [
+                    "    - paragraph: Receives the values of key/value secrets, when the project gives its secrets to this kind of machine. Needs Configuration.Read as well."
+                  ],
+                  "alsoIn": [2, 4, 5, 6]
+                },
+                {
+                  "observation": "page",
+                  "path": "$.aria",
+                  "removed": ["    - paragraph: Writes key/value secrets. Needs Configuration.Write as well."],
+                  "added": [
+                    "    - paragraph: Writes key/value secrets, when the project gives its secrets to this kind of machine. Needs Configuration.Write as well."
+                  ],
+                  "alsoIn": [2, 4, 5, 6]
+                },
+                { "observation": "page", "path": "$.aria", "removed": [], "added": ["  - status"] }
+              ]
+            }
+          },
+          {
+            "older": 2,
+            "newer": 2,
+            "status": "changed",
+            "output": {
+              "blocks": [
+                {
+                  "observation": "page",
+                  "path": "$.aria",
+                  "removed": [],
+                  "added": [
+                    "  - status: This machine gets no secrets It has a Secrets scope, but the project gives its secrets only to federated machines, and this is a machine with an API key. An Administrator can change that in Settings, under \"Only these machines get secrets\"."
+                  ],
+                  "nearlyIn": [4, 5, 6]
+                }
+              ],
+              "again": [{ "from": 1 }, { "from": 1 }]
+            }
+          },
+          { "older": 3, "newer": 3, "status": "same" },
+          {
+            "older": 4,
+            "newer": 4,
+            "status": "same",
+            "output": { "blocks": [], "again": [{ "from": 2, "near": true }, { "from": 1 }, { "from": 1 }] }
+          },
+          {
+            "older": 5,
+            "newer": 5,
+            "status": "changed",
+            "differs": ["expected"],
+            "events": { "changed": 1 },
+            "output": { "blocks": [], "again": [{ "from": 2, "near": true }, { "from": 1 }, { "from": 1 }] }
+          },
+          {
+            "older": 6,
+            "newer": 6,
+            "status": "same",
+            "output": { "blocks": [], "again": [{ "from": 2, "near": true }, { "from": 1 }, { "from": 1 }] }
+          },
+          { "older": 7, "newer": 7, "status": "same" },
+          { "older": 8, "newer": 8, "status": "same" }
+        ],
+        "counts": { "changed": 3, "same": 6 }
+      }
+    },
+    {
+      "name": "TC-105: the case is a variant with a declared model now, and nothing else changed",
+      "older": "case-105-20261224-3e91e25",
+      "newer": "case-105-20261225-e9d67c1-maximum_raised",
+      "expected": {
+        "code": "changed",
+        "inputs": [
+          { "label": "Variant", "newer": "maximum-raised" },
+          { "label": "Declared model", "newer": "maximum-raised", "lines": 23 },
+          { "label": "Generated words", "older": "1865979726", "newer": "1118694172", "muted": true },
+          { "label": "Placeholder", "older": "<rst-1>", "newer": "<rst>", "muted": true }
+        ],
+        "rows": [
+          { "older": 0, "newer": 0, "status": "same" },
+          { "older": 1, "newer": 1, "status": "same" },
+          { "older": 2, "newer": 2, "status": "same" },
+          { "older": 3, "newer": 3, "status": "same" },
+          { "older": 4, "newer": 4, "status": "same" },
+          { "older": 5, "newer": 5, "status": "same" },
+          { "older": 6, "newer": 6, "status": "same" },
+          { "older": 7, "newer": 7, "status": "same" },
+          { "older": 8, "newer": 8, "status": "same" }
+        ],
+        "counts": { "same": 9 }
+      }
+    },
+    {
+      "name": "TC-77: the older recording has no steps and takes those of the newer one",
+      "older": "case-77-20261203-5ecc948",
+      "newer": "case-77-20261208-2b20650",
+      "expected": {
+        "borrowed": "older",
+        "code": "changed",
+        "notices": ["no-steps:older", "no-input:older", "no-output:older", "no-input:newer", "no-output:newer"],
+        "rows": [
+          { "older": 0, "newer": 0, "status": "same" },
+          { "older": 1, "newer": 1, "status": "changed", "events": { "removed": 1 } },
+          { "older": 2, "newer": 2, "status": "same" },
+          { "older": 3, "newer": 3, "status": "changed", "events": { "removed": 2 } },
+          { "older": 4, "newer": 4, "status": "same" },
+          { "older": 5, "newer": 5, "status": "same" },
+          { "older": 6, "newer": 6, "status": "same" },
+          { "older": 7, "newer": 7, "status": "same" },
+          { "older": 8, "newer": 8, "status": "same" }
+        ],
+        "counts": { "changed": 2, "same": 7 }
+      }
+    },
+    {
+      "name": "a recording of a terminal: another title and one check more",
+      "older": "sform-demo-older",
+      "newer": "sform-demo-newer",
+      "expected": {
+        "code": "unknown",
+        "notices": ["no-input:older", "no-output:older", "no-input:newer", "no-output:newer"],
+        "rows": [
+          { "older": 0, "newer": 0, "status": "same" },
+          { "older": 1, "newer": 1, "status": "same" },
+          { "older": 2, "newer": 2, "status": "changed", "differs": ["title", "expected"], "events": { "added": 1 } },
+          { "older": 3, "newer": 3, "status": "same" }
+        ],
+        "counts": { "changed": 1, "same": 3 }
+      }
+    }
+  ]
+}

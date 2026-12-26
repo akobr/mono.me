@@ -1,0 +1,66 @@
+{
+ "schema": "42.ui-automation.input.v1",
+ "test": {
+  "id": "42.Platform.UI.Admin.AutomationTests/_42.Platform.UI.Admin.AutomationTests.Tests.Modeling.ModelingSchemaTests/Schemas_VersionsAndDelete_KeepHistoryToRestore/Schemas_VersionsAndDelete_KeepHistoryToRestore(maximum-raised)",
+  "class": "_42.Platform.UI.Admin.AutomationTests.Tests.Modeling.ModelingSchemaTests",
+  "method": "Schemas_VersionsAndDelete_KeepHistoryToRestore",
+  "displayName": "Schemas_VersionsAndDelete_KeepHistoryToRestore(maximum-raised)",
+  "variant": "maximum-raised",
+  "cases": [
+   {
+    "id": "105",
+    "system": null
+   }
+  ]
+ },
+ "attempt": 1,
+ "model": {
+  "resource": "_42.Platform.UI.Admin.AutomationTests.Tests.Modeling.ModelingSchemaTests.json",
+  "method": "Schemas_VersionsAndDelete_KeepHistoryToRestore",
+  "name": "maximum-raised",
+  "hash": "sha256:16af67c9c9dec9d44aa7c5ce2fff78f32c9a59419f5719ca79c41dab1a33db36",
+  "value": {
+   "annotation": "<rst>",
+   "schemas": {
+    "v1": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "type": "integer",
+       "maximum": 5
+      }
+     }
+    },
+    "v2": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "type": "integer",
+       "maximum": 9
+      }
+     }
+    }
+   }
+  }
+ },
+ "placeholders": {
+  "<run>": "20261225-191242-skj7",
+  "<base-url>": "http://127.0.0.1:4174",
+  "<organization>": "acme",
+  "<project>": "billing",
+  "<view>": "default",
+  "<part-1>": "at-20261225-191242-skj7-0400-voluptatem",
+  "<rst>": "rst.at-20261225-191242-skj7-0400-voluptatem"
+ },
+ "run": {
+  "runId": "20261225-191242-skj7",
+  "seed": 4711,
+  "testSeed": 1118694172,
+  "profile": "mock,recording",
+  "target": "http://127.0.0.1:4174",
+  "user": "u-bf46c3bc",
+  "organization": "acme",
+  "project": "billing",
+  "view": "default"
+ }
+}

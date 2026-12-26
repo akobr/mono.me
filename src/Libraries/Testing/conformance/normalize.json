@@ -1,0 +1,165 @@
+{
+  "$schema": "./schema/normalize.schema.json",
+  "description": "A text of a recording, the facts of its run (the run of its timeline, its input model) and its normalised form. named: both recordings know the names of their target. names: the generated names that were replaced, in their order. The rules are names and patterns of rules.json.",
+  "vectors": [
+    {
+      "name": "the names of the target, as whole words",
+      "input": {
+        "run": {
+          "runId": "20261226-101500-abcd",
+          "seed": 4711,
+          "testSeed": 1,
+          "profile": "mock",
+          "target": "http://127.0.0.1:4174",
+          "user": "<user>",
+          "organization": "acme",
+          "project": "billing",
+          "view": "default"
+        },
+        "placeholders": {
+          "<run>": "20261226-101500-abcd",
+          "<organization>": "acme",
+          "<project>": "billing",
+          "<view>": "default",
+          "<rst>": "at-20261226-101500-abcd-rst-01ab-dolor"
+        }
+      },
+      "text": "open acme/billing/default, not acme-corp or rebilling",
+      "expected": "open <organization>/<project>/default, not acme-corp or rebilling"
+    },
+    {
+      "name": "the names of the target only when both recordings know them",
+      "input": {
+        "run": {
+          "runId": "20261226-101500-abcd",
+          "seed": 4711,
+          "testSeed": 1,
+          "profile": "mock",
+          "target": "http://127.0.0.1:4174",
+          "user": "<user>",
+          "organization": "acme",
+          "project": "billing",
+          "view": "default"
+        },
+        "placeholders": {
+          "<run>": "20261226-101500-abcd",
+          "<organization>": "acme",
+          "<project>": "billing",
+          "<view>": "default",
+          "<rst>": "at-20261226-101500-abcd-rst-01ab-dolor"
+        }
+      },
+      "named": false,
+      "text": "open acme/billing",
+      "expected": "open acme/billing"
+    },
+    {
+      "name": "a name of the target inside a sentence and quotes",
+      "input": {
+        "run": {
+          "runId": "20261226-101500-abcd",
+          "seed": 4711,
+          "testSeed": 1,
+          "profile": "mock",
+          "target": "http://127.0.0.1:4174",
+          "user": "<user>",
+          "organization": "acme",
+          "project": "billing",
+          "view": "default"
+        },
+        "placeholders": {
+          "<run>": "20261226-101500-abcd",
+          "<organization>": "acme",
+          "<project>": "billing",
+          "<view>": "default",
+          "<rst>": "at-20261226-101500-abcd-rst-01ab-dolor"
+        }
+      },
+      "text": "\"For acme/billing.\"",
+      "expected": "\"For <organization>/<project>.\""
+    },
+    {
+      "name": "the address of the target",
+      "run": { "target": "https://admin.example.com" },
+      "text": "the page has the URL https://admin.example.com/login",
+      "expected": "the page has the URL <base-url>/login"
+    },
+    {
+      "name": "a generated name says its kind",
+      "text": "open acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings",
+      "expected": "open acme/<prj>/settings",
+      "names": ["at-20261226-123836-8ihq-prj-8907-est-rerum"]
+    },
+    {
+      "name": "a generated name without a kind",
+      "text": "rst.at-20261224-003420-knie-57bb-amet-nihil",
+      "expected": "rst.<name>",
+      "names": ["at-20261224-003420-knie-57bb-amet-nihil"]
+    },
+    {
+      "name": "a generated name ends before the next word",
+      "text": "at-20261224-003420-knie-prj-81f3-neque-qui created",
+      "expected": "<prj> created",
+      "names": ["at-20261224-003420-knie-prj-81f3-neque-qui"]
+    },
+    {
+      "name": "a generated name in upper case",
+      "text": "AT-20261224-003420-KNIE-PRJ-81F3-NEQUE",
+      "expected": "<prj>",
+      "names": ["AT-20261224-003420-KNIE-PRJ-81F3-NEQUE"]
+    },
+    {
+      "name": "an e-mail with a generated name",
+      "text": "ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com",
+      "expected": "ui-tests+<name>@example.com",
+      "names": ["ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut"]
+    },
+    {
+      "name": "a generated key and the first part of one",
+      "text": "at_20261224_003420_knie.iure_d92f under at_20261224_003420_knie",
+      "expected": "<kv> under <kv-root>",
+      "names": ["at_20261224_003420_knie.iure_d92f", "at_20261224_003420_knie"]
+    },
+    {
+      "name": "a generated key in a regular expression",
+      "text": "/at_20261224_003420_knie\\.iure_d92f/",
+      "expected": "/<kv>/",
+      "names": ["at_20261224_003420_knie\\.iure_d92f"]
+    },
+    {
+      "name": "the names are listed rule by rule",
+      "text": "at-20261224-003420-knie-57bb-amet and at-20261224-003420-knie-prj-81f3-neque",
+      "expected": "<name> and <prj>",
+      "names": ["at-20261224-003420-knie-prj-81f3-neque", "at-20261224-003420-knie-57bb-amet"]
+    },
+    { "name": "the id of the run", "run": { "runId": "20261224-003420-knie" }, "text": "folder 20261224-003420-knie", "expected": "folder <run>" },
+    {
+      "name": "an ISO time, a GUID and a date",
+      "text": "at 2026-12-24T00:37:35.8552099+00:00 of 78f8b100-6a98-45c0-905e-2281b5923318 on 2026-12-24",
+      "expected": "at <time> of <guid> on <date>"
+    },
+    {
+      "name": "the dates of the date formats",
+      "text": "24.12.2026 12/24/2026 24 Dec 2026",
+      "expected": "<date dd.mm.yyyy> <date nn/nn/yyyy> <date d mmm yyyy>"
+    },
+    { "name": "a time of day after a date, and its zone", "text": "24.12.2026 01:03 GMT+1", "expected": "<date dd.mm.yyyy> <time> <zone>" },
+    { "name": "a time of day alone stays", "text": "open at 01:03", "expected": "open at 01:03" },
+    {
+      "name": "the ids that the product generates",
+      "text": "mach-3a8ccf obj_0A1B2C3D del_0abc1def2g",
+      "expected": "<machine-id> <object-id> <deletion-id>"
+    },
+    { "name": "a word that only starts like an id stays", "text": "mach-invoicing-worker", "expected": "mach-invoicing-worker" },
+    {
+      "name": "the ages of now",
+      "text": "1 minute ago, 9 minutes ago, 10 minutes ago, 23 hours ago",
+      "expected": "just now, just now, 10 minutes ago, yesterday"
+    },
+    {
+      "name": "a normalised text stays as it is",
+      "text": "open <organization>/<prj>/settings at <time>",
+      "expected": "open <organization>/<prj>/settings at <time>"
+    }
+  ]
+}

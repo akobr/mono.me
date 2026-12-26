@@ -1,0 +1,639 @@
+{
+ "schema": "42.ui-automation.timeline.v1",
+ "test": {
+  "id": "42.Platform.UI.Admin.AutomationTests/_42.Platform.UI.Admin.AutomationTests.Tests.Access.InvitationTests/Invitations_InviteResendRevoke_EndsRevoked",
+  "class": "_42.Platform.UI.Admin.AutomationTests.Tests.Access.InvitationTests",
+  "method": "Invitations_InviteResendRevoke_EndsRevoked",
+  "displayName": "Invitations_InviteResendRevoke_EndsRevoked",
+  "cases": [
+   {
+    "id": "77",
+    "title": "Invite one person, resend and copy the link, then revoke the invitation",
+    "url": "https://app.testiny.io/2SP/testcases/tc/77"
+   }
+  ],
+  "sourceHash": "sha256:086c944c7ece3a495bdfd295a112a830ec2364ba83bcf9a190efc017ca0682d5",
+  "source": {
+   "path": "src/Platform/UI.Admin.AutomationTests/src/Tests/Access/InvitationTests.cs",
+   "line": 23
+  }
+ },
+ "run": {
+  "runId": "20261208-134700-eeib",
+  "commit": "2b20650ceaedea2559c20401015e5e4094bfd38d",
+  "branch": "main",
+  "pullRequest": "",
+  "target": "http://127.0.0.1:4174",
+  "profile": "mock,recording",
+  "browser": "chromium",
+  "os": "Ubuntu 24.04.5 LTS",
+  "viewport": {
+   "width": 1440,
+   "height": 900
+  },
+  "startedAt": "2026-12-08T13:48:15.4705098+00:00",
+  "attempt": 1
+ },
+ "video": {
+  "file": "recording.webm",
+  "durationMs": 16988.9,
+  "size": {
+   "width": 1280,
+   "height": 800
+  }
+ },
+ "outcome": "Passed",
+ "steps": [
+  {
+   "index": 1,
+   "caseStep": 1,
+   "title": "Open the project's Members page and click \"Invite\"",
+   "expected": "Dialog 'Invite people' with 'To <org>.<project>. Everyone gets the same role and expiry.'; 'Role' shows 'Reader'; 'Expires after (days)' shows 7",
+   "startMs": 206.98099999999977,
+   "endMs": 3495.9130000000005,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open acme/billing/members",
+     "startMs": 210.54499999999825,
+     "endMs": 629.8619999999937,
+     "passed": true,
+     "value": "acme/billing/members",
+     "isVerification": false,
+     "caption": "✔ open acme/billing/members"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the user menu",
+     "text": "the user menu is visible",
+     "startMs": 955.1469999999972,
+     "endMs": 1700.3640000000014,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading \"Project members\" (level 2)",
+     "text": "heading \"Project members\" (level 2) is visible",
+     "startMs": 1883.7090000000026,
+     "endMs": 1918.528999999995,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading \"Project members\" (level 2) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the user menu",
+     "text": "the user menu is visible",
+     "startMs": 1944.2749999999942,
+     "endMs": 1964.1389999999956,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu is visible"
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "button \"Invite\"",
+     "text": "click button \"Invite\"",
+     "startMs": 2037.898000000001,
+     "endMs": 3023.9360000000015,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click button \"Invite\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "dialog \"Invite people\"",
+     "text": "dialog \"Invite people\" is visible",
+     "startMs": 3345.926999999996,
+     "endMs": 3376.8429999999935,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Invite people\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveAccessibleDescription",
+     "target": "dialog \"Invite people\"",
+     "text": "dialog \"Invite people\" has the description \"To acme.billing. Everyone gets the same role and expiry.\"",
+     "startMs": 3394.2130000000034,
+     "endMs": 3412.975999999995,
+     "passed": true,
+     "expected": "\"To acme.billing. Everyone gets the same role and expiry.\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Invite people\" has the description \"To acme.billing. Everyone gets the same role and expiry.\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "dialog \"Invite people\" › combobox \"Role\"",
+     "text": "dialog \"Invite people\" › combobox \"Role\" has the text \"Reader\"",
+     "startMs": 3431.6589999999997,
+     "endMs": 3461.342000000004,
+     "passed": true,
+     "expected": "\"Reader\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Invite people\" › combobox \"Role\" has the text \"Reader\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveValue",
+     "target": "dialog \"Invite people\" › field \"Expires after (days)\"",
+     "text": "dialog \"Invite people\" › field \"Expires after (days)\" has the value \"7\"",
+     "startMs": 3468.6399999999994,
+     "endMs": 3484.2390000000014,
+     "passed": true,
+     "expected": "\"7\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Invite people\" › field \"Expires after (days)\" has the value \"7\""
+    }
+   ],
+   "label": "Step 1 · Open the project's Members page and click \"Invite\""
+  },
+  {
+   "index": 2,
+   "caseStep": 2,
+   "title": "Type the email and press Enter",
+   "expected": "A tag with the email",
+   "startMs": 3498.7949999999983,
+   "endMs": 5949.263999999996,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "fill",
+     "target": "dialog \"Invite people\" › field with placeholder \"ada@example.com\"",
+     "text": "fill dialog \"Invite people\" › field with placeholder \"ada@example.com\" with \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\"",
+     "startMs": 3501.6860000000015,
+     "endMs": 4363.139999999999,
+     "passed": true,
+     "value": "ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com",
+     "isVerification": false,
+     "caption": "✔ fill dialog \"Invite people\" › field with placeholder \"ada@example.com\" with \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\""
+    },
+    {
+     "kind": "action",
+     "name": "press",
+     "target": "dialog \"Invite people\" › field with placeholder \"ada@example.com\"",
+     "text": "press Enter in dialog \"Invite people\" › field with placeholder \"ada@example.com\"",
+     "startMs": 4676.221999999994,
+     "endMs": 5572.585999999996,
+     "passed": true,
+     "value": "Enter",
+     "isVerification": false,
+     "caption": "✔ press Enter in dialog \"Invite people\" › field with placeholder \"ada@example.com\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "dialog \"Invite people\" › [data-slot='item'] with text \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\"",
+     "text": "dialog \"Invite people\" › [data-slot='item'] with text \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" is visible",
+     "startMs": 5879.505999999994,
+     "endMs": 5919.4330000000045,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Invite people\" › [data-slot='item'] with text \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" is visible"
+    }
+   ],
+   "label": "Step 2 · Type the email and press Enter"
+  },
+  {
+   "index": 3,
+   "caseStep": 3,
+   "title": "Click \"Send invitations\"",
+   "expected": "Toast '1 invitation sent'; the dialog closes",
+   "startMs": 5951.798999999999,
+   "endMs": 7252.8659999999945,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "verification",
+     "name": "toBeEnabled",
+     "target": "dialog \"Invite people\" › button \"Send invitations\"",
+     "text": "dialog \"Invite people\" › button \"Send invitations\" is enabled",
+     "startMs": 5953.7880000000005,
+     "endMs": 5973.614000000001,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Invite people\" › button \"Send invitations\" is enabled"
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "dialog \"Invite people\" › button \"Send invitations\"",
+     "text": "click dialog \"Invite people\" › button \"Send invitations\"",
+     "startMs": 5989.665999999997,
+     "endMs": 6926.207999999999,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click dialog \"Invite people\" › button \"Send invitations\""
+    }
+   ],
+   "label": "Step 3 · Click \"Send invitations\""
+  },
+  {
+   "index": 4,
+   "caseStep": 4,
+   "title": "Find the email's row in the Invitations section",
+   "expected": "Role 'Reader', status 'Pending', 'Invited by' the signed-in user, buttons 'Copy link', 'Resend' and 'Revoke'",
+   "startMs": 7256.221000000005,
+   "endMs": 7443.585000000006,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "verification",
+     "name": "toHaveCount",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\"",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" has 1 match",
+     "startMs": 7258.774999999994,
+     "endMs": 7283.361000000004,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" has 1 match"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#2)",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#2) has the text \"Reader\"",
+     "startMs": 7303.434999999998,
+     "endMs": 7323.092000000004,
+     "passed": true,
+     "expected": "\"Reader\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#2) has the text \"Reader\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#3)",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#3) has the text \"Pending\"",
+     "startMs": 7333.062000000005,
+     "endMs": 7346.195999999996,
+     "passed": true,
+     "expected": "\"Pending\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#3) has the text \"Pending\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#4)",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#4) has the text /^Ada\\ Lovelace$/",
+     "startMs": 7352.710999999996,
+     "endMs": 7371.953999999998,
+     "passed": true,
+     "expected": "/^Ada\\ Lovelace$/",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#4) has the text /^Ada\\ Lovelace$/"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Copy link\"",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Copy link\" is visible",
+     "startMs": 7384.539000000004,
+     "endMs": 7400.672999999995,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Copy link\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Resend\"",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Resend\" is visible",
+     "startMs": 7405.800000000003,
+     "endMs": 7420.606,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Resend\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Revoke\"",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Revoke\" is visible",
+     "startMs": 7427.707999999999,
+     "endMs": 7438.642999999996,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Revoke\" is visible"
+    }
+   ],
+   "label": "Step 4 · Find the email's row in the Invitations section"
+  },
+  {
+   "index": 5,
+   "caseStep": 5,
+   "title": "Click \"Resend\" in the row",
+   "expected": "Toast 'Invitation resent'; the status stays 'Pending'",
+   "startMs": 7444.062999999995,
+   "endMs": 8739.945999999996,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Resend\"",
+     "text": "click section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Resend\"",
+     "startMs": 7444.460999999996,
+     "endMs": 8371.096000000005,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Resend\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "region \"Notifications (F8)\" › text \"Invitation resent\" (last)",
+     "text": "region \"Notifications (F8)\" › text \"Invitation resent\" (last) is visible",
+     "startMs": 8678.966,
+     "endMs": 8702.659,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ region \"Notifications (F8)\" › text \"Invitation resent\" (last) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#3)",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#3) has the text \"Pending\"",
+     "startMs": 8710.043000000005,
+     "endMs": 8730.726999999999,
+     "passed": true,
+     "expected": "\"Pending\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#3) has the text \"Pending\""
+    }
+   ],
+   "label": "Step 5 · Click \"Resend\" in the row"
+  },
+  {
+   "index": 6,
+   "caseStep": 6,
+   "title": "Click \"Copy link\" in the row",
+   "expected": "Toast 'Invitation link copied'; the copied text is '<app origin>/invitations/accept?id=<invitation id>'",
+   "startMs": 8743.834000000003,
+   "endMs": 10100.228000000003,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Copy link\"",
+     "text": "click section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Copy link\"",
+     "startMs": 8744.998999999996,
+     "endMs": 9675.278000000006,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Copy link\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "region \"Notifications (F8)\" › text \"Invitation link copied\" (last)",
+     "text": "region \"Notifications (F8)\" › text \"Invitation link copied\" (last) is visible",
+     "startMs": 9982.475999999995,
+     "endMs": 9994.270000000004,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ region \"Notifications (F8)\" › text \"Invitation link copied\" (last) is visible"
+    }
+   ],
+   "label": "Step 6 · Click \"Copy link\" in the row"
+  },
+  {
+   "index": 7,
+   "caseStep": 7,
+   "title": "Click \"Revoke\" in the row, then \"Cancel\"",
+   "expected": "The dialog 'Revoke the invitation of <email>?' with 'The invitation link stops working.' closes; the status stays 'Pending'",
+   "startMs": 10101.801000000007,
+   "endMs": 12728.111000000004,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Revoke\"",
+     "text": "click section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Revoke\"",
+     "startMs": 10104.582999999999,
+     "endMs": 10999.668999999994,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Revoke\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\"",
+     "text": "dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" is visible",
+     "startMs": 11311.842999999993,
+     "endMs": 11343.922000000006,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveAccessibleDescription",
+     "target": "dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\"",
+     "text": "dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" has the description \"The invitation link stops working.\"",
+     "startMs": 11355.304000000004,
+     "endMs": 11381.731,
+     "passed": true,
+     "expected": "\"The invitation link stops working.\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" has the description \"The invitation link stops working.\""
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" › button \"Cancel\"",
+     "text": "click dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" › button \"Cancel\"",
+     "startMs": 11418.805999999997,
+     "endMs": 12366.974000000002,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" › button \"Cancel\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeHidden",
+     "target": "dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\"",
+     "text": "dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" is hidden",
+     "startMs": 12686.443,
+     "endMs": 12699.941000000006,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" is hidden"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#3)",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#3) has the text \"Pending\"",
+     "startMs": 12704.247000000003,
+     "endMs": 12717.198999999993,
+     "passed": true,
+     "expected": "\"Pending\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#3) has the text \"Pending\""
+    }
+   ],
+   "label": "Step 7 · Click \"Revoke\" in the row, then \"Cancel\""
+  },
+  {
+   "index": 8,
+   "caseStep": 8,
+   "title": "Click \"Revoke\", then \"Revoke\" in the dialog",
+   "expected": "Toast 'Invitation revoked'; the status is 'Revoked'; the row has no 'Copy link', 'Resend' or 'Revoke'",
+   "startMs": 12731.259999999995,
+   "endMs": 16988.213000000003,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Revoke\"",
+     "text": "click section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Revoke\"",
+     "startMs": 12731.978000000003,
+     "endMs": 13713.057,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Revoke\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeEnabled",
+     "target": "dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" › button \"Revoke\"",
+     "text": "dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" › button \"Revoke\" is enabled",
+     "startMs": 14022.618000000002,
+     "endMs": 14029.188999999998,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" › button \"Revoke\" is enabled"
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" › button \"Revoke\"",
+     "text": "click dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" › button \"Revoke\"",
+     "startMs": 14032.466,
+     "endMs": 14991.103000000003,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" › button \"Revoke\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeHidden",
+     "target": "dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\"",
+     "text": "dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" is hidden",
+     "startMs": 15309.656000000003,
+     "endMs": 15326.679000000004,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Revoke the invitation of ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com?\" is hidden"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "region \"Notifications (F8)\" › text \"Invitation revoked\" (last)",
+     "text": "region \"Notifications (F8)\" › text \"Invitation revoked\" (last) is visible",
+     "startMs": 15363.923999999999,
+     "endMs": 15384.676999999996,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ region \"Notifications (F8)\" › text \"Invitation revoked\" (last) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#3)",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#3) has the text \"Revoked\"",
+     "startMs": 15392.781000000003,
+     "endMs": 15410.631999999998,
+     "passed": true,
+     "expected": "\"Revoked\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › cell (#3) has the text \"Revoked\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveCount",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Copy link\"",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Copy link\" has no matches",
+     "startMs": 15419.187000000005,
+     "endMs": 15429.301999999996,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Copy link\" has no matches"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveCount",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Resend\"",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Resend\" has no matches",
+     "startMs": 15435.462,
+     "endMs": 15457.604999999996,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Resend\" has no matches"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveCount",
+     "target": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Revoke\"",
+     "text": "section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Revoke\" has no matches",
+     "startMs": 15472.463000000003,
+     "endMs": 15480.490000000005,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section#invitations › table › tbody › row without text \"No invitations.\" with cell \"ui-tests+at-20261208-134700-eeib-28d8-repudiandae-ut@example.com\" › button \"Revoke\" has no matches"
+    }
+   ],
+   "label": "Step 8 · Click \"Revoke\", then \"Revoke\" in the dialog"
+  }
+ ],
+ "events": []
+}

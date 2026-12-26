@@ -1,0 +1,149 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "The comparisons of real recordings",
+  "description": "A file of kind comparisons: two sets of the folder recordings and everything that differs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [ "description", "vectors" ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "description": { "type": "string", "minLength": 1 },
+    "vectors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "name", "older", "newer", "expected" ],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "older": { "description": "A folder of recordings/.", "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+          "newer": { "description": "A folder of recordings/.", "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+          "expected": { "$ref": "#/definitions/comparison" }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "definitions": {
+    "comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "code", "rows", "counts" ],
+      "properties": {
+        "borrowed": { "type": "string", "enum": [ "older", "newer" ] },
+        "code": { "type": "string", "enum": [ "same", "changed", "unknown" ] },
+        "notices": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^no-(timeline|steps|input|output):(older|newer)$" } },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [ "label" ],
+            "properties": {
+              "label": { "type": "string", "minLength": 1 },
+              "older": { "type": "string", "minLength": 1 },
+              "newer": { "type": "string", "minLength": 1 },
+              "lines": { "type": "integer", "minimum": 1 },
+              "muted": { "type": "boolean", "enum": [ true ] }
+            }
+          },
+          "minItems": 1
+        },
+        "rows": { "type": "array", "items": { "$ref": "#/definitions/row" }, "minItems": 1 },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "changed": { "type": "integer", "minimum": 1 },
+            "added": { "type": "integer", "minimum": 1 },
+            "removed": { "type": "integer", "minimum": 1 },
+            "moved": { "type": "integer", "minimum": 1 },
+            "replaced": { "type": "integer", "minimum": 1 },
+            "notReached": { "type": "integer", "minimum": 1 },
+            "same": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "status" ],
+      "properties": {
+        "older": { "description": "The index of a step, 0 the preparation.", "type": "integer", "minimum": 0 },
+        "newer": { "description": "The index of a step, 0 the preparation.", "type": "integer", "minimum": 0 },
+        "status": { "type": "string", "enum": [ "same", "changed", "added", "removed", "moved", "replaced", "not-reached" ] },
+        "differs": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "enum": [ "title", "expected", "outcome" ] } },
+        "events": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "added": { "type": "integer", "minimum": 1 },
+            "removed": { "type": "integer", "minimum": 1 },
+            "changed": { "type": "integer", "minimum": 1 },
+            "moved": { "type": "integer", "minimum": 1 },
+            "generated": { "type": "integer", "minimum": 1 },
+            "data": { "type": "integer", "minimum": 1 },
+            "follows": { "type": "integer", "minimum": 1 },
+            "order": { "type": "integer", "minimum": 1 },
+            "name": { "type": "integer", "minimum": 1 },
+            "not-reached": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "blocks" ],
+          "properties": {
+            "page": { "$ref": "#/definitions/page" },
+            "blocks": { "type": "array", "items": { "$ref": "#/definitions/block" } },
+            "again": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [ "from" ],
+                "properties": {
+                  "from": { "description": "The index of a step, 0 the preparation.", "type": "integer", "minimum": 0 },
+                  "near": { "type": "boolean", "enum": [ true ] }
+                }
+              },
+              "minItems": 1
+            },
+            "cut": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+          }
+        }
+      }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "older", "newer" ],
+      "properties": {
+        "older": { "type": "string", "minLength": 1 },
+        "newer": { "type": "string", "minLength": 1 },
+        "again": { "description": "The index of a step, 0 the preparation.", "type": "integer", "minimum": 0 }
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "observation", "removed", "added" ],
+      "properties": {
+        "observation": { "type": "string", "minLength": 1 },
+        "previous": { "description": "The name of the observation in the older recording.", "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "change": { "type": "string", "enum": [ "added", "removed", "kind", "renamed" ] },
+        "why": { "type": "string", "enum": [ "name", "order" ] },
+        "toast": { "type": "boolean", "enum": [ true ] },
+        "counts": { "type": "boolean", "enum": [ false ] },
+        "removed": { "type": "array", "items": { "type": "string" } },
+        "added": { "type": "array", "items": { "type": "string" } },
+        "alsoIn": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 0 } },
+        "nearlyIn": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 0 } }
+      }
+    }
+  }
+}

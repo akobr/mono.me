@@ -1,0 +1,843 @@
+{
+  "$schema": "./schema/steps.schema.json",
+  "description": "Which step of an older recording is which of a newer one, by their timelines: a row per step in the order of the newer recording, by the indexes of the steps (0 is the preparation). how: paired, moved, replaced (the removed and the added step of one number in one place), added, removed, or not-reached (the other recording failed before it).",
+  "vectors": [
+    {
+      "name": "the same steps",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "rows": [
+        { "older": 0, "newer": 0, "how": "paired" },
+        { "older": 1, "newer": 1, "how": "paired" },
+        { "older": 2, "newer": 2, "how": "paired" },
+        { "older": 3, "newer": 3, "how": "paired" }
+      ]
+    },
+    {
+      "name": "a step put in renumbers the steps after it",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          },
+          {
+            "index": 4,
+            "caseStep": 4,
+            "title": "Delete the key and confirm",
+            "expected": "The list is empty again.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Delete\"", "text": "click button \"Delete\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "text \"No keys\"", "text": "text \"No keys\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Search for the first letters of the name",
+            "expected": "Only matching keys stay.",
+            "events": [
+              { "kind": "action", "name": "fill", "target": "textbox \"Search\" with \"fi\"", "text": "fill textbox \"Search\" with \"fi\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "text \"1 of 9\"", "text": "text \"1 of 9\" is visible" }
+            ]
+          },
+          {
+            "index": 4,
+            "caseStep": 4,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          },
+          {
+            "index": 5,
+            "caseStep": 5,
+            "title": "Delete the key and confirm",
+            "expected": "The list is empty again.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Delete\"", "text": "click button \"Delete\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "text \"No keys\"", "text": "text \"No keys\" is visible" }
+            ]
+          }
+        ]
+      },
+      "rows": [
+        { "older": 0, "newer": 0, "how": "paired" },
+        { "older": 1, "newer": 1, "how": "paired" },
+        { "older": 2, "newer": 2, "how": "paired" },
+        { "older": null, "newer": 3, "how": "added" },
+        { "older": 3, "newer": 4, "how": "paired" },
+        { "older": 4, "newer": 5, "how": "paired" }
+      ]
+    },
+    {
+      "name": "a step taken out",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          },
+          {
+            "index": 4,
+            "caseStep": 4,
+            "title": "Delete the key and confirm",
+            "expected": "The list is empty again.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Delete\"", "text": "click button \"Delete\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "text \"No keys\"", "text": "text \"No keys\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Delete the key and confirm",
+            "expected": "The list is empty again.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Delete\"", "text": "click button \"Delete\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "text \"No keys\"", "text": "text \"No keys\" is visible" }
+            ]
+          }
+        ]
+      },
+      "rows": [
+        { "older": 0, "newer": 0, "how": "paired" },
+        { "older": 1, "newer": 1, "how": "paired" },
+        { "older": 2, "newer": null, "how": "removed" },
+        { "older": 3, "newer": 2, "how": "paired" },
+        { "older": 4, "newer": 3, "how": "paired" }
+      ]
+    },
+    {
+      "name": "a step with another title and the same events",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Give the key a name",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "rows": [
+        { "older": 0, "newer": 0, "how": "paired" },
+        { "older": 1, "newer": 1, "how": "paired" },
+        { "older": 2, "newer": 2, "how": "paired" },
+        { "older": 3, "newer": 3, "how": "paired" }
+      ]
+    },
+    {
+      "name": "a step of the same number with nothing in common is replaced",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Upload a file",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "setInputFiles", "target": "input \"Document\"", "text": "setInputFiles input \"Document\"" }]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "rows": [
+        { "older": 0, "newer": 0, "how": "paired" },
+        { "older": 1, "newer": 1, "how": "paired" },
+        { "older": 2, "newer": null, "how": "replaced" },
+        { "older": null, "newer": 2, "how": "replaced" },
+        { "older": 3, "newer": 3, "how": "paired" }
+      ]
+    },
+    {
+      "name": "a step at another place",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Search for the first letters of the name",
+            "expected": "Only matching keys stay.",
+            "events": [
+              { "kind": "action", "name": "fill", "target": "textbox \"Search\" with \"fi\"", "text": "fill textbox \"Search\" with \"fi\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "text \"1 of 9\"", "text": "text \"1 of 9\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 4,
+            "caseStep": 4,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          },
+          {
+            "index": 4,
+            "caseStep": 4,
+            "title": "Search for the first letters of the name",
+            "expected": "Only matching keys stay.",
+            "events": [
+              { "kind": "action", "name": "fill", "target": "textbox \"Search\" with \"fi\"", "text": "fill textbox \"Search\" with \"fi\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "text \"1 of 9\"", "text": "text \"1 of 9\" is visible" }
+            ]
+          }
+        ]
+      },
+      "rows": [
+        { "older": 0, "newer": 0, "how": "paired" },
+        { "older": 1, "newer": 1, "how": "paired" },
+        { "older": 3, "newer": 2, "how": "paired" },
+        { "older": 4, "newer": 3, "how": "paired" },
+        { "older": 2, "newer": 4, "how": "moved" }
+      ]
+    },
+    {
+      "name": "two steps that narrate one step of the case",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [{ "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" }]
+          },
+          {
+            "index": 3,
+            "caseStep": 2,
+            "title": "Check the form of the new key",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 4,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "rows": [
+        { "older": 0, "newer": 0, "how": "paired" },
+        { "older": 1, "newer": 1, "how": "paired" },
+        { "older": 2, "newer": 2, "how": "paired" },
+        { "older": null, "newer": 3, "how": "added" },
+        { "older": 3, "newer": 4, "how": "paired" }
+      ]
+    },
+    {
+      "name": "the preparation pairs only with the preparation",
+      "older": {
+        "events": [{ "kind": "action", "name": "goto", "target": "keys", "text": "open keys" }],
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "events": [{ "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" }],
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          }
+        ]
+      },
+      "rows": [{ "older": 0, "newer": 0, "how": "paired" }, { "older": 1, "newer": 1, "how": "paired" }, { "older": null, "newer": 2, "how": "added" }]
+    },
+    {
+      "name": "the steps that a failed recording did not reach",
+      "older": {
+        "outcome": "Passed",
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          },
+          {
+            "index": 4,
+            "caseStep": 4,
+            "title": "Delete the key and confirm",
+            "expected": "The list is empty again.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Delete\"", "text": "click button \"Delete\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "text \"No keys\"", "text": "text \"No keys\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "outcome": "Failed",
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              {
+                "kind": "verification",
+                "name": "toBeVisible",
+                "target": "dialog \"New key\"",
+                "text": "dialog \"New key\" is visible",
+                "passed": false
+              }
+            ]
+          }
+        ]
+      },
+      "rows": [
+        { "older": 0, "newer": 0, "how": "paired" },
+        { "older": 1, "newer": 1, "how": "paired" },
+        { "older": 2, "newer": 2, "how": "paired" },
+        { "older": 3, "newer": null, "how": "not-reached" },
+        { "older": 4, "newer": null, "how": "not-reached" }
+      ]
+    },
+    {
+      "name": "the steps after the failure of the older recording",
+      "older": {
+        "outcome": "TimedOut",
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "outcome": "Passed",
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          }
+        ]
+      },
+      "rows": [{ "older": 0, "newer": 0, "how": "paired" }, { "older": 1, "newer": 1, "how": "paired" }, { "older": null, "newer": 2, "how": "not-reached" }]
+    },
+    {
+      "name": "generated names do not make a step another one",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open at-20261224-003420-knie-prj-81f3-neque-qui",
+            "expected": "The list shows the keys.",
+            "events": [
+              {
+                "kind": "action",
+                "name": "goto",
+                "target": "acme/at-20261224-003420-knie-prj-81f3-neque-qui",
+                "text": "open acme/at-20261224-003420-knie-prj-81f3-neque-qui"
+              }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open at-20261226-123836-8ihq-prj-8907-est-rerum",
+            "expected": "The list shows the keys.",
+            "events": [
+              {
+                "kind": "action",
+                "name": "goto",
+                "target": "acme/at-20261226-123836-8ihq-prj-8907-est-rerum",
+                "text": "open acme/at-20261226-123836-8ihq-prj-8907-est-rerum"
+              }
+            ]
+          }
+        ]
+      },
+      "rows": [{ "older": 0, "newer": 0, "how": "paired" }, { "older": 1, "newer": 1, "how": "paired" }]
+    }
+  ]
+}

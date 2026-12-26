@@ -1,0 +1,36 @@
+{
+ "schema": "42.ui-automation.input.v1",
+ "test": {
+  "id": "42.Platform.UI.Admin.AutomationTests/_42.Platform.UI.Admin.AutomationTests.Tests.Access.MachineTests/Machines_ManagementAndSecretsScopes_ShowOnDetail",
+  "class": "_42.Platform.UI.Admin.AutomationTests.Tests.Access.MachineTests",
+  "method": "Machines_ManagementAndSecretsScopes_ShowOnDetail",
+  "displayName": "Machines_ManagementAndSecretsScopes_ShowOnDetail",
+  "variant": null,
+  "cases": [
+   {
+    "id": "141",
+    "system": null
+   }
+  ]
+ },
+ "attempt": 1,
+ "model": null,
+ "placeholders": {
+  "<run>": "20261226-123836-8ihq",
+  "<base-url>": "http://127.0.0.1:4174",
+  "<organization>": "acme",
+  "<project>": "billing",
+  "<view>": "default"
+ },
+ "run": {
+  "runId": "20261226-123836-8ihq",
+  "seed": 4711,
+  "testSeed": 225550042,
+  "profile": "mock,recording",
+  "target": "http://127.0.0.1:4174",
+  "user": "u-9c980b12",
+  "organization": "acme",
+  "project": "billing",
+  "view": "default"
+ }
+}

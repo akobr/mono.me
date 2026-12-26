@@ -1,0 +1,1211 @@
+{
+  "$schema": "./schema/outputs.schema.json",
+  "description": "What the output models of two recordings show differently: a row for each step of the newer recording (its index; 0 is the preparation) that differs, with the changed lines as their files have them. change is lines when it is left out. counts is false for what is shown and not counted. page: another page at the end of the step. again: the changes that an earlier step has already, near when they are only nearly the same. count: the counted differences, a page, a block, and an added, removed, moved or replaced step each.",
+  "vectors": [
+    {
+      "name": "the same output",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "  - row \"b\"", "- button \"New key\""]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "  - row \"b\"", "- button \"New key\""]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [],
+      "count": 0
+    },
+    {
+      "name": "a changed line",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "  - row \"b\"", "- button \"New key\""]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "  - row \"c\"", "- button \"New key\""]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [{ "step": 1, "blocks": [{ "observation": "page", "path": "$.aria", "removed": ["  - row \"b\""], "added": ["  - row \"c\""] }] }],
+      "count": 1
+    },
+    {
+      "name": "a line put in moves no other",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "  - row \"b\"", "  - row \"d\"", "- button \"New key\""]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": [
+                    "- heading \"Keys\" [level=1]",
+                    "- table \"Keys\":",
+                    "  - row \"a\"",
+                    "  - row \"b\"",
+                    "  - row \"c\"",
+                    "  - row \"d\"",
+                    "- button \"New key\""
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [{ "step": 1, "blocks": [{ "observation": "page", "path": "$.aria", "removed": [], "added": ["  - row \"c\""] }] }],
+      "count": 1
+    },
+    {
+      "name": "one change in several steps is told once",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "- button \"New key\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "- button \"New key\""] } }
+            },
+            {
+              "index": 3,
+              "caseStep": 3,
+              "title": "Step 3 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"x\"", "  - row \"a\"", "- button \"New key\""]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"b\"", "- button \"New key\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"b\"", "- button \"New key\""] } }
+            },
+            {
+              "index": 3,
+              "caseStep": 3,
+              "title": "Step 3 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"x\"", "  - row \"b\"", "- button \"New key\""]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [{ "observation": "page", "path": "$.aria", "removed": ["  - row \"a\""], "added": ["  - row \"b\""], "alsoIn": [2, 3] }]
+        },
+        { "step": 2, "blocks": [], "again": [{ "from": 1 }] },
+        { "step": 3, "blocks": [], "again": [{ "from": 1 }] }
+      ],
+      "count": 1
+    },
+    {
+      "name": "one change at another indent",
+      "older": {
+        "output": {
+          "steps": [
+            { "index": 1, "caseStep": 1, "title": "Step 1 of the test", "observations": { "page": { "kind": "aria", "aria": ["- row \"a\""] } } },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- dialog:", "  - row \"a\""] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            { "index": 1, "caseStep": 1, "title": "Step 1 of the test", "observations": { "page": { "kind": "aria", "aria": ["- row \"b\""] } } },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- dialog:", "  - row \"b\""] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        { "step": 1, "blocks": [{ "observation": "page", "path": "$.aria", "removed": ["- row \"a\""], "added": ["- row \"b\""], "alsoIn": [2] }] },
+        { "step": 2, "blocks": [], "again": [{ "from": 1 }] }
+      ],
+      "count": 1
+    },
+    {
+      "name": "a later step that has the change twice has one of its own",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "- button \"New key\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- row \"a\"", "- separator", "- row \"a\""] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"b\"", "- button \"New key\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- row \"b\"", "- separator", "- row \"b\""] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [{ "observation": "page", "path": "$.aria", "removed": ["  - row \"a\""], "added": ["  - row \"b\""], "alsoIn": [2] }]
+        },
+        {
+          "step": 2,
+          "blocks": [{ "observation": "page", "path": "$.aria", "removed": ["- row \"a\""], "added": ["- row \"b\""] }],
+          "again": [{ "from": 1 }]
+        }
+      ],
+      "count": 2
+    },
+    {
+      "name": "nearly the same change",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: one two three four five six seven eight nine"] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: one two three four five six seven eight nine"] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: one two three four five six seven eight nine and ten off"] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: one two three four five six seven eight nine and ten on"] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            {
+              "observation": "page",
+              "path": "$.aria",
+              "removed": ["- text: one two three four five six seven eight nine"],
+              "added": ["- text: one two three four five six seven eight nine and ten off"],
+              "nearlyIn": [2]
+            }
+          ]
+        },
+        { "step": 2, "blocks": [], "again": [{ "from": 1, "near": true }] }
+      ],
+      "count": 1
+    },
+    {
+      "name": "another page is not compared line by line",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "- button \"New key\""] },
+                "url": { "kind": "url", "url": "/acme/keys" }
+              }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": {
+                "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "- button \"New key\""] },
+                "url": { "kind": "url", "url": "/acme/keys" }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Settings\" [level=1]"] }, "url": { "kind": "url", "url": "/acme/settings" } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Settings\" [level=1]"] }, "url": { "kind": "url", "url": "/acme/settings" } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        { "step": 1, "page": { "older": "/acme/keys", "newer": "/acme/settings" }, "blocks": [] },
+        { "step": 2, "page": { "older": "/acme/keys", "newer": "/acme/settings", "again": 1 }, "blocks": [] }
+      ],
+      "count": 1
+    },
+    {
+      "name": "a generated name in the address is no other page",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "url": { "kind": "url", "url": "/acme/at-20261224-003420-knie-prj-81f3-neque-qui/settings" } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "url": { "kind": "url", "url": "/acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings" } }
+            }
+          ]
+        }
+      },
+      "rows": [],
+      "count": 0
+    },
+    {
+      "name": "a toast is shown and not counted",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\"", "- region \"Notifications (F8)\":", "  - list:", "    - listitem: Key created", "- button \"New key\""]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\"", "- region \"Notifications (F8)\":", "  - list:", "    - listitem: Key saved", "- button \"New key\""]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            {
+              "observation": "page",
+              "path": "$.aria",
+              "removed": ["    - listitem: Key created"],
+              "added": ["    - listitem: Key saved"],
+              "toast": true,
+              "counts": false
+            }
+          ]
+        }
+      ],
+      "count": 0
+    },
+    {
+      "name": "a toast next to another change",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\"", "- region \"Notifications (F8)\":", "  - list:", "    - listitem: Key created", "- button \"New key\""]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\"", "- region \"Notifications (F8)\":", "  - list:", "    - listitem: Key saved", "- button \"Create key\""]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            { "observation": "page", "path": "$.aria", "removed": ["- button \"New key\""], "added": ["- button \"Create key\""] },
+            {
+              "observation": "page",
+              "path": "$.aria",
+              "removed": ["    - listitem: Key created"],
+              "added": ["    - listitem: Key saved"],
+              "toast": true,
+              "counts": false
+            }
+          ]
+        }
+      ],
+      "count": 1
+    },
+    {
+      "name": "another name of a placeholder is no change",
+      "older": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<rst-1>": "at-20261224-003420-knie-57bb-amet-nihil" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"rst.<rst-1>\"", "- button \"New key\""] }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<rst>": "at-20261226-101500-abcd-0400-voluptatem" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"rst.<rst>\"", "- button \"New key\""] }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [],
+      "count": 0
+    },
+    {
+      "name": "without an input model of both a placeholder is a text",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"rst.<rst-1>\"", "- button \"New key\""] }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<rst>": "at-20261226-101500-abcd-0400-voluptatem" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"rst.<rst>\"", "- button \"New key\""] }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [{ "observation": "page", "path": "$.aria", "removed": ["  - row \"rst.<rst-1>\""], "added": ["  - row \"rst.<rst>\""] }]
+        }
+      ],
+      "count": 1
+    },
+    {
+      "name": "a placeholder that stands for different things stays a name",
+      "older": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<user>": "one@example.com" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"<user>\"", "- button \"New key\""] }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<user>": "two@example.com" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"<user>\"", "- button \"New key\""] }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [],
+      "count": 0
+    },
+    {
+      "name": "the wrong one of two generated names",
+      "older": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<a>": "at-20261224-003420-knie-57bb-amet", "<b>": "at-20261224-003420-knie-11aa-ut" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: first <a>", "- text: second <b>", "- text: chosen <a>"] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<a>": "at-20261226-101500-abcd-0400-vox", "<b>": "at-20261226-101500-abcd-22bb-qui" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: first <a>", "- text: second <b>", "- text: chosen <b>"] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [{ "observation": "page", "path": "$.aria", "removed": ["- text: chosen <a>"], "added": ["- text: chosen <b>"], "why": "name" }]
+        }
+      ],
+      "count": 1
+    },
+    {
+      "name": "a list sorted by generated names",
+      "older": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<a>": "at-20261224-003420-knie-57bb-amet", "<b>": "at-20261224-003420-knie-11aa-ut" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: first <a>", "- text: second <b>", "- row \"<b>\"", "- row \"<a>\""] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<a>": "at-20261226-101500-abcd-0400-vox", "<b>": "at-20261226-101500-abcd-22bb-qui" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: first <a>", "- text: second <b>", "- row \"<a>\"", "- row \"<b>\""] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            {
+              "observation": "page",
+              "path": "$.aria",
+              "removed": ["- row \"<b>\"", "- row \"<a>\""],
+              "added": ["- row \"<a>\"", "- row \"<b>\""],
+              "why": "order",
+              "counts": false
+            }
+          ]
+        }
+      ],
+      "count": 0
+    },
+    {
+      "name": "the values of an observation have their paths",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "the answer": { "kind": "value", "value": { "count": 1, "items": ["a", "b"], "odd name": true } } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "the answer": { "kind": "value", "value": { "count": 2, "items": ["a", "b", "c"], "odd name": false } } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            { "observation": "the answer", "path": "$.value.count", "removed": ["1"], "added": ["2"] },
+            { "observation": "the answer", "path": "$.value.items", "removed": [], "added": ["c"] },
+            { "observation": "the answer", "path": "$.value['odd name']", "removed": ["true"], "added": ["false"] }
+          ]
+        }
+      ],
+      "count": 3
+    },
+    {
+      "name": "objects in a list are lines",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "rows": { "kind": "value", "value": [{ "id": 1 }, { "id": 2, "name": "<b>" }] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "rows": { "kind": "value", "value": [{ "id": 1 }, { "id": 3, "name": "<b>" }] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [{ "observation": "rows", "path": "$.value", "removed": ["{\"id\":2,\"name\":\"<b>\"}"], "added": ["{\"id\":3,\"name\":\"<b>\"}"] }]
+        }
+      ],
+      "count": 1
+    },
+    {
+      "name": "a missing stream is an empty one",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "sform --version": { "kind": "command", "exitCode": 0, "stdout": ["1.2"] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "sform --version": { "kind": "command", "exitCode": 0, "stdout": ["1.2"], "stderr": [] } }
+            }
+          ]
+        }
+      },
+      "rows": [],
+      "count": 0
+    },
+    {
+      "name": "a stream that a command has now",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "sform --version": { "kind": "command", "exitCode": 0, "stdout": ["1.2"] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "sform --version": { "kind": "command", "exitCode": 0, "stdout": ["1.2"], "stderr": ["warning"] } }
+            }
+          ]
+        }
+      },
+      "rows": [{ "step": 1, "blocks": [{ "observation": "sform --version", "path": "$.stderr", "removed": [], "added": ["warning"] }] }],
+      "count": 1
+    },
+    {
+      "name": "a renamed command with the same output",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "sform story set rst.common": { "kind": "command", "exitCode": 0, "stdout": ["done"] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "sform story set rst.common --yes": { "kind": "command", "exitCode": 0, "stdout": ["done"] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            {
+              "observation": "sform story set rst.common --yes",
+              "previous": "sform story set rst.common",
+              "change": "renamed",
+              "removed": ["sform story set rst.common"],
+              "added": ["sform story set rst.common --yes"]
+            }
+          ]
+        }
+      ],
+      "count": 1
+    },
+    {
+      "name": "a renamed command with another output",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "sform story set rst.common": { "kind": "command", "exitCode": 0, "stdout": ["done"] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "sform story set rst.common --yes": { "kind": "command", "exitCode": 0, "stdout": ["saved"] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            {
+              "observation": "sform story set rst.common --yes",
+              "path": "$.stdout",
+              "removed": ["done"],
+              "added": ["saved"],
+              "previous": "sform story set rst.common"
+            }
+          ]
+        }
+      ],
+      "count": 1
+    },
+    {
+      "name": "observations added, removed and of another kind",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "gone": { "kind": "value", "value": 1 }, "other": { "kind": "value", "value": 1 } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "other": { "kind": "aria", "aria": ["- text: 1"] }, "fresh": { "kind": "value", "value": ["a", "b"] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            { "observation": "gone", "change": "removed", "removed": ["kind: value", "value: 1"], "added": [] },
+            { "observation": "other", "change": "kind", "removed": ["kind: value", "value: 1"], "added": ["kind: aria", "aria:", "  - text: 1"] },
+            { "observation": "fresh", "change": "added", "removed": [], "added": ["kind: value", "value:", "  a", "  b"] }
+          ]
+        }
+      ],
+      "count": 3
+    },
+    {
+      "name": "lines that the recording left out",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "- button \"New key\""],
+                  "truncated": 12
+                }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "- button \"New key\""],
+                  "truncated": 14
+                }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [{ "step": 1, "blocks": [], "cut": ["page"] }],
+      "count": 0
+    },
+    {
+      "name": "without timelines the steps pair by their numbers",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "- button \"New key\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "- button \"New key\""] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "- button \"New key\""] } }
+            }
+          ]
+        }
+      },
+      "rows": [],
+      "count": 1
+    },
+    {
+      "name": "with timelines the steps pair by their likeness",
+      "older": {
+        "timeline": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Open the list of keys",
+              "expected": "The list shows the keys.",
+              "events": [
+                { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+                { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+              ]
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Click \"New key\" and fill the form",
+              "expected": "The form accepts the name.",
+              "events": [
+                { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+                { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+                { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+              ]
+            },
+            {
+              "index": 3,
+              "caseStep": 3,
+              "title": "Click \"Create\"",
+              "expected": "The dialog closes and the key is in the list.",
+              "events": [
+                { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+                { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+              ]
+            }
+          ]
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "- button \"New key\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"b\"", "- button \"New key\""] } }
+            },
+            {
+              "index": 3,
+              "caseStep": 3,
+              "title": "Step 3 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"c\"", "- button \"New key\""] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "timeline": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Open the list of keys",
+              "expected": "The list shows the keys.",
+              "events": [
+                { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+                { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+              ]
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Click \"New key\" and fill the form",
+              "expected": "The form accepts the name.",
+              "events": [
+                { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+                { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+                { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+              ]
+            },
+            {
+              "index": 3,
+              "caseStep": 3,
+              "title": "Search for the first letters of the name",
+              "expected": "Only matching keys stay.",
+              "events": [
+                { "kind": "action", "name": "fill", "target": "textbox \"Search\" with \"fi\"", "text": "fill textbox \"Search\" with \"fi\"" },
+                { "kind": "verification", "name": "toBeVisible", "target": "text \"1 of 9\"", "text": "text \"1 of 9\" is visible" }
+              ]
+            },
+            {
+              "index": 4,
+              "caseStep": 4,
+              "title": "Click \"Create\"",
+              "expected": "The dialog closes and the key is in the list.",
+              "events": [
+                { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+                { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+              ]
+            }
+          ]
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"a\"", "- button \"New key\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"b\"", "- button \"New key\""] } }
+            },
+            {
+              "index": 3,
+              "caseStep": 3,
+              "title": "Step 3 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"x\"", "- button \"New key\""] } }
+            },
+            {
+              "index": 4,
+              "caseStep": 4,
+              "title": "Step 4 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Keys\" [level=1]", "- table \"Keys\":", "  - row \"d\"", "- button \"New key\""] } }
+            }
+          ]
+        }
+      },
+      "rows": [{ "step": 4, "blocks": [{ "observation": "page", "path": "$.aria", "removed": ["  - row \"c\""], "added": ["  - row \"d\""] }] }],
+      "count": 2
+    }
+  ]
+}
