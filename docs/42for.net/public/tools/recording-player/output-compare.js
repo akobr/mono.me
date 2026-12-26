@@ -65,6 +65,15 @@ const isInToast = keys => {
   return inside
 }
 
+// The indexes of the steps that end with a notification on the page: the region of toasts holds more than its empty list.
+export function stepsWithToasts(output) {
+  const shows = ({ aria }) => {
+    const lines = Array.isArray(aria) ? aria.map(String) : []
+    return isInToast(lines).some((isInside, index) => isInside && !/^\s*- '?(region\b|list:?$)/.test(lines[index]))
+  }
+  return new Set((output?.steps ?? []).filter(step => Object.values(step.observations ?? {}).filter(isObject).some(shows)).map(step => step.index))
+}
+
 // The pairs of observations of two steps, in the order of the newer one, the older one's own where they were:
 // [older name, newer name], null for a side that has none. They pair by name; a command that is left over pairs with one
 // that starts with the same words.

@@ -166,6 +166,7 @@
               </figcaption>
               <div class="frame">
                 <video id="video-older" aria-label="Video of the older recording" playsinline muted preload="auto"></video>
+                <canvas id="tint-older" class="tint" aria-hidden="true" hidden></canvas>
                 <p id="missing-older" class="badge" hidden>Not in this recording</p>
                 <p id="told-older" class="told" role="status" hidden></p>
               </div>
@@ -179,6 +180,7 @@
               </figcaption>
               <div class="frame">
                 <video id="video-newer" aria-label="Video of the newer recording" playsinline muted preload="auto"></video>
+                <canvas id="tint-newer" class="tint" aria-hidden="true" hidden></canvas>
                 <p id="missing-newer" class="badge" hidden>Not in this recording</p>
                 <p id="told-newer" class="told" role="status" hidden></p>
               </div>
@@ -186,8 +188,9 @@
           </div>
 
           <div id="compare-track" class="compare-track">
-            <div class="lane-names" aria-hidden="true"><span>Older</span><span>Newer</span></div>
+            <div class="lane-names" aria-hidden="true"><span>Older</span><span>Newer</span><span id="compare-lane">Picture</span></div>
             <div id="compare-segments" class="segments" role="group" aria-label="The steps on the time line of both recordings"></div>
+            <div id="compare-marks" class="picture-marks" aria-hidden="true"></div>
             <input type="range" id="compare-position" min="0" max="0" value="0" step="40" aria-label="Position in both recordings">
           </div>
 
@@ -217,14 +220,47 @@
             </label>
             <label><input type="checkbox" id="compare-together"> Play together</label>
             <label><input type="checkbox" id="compare-captions"> Captions</label>
+            <label id="compare-highlight-label"><input type="checkbox" id="compare-highlight"> Mark what differs in the picture</label>
             <span class="keys">Keys: <kbd>Space</kbd> play or pause, <kbd>N</kbd> <kbd>P</kbd> next and previous step, <kbd>J</kbd> <kbd>K</kbd> next and previous change, <kbd>,</kbd> <kbd>.</kbd> one picture back and on</span>
           </div>
 
           <div id="compare-details" class="step-details"></div>
+          <section id="compare-picture" class="step-details picture-details" hidden aria-labelledby="picture-title">
+            <h3 id="picture-title">The picture at the end of the step</h3>
+            <p id="picture-text"></p>
+            <div class="pair side-by-side">
+              <figure id="still-of-older" class="still-of">
+                <button type="button" id="still-older" class="still" aria-label="Show the older picture large">
+                  <canvas id="still-picture-older"></canvas>
+                  <canvas id="still-tint-older" class="tint" hidden></canvas>
+                </button>
+                <figcaption id="still-text-older"></figcaption>
+              </figure>
+              <figure id="still-of-newer" class="still-of">
+                <button type="button" id="still-newer" class="still" aria-label="Show the newer picture large">
+                  <canvas id="still-picture-newer"></canvas>
+                  <canvas id="still-tint-newer" class="tint" hidden></canvas>
+                </button>
+                <figcaption id="still-text-newer"></figcaption>
+              </figure>
+            </div>
+          </section>
+          <section id="compare-logs" class="step-details" hidden aria-labelledby="logs-title">
+            <h3 id="logs-title">The logs of both recordings</h3>
+            <div class="pair side-by-side">
+              <pre id="log-older" class="lines" tabindex="0" aria-label="Log of the older recording"></pre>
+              <pre id="log-newer" class="lines" tabindex="0" aria-label="Log of the newer recording"></pre>
+            </div>
+          </section>
         </div>
 
         <div class="side">
           <p id="compare-counts" class="counts"></p>
+          <p class="pictures">
+            <span id="compare-pictures" role="status"></span>
+            <progress id="compare-reading" max="1" aria-label="Reading the pictures" hidden></progress>
+            <label id="compare-threshold-label">It differs above <input type="number" id="compare-threshold" min="0" max="100" step="0.5" value="1"> % of the picture.</label>
+          </p>
           <label class="filter"><input type="checkbox" id="compare-changes"> Changes only</label>
           <div id="compare-list" class="steps">
             <ol id="compare-steps" aria-label="Steps of both recordings"></ol>
@@ -232,6 +268,21 @@
         </div>
       </div>
       <p id="compare-status" class="compare-status" role="status"></p>
+
+      <dialog id="picture-large" class="picture-large" aria-labelledby="large-title">
+        <div class="controls">
+          <h2 id="large-title"></h2>
+          <button type="button" id="large-show-older" class="button">Older</button>
+          <button type="button" id="large-show-newer" class="button">Newer</button>
+          <span class="keys">Keys: <kbd>←</kbd> older, <kbd>→</kbd> newer</span>
+          <button type="button" id="large-close" class="button">Close</button>
+        </div>
+        <div class="still">
+          <canvas id="large-older" role="img" aria-label="Picture of the older recording"></canvas>
+          <canvas id="large-newer" role="img" aria-label="Picture of the newer recording"></canvas>
+          <canvas id="large-tint" class="tint" aria-hidden="true" hidden></canvas>
+        </div>
+      </dialog>
     </section>
   </main>
 

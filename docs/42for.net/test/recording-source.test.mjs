@@ -2,18 +2,19 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { fileOf, noticesOf, readRecording } from '../public/tools/recording-player/recording.js'
-import { createDownloads, createSource } from '../public/tools/recording-player/source.js'
+import { createShared } from '../public/tools/recording-player/shared.js'
+import { createSource } from '../public/tools/recording-player/source.js'
 
 const turn = () => new Promise(done => setImmediate(done))
 
 // Downloads whose loads the test ends itself: loads[n].end(blob) or .fail(error).
 function downloads(options) {
   const loads = []
-  const load = (item, signal) => new Promise((end, fail) => {
-    loads.push({ item, signal, end, fail })
+  const load = (item, { signal, onProgress }) => new Promise((end, fail) => {
+    loads.push({ item, signal, onProgress, end, fail })
     signal.addEventListener('abort', () => fail(signal.reason))
   })
-  return { loads, ...createDownloads({ load, ...options }) }
+  return { loads, ...createShared({ load, ...options }) }
 }
 
 describe('shared downloads', () => {
@@ -43,6 +44,17 @@ describe('shared downloads', () => {
     assert.equal(loads.length, 2, 'an aborted download is not kept')
     loads[1].end(new Blob(['x']))
     await again
+  })
+
+  it('tells everybody who waits how far it is', async () => {
+    const { get, loads } = downloads()
+    const told = []
+    const waits = ['first', 'second'].map(name => get('a', 1, { onProgress: share => told.push(`${name} ${share}`) }))
+    loads[0].onProgress(0.5)
+    loads[0].end(new Blob(['x']))
+    await Promise.all(waits)
+    loads[0].onProgress(1)
+    assert.deepEqual(told, ['first 0.5', 'second 0.5'])
   })
 
   it('does not keep a failed one', async () => {

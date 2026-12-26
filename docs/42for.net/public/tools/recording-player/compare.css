@@ -1,5 +1,7 @@
 /* The comparison of two recordings (compare.js), with the colours of player.css and one per status of a step. */
 :root {
+  --picture: #b13a0a;
+  --picture-soft: rgba(234, 88, 12, 0.14);
   --changed: #7a4822;
   --changed-soft: rgba(234, 179, 8, 0.2);
   --moved: #6f42c1;
@@ -8,6 +10,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --picture: #fb923c;
+    --picture-soft: rgba(234, 88, 12, 0.26);
     --changed: #f9b44e;
     --changed-soft: rgba(234, 179, 8, 0.24);
     --moved: #c8abfa;
@@ -201,6 +205,17 @@ main:has(#compare:not([hidden])) {
   transform: translate(-50%, -50%);
 }
 
+/* What differs in a picture, over the picture */
+.tint {
+  height: 100%;
+  image-rendering: pixelated;
+  inset: 0;
+  object-fit: contain;
+  pointer-events: none;
+  position: absolute;
+  width: 100%;
+}
+
 /* The steps on the common clock: a lane for each side, a button per step over both, and the slider below them */
 .compare-track {
   column-gap: 0.6rem;
@@ -213,8 +228,9 @@ main:has(#compare:not([hidden])) {
   color: var(--muted);
   display: grid;
   font-size: 0.75rem;
-  grid-row: 1;
-  grid-template-rows: 1fr 1fr;
+  grid-row: 1 / span 2;
+  grid-template-rows: repeat(3, 14px);
+  row-gap: 2px;
   line-height: 14px;
 }
 
@@ -238,43 +254,60 @@ main:has(#compare:not([hidden])) {
   top: 0;
 }
 
-.compared-segment .bar {
+.compared-segment .lane {
   background: var(--bg-mute);
   border-radius: 2px;
 }
 
-.compared-segment.changed .bar {
+.compared-segment.changed .lane {
   background: var(--changed-soft);
 }
 
-.compared-segment.added .bar,
-.compared-segment.replaced .bar + .bar {
+.compared-segment.added .lane,
+.compared-segment.replaced .lane + .lane {
   background: var(--pass-soft);
 }
 
-.compared-segment.removed .bar,
-.compared-segment.replaced .bar {
+.compared-segment.removed .lane,
+.compared-segment.replaced .lane {
   background: var(--fail-soft);
 }
 
-.compared-segment.moved .bar {
+.compared-segment.moved .lane {
   background: var(--moved-soft);
 }
 
-.compared-segment .bar.absent {
+.compared-segment .lane.absent {
   background: repeating-linear-gradient(135deg, var(--border) 0 1px, transparent 1px 5px);
 }
 
-.compared-segment:hover .bar {
+.compared-segment:hover .lane {
   box-shadow: inset 0 -2px 0 var(--muted);
 }
 
-.compared-segment.current .bar {
+.compared-segment.current .lane {
   box-shadow: inset 0 -3px 0 var(--accent);
 }
 
 .segments .playhead {
   z-index: 1;
+}
+
+.picture-marks {
+  border-bottom: 1px solid var(--border);
+  grid-column: 2;
+  height: 14px;
+  margin-top: 2px;
+  position: relative;
+}
+
+.picture-marks .mark {
+  background: var(--picture);
+  border-radius: 2px;
+  bottom: 3px;
+  min-width: 3px;
+  position: absolute;
+  top: 3px;
 }
 
 .compare-track input {
@@ -303,6 +336,31 @@ main:has(#compare:not([hidden])) {
   color: var(--fg-strong);
   font-weight: 600;
   margin: 0 0 0.25rem;
+}
+
+.pictures {
+  font-size: 0.9rem;
+  margin: 0 0 0.5rem;
+}
+
+.pictures progress {
+  accent-color: var(--accent);
+  vertical-align: middle;
+  width: 7rem;
+}
+
+.pictures label {
+  color: var(--muted);
+}
+
+.pictures input {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--fg);
+  font: inherit;
+  padding: 0.05rem 0.3rem;
+  width: 3.8rem;
 }
 
 .filter {
@@ -339,6 +397,10 @@ main:has(#compare:not([hidden])) {
 
 .compared.moved {
   border-left-color: var(--moved);
+}
+
+.compared.picture {
+  border-left-color: var(--picture);
 }
 
 .compared.current {
@@ -378,6 +440,11 @@ main:has(#compare:not([hidden])) {
 .status.changed {
   background: var(--changed-soft);
   color: var(--changed);
+}
+
+.status.picture {
+  background: var(--picture-soft);
+  color: var(--picture);
 }
 
 .status.added {
@@ -445,6 +512,81 @@ main:has(#compare:not([hidden])) {
   overflow-wrap: anywhere;
 }
 
+/* The stills of the chosen step, and one of them large */
+.still-of {
+  margin: 0;
+  min-width: 0;
+}
+
+.still-of figcaption {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.still {
+  background: var(--bg-mute);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  position: relative;
+  width: 100%;
+}
+
+button.still {
+  cursor: zoom-in;
+}
+
+.still canvas:not(.tint) {
+  display: block;
+  height: auto;
+  width: 100%;
+}
+
+.still canvas[hidden] {
+  display: none;
+}
+
+.picture-large .still canvas:not(.tint) {
+  max-height: calc(100vh - 9rem);
+  object-fit: contain;
+}
+
+.still.drawing canvas:not(.tint) {
+  visibility: hidden;
+}
+
+.picture-large {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--fg);
+  max-width: min(96vw, 100rem);
+  padding: 0.75rem 1rem 1rem;
+  width: 100%;
+}
+
+.picture-large::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.picture-large h2 {
+  flex: 1 1 20rem;
+  font-size: 1.1rem;
+  margin: 0;
+}
+
+.picture-large .controls {
+  margin: 0 0 0.75rem;
+}
+
+.picture-large [aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
 .sentence,
 .again,
 .reason,
@@ -480,7 +622,7 @@ main:has(#compare:not([hidden])) {
 del,
 ins {
   border-radius: 3px;
-  color: inherit;
+  color: var(--fg-strong);
   text-decoration: none;
 }
 

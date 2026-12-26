@@ -397,6 +397,9 @@ export function modelOf(input, output) {
   }
 }
 
+// The key of a step in the list and in links; what comes before the first step has the index 0.
+export const stepKeyOf = index => (index === 0 ? 'preparation' : `step-${index}`)
+
 // The rows of the step list: "Preparation" for what the test did before its first step, then each step with its
 // expected result, verifications and actions, on the video's clock.
 export function stepsOf(timeline) {
