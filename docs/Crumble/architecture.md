@@ -423,7 +423,7 @@ Each blob is in the span of one sweep, wherever its name is and however long the
 - **The first start** remembers the time. What is in the volume before is not new.
 - **An outage makes the next span longer.** What came while no silo ran starts afterwards. This is different from the time trigger, which skips what was due.
 - **The times are the ones of the storage.** The clock of a silo counts only at the first start. When it was ahead of the storage then, blobs from before that time start nothing. When it was behind, blobs from shortly before the start count as new. Only a time that the storage has not reached at the first sweep is noticed: that sweep logs a warning, and the next one goes on from the time of the storage.
-- **A state that is lost** counts as a first start, with a warning.
+- **A state that is lost** counts as a first start, with a warning when the reminder of the volume is still there. When both are gone, for example with one Redis for both, nothing tells it from a first start.
 - **A blob that stands for a folder** in an account with a hierarchical namespace is skipped.
 
 | Setting | Default | Meaning |
@@ -431,7 +431,7 @@ Each blob is in the span of one sweep, wherever its name is and however long the
 | `PoolingInterval` | 10 minutes | The time between two sweeps. One minute is the shortest, unless `ReminderOptions.MinimumReminderPeriod` of Orleans is changed. A changed interval takes effect at the first tick after the change |
 | `SettlingTime` | 30 seconds | A younger blob waits for the next sweep. It covers what a listing can miss: the clocks of a storage differ a little, and a listing takes some time |
 
-A silo does not start with a setting that cannot work. So a crumb starts at the latest one interval and one settling time after the blob was created, and later when a sweep takes longer than an interval.
+A silo does not start with a setting that cannot work. So a crumb starts at the latest one interval, one settling time and the time of one sweep after the blob was created, and later still when a sweep takes longer than an interval.
 
 **The path filter is a glob** over the whole path of the blob. `*` is any text without a `/`, `**` any number of folders, and upper and lower case differ. A part `*.*` is the same as `*`, so it also finds names without a dot. A `/` at the beginning is ignored, and one at the end means everything below.
 
@@ -454,12 +454,12 @@ A silo does not start with a setting that cannot work. So a crumb starts at the 
 What to know before you use it:
 
 - **Nothing waits for the crumbs or tries them again**, as with the time trigger. The starts wait in the memory of the silo that has the grain until each crumb has its turn, so more silos do not make them faster: 10,000 blobs whose crumb needs 100 ms take 45 seconds on 24 processors. A crash loses the ones that still wait, and so does the stop of the last silo. When every blob counts, let the crumb only send a message to a queue: the [message trigger](#messages) spreads the work over all silos and tries it again.
-- **A blob that is created empty and filled later** can start a default crumb while it is still empty. This is so for append blobs, asynchronous copies, `OpenWriteAsync` of the SDK, and uploads over SFTP or the Data Lake API. A crumb with `IsSingleAndSynchronized` starts when the blob is complete.
-- **A blob that keeps changing** starts a synchronised crumb only when it comes to rest. A crumb that changes its own blob starts itself again.
+- **A blob that is created empty and filled later** can start a default crumb while it is still empty. This is so for append blobs, asynchronous copies, `OpenWriteAsync` of the SDK, and uploads over SFTP or the Data Lake API. A crumb with `IsSingleAndSynchronized` can start for the empty blob too, but it starts again after the last change. So it must cope with an unfinished blob.
+- **A blob that keeps changing** starts a synchronised crumb only at a sweep that finds it unchanged for the settling time. A crumb that changes its own blob starts itself again.
 - **In an account with blob versioning** an overwritten blob has a new time of creation, so it starts every crumb again.
 - **A blob that comes into the volume with its old times is not found**: a rename in an account with a hierarchical namespace, or an undelete.
 - **Azurite differs from Azure.** It takes a blob that is overwritten in one piece as new, and it does not find an upload in blocks that takes longer than the settling time.
-- **The grain knows only the crumbs of the silo it runs on.** So all silos that reference the package call `AddVolumeActions()`, and `AddCrumbs()` for the same libraries. A silo without the volume or without `AddVolumeActions()`, such as one of the old version during an update, logs a warning at its tick. The grain usually stays there until that silo stops, and the volume is not polled until then. Nothing is lost: the next sweep starts what came in between. When no crumb uses a volume any more, this warning stays, once per interval. When its crumb comes back, the sweep goes on from the last one, as after an outage.
+- **The grain knows only the crumbs of the silo it runs on.** So all silos that reference the package call `AddVolumeActions()`, and `AddCrumbs()` for the same libraries. A silo without the volume or without `AddVolumeActions()`, such as one of the old version during an update, logs a warning at its tick. The grain usually stays there until that silo stops, and the volume is not polled until then. Nothing is lost: the next sweep starts what came in between. When such a silo has the grain at the very first start, the first tick comes after the default interval of 10 minutes. When no crumb uses a volume any more, this warning stays, once per interval. When its crumb comes back, the sweep goes on from the last one, as after an outage.
 - **A large volume costs calls.** A sweep over a million blobs has 200 of them. A longer interval or a filter with a prefix makes it cheaper.
 
 ### What a silo with triggers needs
@@ -493,7 +493,7 @@ The polling grain of volumes refuses a key without its prefix. The Playground's 
 - A run whose crumb class, middleware, or tracer with its journal cannot be created is a failure in the metric and the log. It is not in the journal, because it never got that far. So a journal should connect to its storage when it records, not when it is created.
 - For the message trigger, each run of a crumb counts once in `crumble.actions`, with its own outcome. A message that cannot be deleted is an error in the log, and no failure of its crumbs. The id of the message is on the span, not in the metric.
 - A time or a volume trigger is a success when its crumb was started. How the crumb ends is in `crumble.crumbs`, the log and the journal.
-- The path of a blob is on the span of the volume trigger, not in the metric, and the key of the volume is in both. Each sweep is one entry in the log with what it listed, found and started, as information when it found something.
+- The path of a blob is on the span of the volume trigger, not in the metric, and the key of the volume is in both. Each sweep is one entry in the log with what it listed, found and started, as information when it found something. After a restart in the middle of a sweep it has only the pages since then.
 
 **The crumb waits for the journal.** It starts when its beginning is recorded, and its caller gets the answer when its end is, so the end never comes before the beginning. The wait for the beginning is part of the phase `total`, not of `execution`. The wait for the end is in no phase.
 

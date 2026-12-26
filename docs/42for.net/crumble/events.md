@@ -105,10 +105,10 @@ builder.Services
 
 Good to know:
 
-- **A new file starts its crumbs once.** Files that were there before the first start of your application are not new. Files that come while no silo is running start their crumbs afterwards.
+- **A new file starts its crumbs once.** Files that were in the volume before your application first started to check it are not new. Files that come while no silo is running start their crumbs afterwards.
 - **Changed files count only for a synchronised crumb.** Use `[Crumb(IsSingleAndSynchronized = true)]` for a crumb that should also run when a file has changed.
 - **The volume is checked every 10 minutes.** So a crumb starts up to 10 minutes and 30 seconds after its file has been created: a file younger than 30 seconds (`SettlingTime`) waits for the next check. You can make the interval shorter, down to one minute: `AddVolumeActions(s => s.PoolingInterval = TimeSpan.FromMinutes(1))`.
-- **A crumb that fails is not run again**, and a silo that crashes loses the crumbs that still wait for their turn. When every file counts, let the crumb send a message with the path, and do the work in a crumb with a [message event](#message-event).
+- **A crumb that fails is not run again**, and the crumbs that still wait for their turn are lost when their silo crashes or the last silo stops. When every file counts, let the crumb send a message with the path, and do the work in a crumb with a [message event](#message-event).
 - **A crumb can get the same file twice** in rare cases, for example when a silo crashes. Write it so that a second run does no harm.
 - **Register the same crumbs on every silo.** One silo checks a volume for the whole cluster, and it starts only the crumbs that it knows.
 
