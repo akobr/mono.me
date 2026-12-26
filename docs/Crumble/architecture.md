@@ -422,7 +422,7 @@ Each blob is in the span of one sweep, wherever its name is and however long the
 
 - **The first start** remembers the time. What is in the volume before is not new.
 - **An outage makes the next span longer.** What came while no silo ran starts afterwards. This is different from the time trigger, which skips what was due.
-- **The times are the ones of the storage.** The clock of a silo counts only at the first start. When it was ahead of the storage then, blobs from before that time start nothing. When it was behind, blobs from shortly before the start count as new. Only a time that the storage has not reached at the first sweep is noticed: that sweep logs a warning, and the next one goes on from the time of the storage.
+- **The times are the ones of the storage.** The clock of a silo counts only at the first start. When it was ahead of the storage then, blobs from before that time start nothing. When it was behind, blobs from shortly before the start count as new. Only a time that the storage has not reached at the first sweep is noticed: that sweep logs a warning, and the next one goes on from the time of the storage, less the settling time, because no sweep has looked at younger blobs yet.
 - **A state that is lost** counts as a first start, with a warning when the reminder of the volume is still there. When both are gone, for example with one Redis for both, nothing tells it from a first start.
 - **A blob that stands for a folder** in an account with a hierarchical namespace is skipped.
 
@@ -494,7 +494,7 @@ The polling grain of volumes refuses a key without its prefix. The Playground's 
 - A run whose crumb class, middleware, or tracer with its journal cannot be created is a failure in the metric and the log. It is not in the journal, because it never got that far. So a journal should connect to its storage when it records, not when it is created.
 - For the message trigger, each run of a crumb counts once in `crumble.actions`, with its own outcome. A message that cannot be deleted is an error in the log, and no failure of its crumbs. The id of the message is on the span, not in the metric.
 - A time or a volume trigger is a success when its crumb was started. How the crumb ends is in `crumble.crumbs`, the log and the journal.
-- The path of a blob is on the span of the volume trigger, not in the metric, and the key of the volume is in both. Each sweep is one entry in the log with what it listed, found and started, as information when it found something. After a restart in the middle of a sweep it has only the pages since then.
+- The path of a blob is on the span of the volume trigger, not in the metric, and the key of the volume is in both. Each sweep is one entry in the log: how many blobs it listed, how many of them were new or changed, and how many crumbs it started. It is information when one of the listed blobs was new or changed, also when no filter matches it, and debug otherwise. After a restart in the middle of a sweep it has only the pages since then. There is no entry when the end of a sweep cannot be stored, only a warning, and none when the last sweep ended less than one settling time ago.
 
 **The crumb waits for the journal.** It starts when its beginning is recorded, and its caller gets the answer when its end is, so the end never comes before the beginning. The wait for the beginning is part of the phase `total`, not of `execution`. The wait for the end is in no phase.
 

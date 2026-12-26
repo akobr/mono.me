@@ -68,19 +68,20 @@ As planned, and the integration tests run in their own job `volumes` of `Crumble
 
 | Suite | Before | Now |
 |---|---|---|
-| `Actions.Volume.AzureStorageBlobs.Orleans/test` | 2 | 123 |
+| `Actions.Volume.AzureStorageBlobs.Orleans/test` | 2 | 126 |
 | `Actions.Volume.AzureStorageBlobs.Orleans/testint` (Azurite) | none | 5 |
 | `Runtime.Orleans/testint` | 66 | 69 |
 | `SourceGenerator.Orleans/test` | 221 | 224 |
 
 The unit tests use a container in memory (`TestVolume`) that lists as Azure does, with a clock of its own. The cluster tests of the runtime use it too, so the timer, the storage and the crumbs are the real ones there.
 
-The code was broken on purpose in more than 60 ways, one at a time. Tests failed for each of them, for two only after a test was made stricter. The most important ones:
+The code was broken on purpose in more than 60 ways, one at a time. Tests failed for each of them, for two only after a test was made stricter, and for one only after a new test (see Grok below). The most important ones:
 
 | Broken | A test that fails |
 |---|---|
 | The two ends of the span | `An_entity_that_comes_during_a_sweep_starts_its_crumb_once_wherever_it_is`, `An_entity_from_the_second_of_the_first_start_is_new` |
 | The clock of the silo instead of the one of the storage | `The_clock_of_a_silo_may_be_wrong` |
+| A position from the future goes back to the present, without the settling time | `An_entity_too_young_for_the_sweep_that_corrects_the_start_is_not_lost` |
 | New and changed are mixed up | `Only_a_synchronized_crumb_starts_for_a_changed_entity` |
 | The sweep goes on although the position was not stored | `A_position_that_cannot_be_stored_holds_the_sweep` |
 | A stop does not give the page up, or waits for the listing | `A_silo_that_stops_gives_the_page_up_without_a_position`, `A_silo_that_stops_does_not_wait_for_a_listing` |
@@ -130,6 +131,26 @@ Not fixed here: a trigger attribute that is written through an alias registers n
 One is not done:
 
 - **`in/*.txt` also finds `in//a.txt`.** The matcher skips an empty part in the name of a blob. Such a name mostly comes from a slash too many in an upload, and a crumb that silently never starts is worse than one that starts. It is documented and has a test now.
+
+**Grok** had two important findings and five small ones, on a commit before the fixes for CodeRabbit. Four agents shared them, and each tried to refute its part with the source of Orleans 10.4.2 and of the Azure client and with probes. This was right and is fixed:
+
+- **A setting that is too long for any date passed the start.** With a `SettlingTime` of `TimeSpan.MaxValue` each sweep failed with a warning and no crumb started. With such a `PoolingInterval` each tick logged an error when the reminder was already there. Now the silo does not start, as `architecture.md` says. The limits are the first and the last date of .NET, because every shorter value works, also a settling time of 30 days.
+- **No test had a blob that comes shortly before a wrong first start is corrected.** There is one now.
+- `architecture.md` left out the settling time in that correction. It also said that the log entry of a sweep is information "when it found something", which can be read as "when a filter matches".
+
+These are not done, because they are wrong or not worth a change:
+
+| Finding | Why not |
+|---|---|
+| A limit of 49.7 days for `PoolingInterval` | Orleans 10 has no such limit any more. Reminders of 50, 100 and 365 days were registered and ticked on a test clock |
+| Settings are not checked when they are loaded again | They are. The options are validated each time they are created. With a wrong value each tick logs an error that names the setting, and the polling goes on after the correction, without a loss |
+| A position from the future should go back to the present, not to the present less the settling time | That would lose new blobs for good. No sweep has looked at the last 30 seconds yet, and after a first start the first tick comes a whole interval later, so these blobs are new. Blobs from before the start count as new in two rare cases: when the settling time is longer than the interval and a clock is ahead by more than an interval, and after a lost state, when the old reminder ticks soon after the start. Their crumbs have not started before |
+| The number of new or changed blobs should count only those that a filter matches | It is what the entry says, and it shows a filter that matches nothing. A page that is tried again is not counted twice |
+| `IsFolder` should not create an enumerator for a blob without metadata | It creates none: 0 bytes were measured |
+| The start should end when the silo is stopped during it | True, the start goes on to its end. That usually costs a second or two, and more only with a slow storage and many volumes. When the start gives up instead, the orderly stop becomes a failed start with four errors in the log. The time trigger starts the same way |
+| A check for the storage of the grains | The first silo does not start without it, and the error of Orleans names it. Only a silo that is set up differently from the others would notice it later |
+| `$logs` and `$blobchangefeed` as volumes | The files of the change feed are not finished when they appear. `$logs` is a container for a logging that Microsoft advises to replace. Of the names with a dollar sign, the blob trigger of Azure Functions also takes only `$root` and `$web` |
+| Public types are gone or internal, which is a breaking change | True, but nothing was published, and only tests used them |
 
 **A known rest:** a silo that starts in the moment when the silo of a trigger grain stops can still lose its call to that grain, in rare cases, and then it does not start. Its next start works. The time trigger makes the same calls, so a second try belongs to both. It is in [planning.md](../../planning.md).
 
