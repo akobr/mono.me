@@ -135,6 +135,8 @@ declare module 'vue' {
     SchemaErrorsPanel: typeof import('./components/configuration/SchemaErrorsPanel.vue')['default']
     SchemaForm: typeof import('./components/configuration/SchemaForm.vue')['default']
     SchemaFormPreview: typeof import('./components/schemas/SchemaFormPreview.vue')['default']
+    SecretDeliveryDialog: typeof import('./components/secrets/SecretDeliveryDialog.vue')['default']
+    SecretDeliveryHint: typeof import('./components/access/SecretDeliveryHint.vue')['default']
     SecretsKeysCard: typeof import('./components/secrets/SecretsKeysCard.vue')['default']
     SecretsPolicyCard: typeof import('./components/secrets/SecretsPolicyCard.vue')['default']
     SharedCertificatesTable: typeof import('./components/access/SharedCertificatesTable.vue')['default']

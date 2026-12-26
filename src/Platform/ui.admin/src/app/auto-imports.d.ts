@@ -37,6 +37,7 @@ declare global {
   const rememberedSections: typeof import('./stores/page-memory').rememberedSections
   const runLimited: typeof import('./composables/useAnnotationActions').runLimited
   const shortcutGroups: typeof import('./composables/useShortcutsHelp').shortcutGroups
+  const showSection: typeof import('./composables/useHashScroll').showSection
   const sidebarStorage: typeof import('./composables/useSidebar').sidebarStorage
   const signedInSince: typeof import('./composables/useStepUp').signedInSince
   const stateOf: typeof import('./composables/useViewCompare').stateOf
@@ -72,6 +73,7 @@ declare global {
   const useJoinExhibition: typeof import('./composables/useExhibition').useJoinExhibition
   const useKbd: typeof import('../node_modules/@nuxt/ui/dist/runtime/composables/useKbd').useKbd
   const useLeaveProject: typeof import('./composables/useLeaveProject').useLeaveProject
+  const useMachineAuthenticationSave: typeof import('./composables/useMachineAuthenticationSave').useMachineAuthenticationSave
   const useNavigationContext: typeof import('./composables/useNavigationContext').useNavigationContext
   const useOnboardingEnd: typeof import('./composables/useOnboardingEnd').useOnboardingEnd
   const useOtherViews: typeof import('./composables/useOtherViews').useOtherViews
@@ -120,6 +122,9 @@ declare global {
   // @ts-ignore
   export type { DeletedKeyChoice, DeletedKeyCheck } from './composables/useDeletedKeyCheck'
   import('./composables/useDeletedKeyCheck')
+  // @ts-ignore
+  export type { MachineAuthenticationNotice } from './composables/useMachineAuthenticationSave'
+  import('./composables/useMachineAuthenticationSave')
   // @ts-ignore
   export type { OnboardingEndState } from './composables/useOnboardingEnd'
   import('./composables/useOnboardingEnd')

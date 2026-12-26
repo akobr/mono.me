@@ -224,7 +224,7 @@ public sealed class MachineTests : PlatformTest
         var detail = await machines.OpenMachineAsync(id);
         await Step(5, "Read the detail");
         await Expect(detail.Value("Runtime scopes").Locator("[data-slot='label']")).ToHaveTextAsync(["Annotation.Read", "Configuration.Read", "Secrets.Read", "Secrets.Write"]);
-        await Expect(detail.ScopeDescription("Runtime scopes", "Secrets.Write")).ToHaveTextAsync("Writes key/value secrets. Needs Configuration.Write as well.");
+        await Expect(detail.ScopeDescription("Runtime scopes", "Secrets.Write")).ToHaveTextAsync("Writes key/value secrets, when the project gives its secrets to this kind of machine. Needs Configuration.Write as well.");
         await Expect(detail.Value("Management scopes").Locator("[data-slot='label']")).ToHaveTextAsync(["Configuration.Transfer"]);
         await Expect(detail.Value("Annotation")).ToHaveTextAsync("any annotation");
         await Expect(detail.Value("Credentials")).ToHaveTextAsync("API key");

@@ -130,6 +130,21 @@ export async function invalidateAccess(
   ])
 }
 
+/**
+ * After a change of the project's machine authentication: the access, and the key/value policy, whose answer says which
+ * machines can be chosen for the secrets by the enabled credential kinds (424-480).
+ */
+export async function invalidateMachineAuthentication(
+  client: QueryClient,
+  org: string,
+  project: string,
+): Promise<void> {
+  await Promise.all([
+    invalidateAccess(client, `${org}.${project}`, org, project),
+    invalidateByPath(client, `${projectKeyValues(org, project)}/policy`),
+  ])
+}
+
 /** The description of a project: the caller's projects, the project's access point and the organization's audit. */
 export async function invalidateProject(client: QueryClient, key: string): Promise<void> {
   await Promise.all([
