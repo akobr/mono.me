@@ -65,7 +65,7 @@ In a CI/CD pipeline or a GitHub Action nobody can type a code, so `sform` signs 
 | Federated | `STORYTELLER_CLIENT_ID`, the machine id, and `STORYTELLER_TOKEN_FILE`, a file with a token of your platform; in a GitHub Actions job with `permissions: id-token: write`, the machine id alone; on an Azure host with a managed identity, the machine id and `STORYTELLER_MANAGED_IDENTITY_RESOURCE` |
 | Any bearer token | `STORYTELLER_TOKEN_FILE` without `STORYTELLER_CLIENT_ID`, a file the token is read from before every request |
 
-A job that receives secret values, such as a resolved configuration with secret bindings, best uses a certificate machine over mTLS. A federated machine, an API key and client credentials receive them only when an Administrator turns the mTLS policy of the project off, which then holds for every machine of the project, see **Secrets need more than a credential** under [Export to GitHub Actions](#export-to-github-actions).
+Pick a federated machine where your platform can give the job a token, as GitHub Actions, Kubernetes and Azure do: it has no secret to store. An API key is the quickest start. Certificates work only where your deployment offers them; the hosted platform does not yet. A new project enables API keys only, so an Administrator enables another kind first, with `sform account machine machine-auth`. A job that receives secret values also needs the scope `Secrets.Read`, see **Secrets need more than a credential** under [Export to GitHub Actions](#export-to-github-actions).
 
 Every machine also needs `STORYTELLER_ENDPOINT`, the address of the API, `/api` included. An API key or a certificate already names its project. For the other kinds, set `STORYTELLER_PROJECT=<organization>.<project>`, set `STORYTELLER_KEY` to a full key of the project, or pass `-p` to each command. `STORYTELLER_KEY` is the key the configuration provider reads, `@<organization>.<project>.<view>.<annotation key>`: `sform` works on its project and, unless `-v` or `STORYTELLER_VIEW` names a view, in its view; `-p` or `STORYTELLER_PROJECT` naming another project replaces both.
 
@@ -78,19 +78,15 @@ On an Azure host with a managed identity (App Service, Functions, Container Apps
 `STORYTELLER_CLIENT_ID` decides what `STORYTELLER_TOKEN_FILE` holds: without it, a token the API accepts, sent as it is; with it, a token of your platform, which `sform` exchanges. Earlier versions of `sform` refused the two together, so check that a job with a bearer token file has no `STORYTELLER_CLIENT_ID` left over. They also ended with exit code `3` where a refused token request now ends with `44`, and they made one token request where `sform` now retries transient failures.
 
 ``` yaml
-# GitHub Actions, certificate machine: the recommendation for secrets
-- run: printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/storyteller.pfx"
-  env:
-    CERTIFICATE: ${{ secrets.STORYTELLER_CERTIFICATE_BASE64 }}
+# GitHub Actions, API-key machine: the key is a secret of the repository
 - run: dotnet tool install 42.Platform.Cli --global --prerelease
 - run: sform story config set sbt.northwind -i configuration/northwind.json
   env:
-    STORYTELLER_ENDPOINT: https://storyteller.example.com/api
-    STORYTELLER_CLIENT_CERTIFICATE: ${{ runner.temp }}/storyteller.pfx
-    STORYTELLER_CLIENT_CERTIFICATE_PASSWORD: ${{ secrets.STORYTELLER_CERTIFICATE_PASSWORD }}
+    STORYTELLER_ENDPOINT: https://api.2s.42for.net/api
+    STORYTELLER_API_KEY: ${{ secrets.STORYTELLER_API_KEY }}
 ```
 
-An API key or client credentials go into `env:` the same way, from secrets of the repository: `STORYTELLER_API_KEY`, or the variables of client credentials in the table above.
+Client credentials go into `env:` the same way, from secrets of the repository. A certificate is a file, which the job writes from a secret first, see [Set up a certificate machine](/cli/github-action#set-up-a-certificate-machine).
 
 ``` yaml
 # GitHub Actions job, federated machine: no secret, no file
@@ -215,7 +211,7 @@ sform story config exe.northwind.invoicing.production -r -f yaml -e values.yaml
 sform story config exe.northwind.invoicing.production --version 3 -f properties --content-only
 ```
 
-A resolved configuration holds secret values only for a caller with the right to read secrets: a user with the `ContributorWithSecrets` role, or a machine with `Secrets.Read`, which by default must call with its certificate over mTLS. When the API withholds the secrets (`X-2S-Secrets-Withheld`), the values of secret bindings are their expressions, and `sform` warns about it with what helps for the reason: a machine's certificate for `mtls-required`, a sign-in of your own for `actor-restricted`, and a new sign-in for `step-up-required` (see [Sign in](#sign-in)). A machine without `Secrets.Read` gets the expressions without that header: when a resolved value starts with `@`, `sform` also reads the effective configuration, and warns about every value that is still the expression the effective configuration has at the same path. Warnings and errors name paths, never a value. To hand a resolved configuration to a CI job with masks, use `sform story config export`, see [Export to GitHub Actions](#export-to-github-actions).
+A resolved configuration holds secret values only for a caller with the right to read secrets: a user with the `ContributorWithSecrets` role, or a machine with `Secrets.Read`, unless the project gives its secrets only to other kinds of machines. When the API withholds the secrets (`X-2S-Secrets-Withheld`), the values of secret bindings are their expressions, and `sform` warns about it with what helps for the reason: a federated machine for `federation-required`, a machine with a certificate, or a change of the project's setting, for `mtls-required` (see **Which machines get secrets** under [Export to GitHub Actions](#export-to-github-actions)), a sign-in of your own for `actor-restricted`, and a new sign-in for `step-up-required` (see [Sign in](#sign-in)). A machine without `Secrets.Read` gets the expressions without that header: when a resolved value starts with `@`, `sform` also reads the effective configuration, and warns about every value that is still the expression the effective configuration has at the same path. Warnings and errors name paths, never a value. To hand a resolved configuration to a CI job with masks, use `sform story config export`, see [Export to GitHub Actions](#export-to-github-actions).
 
 | Exit code | When |
 |---|---|
@@ -250,15 +246,12 @@ The command needs a target: `--github-env`, `--export`, or both; `--mask` alone 
 
 ``` yaml
 # GitHub Actions: the later steps read APP_DB__HOST, APP_DB__PASSWORD, …
-# A certificate machine over mTLS, the recommendation for secrets (see below)
-- run: printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/storyteller.pfx"
-  env:
-    CERTIFICATE: ${{ secrets.STORYTELLER_CERTIFICATE_BASE64 }}
+# A federated machine, the recommendation; the job needs permissions: id-token: write
 - run: sform story config export exe.northwind.invoicing.production --github-env --prefix APP_
   env:
-    STORYTELLER_ENDPOINT: https://storyteller.example.com/api
-    STORYTELLER_CLIENT_CERTIFICATE: ${{ runner.temp }}/storyteller.pfx
-    STORYTELLER_CLIENT_CERTIFICATE_PASSWORD: ${{ secrets.STORYTELLER_CERTIFICATE_PASSWORD }}
+    STORYTELLER_ENDPOINT: https://api.2s.42for.net/api
+    STORYTELLER_PROJECT: acme.billing
+    STORYTELLER_CLIENT_ID: 3f1c2a9e-5b7d-4c11-9e0a-2d4f6b8c1a07   # the id of the machine
 - run: dotnet run --project src/Billing   # AddEnvironmentVariables("APP_")
 ```
 
@@ -292,17 +285,27 @@ In one run, with one resolved and one effective read, `sform`:
 
 `bound` is a heuristic. It also masks the public values that bindings produced; it cannot recognise a secret stored as a plain value in a configuration (use `--mask all`, or keep secrets as secret key/values or vault references); and it masks a secret that a binding put into a longer string only as that whole string.
 
-**Secrets need more than a credential.** The machine needs `Secrets.Read` (`sform account machine create -r --scope secrets-read`) and one of these sign-ins:
+**Secrets need more than a credential.** The machine needs the scope `Secrets.Read`, and the project must give its secrets to this kind of machine. By default, every machine with the scope gets them:
 
-- **Recommended: a certificate machine over mTLS**, as in the example above. It receives secret values under the default policy of a project, so the project keeps `RequireMtlsForSecretDelivery` on and every machine without a certificate still gets no secret value. The job writes the `.pfx` file from a secret under `$RUNNER_TEMP`. It needs an API behind a front end that forwards the client certificate. **Set up a certificate machine** below shows the steps.
-- **Possible: a federated machine** (GitHub OIDC), as in [Sign in from a pipeline](#sign-in-from-a-pipeline). It needs no stored secret, only `permissions: id-token: write` and the machine id, a GUID, in `STORYTELLER_CLIENT_ID`. It receives secret values only when an Administrator sets `RequireMtlsForSecretDelivery` to `false` for the project: `sform story kv policy set --require-mtls false`.
-- **Possible: an API key or client credentials**, under the same change of the policy.
+``` bash
+# an API-key machine: a new project enables this kind already
+sform account machine create -r --scope secrets-read -k api-key -a exe.northwind.invoicing.production
 
-The policy is per project: turned off, it lets every machine of the project with `Secrets.Read` receive secret values, and every machine with `Secrets.Write` write secrets, without mTLS, with an API key, client credentials or a federated token, not only the machine of the job.
+# a federated machine for GitHub Actions: no key to store
+sform account machine machine-auth -k api-key -k federated    # the kinds the project uses, and federated (Administrator)
+sform account machine issuer set github --issuer https://token.actions.githubusercontent.com --require-claim repository_owner_id=65
+sform account machine create -r --scope secrets-read -a exe.northwind.invoicing.production --issuer github \
+  --audience https://api.2s.42for.net/api/v1/acme/billing/access/token \
+  --subject repo:acme@65/billing@74:environment:production --claim repository_id=74
+```
 
-Without `Secrets.Read` or such a sign-in, the export stops with exit code `2` on the withheld secrets, or on the expressions of the bindings that were not resolved; `--allow-unresolved` exports such expressions as they are.
+[Set up a federated machine](/cli/github-action#set-up-a-federated-machine) explains each step, where the two ids come from, and the same steps in the admin UI. [Secrets need more than a credential](/cli/github-action#secrets-need-more-than-a-credential) shows how to store a secret and use it in a configuration.
 
-**Set up a certificate machine.** `sform account machine create` without `-k` creates the default kind of the project, which is an API key unless an Administrator changed it. So a certificate machine takes `-k certificate`, and an Administrator enables the kind for the project first: `sform account machine machine-auth` prints the policy, and with `-k` it sets the whole policy, so name the kinds it printed, the default kind first, add `-k certificate`, and add `-l` when the project has a certificate lifetime of its own. A user with the `ContributorWithSecrets` role then creates the machine, with a [recent sign-in](#sign-in). `machine create` prints the password of the certificate once. The repository keeps the password as the secret `STORYTELLER_CERTIFICATE_PASSWORD`, and the file, in base64 on one line, as `STORYTELLER_CERTIFICATE_BASE64`:
+**Which machines get secrets.** An Administrator can limit the secrets of a project to some kinds of machines, in the admin UI (**Settings → Secrets → Only these machines get secrets**) or with `sform story kv policy set --secrets-for`: `federated` for federated machines, `certificate` for machines with a certificate, both (`certificate,federated`), or `any` for every machine whose scopes allow it, the default. The setting holds for reading and writing secrets, and for every machine of the project, not only the machine of the job. People are never affected. `sform story kv policy` prints it. The command refuses a kind that the project does not enable or the platform does not offer. When the last kind the setting names is turned off, the secrets stay closed until an Administrator changes the setting. The older option `--require-mtls true|false` stays for scripts and cannot be used together with `--secrets-for`.
+
+Without `Secrets.Read`, or with a machine the project leaves out, the export stops with exit code `2` on the withheld secrets, or on the expressions of the bindings that were not resolved; `--allow-unresolved` exports such expressions as they are.
+
+**Set up a certificate machine.** This works only where your deployment offers certificates: its API sits behind a front end that forwards them. `sform account machine create` without `-k` creates the default kind of the project, which is an API key unless an Administrator changed it. So a certificate machine takes `-k certificate`, and an Administrator enables the kind for the project first: `sform account machine machine-auth` prints the policy, and with `-k` it sets the whole policy, so name the kinds it printed, the default kind first, add `-k certificate`, and add `-l` when the project has a certificate lifetime of its own. A user with the `ContributorWithSecrets` role then creates the machine, with a [recent sign-in](#sign-in). `machine create` prints the password of the certificate once. The repository keeps the password as the secret `STORYTELLER_CERTIFICATE_PASSWORD`, and the file, in base64 on one line, as `STORYTELLER_CERTIFICATE_BASE64`:
 
 ``` bash
 sform account machine machine-auth                              # the enabled kinds, the default kind and the lifetime

@@ -219,11 +219,12 @@ Every failure is a `StorytellerConfigurationException` with `Key`, `StatusCode`,
 
   | `X-2S-Secrets-Withheld` | The caller | The fix |
   | --- | --- | --- |
-  | `mtls-required` | A machine with `Secrets.Read` that presented no certificate, under a project policy that delivers secrets only over mTLS | Present the machine certificate (`STORYTELLER_CLIENT_CERTIFICATE`); or, only when the application does not need those secrets, remove `Secrets.Read` from the machine (it then gets the expressions unresolved, see below) |
+  | `mtls-required` | A machine with `Secrets.Read` in a project that [gives its secrets only](key-values.md#only-these-machines-get-secrets) to machines with a certificate, or to these and to federated machines; the call had neither | When the machine has a certificate, present it (`STORYTELLER_CLIENT_CERTIFICATE`). Otherwise read with a machine of a kind that gets the secrets, or let an Administrator change which machines do. Only when the application does not need those secrets, use a machine without `Secrets.Read` (it then gets the expressions unresolved, see below) |
+  | `federation-required` | A machine with `Secrets.Read` that is not federated, in a project that gives its secrets only to federated machines | Read with a federated machine, or let an Administrator change which machines get the secrets. Without a need for the secrets, as above |
   | `actor-restricted` | A person's token that acts through an actor under `NoSecretReveal` (a token file) | Read with a machine credential, or with a token of the person's own |
   | `step-up-required` | A person's token (a token file) whose sign-in is older than the API's window ([step-up](authentication.md#recent-sign-in-step-up)) | Sign in again, or use a machine credential, which the step-up never affects |
 
-  An application usually reads with a machine credential, and a machine meets only `mtls-required`. A reason the provider does not know fails the same way, with the reason named.
+  An application usually reads with a machine credential, and a machine meets only `mtls-required` and `federation-required`. A reason the provider does not know fails the same way, with the reason named.
 - **Unbound bindings.** A machine without `Secrets.Read` gets secret bindings as their `@…` expressions, without the header. In `Resolved` mode the provider logs one warning per applied document, with the count and up to 20 JSON paths of the strings that start with `@`, never their values. The strings are applied as written.
 
 ## Flattening

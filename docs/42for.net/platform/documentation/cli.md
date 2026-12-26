@@ -70,7 +70,7 @@ A **federated** machine trusts the job's own token (GitHub Actions OIDC, Kuberne
 - `output-file` writes the configuration to a file too, as `env`, `flat`, `properties`, `yaml` or `json`.
 - Pin a commit: the action has no release tags yet.
 
-The whole story, including secrets over mTLS, is on the [GitHub Action page](/cli/github-action).
+The whole story, including [secrets](/cli/github-action#secrets-need-more-than-a-credential) and the setup of a federated machine, is on the [GitHub Action page](/cli/github-action).
 
 ## Exit codes worth knowing
 

@@ -18,7 +18,7 @@ Every change of who can access what writes an **access audit record**: who chang
 | `MachineDeleted` | `DELETE …/access/machines/{id}` | the machine | the kind, scopes, … → none |
 | `MachineFederationRulesChanged` | `PUT …/access/machines/{id}/federation-rules` | the machine | the rules before → after |
 | `MachineAuthenticationPolicyChanged` | `PUT v1/access/points/{key}/machine-authentication` | | the policy before → after |
-| `KeyValuePolicyChanged` | the key/value policy of a project: its levels, default level, mTLS rule, HSM backend and rotation interval, customer key, and recipients | | the access view before → after |
+| `KeyValuePolicyChanged` | the key/value policy of a project: its levels, default level, the machines that get secrets, HSM backend and rotation interval, customer key, and recipients | | the access view before → after |
 | `FederatedIssuerCreated`, `FederatedIssuerUpdated`, `FederatedIssuerDeleted` | `PUT` and `DELETE …/access/issuers/{name}` | the issuer | issuer, key source, JWKS URI, number of JWKS keys and a thumbprint of the key set (its members by name, so a reordered set is the same), lifetime, required claims, description |
 | `SharedCertificateIssued`, `SharedCertificateRevoked` | `POST` and `DELETE …/access/certificates[/{thumbprint}]` | the certificate (thumbprint, label) | label, not before, not after, revoked |
 
