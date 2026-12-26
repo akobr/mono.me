@@ -15,7 +15,7 @@ namespace _42.Monorepo.Cli.Configuration
             foreach (var typeSection in section.GetChildren())
             {
                 var typeName = typeSection.Key;
-                var typeOptions = typeSection.Get<TypeOptions>();
+                var typeOptions = typeSection.Get<TypeOptions>() ?? new TypeOptions();
                 typeOptions.Key = typeName;
                 _options.Add(typeName, typeOptions);
             }

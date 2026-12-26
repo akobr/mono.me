@@ -12,6 +12,12 @@ namespace _42.Monorepo.Cli.Scripting
 
         IEnumerable<string> GetAvailableScriptNames(IItem item);
 
+        /// <summary>
+        /// Finds a script of an item: its own, the one of the nearest item above it, the one of the repository, a script file,
+        /// or else the one of its type.
+        /// </summary>
+        string? FindScript(IItem item, string scriptName);
+
         Task<int> ExecuteScriptAsync(IScriptContext context, CancellationToken cancellationToken = default);
 
         Task<int> ExecuteScriptAsync(

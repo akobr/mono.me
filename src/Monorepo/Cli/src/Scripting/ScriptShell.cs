@@ -1,0 +1,106 @@
+using System;
+using System.Diagnostics;
+using System.IO.Abstractions;
+
+namespace _42.Monorepo.Cli.Scripting
+{
+    /// <summary>
+    /// Knows how each shell takes an in-line script, so that the script starts on every system and its exit code comes back.
+    /// </summary>
+    internal static class ScriptShell
+    {
+        public const string POWERSHELL = "powershell";
+        public const string PWSH = "pwsh";
+        public const string BASH = "bash";
+        public const string SH = "sh";
+        public const string CMD = "cmd";
+
+        /// <summary>
+        /// Gets the shell to use: the configured one, or Windows PowerShell on Windows and PowerShell 7 elsewhere.
+        /// </summary>
+        public static string GetShell(string? configuredShell)
+        {
+            if (!string.IsNullOrWhiteSpace(configuredShell))
+            {
+                return configuredShell.Trim();
+            }
+
+            return OperatingSystem.IsWindows() ? POWERSHELL : PWSH;
+        }
+
+        public static bool IsPowerShell(string shell, IPath path)
+        {
+            return GetKind(shell, path) is POWERSHELL or PWSH;
+        }
+
+        /// <exception cref="NotSupportedException">The shell cannot run the script; the message says why.</exception>
+        public static ProcessStartInfo CreateStartInfo(string shell, string script, IPath path)
+        {
+            ProcessStartInfo startInfo = new(shell)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = false,
+            };
+
+            switch (GetKind(shell, path))
+            {
+                case POWERSHELL:
+                case PWSH:
+                    Add("-NoLogo");
+
+                    if (OperatingSystem.IsWindows())
+                    {
+                        // The default policy of Windows refuses script files, also the ones of tools such as npm.
+                        Add("-ExecutionPolicy", "Bypass");
+                    }
+
+                    Add("-Command", WrapPowerShellScript(script));
+                    break;
+
+                case BASH:
+                    Add("-eo", "pipefail", "-c", script);
+                    break;
+
+                case SH:
+                    Add("-e", "-c", script);
+                    break;
+
+                case CMD:
+                    if (script.AsSpan().IndexOfAny('\r', '\n') >= 0)
+                    {
+                        throw new NotSupportedException("The shell 'cmd' runs only the first line of a script; join the lines with '&&'.");
+                    }
+
+                    // No argument list: it escapes quotes as \", which cmd does not understand.
+                    startInfo.Arguments = $"/d /s /c \"{script}\"";
+                    break;
+
+                default:
+                    Add("-c", script);
+                    break;
+            }
+
+            return startInfo;
+
+            void Add(params string[] arguments)
+            {
+                foreach (var argument in arguments)
+                {
+                    startInfo.ArgumentList.Add(argument);
+                }
+            }
+        }
+
+        // PowerShell alone returns 1 for any failed native command, and 0 when another statement follows a failure. The lines
+        // around the script are separate, so that a comment at its end cannot swallow the last one.
+        private static string WrapPowerShellScript(string script)
+        {
+            return $"$ErrorActionPreference = 'Stop'\n{script}\nif (Test-Path -LiteralPath variable:\\LASTEXITCODE) {{ exit $LASTEXITCODE }}";
+        }
+
+        private static string GetKind(string shell, IPath path)
+        {
+            return path.GetFileNameWithoutExtension(shell).ToLowerInvariant();
+        }
+    }
+}

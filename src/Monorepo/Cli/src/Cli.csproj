@@ -20,6 +20,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="42.Monorepo.Cli.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="42.Monorepo.GitVersioning.Core" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />

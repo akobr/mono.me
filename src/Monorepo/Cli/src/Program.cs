@@ -81,6 +81,9 @@ namespace _42.Monorepo.Cli
                     Console.WriteLine($"    {_loggingOptions.GetTodayLogFullPath()}", Color.DarkGray);
                 }
 
+                // The log file stays on the machine, which is gone after a CI job.
+                await System.Console.Error.WriteLineAsync($"{exception.GetType().Name}: {exception.Message}");
+
                 await Task.Run(() => LogWithSentry(() => _logger.LogError(exception, "Unhandled exception occurred at input: {args}", new object[] { args })));
                 return ExitCodes.ERROR_CRASH;
             }

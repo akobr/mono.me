@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Abstractions;
@@ -19,6 +20,7 @@ namespace _42.Monorepo.Cli.Scripting
         private readonly MonoRepoOptions _repositoryOptions;
         private readonly IFileSystem _fileSystem;
         private readonly IItemFullOptionsProvider _itemOptionsProvider;
+        private readonly string _shell;
         private readonly ScriptTree _scriptTree;
 
         public ScriptingService(
@@ -29,6 +31,7 @@ namespace _42.Monorepo.Cli.Scripting
             _repositoryOptions = repositoryOptions.Value;
             _fileSystem = fileSystem;
             _itemOptionsProvider = itemOptionsProvider;
+            _shell = ScriptShell.GetShell(_repositoryOptions.Shell);
             _scriptTree = InitialiseScriptTree();
         }
 
@@ -45,6 +48,15 @@ namespace _42.Monorepo.Cli.Scripting
         public IEnumerable<string> GetAvailableScriptNames(IItem item)
         {
             return _scriptTree.GetAvailableScriptNames(item.Record.RepoRelativePath);
+        }
+
+        public string? FindScript(IItem item, string scriptName)
+        {
+            var script = _scriptTree.GetScript(item.Record.RepoRelativePath, scriptName);
+
+            return string.IsNullOrWhiteSpace(script)
+                ? _itemOptionsProvider.GetItemOptions(item.Record).Scripts.GetValueOrDefault(scriptName)
+                : script;
         }
 
         public Task<int> ExecuteScriptAsync(IScriptContext context, CancellationToken cancellationToken = default)
@@ -89,6 +101,17 @@ namespace _42.Monorepo.Cli.Scripting
                 {
                     variables["MREPO_PROJECT_PATH"] = ProjectStrategyHelper.GetProjectFilePath(item, _fileSystem);
                 }
+
+                foreach (var (name, value) in context.Environment)
+                {
+                    if (value is null)
+                    {
+                        variables.Remove(name);
+                        continue;
+                    }
+
+                    variables[name] = value;
+                }
             }
         }
 
@@ -98,15 +121,19 @@ namespace _42.Monorepo.Cli.Scripting
             Func<IDictionary<string, string?>, Task>? setEnvironmentVariables = null,
             CancellationToken cancellationToken = default)
         {
-            var arguments = script.Replace("\"", "\"\"\"");
-            workingDirectory = workingDirectory.NormalizePath();
+            ProcessStartInfo startInfo;
 
-            ProcessStartInfo startInfo = new(_repositoryOptions.Shell ?? "powershell", arguments)
+            try
             {
-                UseShellExecute = false,
-                CreateNoWindow = false,
-                WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory,
-            };
+                startInfo = ScriptShell.CreateStartInfo(_shell, script, _fileSystem.Path);
+            }
+            catch (NotSupportedException exception)
+            {
+                await Console.Error.WriteLineAsync(exception.Message);
+                return ExitCodes.ERROR_WRONG_INPUT;
+            }
+
+            startInfo.WorkingDirectory = workingDirectory.NormalizePath();
 
             if (setEnvironmentVariables is not null)
             {
@@ -114,16 +141,25 @@ namespace _42.Monorepo.Cli.Scripting
             }
 
             Console.WriteLine($"{startInfo.WorkingDirectory}> {script}"); // TODO [P2]
-            var process = Process.Start(startInfo);
 
-            if (process is null
-                || process.HasExited)
+            try
             {
-                return ExitCodes.WARNING_ABORTED;
-            }
+                using var process = Process.Start(startInfo);
 
-            await process.WaitForExitAsync(cancellationToken);
-            return process.ExitCode;
+                if (process is null)
+                {
+                    return ExitCodes.WARNING_ABORTED;
+                }
+
+                // Also for a process that has already ended: a quick script has an exit code too.
+                await process.WaitForExitAsync(cancellationToken);
+                return process.ExitCode;
+            }
+            catch (Win32Exception exception)
+            {
+                await Console.Error.WriteLineAsync($"The shell '{_shell}' did not start: {exception.Message} Set another one as repo.shell in {Constants.MONOREPO_CONFIG_JSON}.");
+                return ExitCodes.ERROR_WRONG_INPUT;
+            }
         }
 
         private string PrepareScriptToExecute(string script, IScriptContext context)
@@ -158,7 +194,8 @@ namespace _42.Monorepo.Cli.Scripting
         {
             var scriptsFolder = _fileSystem.Path.Combine(repositoryPath, Constants.SCRIPTS_DIRECTORY_REPO_PATH);
 
-            if (!_fileSystem.Directory.Exists(scriptsFolder))
+            if (!ScriptShell.IsPowerShell(_shell, _fileSystem.Path)
+                || !_fileSystem.Directory.Exists(scriptsFolder))
             {
                 return;
             }
@@ -166,7 +203,7 @@ namespace _42.Monorepo.Cli.Scripting
             foreach (var scriptFilePath in _fileSystem.Directory.GetFiles(scriptsFolder, "*.ps1", SearchOption.TopDirectoryOnly))
             {
                 var scriptName = _fileSystem.Path.GetFileNameWithoutExtension(scriptFilePath);
-                var script = $"Set-ExecutionPolicy Bypass -Scope Process -Force; iex {scriptFilePath}";
+                var script = $"& '{scriptFilePath.Replace("'", "''")}'";
                 target.TryAdd(scriptName, script);
             }
         }
