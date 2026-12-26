@@ -22,7 +22,7 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 **Key/value pairs and secrets**
 
 - Pairs on five protection levels: public, and secrets wrapped by a software key in a vault, by a key in a hardware module or by your own key, or encrypted on your side with a key you hold yourself.
-- A policy per project, rotation, an audit trail of every secret operation, and usage meters.
+- A policy per project, which also says which machines get secrets, rotation, an audit trail of every secret operation, and usage meters.
 
 **Access**
 
@@ -55,7 +55,6 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 - **The documents of the hosted platform.** The license agreement, the data processing agreement and the list of sub-processors online, and pages here on cloud hosting, security, the authentication of machines and self-hosting.
 - **Plans and limits per organization.** Measured first, applied later, and announced well in advance. Pricing will be based on usage, not on seats, with a generous free tier.
 - **A fair share for every organization.** A load test of the hosted platform, and limits that keep one busy organization from slowing down the others.
-- **Secrets for machines on the hosted platform.** Today an Administrator has to change a project's policy before its machines get secrets; a new project will get there without the detour.
 - **AI apps that may write.** A person will be able to allow an AI app to change a project through the MCP server.
 - **`sform` without .NET.** Standalone builds for Windows, Linux and macOS, an npm package, and `sform run`, which starts your app with its configuration in the environment, without writing it to disk.
 - **A configuration loader for Node.js** that refreshes while the app runs.

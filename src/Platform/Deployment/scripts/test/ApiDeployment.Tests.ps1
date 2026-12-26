@@ -601,7 +601,8 @@ Describe 'Test-ApiDeployment' {
     }
 
     It 'fails at once when the smoke read <Case>' -TestCases @(
-        @{ Case = 'withholds the secret'; Answer = @{ Json = @{ Content = @{ secret = '@secret(deploy.check)' } }; Headers = @{ 'X-2S-Secrets-Withheld' = 'mtls-required' } }; Expected = '*withheld*mtls-required*' }
+        @{ Case = 'withholds the secret'; Answer = @{ Json = @{ Content = @{ secret = '@secret(deploy.check)' } }; Headers = @{ 'X-2S-Secrets-Withheld' = 'mtls-required' } }; Expected = '*withheld*mtls-required*--secrets-for any*' }
+        @{ Case = 'withholds the secret for federated machines'; Answer = @{ Json = @{ Content = @{ secret = '@secret(deploy.check)' } }; Headers = @{ 'X-2S-Secrets-Withheld' = 'federation-required' } }; Expected = '*withheld*federation-required*--secrets-for any*' }
         @{ Case = 'keeps the expression'; Answer = @{ Json = @{ Content = @{ secret = '@secret(deploy.check)' } } }; Expected = "*'secret' was not resolved*" }
         @{ Case = 'has no property'; Answer = @{ Json = @{ Content = @{ other = 'value' } } }; Expected = "*no 'secret'*" }
         @{ Case = 'has an empty value'; Answer = @{ Json = @{ Content = @{ secret = '' } } }; Expected = '*not a non-empty string*' }

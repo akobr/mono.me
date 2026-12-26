@@ -14,10 +14,11 @@
        by the first write) and the 75 key/value pairs (sform story kv import data/key-values.json: Public and Standard,
        dummy values). The Standard secrets need a recent sign-in (step-up): sign in again first when the session is
        older than 10 minutes;
-    3. unless -WithholdSecrets, sets the project's key/value policy to deliver secrets to machines without mTLS
-       (--require-mtls false), so that S2 resolves the Standard secrets like a machine allowed to: the expensive path
-       with the key unwrap, the decryption, the audit trail and the usage meters. With -WithholdSecrets the reader gets
-       no Secrets.Read and the resolved reads leave the secrets unbound;
+    3. unless -WithholdSecrets, makes sure that the project gives its secrets to every machine whose scopes allow it
+       (--secrets-for any, the default of a new project; an older one may still limit them to machines with a
+       certificate), so that S2 resolves the Standard secrets like a machine allowed to: the expensive path with the
+       key unwrap, the decryption, the audit trail and the usage meters. With -WithholdSecrets the reader gets no
+       Secrets.Read and the resolved reads leave the secrets unbound;
     4. creates two API-key machines, loadtest-reader (AnnotationRead, ConfigurationRead and SecretsRead) and
        loadtest-writer (AnnotationRead/Write, ConfigurationRead/Write), and writes each key into the vault as
        loadtest-reader-key and loadtest-writer-key. The key is read from sform's output in memory and handed to
@@ -79,8 +80,8 @@ if (-not $SkipImport) {
 }
 
 # 3. secrets for API-key machines, in the test project only
-if (-not $WithholdSecrets -and $PSCmdlet.ShouldProcess($project, 'sform story kv policy set --require-mtls false')) {
-    sform story kv policy set --require-mtls false -p $project
+if (-not $WithholdSecrets -and $PSCmdlet.ShouldProcess($project, 'sform story kv policy set --secrets-for any')) {
+    sform story kv policy set --secrets-for any -p $project
 }
 
 # 4. the machines and their keys
