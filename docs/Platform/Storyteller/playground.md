@@ -49,7 +49,7 @@ dotnet run --project src/Platform/Storyteller/Playground/DotNet.AspireHost/src
 
 | Resource | Key | Does |
 | --- | --- | --- |
-| `simple-configuration` | `WithStorytellerKey("rst.playground")` | Follows the configuration of the responsibility. `STORYTELLER_OPTIONAL` lets it start while the platform is unreachable, and it shows the document as added keys when the platform answers |
+| `simple-configuration` | `WithStorytellerKey("rst.playground")` | Follows the configuration of the responsibility, with a poll every 10 s (`STORYTELLER_REFRESH_INTERVAL`), so a change shows soon. `STORYTELLER_OPTIONAL` lets it start while the platform is unreachable, and it shows the document as added keys when the platform answers |
 | `simple-executor` | `WithStorytellerKey("rst.playground")` | Runs with `--context production --watch`: every subject of the responsibility, and every change of them |
 | `simple-executor-of-subject` | `WithExecution("northwind", "playground", "production")` | Started from the dashboard. Runs once, as one subject: who am I of an execution. The machine above reads the ancestors `rst.playground` and `usg.northwind.playground`, and `sbt.northwind` and `cnt.northwind.production` show as `Unreadable`; an unrestricted machine reads all four |
 
@@ -71,7 +71,7 @@ dotnet run --project src/Platform/Storyteller/Playground/DotNet.SimpleConfigurat
 dotnet run --project src/Platform/Storyteller/Playground/DotNet.SimpleExecutor/src -- units-of-execution --context production --format env
 ```
 
-`STORYTELLER_REFRESH_INTERVAL=1s` makes `DotNet.SimpleConfiguration` react at once; the default is 30 s. The tests of both projects run against a small fake of the API, and need no platform.
+`STORYTELLER_REFRESH_INTERVAL=1s` makes `DotNet.SimpleConfiguration` react at once; the default is 2 minutes, too slow to watch. Both are for a demo only: a real application leaves the variable out. The tests of both projects run against a small fake of the API, and need no platform.
 
 ## `DotNet.SimpleConfiguration`
 

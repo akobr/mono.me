@@ -263,7 +263,7 @@ The onboarding of the admin UI offers a new user the exhibition, a demo project 
    dotnet user-secrets set "Exhibition:Owner" "user_01…"
    ```
 
-   Or set them in the platform, in the API's [own configuration](Storyteller/own-configuration.md), which the Aspire host turns on (a Release run of it only with the user secret `Parameters:storyteller-api-key`): they apply within a poll (30 s), without a restart, and the user secrets of the same names still win:
+   Or set them in the platform, in the API's [own configuration](Storyteller/own-configuration.md), which the Aspire host turns on (a Release run of it only with the user secret `Parameters:storyteller-api-key`): they apply within a poll (10 s), without a restart, and the user secrets of the same names still win:
 
    ```sh
    sform account set -p 42dotnet.main -v default
