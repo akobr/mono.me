@@ -6,8 +6,8 @@ namespace _42.Platform.Storyteller.Sdk.Configuring.Polling;
 // application asks for do not use them up. A retry never comes later than the interval would, and nothing comes before
 // the end of a Retry-After.
 //
-// The steps fit the circuit breaker of the default resilience options: the failures of these polls alone open it at the
-// third one, about 30 seconds after the first, and the next poll comes 30 seconds later, when its break is over.
+// The steps fit the circuit breaker of the default resilience options: while the first call of every poll fails, it opens
+// at the third one, about 30 seconds after the first, and the next poll comes 30 seconds later, when its break is over.
 //
 // One loop, one schedule. Not thread-safe: the engine uses it under its lock, a polling source on its own loop.
 internal sealed class PollSchedule

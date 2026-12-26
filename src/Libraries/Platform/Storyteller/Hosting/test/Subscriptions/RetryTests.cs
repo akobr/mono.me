@@ -163,19 +163,27 @@ public sealed class RetryTests : IDisposable
     }
 
     // The acceptance of 424-479: a worker with the default options, whose platform is away for the first 30 seconds. The
-    // retries and the circuit of the default resilience options are in place, without their delays. A watch of the
-    // application that fails next to the subscriptions must not open their circuit, which would refuse the third poll.
+    // retries and the circuit of the default resilience options are in place, without their delays. The circuit must not
+    // refuse the third poll, neither for a watch of the application that fails next to the subscriptions, nor when only the
+    // lists fail and the responsibility reads well.
     [Theory]
-    [InlineData(0.0, false)]
-    [InlineData(0.5, false)]
-    [InlineData(0.999999, false)]
-    [InlineData(0.0, true)]
-    [InlineData(0.999999, true)]
-    public async Task WaitUntilReadyOnStart_SurvivesAnOutageOf30Seconds(double random, bool hasWatch)
+    [InlineData(0.0, false, false)]
+    [InlineData(0.5, false, false)]
+    [InlineData(0.999999, false, false)]
+    [InlineData(0.0, false, true)]
+    [InlineData(0.999999, false, true)]
+    [InlineData(0.0, true, false)]
+    [InlineData(0.999999, true, true)]
+    public async Task WaitUntilReadyOnStart_SurvivesAnOutageOf30Seconds(double random, bool hasWatch, bool isOfTheListsOnly)
     {
         Subscribe("northwind");
-        _catalog.Fail(FakeCatalog.ResponsibilityKey, HttpStatusCode.ServiceUnavailable);
         _catalog.FailPage("executions", null, HttpStatusCode.ServiceUnavailable);
+
+        if (!isOfTheListsOnly)
+        {
+            _catalog.Fail(FakeCatalog.ResponsibilityKey, HttpStatusCode.ServiceUnavailable);
+        }
+
         await using var harness = Start(
             options => options.WaitUntilReadyOnStart = true,
             new StorytellerResilienceOptions { BaseDelay = TimeSpan.Zero },
@@ -206,6 +214,29 @@ public sealed class RetryTests : IDisposable
         await start.WaitAsync(HostingFixture.Patience, TestContext.Current.CancellationToken);
         harness.Subscriptions.Find("northwind").ShouldNotBeNull();
         (_fixture.Time.GetUtcNow() - startedAt).ShouldBeLessThan(new StorytellerSubscriptionOptions().StartTimeout);
+    }
+
+    // The same for a worker that runs, with one of its two lists: half of the calls fail. The reads of the start leave the
+    // sampling window of the circuit first.
+    [Theory]
+    [InlineData("executions")]
+    [InlineData("usages")]
+    public async Task AnOutageOfOneList_IsOverWithTheSecondRetry(string list)
+    {
+        var sampling = TimeSpan.FromSeconds(1);
+        Subscribe("northwind");
+        await using var harness = Start(resilience: new StorytellerResilienceOptions { BaseDelay = TimeSpan.Zero, MaxRetryAttempts = 0, SamplingDuration = sampling });
+        await harness.StartAndPollAsync();
+        await Task.Delay(sampling * 1.1, TestContext.Current.CancellationToken);
+        _catalog.FailPage(list, null, HttpStatusCode.ServiceUnavailable);
+        await ShouldPollNextAfterAsync(harness, Normal);
+        await ShouldPollNextAfterAsync(harness, TimeSpan.FromSeconds(15));
+        harness.Subscriptions.Status.LastPollError.ShouldNotBeNull();
+        _catalog.Heal();
+
+        await ShouldPollNextAfterAsync(harness, TimeSpan.FromSeconds(15));
+
+        harness.Subscriptions.Status.LastPollError.ShouldBeNull();
     }
 
     public void Dispose()
