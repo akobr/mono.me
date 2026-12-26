@@ -4,7 +4,7 @@ using Xunit;
 
 namespace _42.Crumble.Actions.Volume.AzureStorageBlobs.Orleans.IntegrationTests;
 
-/// <summary>Azurite in a container (needs Docker), with the volumes of <see cref="VolumeCrumbs"/>.</summary>
+/// <summary>Azurite in a container (needs Docker), with the volumes of the crumbs.</summary>
 public sealed class AzuriteFixture : IAsyncLifetime
 {
     // The SDK can ask for a newer version of the storage API than the emulator knows.
@@ -21,7 +21,7 @@ public sealed class AzuriteFixture : IAsyncLifetime
         Blobs = CreateClient(new BlobClientOptions());
 
         // not "late"
-        foreach (var volume in new[] { "files", "pages", "changes", "stopping" })
+        foreach (var volume in new[] { "files", "pages", "changes", "stopping", "scans" })
         {
             await Blobs.CreateBlobContainerAsync(volume);
         }

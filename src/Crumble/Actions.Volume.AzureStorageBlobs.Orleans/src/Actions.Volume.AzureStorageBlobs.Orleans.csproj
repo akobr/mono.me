@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Abstractions\src\Abstractions.csproj" />
     <ProjectReference Include="..\..\Runtime.Orleans\src\Runtime.Orleans.csproj" />
+    <ProjectReference Include="..\..\Volume.AzureStorageBlobs\src\Volume.AzureStorageBlobs.csproj" />
   </ItemGroup>
 
   <ItemGroup>

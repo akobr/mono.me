@@ -162,12 +162,6 @@ internal sealed class VolumeActionPoolingGrain(
     /// <summary>The times of a storage are whole seconds, so an entity can seem to be older than it is by a part of one.</summary>
     private static DateTimeOffset GetWholeSecond(DateTimeOffset time) => new(time.UtcTicks - (time.UtcTicks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
 
-    /// <summary>A storage with a hierarchical namespace lists its folders too, as empty entities with this mark.</summary>
-    private static bool IsFolder(BlobItem blob)
-    {
-        return blob.Metadata?.Any(static entry => string.Equals(entry.Key, "hdi_isfolder", StringComparison.OrdinalIgnoreCase) && bool.TryParse(entry.Value, out var value) && value) == true;
-    }
-
     /// <summary>One turn of the timer: a page, and then the next turn when the sweep has another one.</summary>
     private async Task TakeTurnAsync()
     {
@@ -304,7 +298,7 @@ internal sealed class VolumeActionPoolingGrain(
             var isNew = IsInSpan(blob.Properties.CreatedOn);
             var isNewOrChanged = IsInSpan(blob.Properties.LastModified);
 
-            if ((!isNew && !isNewOrChanged) || IsFolder(blob))
+            if ((!isNew && !isNewOrChanged) || BlobStorage.IsFolder(blob.Metadata))
             {
                 continue;
             }
@@ -341,6 +335,8 @@ internal sealed class VolumeActionPoolingGrain(
 
         try
         {
+            // the path is right only in this volume, so both travel along the chain of crumbs
+            OrleansCrumbExecutionContext.FromRequestContext().Properties[VolumeKeys.PropertyName] = _volumeKey;
             await trigger.Executor(services, blobPath);
             _count.Started++;
             outcome = "success";

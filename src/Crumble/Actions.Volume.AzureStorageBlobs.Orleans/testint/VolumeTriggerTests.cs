@@ -122,6 +122,20 @@ public class VolumeTriggerTests(AzuriteFixture azurite) : IClassFixture<AzuriteF
         RunsOf(nameof(VolumeCrumbs.Interrupted)).ShouldBe(paths, ignoreOrder: true);
     }
 
+    /// <summary>The volume is not the default one, and the crumb gets only the path. The second crumb runs under another context key.</summary>
+    [Fact]
+    public async Task A_crumb_and_the_one_it_calls_open_the_blob_that_started_them()
+    {
+        await using var cluster = new VolumeCluster();
+        await cluster.StartAsync(azurite.Blobs);
+
+        await azurite.Blobs.GetBlobContainerClient("scans").UploadBlobAsync("in/a.txt", BinaryData.FromString("what was scanned"), Cancellation);
+        await WaitForRunsAsync(nameof(ReadingCrumbs.ReadForTenant), 1);
+
+        RunsOf(nameof(ReadingCrumbs.Read)).ShouldBe(["in/a.txt: what was scanned"]);
+        RunsOf(nameof(ReadingCrumbs.ReadForTenant)).ShouldBe(["in/a.txt: what was scanned"]);
+    }
+
     private static string[] CreateNames(string folder, int count) => [.. Enumerable.Range(0, count).Select(index => $"{folder}{index:00}.txt")];
 
     private static IEnumerable<string> RunsOf(string crumb) =>
