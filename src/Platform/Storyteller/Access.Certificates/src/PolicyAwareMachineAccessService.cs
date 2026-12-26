@@ -127,7 +127,8 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
             MachineCredentialKind.Federated => _federatedService is null
                 || await _federatedService.DeleteMachineAccessAsync(existingAccess, organization, project),
             MachineCredentialKind.Certificate => true,
-            _ => await DeleteMachineAccessAsync(existingAccess.ObjectId, organization, project),
+            MachineCredentialKind.ApiKey or MachineCredentialKind.CertificateAndApiKey => await DeleteMachineAccessAsync(existingAccess.ObjectId, organization, project),
+            _ => throw new InvalidOperationException($"Unknown credential kind: {existingAccess.CredentialKind}"),
         };
     }
 

@@ -11,11 +11,30 @@ Time trigger is specified by a CRON expression. At the same time, it can have a 
     "*/15 * * * *",
     TimeZone = "Central European Standard Time")]
 [Crumb]
-public void Timed(DateTime triggerCetTime)
+public void Timed(DateTime dueTime)
 {
-    Console.WriteLine($"Timed based crumb executed at {DateTime.UtcNow} and triggered at {triggerCetTime} (CET).");
+    Console.WriteLine($"Time based crumb was due at {dueTime} and started at {DateTime.UtcNow}, both in UTC.");
 }
 ```
+
+The crumb must have a single `DateTime` parameter. It is the time when the crumb was due, always in UTC, also when the trigger has a time zone. Without a time zone, the expression is in UTC too. Daylight saving is respected: a crumb of 8:00 runs at 8:00 local time in summer and in winter.
+
+To run time events on Orleans, add their package to the application of your silos, and register them:
+
+```powershell
+dotnet add package 42.Crumble.Actions.Time.Orleans
+```
+
+```csharp
+builder.Services.AddCrumble().AddCrumbs().AddTimeActions();
+```
+
+Good to know:
+
+- **The schedule is checked every 10 minutes.** A crumb that is due at a full 10 minutes, such as 12:00 or 12:10, starts within seconds. Any other crumb starts up to 10 minutes later. You can make the interval shorter, down to one minute: `services.Configure<TimeActionsSettings>(s => s.SchedulingInterval = TimeSpan.FromMinutes(1))`.
+- **Missed times are skipped.** When no silo is running, crumbs that are due are not run later. Only what was due in the last interval before the first check still runs.
+- **Register the same crumbs on every silo.** One silo checks the schedule for the whole cluster, and it starts only the crumbs that it knows.
+- **Runs can overlap.** The next run does not wait for the last one. Use `[Crumb(IsSingleAndSynchronized = true)]` for a crumb that must not run twice at the same time.
 
 ## Message event
 
@@ -24,7 +43,7 @@ Message triggers represent async communication on any of the supported channels.
 To register a crumb for a specific queue:
 
 ```csharp
-[MessageEvent(QueueKey = "MyQueue")]
+[MessageEvent(QueueKey = "my-queue")]
 [Crumb]
 public void MessagedWithModel(MessageModel message)
 {
@@ -33,7 +52,26 @@ public void MessagedWithModel(MessageModel message)
 }
 ```
 
-A crumb can receive a message in two different ways. The first is the example above, with a parameter of type `MessageModel`, which wraps the message ID and the body. The second option is just a string parameter that will contain the raw message.
+For now the attribute has the name `[MessageAction]` in the code. A crumb can receive a message in two different ways. The first is the example above, with a parameter of type `MessageModel`, which wraps the message ID and the body. The second option is just a string parameter that will contain the raw message.
+
+On Orleans, the messages come from Azure Storage queues. The key is the name of the queue: 3 to 56 lower-case letters, digits and single hyphens. Without a key it is the queue `messages`. Turn the trigger on in each silo, next to a `QueueServiceClient` and a default grain storage:
+
+```csharp
+builder.Services
+    .AddCrumble()
+    .AddCrumbs()
+    .AddMessageActions();
+```
+
+The grain storage keeps which crumbs are left for a message when some have failed. Turn on `DeleteStateOnClear` in its options if it is off by default, as in Redis and Azure Table storage. Otherwise an empty record stays there for each message that failed once.
+
+What happens to a message:
+
+- It is deleted when all the crumbs of its queue succeeded.
+- When a crumb fails, the message comes again after 15 minutes (`VisibilityTimeout`). Only the crumbs that failed run again.
+- After 5 deliveries (`MaxDequeueCount`) it goes to the queue `my-queue-poison`, where it stays until you take care of it. A message that could expire before it comes again goes there after its first failure.
+- A crumb can get the same message twice, for example when a silo crashes. Write it so that a second run does no harm.
+- A crumb has 30 seconds, the response timeout of Orleans. A crumb that takes longer counts as failed and runs again. For longer work, raise `SiloMessagingOptions.ResponseTimeout`, but mind that a silo receives the next messages of a queue only when the crumbs of the last ones have ended.
 
 ## Volume event
 

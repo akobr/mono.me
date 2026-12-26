@@ -1,7 +1,7 @@
 {
   "system": "Testiny",
   "project": 1,
-  "readOn": "2026-12-17",
+  "readOn": "2026-12-25",
   "cases": [
     {
       "id": "1",
@@ -1236,7 +1236,7 @@
     },
     {
       "id": "105",
-      "test": "ModelingSchemaTests.Schemas_VersionsAndDelete_KeepHistoryToRestore",
+      "test": "ModelingSchemaTests.Schemas_VersionsAndDelete_KeepHistoryToRestore(maximum-raised)",
       "steps": [
         { "number": 1, "action": "Click the detail's tab \"Versions\"", "expected": "The URL has tab=versions; the timeline lists v2 with the badge \"current\" above v1" },
         { "number": 2, "action": "Click \"View\" on v1", "expected": "The URL has v=1; \"Version v1\"; the read-only textbox \"Version 1\" contains \"maximum\": 5; button \"Back to history\"" },
@@ -2073,7 +2073,7 @@
     },
     {
       "id": "177",
-      "test": "AnnotationDetailTests.AnnotationDetail_Lineage_LinksAncestorsAndDescendants",
+      "test": "AnnotationDetailTests.AnnotationDetail_Lineage_LinksAncestorsAndDescendants(six-executions)",
       "steps": [
         { "number": 1, "action": "Open …/annotations/uxe.<s>.<r>.<c1>.<u>", "expected": "The nav \"Annotation ancestors\" reads \"Subject <s>\" › \"Context <c1>\" › \"Execution <c1>\" › \"Unit of execution <u>\"; the last item is the current page, not a link" },
         { "number": 2, "action": "Open the same URL with ?by=responsibility", "expected": "\"Responsibility <r>\" › \"Usage <r>\" › \"Execution <c1>\" › \"Unit of execution <u>\"" },
@@ -2266,7 +2266,7 @@
     },
     {
       "id": "193",
-      "test": "KeyValueImportExportTests.KeyValues_ImportReplaceUnderPrefix_UndoRestores",
+      "test": "KeyValueImportExportTests.KeyValues_ImportReplaceUnderPrefix_UndoRestores(one-kept-one-dropped)",
       "steps": [
         { "number": 1, "action": "\"Import\", paste the nested JSON {\"R\":{\"N\":{\"keep\":\"1\",\"drop\":\"2\"}}}, \"Next\"", "expected": "Badge \"Nested JSON\", \"2 row(s)\": P.keep = 1, P.drop = 2" },
         { "number": 2, "action": "\"Check\", \"Import\", \"Done\"", "expected": "\"Plan: 2 create\"; \"Imported\"" },

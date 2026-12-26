@@ -399,6 +399,7 @@ The target check is not recorded.
 - **Every set stays.** Testiny's API key cannot delete an attachment, so a case keeps every set it got, and the newest one is the reference.
 - **No duplicates.** A set of the same day, commit and variant whose video is there already is not uploaded again. Of the case's attachments that the search finds, only the files whose names start with exactly `<base name>.` belong to the set, so a set of another variant is never taken for it.
 - **Size.** A file larger than `Reporting:Testiny:MaxAttachmentBytes` is left out.
+- **Failures.** An upload that Testiny refused before the work (`429`, `408`, `503`, a connection that never opened) is sent again, up to three attempts, after 2 s and 4 s or the longer `Retry-After`. After a failure that may have lost only the answer (a timeout, another `5xx`), the file is first looked up by its name, up to three requests, and so it is after every later failure of that file, also a `429`. A file that is there counts as uploaded and the set goes on, one that is missing or has another size is sent again, and without an answer it is an error: `it is not known whether the file arrived, so it was not sent again`. Any other refusal fails at once. The retries of a case share 3 minutes, which the uploads that need no retry do not use up, and a longer `Retry-After` is not waited for. A file that finally fails ends its set without the video. A new recording from a newer commit or of another day makes a full set of its own; one of the same day and commit adds only the files that the set lacks, so the set then mixes two recordings. When a file arrived with another size (`the file arrived with … bytes instead of …`), Testiny keeps it, and a cut video makes the set look complete.
 
 `RepositoryRecordingPublisher` writes the set into the recording store, under the case's own id: `<case id>/case-<id>-<yyyyMMdd>-<commit7>[-<variant>].<suffix>` (see [Repository mode](#repository-mode)).
 
@@ -460,12 +461,13 @@ The target check is not recorded.
 
     ```bash
     cd docs/42for.net
-    npm run player                                     # Testiny (node tools/recording-player-server.mjs [--port 4180] [--secrets-project <folder of a .csproj>])
+    npm run player                                     # Testiny (node tools/recording-player-server.mjs [--port 4180] [--secrets-project <folder of a .csproj>] [--project <id>[,<id>…]])
     npm run player -- --store folder:<path> [--prefix <prefix>]                # a folder store
     npm run player -- --store blob:<container URL> [--prefix <prefix>]         # an Azure Blob container
     ```
 
     - **Testiny** (without `--store`): the panel finds a case of a project (by its id, `TC-12`, or words of its title). Testiny's API answers browsers only on its own origin, so the helper reads it for the page: it finds the case's attachments by name (`blob/find`, `case-<id>-%`) and downloads the set's files (`blob/raw`). The key comes from `TESTINY_API_KEY`, or else from `Reporting:Testiny:ApiKey` in the user secrets of `src/Platform/UI.Admin.AutomationTests/src` (`--secrets-project` names another project).
+    - **The projects of the panel** are all of the Testiny account. A key that may not read every one of them may not list them either (Testiny answers `403`). For such a key the helper reads the projects it was told of, one by one, and the panel lists those that the key may read, with a hint that there may be more. The first of these that names a project counts: `--project <id>[,<id>…]`, `TESTINY_PROJECT_ID` in the same form, `Reporting:Testiny:ProjectId` in the user secrets of the project, and the same setting in its `testsettings*.json` files (every different id, `testsettings.json` first, then the others by their names). So a key of the suite's own project needs no option. When Testiny cannot be read, the panel says why and has no search.
     - **A recording store** (`--store`, the store of `Recording:Store`): the panel finds a case by a part of its id, such as `SCH-TYP` (the case folders under the prefix), and lists only its complete sets, whose video is there. The store's layout is `<prefix>/<case id>/case-<id>-<yyyyMMdd>-<commit7>[-<variant>].<suffix>`; `--prefix` is the store's `Recording:Store:Prefix`. A folder's path is relative to the directory the command runs in (`npm run player` keeps it). A container is `https://<account>.blob.core.windows.net/<container>` (or Azurite's `http://127.0.0.1:10000/<account>/<container>`), read with the SAS of `RECORDINGS_SAS`, or else with a token of `az account get-access-token --resource https://storage.azure.com/` (the Storage Blob Data Reader role on the container). The URL takes no query, so a SAS is never on a command line.
     - The Testiny key, the SAS and the token stay in the helper: the page never sees them. The helper listens on `127.0.0.1` only, answers only `GET` and a `Host` of `localhost` or `127.0.0.1` on its port, serves a set's files as inert downloads, and serves the page with `connect-src 'self'`. Node 22 or later, no install.
 - **A desktop player** (VLC, mpv) loads `recording.srt` or `recording.vtt` next to `recording.webm` by its name.
@@ -573,7 +575,7 @@ In this repository the first fixture is the CLI suite's `annotation-queries` (`A
 
 ## Variants from JSON models
 
-A test method can run once per variant, with its variants kept as data in `<Class>.json` next to `<Class>.cs`. Use it for a family of cases that differ only in their data: the same steps, with another noun, address or annotation.
+A test method can run once per variant, with its variants kept as data in `<Class>.json` next to `<Class>.cs`. Use it for a family of cases that differ only in their data: the same steps, with another noun, address or annotation. A single long test may keep its data there, too, as one variant ([One case with a model](guide/10-scenario-models.md#one-case-with-a-model)).
 
 - **`ScenarioModels`** (`Runtime`, namespace `_42.Testing.UI.Automation.Runtime.Scenarios`) reads and checks the file. It knows no engine.
 - **`JsonModels`** (`Runtime.TUnit`) turns the variants of a method into TUnit's data rows (`TestDataRow<T>`).

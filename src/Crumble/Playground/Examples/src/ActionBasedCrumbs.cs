@@ -25,6 +25,22 @@ public class ActionBasedCrumbs
         Console.WriteLine(message.MessageText);
     }
 
+    [MessageAction(QueueKey = "failing-messages")]
+    [Crumb]
+    public void MessagedOnce(string message)
+    {
+        Console.WriteLine($"Message received, and never again after this success: {message}");
+    }
+
+    /// <summary>Runs again until the message goes to the queue <c>failing-messages-poison</c>.</summary>
+    [MessageAction(QueueKey = "failing-messages")]
+    [Crumb]
+    public void MessagedInVain(string message)
+    {
+        Console.WriteLine($"Message received, and it will come again: {message}");
+        throw new InvalidOperationException("This crumb always fails.");
+    }
+
     [VolumeAction]
     [Crumb]
     public void Filed(string filePath)

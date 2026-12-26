@@ -40,7 +40,13 @@ public sealed class StateStore(IGrainStorageSerializer serializer) : IGrainStora
         return Task.CompletedTask;
     }
 
-    public Task ClearStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState) => throw new NotSupportedException();
+    public Task ClearStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
+    {
+        Records.TryRemove((grainId, stateName), out _);
+        grainState.State = Activator.CreateInstance<T>();
+        grainState.RecordExists = false;
+        return Task.CompletedTask;
+    }
 
     private static IEnumerable<object> StatesOf(IAddressable grain, IEnumerable<(GrainId Grain, object State)> states)
     {

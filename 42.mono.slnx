@@ -18,6 +18,7 @@
     <Project Path="src/Crumble/Actions.Message.Abstractions/src/Actions.Message.Abstractions.csproj" />
     <Project Path="src/Crumble/Actions.Message.AzureStorageQueue.Orleans/src/Actions.Message.AzureStorageQueue.Orleans.csproj" />
     <Project Path="src/Crumble/Actions.Message.AzureStorageQueue.Orleans/test/Actions.Message.AzureStorageQueue.Orleans.UnitTests.csproj" />
+    <Project Path="src/Crumble/Actions.Message.AzureStorageQueue.Orleans/testint/Actions.Message.AzureStorageQueue.Orleans.IntegrationTests.csproj" />
     <Project Path="src/Crumble/Actions.Time.Abstractions/src/Actions.Time.Abstractions.csproj" />
     <Project Path="src/Crumble/Actions.Time.Orleans/src/Actions.Time.Orleans.csproj" />
     <Project Path="src/Crumble/Actions.Time.Orleans/test/Actions.Time.Orleans.UnitTests.csproj" />

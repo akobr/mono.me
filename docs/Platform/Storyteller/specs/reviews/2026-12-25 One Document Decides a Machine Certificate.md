@@ -61,3 +61,12 @@ As planned, with its registration in `AddCertificateMachineAccess`.
 Four reviewers (security, concurrency and the audit, contracts and tests, documentation), then one verifier for each that tried to refute the findings; two more read the fixes. Fixed: the overlap that a second renewal ended early, the limit of the overlap (first half, then a third of the new life), the `409` after a lost last attempt, the audit's field names and the `401` of a replaced certificate in the docs, the C# SDK's public page, a comment of the shared certificate store, and the superseded OpenAPI document of the TypeScript SDK, which its README says to remove.
 
 CodeRabbit's coding plan was read as a second opinion: it kept both documents and wrote the `mcert.` record in the renewal's batch. The spec's Alternatives say why not, and what was taken from it.
+
+## After the merge of 424-439
+
+[#281](https://github.com/akobr/mono.me/pull/281) was merged to `main` first (2026-12-26). It made a failed revocation fail the delete, which this change replaces: there is no revocation left. `main` was then merged into the branch.
+
+- `PolicyAwareMachineAccessService.cs` and `access-audit.md` are this branch's versions. One rule of 424-439 is kept, because it does not depend on the revocation: the delete refuses a machine of an unknown kind ("Unknown credential kind: …") instead of treating it as one with an API key.
+- `PolicyAwareRevocationTests` and `MachineRevocationTests` are removed, because they test `IClientCertificateStore.RevokeAsync`, which no longer exists. Their test of the unknown kind moved to `PolicyAwareDeleteTests`.
+- `MachineDeleteTests` and `AnotherInstance` stay; only the comments on the certificate cache went.
+- Run on the merged tree: `Access.Certificates/test` 135 passed, `Access.Certificates/testint` 115, and the renewal, certificate store, isolation and audit tests of `Backend.CosmosDb/test` 151.

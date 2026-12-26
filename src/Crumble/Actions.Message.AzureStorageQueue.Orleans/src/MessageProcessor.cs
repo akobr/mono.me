@@ -1,0 +1,273 @@
+using System.Diagnostics;
+using Azure;
+using Azure.Storage.Queues;
+using Azure.Storage.Queues.Models;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace _42.Crumble;
+
+/// <summary>
+/// Runs the crumbs of one queue for a message and settles it. The message is deleted when all its crumbs succeeded, in
+/// any of its deliveries. A crumb that has succeeded does not run for it again, and after the last delivery the message
+/// goes to the poison queue.
+/// </summary>
+internal sealed class MessageProcessor(
+    string queueKey,
+    QueueServiceClient client,
+    ActionModel<MessageActionAttribute, MessageModel>[] receivers,
+    IGrainFactory grains,
+    IServiceProvider services,
+    TimeSpan responseTimeout,
+    ILogger logger)
+{
+    private readonly QueueClient _queue = client.GetQueueClient(queueKey);
+    private readonly QueueClient _poisonQueue = client.GetQueueClient(MessageQueues.GetPoisonQueue(queueKey));
+
+    /// <summary>Never fails: a message that cannot be settled stays in the queue and does not touch the others.</summary>
+    public async Task Process(QueueMessage message, MessagePoolingSettings settings, CancellationToken stop)
+    {
+        try
+        {
+            await RunAndSettle(message, settings, stop);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(
+                exception,
+                "The message '{MessageId}' from the queue '{QueueKey}' could not be settled in its delivery {DequeueCount}. It comes again.",
+                message.MessageId,
+                queueKey,
+                message.DequeueCount);
+        }
+    }
+
+    private async Task RunAndSettle(QueueMessage message, MessagePoolingSettings settings, CancellationToken stop)
+    {
+        var received = Stopwatch.GetTimestamp();
+        var progress = grains.GetGrain<IMessageProgressGrain>($"{queueKey}:{message.MessageId}");
+
+        // the delivery before was the last one, and it never ended, for example because the silo crashed
+        var isTooLate = message.DequeueCount > settings.MaxDequeueCount;
+
+        // it expires while it is hidden, or can expire before the next poll: a pause, and a crumb that holds up the poll
+        var isExpiring = message.ExpiresOn - message.NextVisibleOn <= settings.PoolingMaxInterval + responseTimeout;
+
+        var canRun = !isTooLate;
+        string[]? saved = null;
+
+        // nothing is saved before the first delivery, so most messages never touch the storage
+        var canHaveRecord = message.DequeueCount > 1;
+
+        if (canHaveRecord)
+        {
+            try
+            {
+                saved = await stop.Limit(cut => progress.GetCrumbsLeft().WaitAsync(cut));
+                canHaveRecord = saved is not null;
+            }
+            catch (Exception exception) when (isTooLate || isExpiring)
+            {
+                // it goes to the poison queue without them, or it would expire and nobody would have it
+                canRun = false;
+                logger.LogError(
+                    exception,
+                    "It cannot be read which crumbs are left for the message '{MessageId}' from the queue '{QueueKey}'.",
+                    message.MessageId,
+                    queueKey);
+            }
+        }
+
+        var left = saved ?? [.. receivers.Select(static receiver => receiver.CrumbKey)];
+
+        if (left.Length > 0 && canRun)
+        {
+            left = await Run(left, message);
+
+            if (left.Length > 0 && !isExpiring && message.DequeueCount != settings.MaxDequeueCount)
+            {
+                if (left.Length != saved?.Length)
+                {
+                    await stop.Limit(progress.SaveCrumbsLeft(left));
+                }
+
+                return;
+            }
+        }
+
+        if (left.Length > 0)
+        {
+            try
+            {
+                await SendToPoisonQueue(message, left, stop);
+            }
+            catch when (canRun && left.Length != saved?.Length)
+            {
+                // it can come again, and must not run the crumbs that have succeeded now
+                await stop.Limit(progress.SaveCrumbsLeft(left));
+                throw;
+            }
+        }
+
+        // until then no other silo can have received it
+        var isHidden = () => Stopwatch.GetElapsedTime(received) < settings.VisibilityTimeout;
+        var isGone = await Delete(message, progress, isHidden, stop);
+
+        if (isGone && canHaveRecord)
+        {
+            await Clear(message, progress, stop);
+        }
+    }
+
+    /// <summary>Runs the crumbs and gives back those that did not succeed.</summary>
+    private async Task<string[]> Run(string[] crumbKeys, QueueMessage message)
+    {
+        var succeeded = await Task.WhenAll(crumbKeys.Select(crumbKey => Run(crumbKey, message)));
+        return [.. crumbKeys.Where((_, index) => !succeeded[index])];
+    }
+
+    private async Task<bool> Run(string crumbKey, QueueMessage message)
+    {
+        var receiver = receivers.FirstOrDefault(receiver => receiver.CrumbKey == crumbKey);
+
+        if (receiver is null)
+        {
+            // it failed on another silo of a rolling deployment, or it is gone from the code
+            logger.LogWarning(
+                "The crumb '{CrumbKey}' has not succeeded for the message '{MessageId}' from the queue '{QueueKey}', and this silo does not have it.",
+                crumbKey,
+                message.MessageId,
+                queueKey);
+            return false;
+        }
+
+        using var activity = Telemetry.ActivitySource.StartActivity("crumble.action", ActivityKind.Producer);
+
+        if (activity is not null)
+        {
+            activity.AddTag("actionType", "message");
+            activity.AddTag("queueKey", queueKey);
+            activity.AddTag("messageId", message.MessageId);
+            activity.AddTag("crumbKey", crumbKey);
+        }
+
+        try
+        {
+            // the silo has no scope around a message, as a grain has one around its activation
+            await using var scope = services.CreateAsyncScope();
+            await receiver.Executor(scope.ServiceProvider, new MessageModel
+            {
+                MessageId = message.MessageId,
+                MessageText = message.MessageText ?? string.Empty,
+            });
+        }
+        catch (Exception exception)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+            CountRun("failure");
+            logger.LogWarning(
+                exception,
+                "The crumb '{CrumbKey}' failed for the message '{MessageId}' from the queue '{QueueKey}' in its delivery {DequeueCount}.",
+                crumbKey,
+                message.MessageId,
+                queueKey,
+                message.DequeueCount);
+            return false;
+        }
+
+        CountRun("success");
+        return true;
+    }
+
+    private void CountRun(string outcome)
+    {
+        Telemetry.Actions.Add(
+            1,
+            new KeyValuePair<string, object?>("outcome", outcome),
+            new KeyValuePair<string, object?>("actionType", "message"),
+            new KeyValuePair<string, object?>("queueKey", queueKey));
+    }
+
+    private async Task SendToPoisonQueue(QueueMessage message, string[] crumbsLeft, CancellationToken stop)
+    {
+        try
+        {
+            await Send();
+        }
+        catch (RequestFailedException exception) when (exception.ErrorCode == QueueErrorCode.QueueNotFound)
+        {
+            // only now: creating it needs a right that sending does not, also when the queue exists
+            await stop.Limit(cut => _poisonQueue.CreateIfNotExistsAsync(cancellationToken: cut));
+            await Send();
+        }
+
+        logger.LogError(
+            "The message '{MessageId}' from the queue '{QueueKey}' is in the poison queue '{PoisonQueue}' after {DequeueCount} deliveries. Crumbs that are not known to have succeeded: {CrumbKeys}.",
+            message.MessageId,
+            queueKey,
+            _poisonQueue.Name,
+            message.DequeueCount,
+            string.Join(", ", crumbsLeft));
+
+        // the body, not the text, which is not the same for bytes; and without an end, because nothing else has the message
+        Task Send() => stop.Limit(cut => _poisonQueue.SendMessageAsync(
+            message.Body ?? BinaryData.Empty,
+            visibilityTimeout: null,
+            timeToLive: TimeSpan.FromSeconds(-1),
+            cut));
+    }
+
+    /// <summary>
+    /// Deletes a message that needs nothing else. When that fails, it is saved that no crumb is left, so that the next
+    /// delivery only deletes it.
+    /// </summary>
+    /// <returns>Whether nobody needs any more what is saved for the message.</returns>
+    private async Task<bool> Delete(QueueMessage message, IMessageProgressGrain progress, Func<bool> isHidden, CancellationToken stop)
+    {
+        try
+        {
+            await stop.Limit(cut => _queue.DeleteMessageAsync(message.MessageId, message.PopReceipt, cut));
+            return true;
+        }
+        catch (RequestFailedException exception) when (exception.ErrorCode == QueueErrorCode.MessageNotFound && isHidden())
+        {
+            logger.LogWarning(
+                "The message '{MessageId}' from the queue '{QueueKey}' was gone before it could be deleted. It has expired, or somebody else has deleted it.",
+                message.MessageId,
+                queueKey);
+            return true;
+        }
+        catch (RequestFailedException exception) when (exception.ErrorCode == QueueErrorCode.MessageNotFound || exception.ErrorCode == QueueErrorCode.PopReceiptMismatch)
+        {
+            // the service gives either answer for the receipt of a message that somebody else has received since then
+            await stop.Limit(progress.SaveCrumbsLeft([]));
+            logger.LogWarning(
+                "The message '{MessageId}' from the queue '{QueueKey}' was hidden for less time than its crumbs ran, so another silo can have received it too. The VisibilityTimeout must be longer.",
+                message.MessageId,
+                queueKey);
+            return false;
+        }
+        catch
+        {
+            await stop.Limit(progress.SaveCrumbsLeft([]));
+            throw;
+        }
+    }
+
+    /// <summary>Clears what is saved for a message that does not come again. When that fails, the message is settled all the same.</summary>
+    private async Task Clear(QueueMessage message, IMessageProgressGrain progress, CancellationToken stop)
+    {
+        try
+        {
+            await stop.Limit(progress.Clear());
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                exception,
+                "The message '{MessageId}' from the queue '{QueueKey}' is settled, but its record could not be cleared and can stay in the grain storage.",
+                message.MessageId,
+                queueKey);
+        }
+    }
+}

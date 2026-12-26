@@ -1,0 +1,13 @@
+{
+  // KV-IEX-04 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated prefix is <prefix>, which is
+  // <root>.<name>, the two levels of the nested document.
+  "KeyValues_ImportReplaceUnderPrefix_UndoRestores": [
+    {
+      "$name": "one-kept-one-dropped",
+      "outside": { "key": "<outside>", "value": "<outside-value>" },
+      "nested": { "<root>": { "<name>": { "keep": "1", "drop": "2" } } },
+      "flat": { "<prefix>.keep": "1" },
+      "onlyUnderPrefix": "<prefix>."
+    }
+  ]
+}

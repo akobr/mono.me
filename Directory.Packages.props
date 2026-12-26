@@ -8,6 +8,7 @@
     <PackageVersion Include="Alba.CsConsoleFormat-NoXaml" Version="1.0.0" />
     <PackageVersion Include="Anthropic" Version="13.17.0" />
     <PackageVersion Include="Asp.Versioning.Http" Version="10.2.3" />
+    <PackageVersion Include="Aspire.Azure.Storage.Queues" Version="13.6.4" />
     <PackageVersion Include="Aspire.Hosting" Version="13.6.4" />
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="13.6.4" />
     <PackageVersion Include="Aspire.Hosting.Azure.CosmosDB" Version="13.6.4" />
@@ -109,6 +110,7 @@
     <PackageVersion Include="Microsoft.Orleans.Persistence.Redis" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Reminders" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Reminders.Redis" Version="10.4.2" />
+    <PackageVersion Include="Microsoft.Orleans.Runtime" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Sdk" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Serialization.Abstractions" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Server" Version="10.4.2" />

@@ -1,10 +1,10 @@
 # Crumble: architecture overview
 
-This document describes how Crumble is built today: the code in `src/Crumble/` as of 2026-12-24. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
+This document describes how Crumble is built today: the code in `src/Crumble/` as of 2026-12-25. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
 
 ## In one paragraph
 
-A Roslyn source generator reads methods marked `[Crumb]` and produces, for each one, an Orleans grain interface and grain class, plus a typed executor for each class and registration code for the assembly. It does this in a phase whose output the Orleans source generator can see, so Orleans produces the proxies and metadata for those grains in the same compilation. At runtime a call goes through the generated executor and proxy to a grain, which runs the crumb inside a shared execution pipeline. Trigger grains (time, message, volume) are meant to start crumbs through the same executors. They activate and keep their state, but nothing in an application starts them yet: see [Triggers](#triggers).
+A Roslyn source generator reads methods marked `[Crumb]` and produces, for each one, an Orleans grain interface and grain class, plus a typed executor for each class and registration code for the assembly. It does this in a phase whose output the Orleans source generator can see, so Orleans produces the proxies and metadata for those grains in the same compilation. At runtime a call goes through the generated executor and proxy to a grain, which runs the crumb inside a shared execution pipeline. Triggers start crumbs too. Those for time and messages work. The grains of the one for volumes activate and keep their state, but nothing in an application starts them yet: see [Triggers](#triggers).
 
 ## Layers and projects
 
@@ -43,6 +43,8 @@ flowchart TB
     Gen["SourceGenerator.Orleans<br/>(compile time only)"]
 
     Silo --> Examples
+    Silo --> AT
+    Silo --> AM
     Dev --> Examples
     Examples --> RO
     Gen -. "generates code into" .-> Examples
@@ -66,8 +68,8 @@ flowchart TB
 | `Runtime.Core` | Host-neutral runtime: execution context, middleware contracts, tracer, journal contract, telemetry, trigger registry, volume client factory. |
 | `Runtime.Orleans` | Orleans runtime: `ICrumbGrain` contracts, `CrumbExecutor`, `OrleansFlowClient`, the rule that finds the grain of a crumb, the launcher of started crumbs, the crumb-to-grain registry, `AddCrumble()`, the Orleans-based context. |
 | `SourceGenerator.Orleans` | `GrainSourceGenerator`, an incremental generator on `netstandard2.0` and Roslyn 5.9, the analyzer `FlowCallAnalyzer`, and the MSBuild targets that pass the sources to the generator and let the compiler take its interceptors. |
-| `Actions.Time.Orleans` | Scheduler grain on Orleans reminders, with CRON parsing by Cronos. |
-| `Actions.Message.AzureStorageQueue.Orleans` | Polling grains on Azure Storage Queues, with a poison queue. |
+| `Actions.Time.Orleans` | `AddTimeActions()`: a scheduler grain on an Orleans reminder, with CRON expressions and time zones by Cronos. |
+| `Actions.Message.AzureStorageQueue.Orleans` | Polls Azure Storage queues on each silo, retries the crumbs that failed, and has a poison queue. |
 | `Actions.Volume.AzureStorageBlobs.Orleans` | Polling grains that list blobs and match them with a glob filter. |
 | `Journal.AzureStorageTables` | `IJournalClient` that writes execution records to Azure Table Storage. |
 | `OpenTelemetry` | `AddCrumbleMetrics()` and `AddCrumbleTracing()`, which also listens to the Orleans calls between crumbs. |
@@ -85,7 +87,7 @@ flowchart TB
 | Assembly | `CrumbExecutors.g.cs` | The constructor of each executor |
 | Assembly | `GrainKeys.g.cs` | `CrumbKeys` constants |
 | Assembly | `CrumbToGrainRegistrations.g.cs` | Crumb key to grain interface mapping |
-| Assembly | `ActionRegistrations.g.cs` | Trigger definitions and how each one calls its crumb |
+| Assembly | `ActionRegistrations.g.cs` | Trigger definitions and how each one calls or starts its crumb |
 | Assembly | `ExecutorTypeRegistrations.g.cs` | Dependency injection registration of the executors |
 | Assembly | `CrumblesEntryPoint.g.cs` | The `AddCrumbs()` extension method |
 | Assembly | `FlowClientInterceptors.g.cs` | The calls by key that replace the [calls by a method name](#calls-by-a-method-name) |
@@ -265,23 +267,29 @@ An application that only calls crumbs registers `AddCrumble().AddCrumbs()` too, 
 
 ## Triggers
 
-**No trigger runs a crumb in an application yet.** The registry knows the triggers of all three kinds, and their grains activate, register their reminders and keep their state. But nothing in a silo starts these grains, and each kind has known defects, which [planning.md](planning.md) lists. This section describes the intended path.
+**The time and message triggers run crumbs. The volume trigger does not yet.** The registry knows the triggers of all three kinds. The grains of volumes activate, register their reminders and keep their state, but nothing in a silo starts them, and they have known defects, which [planning.md](planning.md) lists. For volumes, this section describes the intended path.
 
-Each trigger is implemented by grains that use an Orleans reminder to survive restarts, and should then call the generated `Executor` delegate from the trigger registry. The delegate resolves the typed executor, so that a triggered crumb travels through the same path as any other call.
+Each trigger calls the generated `Executor` delegate from the trigger registry. What the delegate does depends on the kind:
+
+- For a time trigger it [starts the crumb](#starting-a-crumb) with the flow client and does not wait for it.
+- For a message or a volume trigger it calls the crumb through its typed executor and waits for its end, because a message may be deleted only after its crumb has succeeded.
+
+Time and volumes need one grain for the cluster, which uses an Orleans reminder to survive restarts: nothing hides an occurrence or a file from the other silos. A queue does that with a message, so each silo polls on its own.
 
 ```mermaid
 flowchart LR
     Reg["Trigger registry<br/>(IActionRegistry, filled by AddCrumbs)"]
 
     subgraph time["Time"]
-        TB["TimeActionsBootstrap<br/>(silo startup task)"]
-        TS["TimeActionsSchedulerGrain<br/>reminder every 10 minutes,<br/>runs the occurrences since the last tick"]
+        TB["TimeActionsBootstrap<br/>(when a silo starts)"]
+        TS["TimeActionsSchedulerGrain<br/>one in the cluster, reminder every 10 minutes,<br/>starts what was due since the last tick"]
     end
 
     subgraph message["Message"]
-        MS["MessageActionPoolingStartupGrain"]
-        MP["MessageActionPoolingGrain<br/>one per queue: reminder plus a timer,<br/>interval backs off from 100 ms to 15 minutes"]
-        Q[("Azure Storage Queue<br/>and poison queue")]
+        MB["MessageActionsBootstrap<br/>starts and stops with the silo"]
+        MP["MessageQueuePolling<br/>one per queue on each silo,<br/>pause grows from 100 ms to 1 minute"]
+        MG["MessageProgressGrain<br/>which crumbs are left<br/>for a message with a failure"]
+        Q[("Azure Storage queue<br/>and poison queue")]
     end
 
     subgraph volume["Volume"]
@@ -290,46 +298,126 @@ flowchart LR
         B[("Blob container")]
     end
 
-    Exec["Generated executor"] --> Crumb["Crumb grain"]
+    Flow["Flow client"] -- "start" --> Crumb["Crumb grain"]
+    Exec["Generated executor"] -- "call" --> Crumb
 
     TB --> TS
-    MS --> MP
+    MB --> MP
+    MP --> MG
     VS --> VP
     MP <--> Q
     VP --> B
     Reg --> TS
     Reg --> MP
     Reg --> VP
-    TS --> Exec
+    TS --> Flow
     MP --> Exec
     VP --> Exec
 ```
 
-None of the Playground projects reference these three implementations.
+The silos of the Playground run the time trigger, with a tick every minute, and the message trigger. No project of the Playground references the one for volumes.
 
 ### The trigger registry
 
-`IActionRegistry` gives the triggers of one kind by the type of the attribute and the type of the input, in the order in which they were registered. The generated `AddCrumbs()` registers the triggers of a library, each one once, also when it is called twice. A trigger registered by hand belongs there too: before the silo starts, and the same on each silo. The registry is the one of a single silo, while a trigger grain has one activation in the whole cluster and reads the registry of the silo it runs on.
+`IActionRegistry` gives the triggers of one kind by the type of the attribute and the type of the input, in the order in which they were registered. The generated `AddCrumbs()` registers the triggers of a library, each one once, also when it is called twice. A trigger registered by hand belongs there too: before the silo starts, and the same on each silo. The registry is the one of a single silo, while a trigger grain of time or volumes has one activation in the whole cluster and reads the registry of the silo it runs on. The executor of a trigger gets the services of that grain, or for a message those of a scope that lives as long as its run.
 
 | Trigger | `GetActions` with | Input of the crumb |
 |---|---|---|
-| `[TimeAction]` | `TimeActionAttribute`, `DateTime` | The time of the occurrence |
+| `[TimeAction]` | `TimeActionAttribute`, `DateTime` | The time the occurrence was due, in UTC |
 | `[MessageAction]` | `MessageActionAttribute`, `MessageModel` | The model, or its text when the crumb takes a `string` |
 | `[VolumeAction]` | `VolumeActionAttribute`, `string` | The path of the blob |
 
+### The time trigger
+
+```csharp
+builder.Services.AddCrumble().AddCrumbs().AddTimeActions();
+```
+
+One scheduler in the cluster starts the crumbs of the time triggers. It knows only the triggers that are registered on the silo it runs on, and it can run on any silo that references the package. So all these silos must call `AddTimeActions()`, and `AddCrumbs()` for the same libraries: a trigger that is missing on the silo of the scheduler does not run, and nothing reports it.
+
+Its reminder ticks every 10 minutes, one second after each full interval of the UTC clock: 12:00:01, 12:10:01, 12:20:01. Each tick starts what was due since the last one.
+
+**A crumb starts at the first tick after its due time.** What is due at a full interval, such as every 10 minutes or at a full hour, starts within seconds. Anything else starts at most one interval later. The interval is a setting:
+
+```csharp
+builder.Services.Configure<TimeActionsSettings>(settings => settings.SchedulingInterval = TimeSpan.FromMinutes(1));
+```
+
+One minute is also the shortest one, unless `ReminderOptions.MinimumReminderPeriod` of Orleans is changed. With a shorter one the silo does not start. A changed interval takes effect at the first tick after the change. One that is too short is not taken: the old one stays, and the log has a failed tick at each interval until the setting is right. Until all silos have the new one, for example during a rolling update, the interval can change back and forth. No occurrence is lost by that.
+
+**What was due while the cluster was down is skipped.** Each tick has a planned time, and the scheduler remembers the one of the last tick that ran. A tick runs what was due after that one, up to its own:
+
+| The last tick that ran is | What it means | The tick starts what was due |
+|---|---|---|
+| the one before this one, or later | Nothing was lost | since the last tick |
+| older, and a silo that is active now was already active at the lost tick | The cluster was up, but a silo crashed at a bad moment | since the last tick, but at most in the last two intervals |
+| older, and no active silo was active then | The cluster was down | in the last interval |
+| this one, or a little later | The tick was sent twice | nothing |
+| more than an interval later | The clock was wrong and is right again | in the last interval |
+| not known | The state is lost | in the last interval |
+
+- What is skipped is logged as a warning with its time span.
+- When the cluster is down only between two ticks, nothing is skipped. What was due in between starts at the next tick.
+- The scheduler starts with the first silo that has `AddTimeActions()`. What was due before that is not run.
+- A silo counts as active from one minute after its start, because joining a cluster takes time, most of all after a crash. When the scheduler cannot find out which silos are active, it takes the cluster as down and logs a warning.
+- An occurrence can start twice in rare cases: when the silo of the scheduler crashes after the crumbs of a tick started and before the tick was remembered, or when the grain storage fails twice in a row and the scheduler then moves to another silo.
+
+**The time zone counts, also with daylight saving.** Without a `TimeZone` the expression is in UTC. The crumb always gets its due time in UTC, whatever the time zone of the trigger is.
+
+- A time that daylight saving skips runs at the moment of the change.
+- A time that comes twice runs once, the first time. An expression with an interval, such as `*/30 * * * *`, runs in both hours.
+
+**The scheduler does not wait for the crumbs.** A slow one delays neither the others nor the next tick.
+
+- Runs of one crumb can overlap, and they can come in any order. A crumb of every minute starts ten times at a tick of 10 minutes. A crumb that must not overlap itself sets `IsSingleAndSynchronized`.
+- As with any start, the crumb waits in the memory of a silo until it runs, and a crash loses it.
+- It does wait for the delegate of a trigger that is registered by hand, so this one should only start its work. No other tick runs until it ends, and a tick that waits longer than the response timeout of Orleans, 30 seconds by default, is lost.
+- A trigger with a wrong expression or an unknown time zone, and a crumb that cannot be started, are logged with the key of the crumb and do not affect the others.
+
+### Messages
+
+```csharp
+builder.Services.AddCrumble().AddCrumbs().AddMessageActions(settings => settings.MaxDequeueCount = 3);
+```
+
+Each silo polls the queues of the crumbs in its own registry, from its start until it stops. A crumb without a `QueueKey` listens to the queue `messages`. The trigger does not create queues, only a missing poison queue.
+
+- **A message is deleted when all its crumbs succeeded.** When some fail, it comes again after `VisibilityTimeout`, and only those run again. `MessageProgressGrain` keeps which ones are left, with the key `{queue}:{message id}`. A message whose crumbs all succeed at once never touches the grain storage.
+- **After `MaxDequeueCount` deliveries it goes to the queue `{queue}-poison`**, with its original body and without an end. A message that could expire before the next poll goes there after its first failure. The trigger reckons with the longest pause and one response timeout, but not with a backlog in the queue.
+- **Delivery is at least once.** A crumb can run again when a silo crashes, when the storage or the queue cannot be reached, and when it takes longer than the response timeout. In the first two cases the poison queue can get a message twice as well.
+- **A silo that stops** receives no more messages and waits for the crumbs that run, as long as its shutdown allows. It waits only two seconds for each call to a queue or a grain storage that does not answer, so that the other grains get their time too. A grain storage that hangs keeps the silo until the end of its shutdown all the same, because Orleans waits for the grain that writes.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `PoolingMinInterval` | 100 ms | The pause after a poll with messages. There is none after a full batch |
+| `PoolingMaxInterval` | 1 minute | The pause doubles with each empty poll, up to this. So it is the longest time that a message waits for a silo without a running crumb of its queue. It also decides which messages could expire before the next poll: with 12 hours here, a message that expires less than 12 hours after its `VisibilityTimeout` goes to the poison queue after its first failure. The setting itself can be one day at most |
+| `BatchSize` | the number of processors, at most 32 | How many messages of a queue run at the same time on a silo |
+| `VisibilityTimeout` | 15 minutes | The time until a message with a failure comes again |
+| `MaxDequeueCount` | 5 | The number of deliveries. One that cannot run the crumbs counts too, for example because the grain storage is down |
+
+What to know before you use it:
+
+- **A crumb has the time of `SiloMessagingOptions.ResponseTimeout`**, 30 seconds by default, and its wait for a free activation counts too. After that the run counts as failed, although it goes on, and the crumb runs again. For longer crumbs raise it, and keep `VisibilityTimeout` above it, or another silo receives a message whose crumbs still run. The silo warns about that when it starts.
+- **A silo polls a queue again when all crumbs of its last poll have ended.** One long crumb holds up its queue on that silo, also when the poll had a single message. The other queues and the other silos go on.
+- **A crumb that outlives the shutdown of its silo** takes the time from all other grains there, which are then not deactivated in an orderly way. When you raise `ResponseTimeout`, raise `HostOptions.ShutdownTimeout` with it.
+- **A synchronised crumb gets the messages of all silos**, one at a time, and a crumb with several queues gets those of all of them. When they wait too long, make `BatchSize` smaller.
+- **A silo knows only its own crumbs.** While a deployment adds a crumb to a queue, the old silos still delete messages that it never saw. A crumb that failed is not forgotten this way: a silo that does not have it leaves the message for one that does.
+- **A `QueueServiceClient` with Base64** throws a whole poll away when one message is something else, and each message of it loses a delivery. Set `QueueClientOptions.MessageDecodingFailed`, and move such a message away there.
+
 ### What a silo with triggers needs
 
-- **A default grain storage.** The grains below keep their state there, under the names in the table. Without it they do not activate.
-- **Reminders.** With Redis and Aspire these are `WithReminders(redis)` in the host and the package `Microsoft.Orleans.Reminders.Redis` in the silo. Without them the grains do not activate either.
-- **The client of the source**, for messages a `QueueServiceClient` and for volumes a `BlobServiceClient`, in the container of the silo. Its polling grain does not activate without it.
+- **The registration of the trigger**, next to `AddCrumble()` and `AddCrumbs()`: `AddTimeActions()` or `AddMessageActions()`. Volumes have none yet.
+- **A default grain storage.** The grains below keep their state there, under the names in the table. A silo with time or message triggers does not start without it. The grains of volumes do not activate. For messages, turn on `DeleteStateOnClear` in its options where it is off by default, as in Redis and Azure Table storage. Otherwise an empty record stays for each message that failed once.
+- **Reminders**, for time and volumes. With Redis and Aspire these are `WithReminders(redis)` in the host and the package `Microsoft.Orleans.Reminders.Redis` in the silo. They are needed as much as the storage.
+- **The client of the source**, for messages a `QueueServiceClient` and for volumes a `BlobServiceClient`, in the container of the silo. Without it the silo does not start, or for volumes the polling grain does not activate. The client of the queues needs the rights to read, process and add messages, and to create a queue when the poison queue does not exist.
 
 | Grain | Key | State |
 |---|---|---|
-| `TimeActionsSchedulerGrain` | `default` | `scheduling`: the time of the last tick |
-| `MessageActionPoolingGrain` | `MessagePooling:{queue key}` | `pooling`: the time of the last poll and the current interval |
+| `TimeActionsSchedulerGrain` | `default` | `scheduling`: the planned time of the last tick |
+| `MessageProgressGrain` | `{queue key}:{message id}` | `progress`: the crumbs that are left for the message |
 | `VolumeActionPoolingGrain` | `VolumePooling:{volume key}` | `pooling`: the time of the last poll, its interval and the number of blobs it found |
 
-A polling grain refuses a key without its prefix. The Playground's silos have the storage and the reminders, both in Redis.
+The polling grain of volumes refuses a key without its prefix. The Playground's silos have the storage and the reminders, both in Redis.
 
 ## Observability
 
@@ -345,7 +433,8 @@ A polling grain refuses a key without its prefix. The Playground's silos have th
 - `CrumbExecutor` sets the exception when the crumb fails, or when only its middleware does, and clears it each time the crumb starts. So a crumb that a middleware runs again is one run with its last result.
 - A middleware that handles a failure sets the exception to `null`. If it only hides the failure from the caller, the run is still a failure.
 - A run whose crumb class, middleware, or tracer with its journal cannot be created is a failure in the metric and the log. It is not in the journal, because it never got that far. So a journal should connect to its storage when it records, not when it is created.
-- A message is a success when it is also deleted from its queue.
+- For the message trigger, each run of a crumb counts once in `crumble.actions`, with its own outcome. A message that cannot be deleted is an error in the log, and no failure of its crumbs. The id of the message is on the span, not in the metric.
+- A time trigger is a success when its crumb was started. How the crumb ends is in `crumble.crumbs`, the log and the journal.
 
 **The crumb waits for the journal.** It starts when its beginning is recorded, and its caller gets the answer when its end is, so the end never comes before the beginning. The wait for the beginning is part of the phase `total`, not of `execution`. The wait for the end is in no phase.
 
@@ -371,18 +460,24 @@ dotnet run --project src/Crumble/Playground/Aspire.Host/src
 flowchart LR
     Aspire["Aspire.Host"]
     Redis[("Redis<br/>clustering, grain storage, reminders")]
+    Storage[("Azurite<br/>queues of the message trigger")]
     Silo["Orleans.Silo<br/>3 replicas, Orleans dashboard"]
-    Dev["Development<br/>web client, GET /dev"]
+    Dev["Development<br/>web client, GET /dev, POST /dev/messages"]
 
     Aspire --> Redis
+    Aspire --> Storage
     Aspire --> Silo
     Aspire --> Dev
     Silo --> Redis
     Dev --> Redis
     Dev -- "grain calls" --> Silo
+    Dev -- "messages" --> Storage
+    Silo <--> Storage
 ```
 
-`GET /dev` calls `IChainedCrumbsFirstGrain`, which calls the second crumb through its executor.
+- `GET /dev` calls `IChainedCrumbsFirstGrain`, which calls the second crumb through its executor.
+- `POST /dev/messages` sends the body of the request to the queue `messages`, which has two crumbs.
+- `POST /dev/messages/failing` sends it to `failing-messages`. One of its crumbs succeeds and never runs again. The other one always fails, and the message is in the queue `failing-messages-poison` after about a minute.
 
 ## Extension points
 
@@ -394,7 +489,8 @@ flowchart LR
 | How executions are logged | `ICrumbTracerFactory`, `ICrumbTracer` |
 | Which storage a volume uses | `IVolumeClientFactory`, `IVolumeClient` |
 | A new host | A new `Runtime.*` and `SourceGenerator.*` pair, sharing `Runtime.Core` |
-| A new trigger source | A grain that reads the trigger registry and calls the generated delegate |
+| How often the time trigger ticks | `TimeActionsSettings.SchedulingInterval` |
+| A new trigger source | A class that reads the trigger registry and calls the generated delegate: on each silo when the source shares its events between readers, as a queue does, and otherwise a grain |
 
 ## Where the host leaks today
 
@@ -403,6 +499,6 @@ The aim is for hosts to be interchangeable, but some generated and shared code i
 - The executors take `IGrainFactory`, and the generated files use Orleans types.
 - `MessageModel` lives in `Runtime.Orleans`, although crumbs on any host would use it.
 - `ICrumbExecutor.PrepareExecutionContext` takes an Orleans `Grain`.
-- All trigger implementations are written as grains.
+- All trigger implementations are written for Orleans: grains, or a part of the silo.
 
 This is expected at this stage, because only one host exists. It becomes work when the second runtime starts.

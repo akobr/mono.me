@@ -269,7 +269,7 @@ public static IReadOnlyList<RecordingSetFileKind> All { get; } = [Captions, Chap
 
 **The concept.** With `Recording:Publish`, the scope hands the files of each recording of a test that passed to every test management provider that publishes recordings and whose `Reporting:<System>` section is configured ([07 Cases and test management](07-cases-and-test-management.md) is the home of the providers):
 
-- Testiny attaches the set to each Testiny case of the test. Its API key cannot delete an attachment, so a case keeps every set it got, and the newest one is the reference.
+- Testiny attaches the set to each Testiny case of the test. Its API key cannot delete an attachment, so a case keeps every set it got, and the newest one is the reference. For the same reason a file is never sent again blindly: when an upload gets no answer, the publisher looks the file up by its name, and sends it again only when it did not arrive.
 - Repository mode puts the set into the recording store, under the case's own id ([Repository mode](07-cases-and-test-management.md#repository-mode)).
 
 Publishing needs `Recording:Commit`, the commit the recordings are of; the recording script and the workflows set it. The upload runs after the scope released its browser and user. Each set a publisher published is a line of the run's `recordings.jsonl`: the test, its `variant` (`null` without one), the system, the case, the title, the files, `alreadyPublished` and `error`. The title of a variant's set names it, as in `Recording 2026-12-21 3a6b6db (type)`. Tools read the sets back through a recording source (`ITestRecordingSource`) of the same system.
@@ -301,7 +301,7 @@ public interface ITestRecordingPublisher
 
 - Publishing without a commit. The settings refuse it: `Recording:Publish needs Recording:Commit, the commit the recordings are of (the recording script sets it).`
 - Publishing without a system that keeps recordings. The session does not start: `Recording:Publish needs a system that keeps recordings: configure Reporting:<System> (e.g. Reporting:Testiny with its ProjectId and ApiKey) of a test management provider that publishes recordings.`
-- An upload that fails. The test keeps its result, the other cases stay published, and the scope warns: `<test>: publishing the recording to Testiny case <id> failed: <error>`. The line in `recordings.jsonl` has the `error`.
+- An upload that fails. The test keeps its result, the other cases stay published, and the scope warns: `<test>: publishing the recording to Testiny case <id> failed: <error>`. The line in `recordings.jsonl` has the `error`. For Testiny it names the file and what is known of it after up to three attempts, such as `<file>: the file did not arrive in 3 attempts: …`; the set has no video then, so it is not complete. When the publisher could not even ask which files are there, nothing was uploaded: `looking for the files of the set failed after 3 attempts: …`. Either way, record the test again from a newer commit or on another day, which makes a full set of its own. On the same day and commit only the files that the set lacks are uploaded, so the set would mix two recordings.
 
 **Reference.** [Recording mode](../readme.md#recording-mode), "Publishing", and [Test management](../readme.md#test-management).
 
@@ -383,6 +383,7 @@ The helper `tools/recording-player-server.mjs` in `docs/42for.net` serves the sa
 ```bash
 cd docs/42for.net
 npm run player                                                        # Testiny: TESTINY_API_KEY, or the user secrets of the admin suite
+npm run player -- --project <id>[,<id>…]                              # Testiny, with a key that may not read every project of the account
 npm run player -- --store folder:<path> [--prefix <prefix>]           # a folder store
 npm run player -- --store blob:<container URL> [--prefix <prefix>]    # an Azure Blob container: RECORDINGS_SAS, or az account get-access-token
 ```
@@ -390,6 +391,8 @@ npm run player -- --store blob:<container URL> [--prefix <prefix>]    # an Azure
 **What goes wrong.**
 
 - No Testiny key: `No Testiny API key: set TESTINY_API_KEY, or Reporting:Testiny:ApiKey in the user secrets of --secrets-project.`
+- A Testiny key that may not read every project of the account. Testiny refuses it the list of projects, so the panel offers only the projects that the helper was told of: with `--project` or `TESTINY_PROJECT_ID`, or else `Reporting:Testiny:ProjectId` of the suite. When the key can read none of them, the panel says so in place of its search: `The Testiny key may not list the projects, and …. Give the key the right to read projects, or start the helper with --project <id>, a project that the key may read.`
+- An option that the helper never got. Some versions of npm in PowerShell take the `--` away and pass on only the option's value, so the helper stops: `An argument belongs to no option. …`. Quote the separator: `npm run player '--' --project <id>`.
 - A folder that is not there. The path is relative to the directory the command runs in, and `npm run player` keeps it: `The folder of --store, <path>, is not there.`
 - A source in another form: `--store takes folder:<path> or blob:<container URL>.` A container URL takes no query, so a SAS is never on a command line.
 - A set without its video in a store. The panel lists only the complete sets, so it does not offer it.

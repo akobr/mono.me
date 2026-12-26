@@ -50,6 +50,17 @@ public class PolicyAwareDeleteTests
         _hashStore.VerifyNoOtherCalls();
     }
 
+    // Nothing says what its credential is, so nothing says that it is gone.
+    [Fact]
+    public async Task Delete_OfAnUnknownKind_IsRefused()
+    {
+        var exception = await Should.ThrowAsync<InvalidOperationException>(
+            () => CreateRouter().DeleteMachineAccessAsync(Access((MachineCredentialKind)99), "org1", "proj1"));
+
+        exception.Message.ShouldBe("Unknown credential kind: 99");
+        _hashStore.VerifyNoOtherCalls();
+    }
+
     private static MachineAccess Access(MachineCredentialKind kind)
     {
         return new MachineAccess

@@ -86,7 +86,7 @@ Crumble deliberately supports only three kinds of trigger. The claim is that com
 
 | Trigger | Fires when | Input to the crumb |
 |---|---|---|
-| Time | A CRON schedule is due, optionally in a given time zone | The time of the occurrence |
+| Time | A CRON schedule is due, optionally in a given time zone | The time it was due, in UTC |
 | Message | A message arrives on a queue | The raw text, or a `MessageModel` with the id and the text |
 | Volume | An entity in a volume matches a path filter | The path of the entity |
 
@@ -165,7 +165,9 @@ From the point of view of an application developer, the intended experience has 
 builder.Services.AddCrumble().AddCrumbs();
 ```
 
-The third and fourth steps stay the same when the host changes. Only the two package references differ, which is what makes swapping the host possible.
+The application that runs the crumbs also adds the triggers they use, each from its own package. For time this is `AddTimeActions()`, and for messages `AddMessageActions()`. The one for volumes is not ready yet.
+
+The third and fourth steps stay the same when the host changes. Only the package references differ, which is what makes swapping the host possible.
 
 On Orleans, crumbs, generated grains and your own Orleans types all live in one project. Making that possible took a Roslyn feature that lets the Orleans generator see Crumble's output, which [source-generator-issue.md](source-generator-issue.md) explains.
 

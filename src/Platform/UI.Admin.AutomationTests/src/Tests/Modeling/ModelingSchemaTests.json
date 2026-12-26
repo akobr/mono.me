@@ -1,0 +1,13 @@
+{
+  // MOD-SCH-07 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Schemas_VersionsAndDelete_KeepHistoryToRestore": [
+    {
+      "$name": "maximum-raised",
+      "annotation": "<rst>",
+      "schemas": {
+        "v1": { "type": "object", "properties": { "limit": { "type": "integer", "maximum": 5 } } },
+        "v2": { "type": "object", "properties": { "limit": { "type": "integer", "maximum": 9 } } }
+      }
+    }
+  ]
+}

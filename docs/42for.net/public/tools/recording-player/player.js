@@ -43,7 +43,8 @@ let urls = []
 let loading = 0
 // The newest search or case selection of the helper's source: an older one's answer is dropped.
 let discovering = 0
-// The source of the local helper (sourceOf): Testiny or a recording store; null without the helper.
+// The source of the local helper (sourceOf): Testiny or a recording store; null without the helper, and when the helper
+// cannot read Testiny.
 let source = null
 let rows = []
 let current = -1
@@ -807,34 +808,45 @@ async function openSet(set, caseId) {
 
 // Only where the helper serves the page: it lets the page connect to itself (connect-src 'self'); any other server
 // keeps connect-src 'none', so the page does not try (and log a refused connection). The panel and its button name
-// the source.
+// the source. A Testiny that cannot be read shows the panel too, with the reason in its status and without its search.
 async function startSource() {
   const policy = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') ?? ''
   if (!['localhost', '127.0.0.1'].includes(location.hostname) || !policy.includes("connect-src 'self'")) {
     return
   }
 
+  let found
   try {
-    const found = sourceOf(await helper('/source'))
-    if (!found) {
-      return
-    }
+    found = sourceOf(await helper('/source'))
+  } catch {
+    return // no helper: the page was served some other way
+  }
 
+  if (!found) {
+    return
+  }
+
+  try {
     if (!found.store) {
       const status = await helper('/testiny/status')
-      listOf('source-project', status.projects.map(project => element('option', { value: project.id }, `${project.key} · ${project.name}`)))
+      listOf('source-project', status.projects.map(project => element('option', { value: project.id }, [project.key, project.name].filter(Boolean).join(' · '))))
+      if (status.named) {
+        sourceStatus('The key may not list every project, so these are only the ones the helper knows. For another one, start it with --project <id>.')
+      }
     }
 
     source = found
-    byId('to-source').textContent = found.button
-    byId('source-title').textContent = found.button
-    byId('source-privacy').textContent = found.privacy
-    byId('source-query').placeholder = found.placeholder
-    byId('source-project-field').hidden = found.store
-    byId('source').hidden = false
-  } catch {
-    // no helper: the page was served some other way
+  } catch (error) {
+    byId('source-search').hidden = true
+    sourceStatus(error.message)
   }
+
+  byId('to-source').textContent = found.button
+  byId('source-title').textContent = found.button
+  byId('source-privacy').textContent = found.privacy
+  byId('source-query').placeholder = found.placeholder
+  byId('source-project-field').hidden = found.store
+  byId('source').hidden = false
 }
 
 byId('source-search').addEventListener('submit', findCases)
