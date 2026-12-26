@@ -115,6 +115,10 @@ public class CosmosCertificateAuthorityStore : ICertificateAuthorityStore
             {
                 certificates.Add(cert);
             }
+            else
+            {
+                cert.Dispose();
+            }
         }
 
         return certificates;

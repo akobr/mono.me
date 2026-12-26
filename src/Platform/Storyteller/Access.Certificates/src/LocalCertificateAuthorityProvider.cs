@@ -19,8 +19,9 @@ public class LocalCertificateAuthorityProvider : CertificateAuthorityProvider
     public LocalCertificateAuthorityProvider(
         ICertificateAuthorityStore store,
         IOptions<MachineAuthenticationOptions> options,
-        ILogger<LocalCertificateAuthorityProvider> logger)
-        : base(CertificateAuthorityKind.Cosmos, store, options, logger)
+        ILogger<LocalCertificateAuthorityProvider> logger,
+        TimeProvider? timeProvider = null)
+        : base(CertificateAuthorityKind.Cosmos, store, options, logger, timeProvider)
     {
         _store = store;
         _logger = logger;
