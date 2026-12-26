@@ -12,7 +12,7 @@
       "name": "MIT License",
       "url": "https://opensource.org/licenses/MIT"
     },
-    "version": "0.10.78.16291"
+    "version": "0.10.80.62243"
   },
   "servers": [
     {
@@ -1316,6 +1316,16 @@
               "application/x-pem-file": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The deployment has no certificate authority: it turns client certificates off, or it hasn't issued one yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
