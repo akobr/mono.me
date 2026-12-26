@@ -26,7 +26,7 @@ internal sealed class BlobVolumeClientFactory(BlobServiceClient account, IOption
 
             throw new InvalidOperationException(
                 $"The Azure SDK cannot work with the address '{address}': it takes '{container.Name}' for the name of the container '{volumeKey}'. "
-                + "Behind a host name the storage emulator needs its default port 10000, and with an IP address it can have any.");
+                + "Behind a host name the storage emulator needs its default port 10000, and with an IPv4 address it can have any.");
         }
 
         return new BlobVolumeClient(container, new VolumePaths(volumeContext?.RootPath), settings.Value.SerializerOptions);

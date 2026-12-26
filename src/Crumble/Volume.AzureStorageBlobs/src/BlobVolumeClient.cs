@@ -7,6 +7,10 @@ using Azure.Storage.Blobs.Models;
 namespace _42.Crumble;
 
 /// <summary>The entities of a volume are the blobs of a container. The client does not create the container.</summary>
+/// <remarks>
+/// No method goes on in the turn of the grain that calls it (<c>ConfigureAwait(false)</c>). A crumb that is not async waits
+/// in this turn, and the two would wait for each other.
+/// </remarks>
 internal sealed class BlobVolumeClient(BlobContainerClient container, VolumePaths paths, JsonSerializerOptions serializerOptions) : IVolumeClient
 {
     public async Task<Stream?> GetContent(string path, CancellationToken cancellationToken = default)
@@ -15,14 +19,14 @@ internal sealed class BlobVolumeClient(BlobContainerClient container, VolumePath
 
         try
         {
-            var content = await blob.OpenReadAsync(cancellationToken: cancellationToken);
+            var content = await blob.OpenReadAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
 
             if (content.Length > 0)
             {
                 return content;
             }
 
-            var properties = await blob.GetPropertiesAsync(cancellationToken: cancellationToken);
+            var properties = await blob.GetPropertiesAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
             return BlobStorage.IsFolder(properties.Value.Metadata) ? null : content;
         }
         catch (RequestFailedException exception) when (exception.ErrorCode == BlobErrorCode.BlobNotFound)
@@ -33,7 +37,7 @@ internal sealed class BlobVolumeClient(BlobContainerClient container, VolumePath
 
     public async Task WriteContent(string path, Stream content, CancellationToken cancellationToken = default)
     {
-        await GetBlob(path).UploadAsync(content, overwrite: true, cancellationToken);
+        await GetBlob(path).UploadAsync(content, overwrite: true, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<TModel?> GetModel<TModel>(string path, CancellationToken cancellationToken = default)
@@ -42,7 +46,7 @@ internal sealed class BlobVolumeClient(BlobContainerClient container, VolumePath
 
         try
         {
-            download = await GetBlob(path).DownloadStreamingAsync(cancellationToken: cancellationToken);
+            download = await GetBlob(path).DownloadStreamingAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         }
         catch (RequestFailedException exception) when (exception.ErrorCode == BlobErrorCode.BlobNotFound)
         {
@@ -56,7 +60,7 @@ internal sealed class BlobVolumeClient(BlobContainerClient container, VolumePath
                 return default;
             }
 
-            return await JsonSerializer.DeserializeAsync<TModel>(download.Content, serializerOptions, cancellationToken)
+            return await JsonSerializer.DeserializeAsync<TModel>(download.Content, serializerOptions, cancellationToken).ConfigureAwait(false)
                 ?? throw new JsonException($"The entity '{path}' has the JSON value null, which is not a model.");
         }
     }
@@ -68,7 +72,7 @@ internal sealed class BlobVolumeClient(BlobContainerClient container, VolumePath
         // in memory first: a model that cannot be serialised must not leave half of itself in the storage
         var content = new BinaryData(JsonSerializer.SerializeToUtf8Bytes(model, serializerOptions));
         var options = new BlobUploadOptions { HttpHeaders = new BlobHttpHeaders { ContentType = "application/json" } };
-        await GetBlob(path).UploadAsync(content, options, cancellationToken);
+        await GetBlob(path).UploadAsync(content, options, cancellationToken).ConfigureAwait(false);
     }
 
     public IAsyncEnumerable<string> GetItems(string path, CancellationToken cancellationToken = default)
@@ -78,7 +82,9 @@ internal sealed class BlobVolumeClient(BlobContainerClient container, VolumePath
 
     private async IAsyncEnumerable<string> ListPathsAsync(string prefix, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await foreach (var blob in container.GetBlobsAsync(BlobTraits.Metadata, BlobStates.None, prefix, cancellationToken))
+        var blobs = container.GetBlobsAsync(BlobTraits.Metadata, BlobStates.None, prefix, cancellationToken);
+
+        await foreach (var blob in blobs.ConfigureAwait(false))
         {
             // an account with a hierarchical namespace takes "//" for "/", so it also gives names that start with another text
             if (BlobStorage.IsFolder(blob.Metadata) || !blob.Name.StartsWith(prefix, StringComparison.Ordinal))

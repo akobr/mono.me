@@ -45,7 +45,7 @@ public sealed class VolumePaths
     /// <summary>Gets the text that the names of all entities start with whose paths start with this one.</summary>
     /// <remarks>
     /// The last part can end with a dot, because it is only the beginning of a name. So compare names with this text, and do
-    /// not open it as a folder: with <c>..</c> that would lead out of the volume.
+    /// not open it as a folder: with <c>..</c> that would lead out of the folder of the client, or out of the volume.
     /// </remarks>
     /// <exception cref="ArgumentException">The path would lead to another folder.</exception>
     public string GetPrefix(string path)

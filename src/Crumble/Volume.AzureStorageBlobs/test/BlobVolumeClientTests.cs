@@ -106,6 +106,43 @@ public class BlobVolumeClientTests
         }
     }
 
+    /// <summary>Such a crumb has the only turn of its grain. A client that needs this turn to finish would never do so.</summary>
+    [Fact]
+    public async Task A_crumb_that_is_not_async_can_wait_for_each_call()
+    {
+        var volume = new TestAccount { Names = ["a"] }.Open("invoices");
+        using var content = new MemoryStream([1]);
+        (string Name, Func<Task> Start)[] calls =
+        [
+            ("GetContent", () => volume.GetContent("a", Cancellation)),
+            ("GetModel", () => volume.GetModel<string>("a", Cancellation)),
+            ("WriteContent", () => volume.WriteContent("a", content, Cancellation)),
+            ("WriteModel", () => volume.WriteModel("a", 1, Cancellation)),
+            ("GetItems", () => ReadAsync(volume.GetItems("a", Cancellation))),
+        ];
+
+        var finished = await Task.WhenAll(calls.Select(call => TakeOnlyTurn(() => Finishes(call.Start()))));
+
+        calls.Where((_, index) => !finished[index]).Select(call => call.Name).ShouldBeEmpty();
+
+        static Task<bool> TakeOnlyTurn(Func<bool> crumb)
+        {
+            var grain = new TaskFactory(new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler);
+            return grain.StartNew(crumb, Cancellation);
+        }
+
+        // the account finds no blob, so a call can also fail
+        static bool Finishes(Task call) => Task.WaitAny([call], TimeSpan.FromSeconds(10)) == 0;
+
+        // not with ToArrayAsync(), which needs the turn itself
+        static async Task ReadAsync(IAsyncEnumerable<string> items)
+        {
+            await foreach (var _ in items.ConfigureAwait(false))
+            {
+            }
+        }
+    }
+
     [Fact]
     public async Task A_model_that_is_null_is_refused()
     {

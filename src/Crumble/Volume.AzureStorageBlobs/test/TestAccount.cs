@@ -44,11 +44,14 @@ internal sealed class TestAccount : HttpMessageHandler
         return crumb.ServiceProvider.GetRequiredService<IVolumeClient<Folder>>();
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         _requests.Enqueue(request.RequestUri!.PathAndQuery);
-        return Task.FromResult(request.RequestUri.Query.Contains("comp=list", StringComparison.Ordinal) ? CreateListing() : CreateNotFound());
+
+        // an answer that is there at once would hide what a client does while it waits
+        await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+        return request.RequestUri.Query.Contains("comp=list", StringComparison.Ordinal) ? CreateListing() : CreateNotFound();
     }
 
     private static HttpResponseMessage CreateNotFound()
