@@ -37,6 +37,8 @@
     <Project Path="src/Crumble/SourceGenerator.Orleans/test/SourceGenerator.Orleans.UnitTests.csproj" />
     <Project Path="src/Crumble/Volume.Abstractions/src/Volume.Abstractions.csproj" />
     <Project Path="src/Crumble/Volume.AzureStorageBlobs/src/Volume.AzureStorageBlobs.csproj" />
+    <Project Path="src/Crumble/Volume.AzureStorageBlobs/test/Volume.AzureStorageBlobs.UnitTests.csproj" />
+    <Project Path="src/Crumble/Volume.AzureStorageBlobs/testint/Volume.AzureStorageBlobs.IntegrationTests.csproj" />
   </Folder>
   <Folder Name="/Crumble/Playground/">
     <Project Path="src/Crumble/Playground/Aspire.Host/src/Aspire.Host.Crumble.csproj" />
