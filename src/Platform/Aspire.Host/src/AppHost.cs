@@ -129,7 +129,9 @@ if (builder.ExecutionContext.IsRunMode && (isDebugHost || hasOwnConfigurationMac
     apiFunctions
         .WithReference(storyteller)
         .WithExecution("42", "storyteller", "system")
-        .WithEnvironment("OwnConfiguration__Enabled", "true");
+        .WithEnvironment("OwnConfiguration__Enabled", "true")
+        // Locally only, to see a change soon: the default is 2 minutes, and production sets 150 seconds.
+        .WithEnvironment("STORYTELLER_REFRESH_INTERVAL", "10s");
 }
 
 // Administration UI (src/Platform/ui.admin): the Vite dev server on the fixed port 5173, which is the redirect URI

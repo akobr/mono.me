@@ -12,7 +12,8 @@ namespace _42.Platform.Storyteller.Sdk.Configuring.Transport;
 //
 //   StorytellerCredentialHandler        Authorization, one renewal on a 401
 //     └─ ResilienceHandler              retries of GET, circuit breaker, attempt timeout
-//          └─ SocketsHttpHandler        client certificate, no redirects
+//          └─ RetryAfterHandler         notes a Retry-After for the polls
+//               └─ SocketsHttpHandler   client certificate, no redirects
 internal static class TransportFactory
 {
     // A host without TLS (a local Functions host) reads the certificate from this header, as sform sends it.
@@ -30,18 +31,21 @@ internal static class TransportFactory
     }
 
     // The handlers of one transport. Every call builds a new pipeline, so every client has its own circuit breaker.
-    public static HttpClient CreateHttpClient(StorytellerSettings settings)
+    // resilience: in place of the options of the settings; null takes those.
+    public static HttpClient CreateHttpClient(StorytellerSettings settings, StorytellerResilienceOptions? resilience = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
         var certificate = settings.Credential?.ClientCertificate;
 
+        HttpMessageHandler primary = settings.PrimaryHandler is { } replacement
+            ? new NonDisposingHandler(replacement)
+            : CreatePrimaryHandler(settings.ConfigurePrimaryHandler, certificate);
+
         // A new pipeline per transport: it holds the state of its circuit breaker.
-        HttpMessageHandler handler = new ResilienceHandler(StorytellerResilience.CreatePipeline(settings.Resilience))
+        HttpMessageHandler handler = new ResilienceHandler(StorytellerResilience.CreatePipeline(resilience ?? settings.Resilience))
         {
-            InnerHandler = settings.PrimaryHandler is { } primary
-                ? new NonDisposingHandler(primary)
-                : CreatePrimaryHandler(settings.ConfigurePrimaryHandler, certificate),
+            InnerHandler = new RetryAfterHandler(settings.RetryAfterPause, primary),
         };
 
         if (settings.Credential is { } credential)

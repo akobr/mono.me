@@ -12,7 +12,7 @@ pageClass: dev-guide
 
 - **Your vault, your rules.** Secrets stay in the Key Vault you already have, under the access policies you already audit.
 - **No secret in transit through the platform.** The resolved document carries the reference; the provider swaps in the value inside your process.
-- **Rotation for free.** References are resolved again every hour (by default), so a rotated secret reaches your app at the next poll, without a deployment. (With `RefreshInterval = 0` there is no poll: only `TryRefreshAsync` picks it up.)
+- **Rotation for free.** References are resolved again every hour (by default), so a rotated secret reaches your app at the first poll after that, without a deployment. (With `RefreshInterval = 0` there is no poll: only `TryRefreshAsync` picks it up.) Keep the old secret valid for an hour and 5 minutes, and nobody notices a thing.
 - **Never leaks.** Resolved values are never logged, cached on disk or put in an exception.
 
 ## Install
@@ -53,7 +53,7 @@ builder.Configuration.AddStoryteller(options =>
 That's it. `builder.Configuration["db:password"]` is now the secret itself, and `IOptionsMonitor<T>` binds it like any other value.
 
 - **`AllowedVaults`** keeps the resolver to the vaults you name. Set it: see the tip below.
-- **`SecretRefreshInterval`** (on the provider's options) is how old a resolved value may get, 1 hour by default.
+- **`SecretRefreshInterval`** (on the provider's options) is how old a resolved value may get before a poll resolves it again, 1 hour by default. A new secret behind the same reference takes that hour plus one poll, so keep the old one valid for about 1 hour and 5 minutes.
 - **Sovereign clouds** and emulators go into `AllowedHostSuffixes`. The [reference](https://github.com/akobr/mono.me/blob/main/docs/Platform/Storyteller/configuration-provider.md#the-key-vault-resolver) shows a local Lowkey Vault setup.
 
 ::: tip Least privilege, please

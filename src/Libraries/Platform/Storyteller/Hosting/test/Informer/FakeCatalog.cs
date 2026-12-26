@@ -161,7 +161,7 @@ internal sealed class FakeCatalog
     }
 
     // Point reads of executions and usages wait from now until ReleaseReads(), so they overlap for as long as a test
-    // needs; the read of the responsibility and the lists, which run alone or in pairs, do not.
+    // needs; the read of the responsibility and the lists, which run alone, do not.
     public void HoldReads()
     {
         Volatile.Write(ref _gate, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));

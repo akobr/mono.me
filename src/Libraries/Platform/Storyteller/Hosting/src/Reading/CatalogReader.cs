@@ -27,6 +27,9 @@ internal sealed class CatalogReader : IAnnotationPages
         _endpoint = StorytellerUrlRule.Describe(settings.Endpoint)!.TrimEnd('/');
     }
 
+    // Of every read over the same settings, the documents included.
+    public TimeSpan RetryAfter => _settings.RetryAfterPause.Remaining;
+
     // A 404 without a body: the annotation is missing, purged, or deleted and not asked for.
     public static bool IsMissing(StorytellerConfigurationException exception)
     {

@@ -119,6 +119,7 @@ Run it with the machine's variables and the full key of the execution:
 export STORYTELLER_ENDPOINT=https://api.2s.42for.net/api   # what machine create printed
 export STORYTELLER_API_KEY=2s.…
 export STORYTELLER_KEY=@house.main.default.exe.northwind.invoicing.production
+export STORYTELLER_REFRESH_INTERVAL=10s                    # for this demo only; the default is 2 minutes
 dotnet run
 ```
 == PowerShell
@@ -126,6 +127,7 @@ dotnet run
 $env:STORYTELLER_ENDPOINT = 'https://api.2s.42for.net/api'   # what machine create printed
 $env:STORYTELLER_API_KEY = '2s.…'
 $env:STORYTELLER_KEY = '@house.main.default.exe.northwind.invoicing.production'
+$env:STORYTELLER_REFRESH_INTERVAL = '10s'                    # for this demo only; the default is 2 minutes
 dotnet run
 ```
 :::
@@ -140,7 +142,13 @@ Leave the service running and, **in another terminal** without the machine's `ST
 sform story config set sbt.northwind -x "invoicing.retries=7"
 ```
 
-Within about 30 seconds the page says `"retries":7`, without a restart and without a deployment. And when someone asks, half a year from now, why Northwind has seven retries:
+Within about 10 seconds the page says `"retries":7`, without a restart and without a deployment.
+
+::: tip 10 seconds is for the demo
+Leave `STORYTELLER_REFRESH_INTERVAL` out of a real service. It then asks every 2 minutes, which is [soon enough](configuration#how-fast-does-a-change-arrive) for almost everything, and a twelfth of the requests.
+:::
+
+And when someone asks, half a year from now, why Northwind has seven retries:
 
 ```bash
 sform story config versions sbt.northwind

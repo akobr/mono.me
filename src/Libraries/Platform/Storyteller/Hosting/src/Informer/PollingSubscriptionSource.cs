@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using _42.Platform.Storyteller.Sdk.Configuring;
-using _42.Platform.Storyteller.Sdk.Configuring.Engine;
+using _42.Platform.Storyteller.Sdk.Configuring.Polling;
 using _42.Platform.Storyteller.Sdk.Hosting.Reading;
 using Microsoft.Extensions.Logging;
 
@@ -12,7 +12,8 @@ namespace _42.Platform.Storyteller.Sdk.Hosting.Informer;
 // by the fingerprints of their list items. Snapshots and removal reasons come from point reads, as list values are
 // lossy. Reads run at most maxConcurrentReads at once. Each complete poll yields one batch with every held key dirty; a
 // failed poll yields its failure, logs a warning and keeps what is held. The next poll starts the interval, with the
-// provider's jitter, after the previous one completed; a zero interval polls once.
+// provider's jitter, after the previous one completed, and sooner after a failure that may be over soon, of the poll, of
+// one of its reads or of a document (PollSchedule); a zero interval polls once.
 internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
 {
     // A list that pages on past this is a platform that answers its first page again.
@@ -66,10 +67,12 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
 
         using var limiter = new SemaphoreSlim(_maxConcurrentReads, _maxConcurrentReads);
         var poll = new PollState(scope, limiter);
+        var schedule = new PollSchedule(_pollInterval, _timeProvider, _nextRandom);
 
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            poll.Failures = new PollFailures();
             SubscriptionBatch batch;
 
             try
@@ -92,8 +95,9 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
                 yield break;
             }
 
-            var delay = StorytellerConfigurationEngine.ComputeDelay(_pollInterval, _nextRandom());
-            await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
+            // Now, as the consumer has read the documents of the batch.
+            schedule.Record(batch.Failures.HasTransient);
+            await schedule.DelayAsync(() => _pages.RetryAfter, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -120,14 +124,12 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
                 await CheckResponsibilityAsync(poll, cancellationToken).ConfigureAwait(false);
             }
 
-            var executionList = ReadListAsync(poll, AnnotationList.Executions, cancellationToken);
-            var usageList = ReadListAsync(poll, AnnotationList.Usages, cancellationToken);
-
-            // Both end before a failure is thrown, so none is left unobserved. A failure seen after a stop escapes the
-            // filter below, and ReadAsync turns it into the stop.
-            await Task.WhenAll(executionList, usageList).ConfigureAwait(false);
-            executions = await executionList.ConfigureAwait(false);
-            usages = await usageList.ConfigureAwait(false);
+            // One after the other, so a poll that finds the platform away is one failure for the circuit, which then opens at
+            // the third poll and not at the second (PollSchedule), and so the first call after its break, the only one it
+            // takes, goes alone.
+            // A failure seen after a stop escapes the filter below, and ReadAsync turns it into the stop.
+            executions = await ReadListAsync(poll, AnnotationList.Executions, cancellationToken).ConfigureAwait(false);
+            usages = await ReadListAsync(poll, AnnotationList.Usages, cancellationToken).ConfigureAwait(false);
         }
         catch (StorytellerConfigurationException exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -137,14 +139,15 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
                 exception.IsTransient ? "transient" : "definitive",
                 poll.Held.Count,
                 exception.Message);
-            return SubscriptionBatch.Failed(exception);
+            poll.Failures.Add(exception);
+            return SubscriptionBatch.Failed(exception) with { Failures = poll.Failures };
         }
 
         var candidates = Join(poll, executions, usages);
         var changes = await DiffAsync(poll, candidates, cancellationToken).ConfigureAwait(false);
         poll.HasCompleted = true;
 
-        return new SubscriptionBatch(changes, poll.Held.Keys.Order(StringComparer.Ordinal).ToList().AsReadOnly());
+        return new SubscriptionBatch(changes, poll.Held.Keys.Order(StringComparer.Ordinal).ToList().AsReadOnly()) { Failures = poll.Failures };
     }
 
     // The lists of a responsibility that does not exist are empty, which would read as no subscriptions for ever.
@@ -400,6 +403,7 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
         }
         catch (StorytellerConfigurationException exception) when (!cancellationToken.IsCancellationRequested)
         {
+            poll.Failures.Add(exception);
             return new PointRead(key, null, exception);
         }
     }
@@ -455,8 +459,8 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
         return false;
     }
 
-    // What one enumeration holds: the subscriptions it reported, by the full key of the execution, and whether a poll
-    // completed.
+    // What one enumeration holds: the subscriptions it reported, by the full key of the execution, whether a poll
+    // completed, and what failed in the running poll.
     private sealed class PollState
     {
         public PollState(SubscriptionScope scope, SemaphoreSlim limiter)
@@ -472,6 +476,8 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
         public Dictionary<string, Held> Held { get; } = new(StringComparer.Ordinal);
 
         public bool HasCompleted { get; set; }
+
+        public PollFailures Failures { get; set; } = new();
     }
 
     // An execution in the context whose usage is listed, with the fingerprints of both list items.

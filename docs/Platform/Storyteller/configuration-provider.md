@@ -56,7 +56,6 @@ builder.Configuration.AddStoryteller(options =>
 {
     options.Key = "@house.main.default.exe.northwind.invoicing.production"; // or STORYTELLER_KEY
     options.Mode = StorytellerReadMode.Resolved;
-    options.RefreshInterval = TimeSpan.FromSeconds(30);
     options.Optional = builder.Environment.IsDevelopment();
     options.Credential = StorytellerCredential.FromEnvironment();          // what an unset Credential does anyway
     options.ReferenceResolver = new KeyVaultReferenceResolver(new DefaultAzureCredential());
@@ -81,7 +80,7 @@ The `configure` callback runs first. Every option it left `null` is then read fr
 | `Endpoint` | `STORYTELLER_ENDPOINT` | Required. The API base URL, `/api` included. `https`, or `http` to `localhost` or a loopback address literal (`127.0.0.1`, `[::1]`), never to a name that DNS resolves. No user info, query or fragment. |
 | `Key` | `STORYTELLER_KEY` | Required. A full key, `@{organization}.{project}.{view}.{annotation key}`, of any annotation type, units of execution included. |
 | `Mode` | `STORYTELLER_MODE` | `resolved` or `effective`, in any case. `Resolved` when unset. |
-| `RefreshInterval` | `STORYTELLER_REFRESH_INTERVAL` | 30 s. `0` turns the refresh off; otherwise from 1 s to 45 days. |
+| `RefreshInterval` | `STORYTELLER_REFRESH_INTERVAL` | 2 minutes. `0` turns the refresh off; otherwise from 1 s to 45 days. See [How fast a change arrives](#how-fast-a-change-arrives). |
 | `Optional` | `STORYTELLER_OPTIONAL` | `true`, `false` (any case), `1` or `0`. `false` when unset. |
 | `CacheDirectory` | `STORYTELLER_CACHE_DIR` | None: no disk cache. Made a full path when the source is added. |
 | `Startup` | – | `Blocking`: the first `Load()` waits for the platform. `Deferred` starts at once, from the cache or empty, and reads when the host has started; see [Deferred startup](#deferred-startup). |
@@ -191,7 +190,7 @@ The first `Load()` of a source runs the startup read. It blocks the caller, runs
 - **A usable cache entry** is one that applies, references included. The cache holds the document before resolution, so an entry whose references cannot be resolved now is not used. The text of a reference is never applied in place of its secret. The cache stands in for an unreachable platform, not for a document that failed to apply, and its fallback runs within what is left of `ReadTimeout`.
 - **Throwing.** A required provider throws `StorytellerConfigurationException` out of `Load()`, so building the configuration fails and the application does not start. A `ConfigurationManager` is not usable after a `Load()` threw, so do not catch the exception and carry on.
 - **Retry.** A failed startup is not remembered: the next `Load()` runs it again.
-- **Degraded starts poll**, so the provider recovers when the platform answers.
+- **Degraded starts poll**, so the provider recovers when the platform answers. The first polls come [sooner than the interval](#after-a-failed-read).
 - **Later loads** publish the current document without a request. `IConfigurationRoot.Reload()` therefore does not read the platform; the refresher does.
 
 ### Deferred startup
@@ -200,7 +199,7 @@ With `Startup = StorytellerStartup.Deferred` the first `Load()` does not wait fo
 
 1. **The startup reads nothing.** A usable cache entry stands in, as after a transient failure of a blocking start (a plain entry too); otherwise the source starts empty. A cache entry that cannot be read or applied in time starts it empty. No failure is recorded, and `Optional` has no effect.
 2. **The first read runs when the host has started**: `AddStorytellerConfiguration()` starts it in the `StartedAsync` of its hosted service, without waiting for it. By then `Host.StartAsync` has validated the options of `ValidateOnStart`, so their monitors exist, and a first document that does not bind is [rolled back](#a-document-that-does-not-bind) instead of stopping the start. Without `AddStorytellerConfiguration()` the first read comes only when the application calls `TryRefreshAsync`; so a deferred source belongs with it.
-3. **The first read is a refresh.** Its document is applied and notified like any other, and a failure of any class is recorded in the status and logged as a warning, never thrown. The timer polls every `RefreshInterval` after it, and never before it: a poll between `Build()` and the start of the host (migrations, a wait for a dependency) could apply a document that no monitor rolls back yet, and that `ValidateOnStart` would then refuse. So a `SwitchKeyAsync` that its caller cancelled before its read finished starts no polls either, and neither does a configuration root that is built again before the first read. A switch that did read counts as the first read.
+3. **The first read is a refresh.** Its document is applied and notified like any other, and a failure of any class is recorded in the status and logged as a warning, never thrown. The timer polls every `RefreshInterval` after it ([sooner](#after-a-failed-read) when it failed), and never before it: a poll between `Build()` and the start of the host (migrations, a wait for a dependency) could apply a document that no monitor rolls back yet, and that `ValidateOnStart` would then refuse. So a `SwitchKeyAsync` that its caller cancelled before its read finished starts no polls either, and neither does a configuration root that is built again before the first read. A switch that did read counts as the first read.
 4. **The status** is degraded until the platform answers (`Origin` is `Cache` or `Empty`). The hand-over logs at Information that the source started without waiting, instead of the degraded warning, until the first read has finished.
 
 A deferred source serves the other sources' values (or the cache entry) until its first read answers. Bind what it sets with `IOptionsMonitor<T>` (or read `IConfiguration` when it is needed), because an `IOptions<T>` resolved before the first read keeps the values it saw.
@@ -265,11 +264,29 @@ A run is the startup, a timer refresh, a `TryRefreshAsync` or a switch. Runs nev
 5. **Notify.** Every configuration root built from the source gets the new data and raises its change token. `IOptionsMonitor<T>` rebinds on that thread.
 6. **Cache.** Write the cache entry, once every root took the document.
 
-- **Timer.** One-shot, armed again after each run. Each delay is `RefreshInterval × (0.9 + 0.2 × r)`, with `r` random in [0, 1), so a fleet started together drifts apart. `RefreshInterval = 0` starts no timer; `TryRefreshAsync` still works.
+- **Timer.** One-shot, armed again after each run. Each delay is `RefreshInterval × (0.9 + 0.2 × r)`, with `r` random in [0, 1), so a fleet started together drifts apart. After a run that failed for a transient reason it is [shorter](#after-a-failed-read). `RefreshInterval = 0` starts no timer; `TryRefreshAsync` still works.
 - **No change.** A `200` with a new tag but the same keys and values reloads nothing.
 - **Failures** keep the applied document, log a warning without values, and count in the [status](#status).
 - **Notifications** run one at a time, so a reload error belongs to the document of its notification.
 - **The portable contract.** `conformance/refresh.json` in the [conformance suite](conformance.md) pins what any provider shows across refresh runs: the keys, the notifications, the tag it sends, and the failure of a run. The provider's tests run it with `TryRefreshAsync`.
+
+### How fast a change arrives
+
+With the default `RefreshInterval` of 2 minutes, a change reaches `IOptionsMonitor<T>` after a minute on average, and after 2 minutes and 12 seconds at the latest: the interval and its jitter. The time of the read, and of [failed reads](#after-a-failed-read), comes on top.
+
+- **Sooner, for one application:** a shorter `RefreshInterval`. Every process polls for itself: 720 requests a day at 2 minutes, 2,880 at 30 seconds, each a `304` while nothing changed.
+- **At once:** `TryRefreshAsync` in every process, as it refreshes only the process that it is called in.
+- **Replacing a secret in the configuration.** Keep the old one valid until every process has the new one: about 5 minutes after the change, which leaves time for a few failed reads. A process that cannot reach the platform for longer keeps the old one until it can.
+- **Replacing a secret behind a reference** (`kv://…`) changes no document, so it arrives with the first poll after `SecretRefreshInterval`: keep the old one valid for an hour more, about 1 hour and 5 minutes. Add what you add to either interval.
+
+### After a failed read
+
+After a run that failed for a [transient](#failure-classes) reason, the timer does not wait for a whole interval: it polls about 15, 30 and 60 seconds after the first failure, and then every `RefreshInterval` again, until a run succeeds. A start from the cache or an empty start is such a run too.
+
+- **The steps go by the time since the first failure**, not by a count, so refreshes that the application asks for do not use them up. The jitter only lengthens a wait, by up to 10 %. A retry never comes later than the interval would, so a `RefreshInterval` of 15 s or less keeps its pace.
+- **`Retry-After`.** No poll goes out before the time that an answer of the API named, in seconds or as a date, however long that is. The provider remembers it for its own reads, and [Hosting](hosting.md) for those of its services. `TryRefreshAsync` and `SwitchKeyAsync` go out at once. A `Retry-After` of the token endpoint or of Key Vault is not carried over to the polls.
+- **A definitive failure keeps the interval**: a wrong key, a refused credential, an invalid document or one that does not bind gets the same answer again. It also ends the steps that an outage began.
+- **The circuit breaker.** A poll that the open circuit refused counts as a transient failure. The steps outlast the default break of 30 s: the failures of the polls alone open the circuit at the third one, about 30 s after the first, and the next poll comes 30 s later.
 
 ### A document that does not bind
 
@@ -301,6 +318,7 @@ A rollback never undoes a newer document that another run swapped in meanwhile. 
 **`TryRefreshAsync`**
 
 - It never throws for a failed read; it returns `false`. It also returns `false` before the first `Load()` and after the source stopped.
+- It refreshes this process only. To bring a change to a whole deployment at once, call it in every process. An endpoint that calls it needs authorization, and behind a load balancer it reaches one instance per request.
 - Concurrent callers share a run that has not started yet. A run that has already sent its request is never joined, so every call sees a read made after the call.
 - The task completes once `IConfiguration` and `IOptionsMonitor<T>` show the result. The run belongs to every caller, so a caller's token ends only its own wait.
 
@@ -336,6 +354,7 @@ A rollback never undoes a newer document that another run swapped in meanwhile. 
 - A `304` that answers a rejected `ETag` sets `LastSucceededAt`, because the platform answered, but the status stays degraded.
 - After a start from the cache or an empty start (a deferred one too), the first `200`, or a `304` that confirms a protected cache entry, turns the origin to `Platform`.
 - `ToString()` prints `LastError` by its message only.
+- **A health check** answers with an error only for the origin `Empty`, when the application has no configuration. While `IsDegraded` is `true` with a document of the origin `Platform` or `Cache`, the application works: answer "degraded" with `200`. After one failed poll the status is degraded until the next good one. It is no liveness probe, as a restart does not bring the platform back and drops the document that the process holds.
 
 ### Logging
 
@@ -360,7 +379,8 @@ The provider builds its own `HttpClient`, not one of `AddStorytellerSdk`:
 ```text
 StorytellerCredentialHandler        Authorization, one renewal after a 401
   └─ ResilienceHandler              retries of GET, circuit breaker, attempt timeout
-       └─ SocketsHttpHandler        client certificate, no redirects, connections renewed every 5 minutes
+       └─ RetryAfterHandler         notes the Retry-After of a failed answer, for the next poll
+            └─ SocketsHttpHandler   client certificate, no redirects, connections renewed every 5 minutes
 ```
 
 - **Why its own.** The provider runs before the container exists. A client from the container would also collide with the application's own `ISdkConfiguration`, and get a second resilience handler from Aspire's `ConfigureHttpClientDefaults(AddStandardResilienceHandler)`. `IStorytellerDocuments` uses the same transport.
@@ -537,7 +557,7 @@ public interface ISecretReferenceResolver
 - **Unclaimed references.** A `kv://` shorthand that no resolver accepts fails the apply, because the shorthand is the platform's own and unambiguous. Any other value that no resolver accepts stays as it is. If it parses as another `SecretReference` form, a warning names its path and host.
 - **No resolver.** Values that parse as a `SecretReference` stay as written, with one warning per applied document that lists their paths.
 - **Memory cache.** A resolved value is kept per value text, with its resolution time, and reused until `SecretRefreshInterval`, also by a changed document. Failures are never cached. The provider shares the values among the documents it applies. `IStorytellerDocuments` keeps them in its cached documents only, so a document that is evicted or expires takes its secrets with it, and a changed document reuses the values of its own previous version.
-- **Rotation.** On a `304`, references older than `SecretRefreshInterval` are resolved again, and the configuration reloads only when a value changed. A rotated secret therefore reaches the application without a change of the document, at the first poll after `SecretRefreshInterval` has passed. With `RefreshInterval = 0` that happens only on `TryRefreshAsync`. A rotated value that does not bind is rolled back once, and kept out until it rotates again (see [A document that does not bind](#a-document-that-does-not-bind)).
+- **Rotation.** On a `304`, references older than `SecretRefreshInterval` are resolved again, and the configuration reloads only when a value changed. A rotated secret therefore reaches the application without a change of the document, at the first poll after `SecretRefreshInterval` has passed: keep the old secret valid for [about 1 hour and 5 minutes](#how-fast-a-change-arrives) with the defaults. With `RefreshInterval = 0` that happens only on `TryRefreshAsync`. A rotated value that does not bind is rolled back once, and kept out until it rotates again (see [A document that does not bind](#a-document-that-does-not-bind)).
 - **Secrecy.** Resolved values are never logged, written to disk, or put in an exception or the status. Logs name the path, the vault and the secret.
 - **Scope.** Only Storyteller documents are substituted: the provider's and those of `IStorytellerDocuments`. A reference in an environment variable or `appsettings.json` stays literal; resolving it would make the provider read secrets for sources it does not own.
 

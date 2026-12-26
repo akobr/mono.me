@@ -8,7 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace _42.Platform.Storyteller.Sdk.Configuring.UnitTests.Engine;
 
 // Storyteller sources over one stub handler, fake clock, mock file system and recording logger, without retries or a
-// circuit that opens. Disposes the configurations it built.
+// circuit that opens, polling every 30 s. Disposes the configurations it built.
 internal sealed class EngineFixture : IDisposable
 {
     public const string PrivateNoCache = "private, no-cache";
@@ -37,6 +37,7 @@ internal sealed class EngineFixture : IDisposable
     {
         ["STORYTELLER_ENDPOINT"] = TestDocuments.Endpoint,
         ["STORYTELLER_KEY"] = TestDocuments.Key,
+        ["STORYTELLER_REFRESH_INTERVAL"] = "30s",
     };
 
     // The jitter's r: 0.5 makes every delay the refresh interval itself.

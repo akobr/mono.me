@@ -125,3 +125,4 @@ Every .NET package targets .NET 10. The packages are released together, so keep 
 - **New here?** The [quick start](quick-start) walks through everything once.
 - **Just want configuration?** The [configuration provider](configuration) is two lines of code.
 - **Lost?** The [cheat sheet](cheat-sheet) has every variable, every type code and the answers to "why does it say 403".
+- **Updating the packages?** The [release notes](release-notes) name what behaves differently, and how to go back.

@@ -69,10 +69,10 @@ public interface IStorytellerCatalog
     // A failed read of an ancestor logs a warning and keeps the descendants under it as they are; a definitive one
     // before any poll completed, of an ancestor the machine may not read too, is thrown, and so is any one in the one
     // poll of a zero interval. Each enumeration runs its
-    // own loop. pollInterval: 30 s when null, with a jitter of ±10 %, counted from the end of a poll; zero polls once;
-    // otherwise 1 second to 45 days, or the call throws ArgumentOutOfRangeException. Without the options' Key, an
-    // annotation key throws StorytellerConfigurationException at the call. Ends with OperationCanceledException when the
-    // token is cancelled.
+    // own loop. pollInterval: 2 minutes when null, with a jitter of ±10 %, counted from the end of a poll, and sooner after
+    // a temporary failure; zero polls once; otherwise 1 second to 45 days, or the call throws
+    // ArgumentOutOfRangeException. Without the options' Key, an annotation key throws StorytellerConfigurationException at
+    // the call. Ends with OperationCanceledException when the token is cancelled.
     IAsyncEnumerable<StorytellerAnnotationChange<TAnnotation>> WatchAsync<TAnnotation>(StorytellerTarget<TAnnotation> target, TimeSpan? pollInterval = null, CancellationToken cancellationToken = default)
         where TAnnotation : StorytellerAnnotation;
 }

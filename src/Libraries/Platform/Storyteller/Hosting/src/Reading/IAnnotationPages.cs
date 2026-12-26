@@ -4,6 +4,9 @@ namespace _42.Platform.Storyteller.Sdk.Hosting.Reading;
 // annotation, and point reads. The catalog's reader answers over HTTP; tests may answer without it.
 internal interface IAnnotationPages
 {
+    // What is left of a Retry-After of the platform, which the next poll waits for; zero without one.
+    TimeSpan RetryAfter => TimeSpan.Zero;
+
     // One page of the active executions or usages of the responsibility, from a continuation token; null asks for the
     // first page. Throws StorytellerConfigurationException.
     Task<AnnotationPage> ReadPageAsync(FullKey responsibility, AnnotationList list, string? continuationToken, CancellationToken cancellationToken);

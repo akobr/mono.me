@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using _42.Platform.Storyteller.Sdk.Configuring;
 using _42.Platform.Storyteller.Sdk.Configuring.Documents;
 using _42.Platform.Storyteller.Sdk.Configuring.Logging;
+using _42.Platform.Storyteller.Sdk.Configuring.Reading;
 using _42.Platform.Storyteller.Sdk.Configuring.Settings;
 using _42.Platform.Storyteller.Sdk.Hosting.Catalog;
 using _42.Platform.Storyteller.Sdk.Hosting.Informer;
@@ -55,6 +56,9 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
     private DateTimeOffset? _lastPollSucceededAt;
     private StorytellerConfigurationException? _lastPollError;
     private int _consecutivePollFailures;
+
+    // The polls that completed; the number of the running one while its documents are read.
+    private long _polls;
 
     private int _isDisposed;
 
@@ -340,6 +344,7 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
             return;
         }
 
+        _polls++;
         var removed = ApplyChanges(batch.Changes, out var annotationsChanged);
         var reads = await ReadDocumentsAsync(batch.DirtyKeys, stoppingToken).ConfigureAwait(false);
         var now = _timeProvider.GetUtcNow();
@@ -365,12 +370,22 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
                 tracked.LastSucceededAt = now;
                 tracked.LastError = null;
                 tracked.LastErrorAt = null;
+                tracked.FailedInPoll = 0;
             }
             else if (isRead)
             {
                 // Static stability: a failure keeps the last good document, whatever its class.
                 tracked.LastError = read!.Failure;
                 tracked.LastErrorAt = now;
+                batch.Failures.Add(read.Failure!);
+
+                // A refused read says nothing about the document. A definitive failure is an answer, which the circuit
+                // counts as a success.
+                if (!ReadFailures.IsRefusedByCircuit(read.Failure!))
+                {
+                    tracked.FailedInPoll = read.Failure!.IsTransient ? _polls : 0;
+                }
+
                 LogFailedRead(tracked, read.Failure!);
             }
 
@@ -464,7 +479,8 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
     }
 
     // The documents of the dirty keys that are held, at most MaxConcurrentReads at once. Failed reads are answers too,
-    // so one failing tenant leaves the others alone; a stop cancels the waits.
+    // so one failing tenant leaves the others alone; a stop cancels the waits. After a temporary failure one document goes
+    // first and alone, as a circuit whose break is over lets one call through and refuses those next to it.
     private async Task<Dictionary<string, DocumentRead>> ReadDocumentsAsync(IReadOnlyCollection<string> dirtyKeys, CancellationToken stoppingToken)
     {
         var targets = dirtyKeys
@@ -474,7 +490,20 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
             .ToList();
 
         using var limiter = new SemaphoreSlim(_subscription.MaxConcurrentReads, _subscription.MaxConcurrentReads);
-        var reads = targets.Select(tracked => (tracked.KeyText, Read: ReadDocumentAsync(tracked.Key, limiter, stoppingToken))).ToList();
+        var reads = new List<(string KeyText, Task<DocumentRead> Read)>();
+
+        if (targets.Any(tracked => tracked.LastError is { IsTransient: true }))
+        {
+            // The one that most likely reads well decides about the circuit: a document that did not fail temporarily when it
+            // was last read, otherwise the one whose failure is the oldest. So one that keeps failing does not open the
+            // circuit for the others in every poll.
+            var first = targets.MinBy(tracked => tracked.FailedInPoll)!;
+            targets.Remove(first);
+            reads.Add((first.KeyText, ReadDocumentAsync(first.Key, limiter, stoppingToken)));
+            await reads[0].Read.ConfigureAwait(false);
+        }
+
+        reads.AddRange(targets.Select(tracked => (tracked.KeyText, ReadDocumentAsync(tracked.Key, limiter, stoppingToken))));
 
         // Every read ends before a stop is thrown, so none uses the limiter after it is disposed.
         await Task.WhenAll(reads.Select(item => item.Read)).ConfigureAwait(false);
@@ -698,6 +727,9 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
         public StorytellerConfigurationException? LastError { get; set; }
 
         public DateTimeOffset? LastErrorAt { get; set; }
+
+        // The number of the poll in which its read last failed temporarily; 0 after an answer, or without a read.
+        public long FailedInPoll { get; set; }
 
         public StorytellerSubscription? Published { get; private set; }
 

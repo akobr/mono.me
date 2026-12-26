@@ -89,11 +89,13 @@ public static class StorytellerHostingBuilderExtensions
         var settings = hosting.Settings;
         var subscription = SubscriptionSettings.Create(settings, responsibility, context, configure);
 
-        // By factories, so the container disposes the service, and with it the private documents.
+        // By factories, so the container disposes the service, and with it the private documents, and the transport of the
+        // informer.
+        services.AddKeyedSingleton(typeof(SubscriptionsService), (_, _) => CatalogTransport.ForInformer(settings));
         services.AddSingleton(serviceProvider => new SubscriptionsService(
             subscription,
             settings,
-            serviceProvider.GetRequiredService<CatalogReader>(),
+            new CatalogReader(settings, serviceProvider.GetRequiredKeyedService<CatalogTransport>(typeof(SubscriptionsService))),
             serviceProvider.GetService<ILoggerFactory>()));
         services.AddSingleton<IStorytellerSubscriptions>(serviceProvider => serviceProvider.GetRequiredService<SubscriptionsService>());
         services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<SubscriptionsService>());

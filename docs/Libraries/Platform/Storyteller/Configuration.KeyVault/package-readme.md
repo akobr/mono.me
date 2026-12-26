@@ -25,6 +25,7 @@ builder.Configuration.AddStoryteller(options =>
 
 - References are resolved in resolved reads only (`STORYTELLER_MODE=resolved`, the default).
 - Whoever can write the configuration can make the application read any secret that its identity can read. Set `AllowedVaults`, and give the identity read access only to the secrets it needs.
+- A new value of a secret behind the same reference arrives at the first poll after `SecretRefreshInterval` (1 hour). With the default intervals, keep the old one valid for about 1 hour and 5 minutes, and longer when you raise one of them. With `RefreshInterval` 0 nothing polls: the new value arrives only when the application calls `TryRefreshAsync`.
 - `AllowedHostSuffixes` admits sovereign clouds and the host of a local emulator; `DefaultVaultSuffix` is the host suffix of the `kv://` shorthand. A secret URI names a host on the default `https` port, without a port: for an emulator on another port, put the port back in `SecretClientFactory`. [Lowkey Vault](https://github.com/nagyesta/lowkey-vault) also needs a dummy token credential, `DisableChallengeResourceVerification` and its self-signed certificate accepted, in local development only; the documentation has an example.
 
 ## Documentation
