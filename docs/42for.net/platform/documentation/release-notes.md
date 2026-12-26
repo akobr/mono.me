@@ -22,7 +22,7 @@ To go back to 30 seconds:
 
 | What polls | Set |
 | --- | --- |
-| The configuration provider | `STORYTELLER_REFRESH_INTERVAL=30s`, or `options.RefreshInterval = TimeSpan.FromSeconds(30)` in `AddStoryteller` |
+| The configuration provider | `STORYTELLER_REFRESH_INTERVAL=30s`, or `options.RefreshInterval = TimeSpan.FromSeconds(30)` in `builder.Configuration.AddStoryteller(…)` or `builder.AddStoryteller(…)`; `builder.Services.AddStoryteller(…)` ignores it |
 | The subscriptions of a worker | `options.PollInterval = TimeSpan.FromSeconds(30)` in `AddSubscriptions` |
 | A watch of a catalog | the argument `pollInterval` of `WatchAsync` or `WatchExecutionsAsync`: `TimeSpan.FromSeconds(30)` |
 
