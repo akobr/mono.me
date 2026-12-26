@@ -98,8 +98,11 @@ var host = new HostBuilder()
         {
             options.JsonSerializerOptions.PropertyNamingPolicy = new NoChangeNamingPolicy();
 
-            // Before the enum converter: a machine scope is one name, not names joined by commas and ORed.
-            options.JsonSerializerOptions.Converters.Add(new MachineScopeJsonConverter());
+            // Before the enum converter: what decides who gets in or gets secrets is one name, not names joined by commas and ORed.
+            options.JsonSerializerOptions.Converters.Add(new SingleNameEnumJsonConverter<AccountRole>());
+            options.JsonSerializerOptions.Converters.Add(new SingleNameEnumJsonConverter<MachineScope>());
+            options.JsonSerializerOptions.Converters.Add(new SingleNameEnumJsonConverter<MachineCredentialKind>());
+            options.JsonSerializerOptions.Converters.Add(new SingleNameEnumJsonConverter<SecretDeliveryKind>());
             options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()); // JsonNamingPolicy.CamelCase
             options.JsonSerializerOptions.Converters.Add(new JObjectConverter());
             options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;

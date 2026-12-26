@@ -132,6 +132,7 @@ public class ApiErrorsTests
         result.Text().ShouldBe($"Storyteller API answered 403 ActorRestricted: {ApiErrors.ActorRestrictedMessage}");
         result.Text().ShouldContain("NoSecretReveal");
         result.Text().ShouldContain("withholds secret values");
+        result.Text().ShouldEndWith("Only the person can do this, in the admin UI or with sform: tell them what you wanted to do and why, and do not do it for them.");
         result.StructuredContent!.Value.GetProperty("ErrorCode").GetString().ShouldBe("ActorRestricted");
         result.StructuredContent.Value.GetProperty("Message").GetString().ShouldBe(ApiErrors.ActorRestrictedMessage);
         result.StructuredContent.Value.GetRawText().ShouldNotContain(Marker);

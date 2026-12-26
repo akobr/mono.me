@@ -14,7 +14,8 @@ public enum MachineScope
     ConfigurationRead = 2,
     ConfigurationWrite = 3,
 
-    // Key/value secrets; delivered to machines under the project's mTLS rule. They imply no Configuration scope.
+    // Key/value secrets, for the machines the project gives its secrets to (SecretDeliveryKinds). They imply no
+    // Configuration scope.
     SecretsRead = 4,
     SecretsWrite = 5,
 

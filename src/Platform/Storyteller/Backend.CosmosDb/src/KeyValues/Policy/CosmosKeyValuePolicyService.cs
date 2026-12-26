@@ -51,7 +51,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
     public async Task<KeyValuePolicy> GetAsync(string organization, string project, CancellationToken cancellationToken = default)
     {
         var policy = await _store.GetCurrentAsync(organization, project, cancellationToken);
-        return await ToAnswerAsync(organization, project, policy);
+        return ToAnswer(policy, await GetSecretDeliveryOptionsAsync(organization, project));
     }
 
     public async Task<KeyValuePolicy> UpdateAsync(string organization, string project, KeyValuePolicyUpdate update, KeyValueCaller caller, CancellationToken cancellationToken = default)
@@ -60,6 +60,10 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
         ArgumentNullException.ThrowIfNull(caller);
         var current = await _store.GetCurrentAsync(organization, project, cancellationToken);
         EnsureExpectedVersion(current, update.ExpectedVersion);
+
+        // Read before anything changes, for the checks and for the answer: a read that fails after the save would report a
+        // stored change as failed.
+        var options = await GetSecretDeliveryOptionsAsync(organization, project);
         var policy = current;
         var changes = new List<string>();
         var scope = new KeyValueScope(organization, project);
@@ -111,7 +115,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
         if (SecretDelivery.Requested(current, update) is { } machines
             && (current.Version == 0 || !machines.SequenceEqual(current.SecretDeliveryKinds)))
         {
-            await EnsureAvailableAsync(organization, project, machines.Except(current.SecretDeliveryKinds).ToList());
+            EnsureAvailable(options, machines.Except(current.SecretDeliveryKinds).ToList());
             policy = policy with { SecretDeliveryKinds = machines };
             changes.Add($"machines={(machines.Count > 0 ? string.Join("+", machines) : "any")}");
         }
@@ -135,12 +139,12 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
 
         if (changes.Count == 0)
         {
-            return await ToAnswerAsync(organization, project, current);
+            return ToAnswer(current, options);
         }
 
         var saved = await SaveAsync(organization, project, policy, caller, cancellationToken);
         await AuditAsync(organization, project, caller, KeyValueAuditOperation.PolicyChange, string.Join(", ", changes), cancellationToken);
-        return await ToAnswerAsync(organization, project, saved);
+        return ToAnswer(saved, options);
     }
 
     public ByokSetupInfo GetByokSetup(string organization, string project)
@@ -154,6 +158,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
         var provider = GetCustomerKeyProvider();
         var current = await _store.GetCurrentAsync(organization, project, cancellationToken);
         var settings = current.Byok ?? throw new ConflictException("The project has no customer key (BYOK) to verify.", ErrorCodes.ByokNotConfigured);
+        var options = await GetSecretDeliveryOptionsAsync(organization, project);
         var now = _timeProvider.GetUtcNow();
         var verification = await provider.VerifyAsync(settings, cancellationToken);
 
@@ -174,7 +179,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
             throw new FailedDependencyException($"The customer key could not be verified: {verification.Error}", ErrorCodes.CustomerKeyInvalid);
         }
 
-        return await ToAnswerAsync(organization, project, saved);
+        return ToAnswer(saved, options);
     }
 
     public async Task<KeyValuePolicy> RotateAsync(string organization, string project, KeyValueProtection protection, KeyValueCaller caller, CancellationToken cancellationToken = default)
@@ -188,6 +193,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
 
         var provider = GetProvider(protection);
         var current = await _store.GetCurrentAsync(organization, project, cancellationToken);
+        var options = await GetSecretDeliveryOptionsAsync(organization, project);
         var info = await provider.RotateAsync(new KeyValueScope(organization, project), current, cancellationToken);
         var policy = WithKeyInfo(current, protection, info) with
         {
@@ -202,7 +208,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
 
         var saved = await SaveAsync(organization, project, policy, caller, cancellationToken);
         await AuditAsync(organization, project, caller, KeyValueAuditOperation.Rotate, $"{protection} -> {info.CurrentKeyVersion}", cancellationToken);
-        return await ToAnswerAsync(organization, project, saved);
+        return ToAnswer(saved, options);
     }
 
     public async Task<ClientEncryptionRecipient> AddRecipientAsync(string organization, string project, ClientEncryptionRecipientCreate create, KeyValueCaller caller, CancellationToken cancellationToken = default)
@@ -331,11 +337,9 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
 
     private static void EnsureExpectedVersion(KeyValuePolicy current, ulong? expectedVersion)
     {
-        if (expectedVersion is not null && expectedVersion != current.Version)
+        if (expectedVersion is { } expected && expected != current.Version)
         {
-            throw new ConflictException(
-                $"The policy is at version {current.Version}, not {expectedVersion}; reload and retry.",
-                ErrorCodes.PolicyVersionMismatch);
+            throw KeyValueErrors.PolicyVersionMismatch(expected, current.Version);
         }
     }
 
@@ -465,14 +469,9 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
 
     // Only machines that become chosen are checked: a choice that was made stays valid when its credential kinds go away,
     // so a client that sends the whole policy back can still save the rest of it.
-    private async Task EnsureAvailableAsync(string organization, string project, IReadOnlyList<SecretDeliveryKind> chosen)
+    private static void EnsureAvailable(IReadOnlyList<SecretDeliveryOption> options, IReadOnlyList<SecretDeliveryKind> chosen)
     {
-        if (chosen.Count < 1)
-        {
-            return;
-        }
-
-        foreach (var option in await GetSecretDeliveryOptionsAsync(organization, project))
+        foreach (var option in options)
         {
             if (chosen.Contains(option.Kind) && option.Availability is not SecretDeliveryAvailability.Available)
             {
@@ -482,9 +481,9 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
     }
 
     // The policy with what is only in an answer; never the one that is stored.
-    private async Task<KeyValuePolicy> ToAnswerAsync(string organization, string project, KeyValuePolicy policy)
+    private static KeyValuePolicy ToAnswer(KeyValuePolicy policy, IReadOnlyList<SecretDeliveryOption> options)
     {
-        return policy with { SecretDeliveryOptions = await GetSecretDeliveryOptionsAsync(organization, project) };
+        return policy with { SecretDeliveryOptions = options };
     }
 
     private async Task<IReadOnlyList<SecretDeliveryOption>> GetSecretDeliveryOptionsAsync(string organization, string project)

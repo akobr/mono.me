@@ -9,10 +9,13 @@ namespace _42.Platform.Storyteller;
 // What a project allows and uses for its key/value secrets. Stored on the project's access point.
 public record class KeyValuePolicy
 {
-    private readonly IReadOnlyList<SecretDeliveryKind>? _secretDeliveryKinds;
+    // The lists below are arrays, not collection expressions of IReadOnlyList: Newtonsoft, which reads stored policies too,
+    // sets the stored list in place of an array, but adds to any other list it gets from the property, and the stored values
+    // are then lost. Its JsonProperty attribute (ObjectCreationHandling) would make the members nullable in the OpenAPI document.
+    private readonly SecretDeliveryKind[]? _secretDeliveryKinds;
     private readonly bool _requireMtls;
 
-    public IReadOnlyList<KeyValueProtection> AllowedProtections { get; init; } = [KeyValueProtection.Public, KeyValueProtection.Standard];
+    public IReadOnlyList<KeyValueProtection> AllowedProtections { get; init; } = new[] { KeyValueProtection.Public, KeyValueProtection.Standard };
 
     public KeyValueProtection DefaultSecretProtection { get; init; } = KeyValueProtection.Standard;
 
@@ -29,9 +32,11 @@ public record class KeyValuePolicy
     // answer of the policy.
     public IReadOnlyList<SecretDeliveryOption>? SecretDeliveryOptions { get; init; }
 
-    // True while SecretDeliveryKinds is not empty, for older clients and for an older API that reads the stored policy:
-    // both then deliver to fewer machines, never to more. A given value counts only without SecretDeliveryKinds, in
-    // whichever order the two are read.
+    // True while SecretDeliveryKinds is not empty, for older clients and for an older API that reads the stored policy. An
+    // older API then delivers to machines with a certificate, whatever is chosen: for Federated alone these are other
+    // machines, not fewer. Any write of the access point by an older API (a member, the settings) drops SecretDeliveryKinds,
+    // and the choice then reads as Certificate. A given value counts only without SecretDeliveryKinds, in whichever order
+    // the two are read.
     public bool RequireMtlsForSecretDelivery
     {
         get => SecretDeliveryKinds.Count > 0;

@@ -23,7 +23,7 @@ public static class SecretsWithheldNotice
                 + ", because the person signed in longer ago than the API allows for secret values. "
                 + ApiErrors.SignOutFirst + " and read it again. The assistant cannot do this itself.",
             Sdk.SecretsWithheldReasons.ActorRestricted => unresolved
-                + ", because the MCP server's actor may not reveal secrets (NoSecretReveal). Read it with sform or the admin UI.",
+                + ", because the MCP server's actor may not reveal secrets (NoSecretReveal). Only the person can read it, in the admin UI or with sform: tell them what you wanted to read and why, and do not do it for them.",
             Sdk.SecretsWithheldReasons.MtlsRequired => unresolved
                 + ", because the project gives its secrets only to machines with a certificate, or to these and federated ones. An Administrator changes that in the admin UI or with sform.",
             Sdk.SecretsWithheldReasons.FederationRequired => unresolved

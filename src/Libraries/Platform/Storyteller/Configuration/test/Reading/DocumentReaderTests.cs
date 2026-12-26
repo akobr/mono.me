@@ -106,7 +106,7 @@ public sealed class DocumentReaderTests : IDisposable
         withheld.Reason.ShouldBe("mtls-required");
         withheld.IsTransient.ShouldBeFalse();
         withheld.Message.ShouldContain(TestDocuments.Key);
-        withheld.Message.ShouldContain("STORYTELLER_CLIENT_CERTIFICATE");
+        withheld.Message.ShouldContain("Read with a machine of a kind the project accepts");
         withheld.Message.ShouldContain("Secrets.Read");
 
         var exception = withheld.ToException(TestDocuments.Key);
@@ -117,8 +117,8 @@ public sealed class DocumentReaderTests : IDisposable
 
     // 424-264: every reason names its own remedy, and each fails the read for good, as mTLS does.
     [Theory]
-    [InlineData("mtls-required", "STORYTELLER_CLIENT_CERTIFICATE", "Secrets.Read")]
-    [InlineData("mtls-required", "only to machines with a certificate, or to these and federated ones", "read with a machine the project accepts")]
+    [InlineData("mtls-required", "only to machines with a certificate, and to federated ones when it chose both", "Read with a machine of a kind the project accepts")]
+    [InlineData("mtls-required", "neither does a federated machine when the project chose certificates alone", "let an Administrator change which machines get secrets")]
     [InlineData("federation-required", "only to federated machines", "Read with a federated machine")]
     [InlineData("federation-required", "let an Administrator change which machines get secrets", "Secrets.Read")]
     [InlineData("actor-restricted", "actor", "NoSecretReveal")]
@@ -140,12 +140,14 @@ public sealed class DocumentReaderTests : IDisposable
         withheld.Message.ShouldBe(DocumentReader.WithheldMessage(TestDocuments.Key, reason));
     }
 
-    // Only mtls-required is about the machine's certificate.
+    // No reason asks for the machine's certificate: a machine of a certificate kind that calls without it gets 401, and an
+    // ApiKey machine that presents one too, so whoever reads the message has none to present.
     [Theory]
+    [InlineData("mtls-required")]
     [InlineData("federation-required")]
     [InlineData("actor-restricted")]
     [InlineData("step-up-required")]
-    public void WithheldMessage_OfAnotherReason_DoesNotAskForACertificate(string reason)
+    public void WithheldMessage_DoesNotAskForACertificate(string reason)
     {
         DocumentReader.WithheldMessage(TestDocuments.Key, reason).ShouldNotContain("STORYTELLER_CLIENT_CERTIFICATE");
     }

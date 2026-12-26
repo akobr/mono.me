@@ -414,6 +414,22 @@ public class KeyValueToolsTests
         any.IsError.ShouldNotBe(true);
     }
 
+    // Such an API stores no choice that equals its default while the project has no policy: nothing keeps the secrets closed
+    // after its upgrade.
+    [Theory]
+    [InlineData("Certificate")]
+    [InlineData("Federated")]
+    public async Task SetKeyValuePolicy_AChoiceThatAnOlderApiDidNotStore_IsAnError(string kind)
+    {
+        SetupPolicy(_ => { }, _ => new Sdk.KeyValuePolicy { Version = 0, RequireMtlsForSecretDelivery = true });
+
+        var result = await Tools().SetKeyValuePolicy("house", "main", secretDeliveryKinds: [kind]);
+
+        result.IsError.ShouldBe(true);
+        result.Text().ShouldBe("secretDeliveryKinds was not saved: the Storyteller API is older than this setting and did not store the choice. Set it again after the API is upgraded, because a project without a stored policy then gives its secrets to every machine whose scopes allow it.");
+        result.StructuredContent!.Value.GetProperty("Version").GetInt64().ShouldBe(0);
+    }
+
     [Fact]
     public async Task SetKeyValuePolicy_AChoiceNoEnabledKindServes_IsANotice()
     {

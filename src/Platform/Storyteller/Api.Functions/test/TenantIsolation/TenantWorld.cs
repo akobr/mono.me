@@ -230,7 +230,7 @@ internal sealed class TenantWorld
             return Task.FromResult<MachineAuthenticationPolicy?>(Policy);
         }
 
-        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller)
+        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPolicy? expected = null)
         {
             throw TripwireRecorder.Trip(nameof(IMachineAuthenticationPolicyStore), typeof(IMachineAuthenticationPolicyStore).GetMethod(nameof(SetAsync))!, [organization, project, policy, caller]);
         }

@@ -105,6 +105,27 @@ public class KeyValueProjectCommandTests
         ]);
     }
 
+    // Such an API stores no choice that equals its default while the project has no policy (version 0), so nothing keeps the
+    // secrets closed after its upgrade: never a success, also for the older option.
+    [Theory]
+    [InlineData(new[] { "certificate" }, null)]
+    [InlineData(new[] { "federated" }, null)]
+    [InlineData(new[] { "certificate", "federated" }, null)]
+    [InlineData(null, "true")]
+    public async Task PolicySet_AChoiceThatAnOlderApiDidNotStore_Fails(string[]? secretsFor, string? requireMtls)
+    {
+        SetupPolicySet(_ => { }, _ => new KeyValuePolicy { Version = 0, RequireMtlsForSecretDelivery = true });
+
+        var exitCode = await PolicySet(secretsFor, requireMtls);
+
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        _console.Lines.ShouldBe(
+        [
+            "! Which machines get secrets was not saved: the API is older than this setting and did not store the choice for org1.proj1.",
+            "Set it again after the API is upgraded, because a project without a stored policy then gives its secrets to every machine whose scopes allow it.",
+        ]);
+    }
+
     // The older option alone says nothing about the kinds: the API keeps the machines chosen before.
     [Fact]
     public async Task PolicySet_RequireMtls_SendsOnlyTheOlderMember_AndSaysWhoGetsSecrets()
@@ -131,12 +152,12 @@ public class KeyValueProjectCommandTests
         SecretDeliveryOptionAvailability.Available,
         SecretDeliveryOptionAvailability.NotEnabledInProject,
         "! The secrets stay closed for federated machines: no credential kind of such machines is enabled.",
-        "To open them, an Administrator adds Federated to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with 'sform story kv policy set --secrets-for'.")]
+        "To open them, an Administrator adds a kind for them that this deployment offers (Federated) to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with 'sform story kv policy set --secrets-for'.")]
     [InlineData(
         SecretDeliveryOptionAvailability.NotOffered,
         SecretDeliveryOptionAvailability.NotEnabledInProject,
         "! No machine gets the secrets of this project: it gives them only to machines with a certificate and federated machines, and no credential kind of such machines is enabled.",
-        "To open them, an Administrator adds Federated to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with 'sform story kv policy set --secrets-for'.")]
+        "To open them, an Administrator adds a kind for them that this deployment offers (Federated) to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with 'sform story kv policy set --secrets-for'.")]
     public async Task PolicySet_WithAChoiceNoEnabledKindServes_Warns(SecretDeliveryOptionAvailability certificate, SecretDeliveryOptionAvailability federated, string warning, string remedy)
     {
         var policy = Policy(7, SecretDeliveryKinds.Certificate, SecretDeliveryKinds.Federated);

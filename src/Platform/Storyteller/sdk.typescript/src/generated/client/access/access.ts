@@ -504,7 +504,7 @@ export const getGetMachineAuthenticationUrl = (key: string) => {
 };
 
 /**
- * The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Every property is filled; without a stored policy the deployment defaults apply.
+ * The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Without a stored policy the deployment defaults apply. Every property is filled, except when the deployment turned off every kind of the project: EnabledCredentialKinds is then empty and CredentialKind is missing.
  */
 export const getMachineAuthentication = async (
   key: string,

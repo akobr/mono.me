@@ -103,7 +103,7 @@ public static class SecretDeliveryNotice
                 ? $"The secrets stay closed for {Sdk.SecretDelivery.Describe(closed)}: no credential kind of such machines is enabled. "
                 : $"No machine gets the secrets of this project: it gives them only to {Sdk.SecretDelivery.Describe(kinds)}, and no credential kind of such machines is enabled. ")
             + "To open them, an Administrator "
-            + (toEnable.Count < 1 ? string.Empty : $"enables {EnumNames.Join(toEnable)} for the project, or ")
+            + (toEnable.Count < 1 ? string.Empty : $"enables a kind for them that this deployment offers ({EnumNames.Join(toEnable)}) for the project, or ")
             + ChangeSetting;
     }
 

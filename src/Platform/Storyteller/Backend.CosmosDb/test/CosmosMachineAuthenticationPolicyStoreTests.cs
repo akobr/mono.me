@@ -88,6 +88,63 @@ public class CosmosMachineAuthenticationPolicyStoreTests(Startup startup)
         point.Settings.Version.Should().Be(2);
     }
 
+    // A write that a check of the stored policy allowed (an actor that may not reveal secrets) names that policy: when the
+    // project has another one, also only since the first attempt, the write fails and the other one stays.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Set_WithAnExpectedPolicyThatChangedMeanwhile_ThrowsConflictAndKeepsTheChange(bool isChangedBeforeTheRead)
+    {
+        var project = await CreateProjectAsync();
+        var both = Kinds(MachineCredentialKind.ApiKey, MachineCredentialKind.Federated);
+        var onlyApiKey = Kinds(MachineCredentialKind.ApiKey);
+        await Policies.SetAsync(Organization, project, both, AccessCaller.System);
+        var interceptor = new ReplaceInterceptor($"apt.{Organization}.{project}", async replace =>
+        {
+            if (replace == 1 && !isChangedBeforeTheRead)
+            {
+                await Policies.SetAsync(Organization, project, onlyApiKey, AccessCaller.System);
+            }
+        });
+        using var client = interceptor.CreateClient(CosmosOptions);
+
+        if (isChangedBeforeTheRead)
+        {
+            await Policies.SetAsync(Organization, project, onlyApiKey, AccessCaller.System);
+        }
+
+        var set = () => PoliciesOn(client).SetAsync(Organization, project, both with { CertificateLifetimeDays = 90 }, AccessCaller.System, both);
+
+        (await set.Should().ThrowAsync<ConflictException>()).Which.ErrorCode.Should().Be(ErrorCodes.Conflict);
+        interceptor.Replaces.Should().Be(isChangedBeforeTheRead ? 0 : 1);
+        (await Access.GetAccessPointAsync($"{Organization}.{project}"))!.MachineAuthentication!.EnabledCredentialKinds.Should().Equal(MachineCredentialKind.ApiKey);
+    }
+
+    // The policies are compared by their content: the kinds in any order, and an empty policy for a project without one.
+    // Another change of the project is still only retried.
+    [Fact]
+    public async Task Set_WithTheExpectedPolicy_StoresItAndRetriesAnotherChange()
+    {
+        var project = await CreateProjectAsync();
+        await Policies.SetAsync(Organization, project, Kinds(MachineCredentialKind.ApiKey, MachineCredentialKind.Federated), AccessCaller.System, new MachineAuthenticationPolicy());
+        var interceptor = new ReplaceInterceptor($"apt.{Organization}.{project}", async replace =>
+        {
+            if (replace == 1)
+            {
+                await Settings.SetAsync(Organization, project, DateFormat("mm/dd/yyyy"), ProjectSettingsCondition.None, KeyValueCaller.System());
+            }
+        });
+        using var client = interceptor.CreateClient(CosmosOptions);
+        var expected = Kinds(MachineCredentialKind.Federated, MachineCredentialKind.ApiKey) with { CredentialKind = MachineCredentialKind.ApiKey };
+
+        await PoliciesOn(client).SetAsync(Organization, project, Kinds(MachineCredentialKind.ApiKey), AccessCaller.System, expected);
+
+        interceptor.Replaces.Should().Be(2);
+        var point = (await Access.GetAccessPointAsync($"{Organization}.{project}"))!;
+        point.MachineAuthentication!.EnabledCredentialKinds.Should().Equal(MachineCredentialKind.ApiKey);
+        point.Settings!.DateFormat.Should().Be("mm/dd/yyyy");
+    }
+
     [Fact]
     public async Task Set_UnknownProject_Throws()
     {
@@ -97,6 +154,8 @@ public class CosmosMachineAuthenticationPolicyStoreTests(Startup startup)
     }
 
     private static ProjectSettings DateFormat(string format) => new() { DateFormat = format };
+
+    private static MachineAuthenticationPolicy Kinds(params MachineCredentialKind[] kinds) => new() { EnabledCredentialKinds = kinds, CredentialKind = kinds[0] };
 
     private static string NewProjectName() => $"p-{Guid.NewGuid():N}"[..14];
 
