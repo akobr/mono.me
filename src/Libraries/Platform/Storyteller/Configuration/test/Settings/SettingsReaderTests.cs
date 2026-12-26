@@ -29,7 +29,7 @@ public class SettingsReaderTests
         settings.Endpoint.ShouldBe(new Uri(TestDocuments.Endpoint));
         settings.Key.ShouldNotBeNull().ToString().ShouldBe(TestDocuments.Key);
         settings.Mode.ShouldBe(StorytellerReadMode.Resolved);
-        settings.RefreshInterval.ShouldBe(TimeSpan.FromSeconds(30));
+        settings.RefreshInterval.ShouldBe(TimeSpan.FromMinutes(2));
         settings.Optional.ShouldBeFalse();
         settings.CacheDirectory.ShouldBeNull();
         settings.Credential.ShouldBeNull();

@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.ComponentModel.DataAnnotations;
 using System.IO.Abstractions;
+using _42.Platform.Storyteller.Sdk.Configuring.Polling;
 using _42.Platform.Storyteller.Sdk.Credentials;
 using _42.Platform.Storyteller.Sdk.Resilience;
 
@@ -12,7 +13,6 @@ internal static class SettingsReader
 {
     private const string OptionsName = nameof(StorytellerConfigurationOptions);
 
-    private static readonly TimeSpan DefaultRefreshInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan MinimumRefreshInterval = TimeSpan.FromSeconds(1);
 
     // With the jitter of up to 10 %, the longest interval whose delay a system timer takes (about 49.7 days).
@@ -82,6 +82,7 @@ internal static class SettingsReader
             CacheProtector = isProvider ? options.CacheProtector : null,
             LoggerFactory = options.LoggerFactory,
             TimeProvider = timeProvider,
+            RetryAfterPause = new RetryAfterPause(timeProvider),
             FileSystem = fileSystem,
             ConfigurePrimaryHandler = options.ConfigurePrimaryHandler,
             PrimaryHandler = options.PrimaryHandler,
@@ -178,7 +179,7 @@ internal static class SettingsReader
         }
         else
         {
-            return DefaultRefreshInterval;
+            return PollSchedule.DefaultInterval;
         }
 
         // A poller that hammers the platform helps nobody; zero is the explicit way to turn it off.

@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using _42.Platform.Storyteller.Sdk.Configuring;
-using _42.Platform.Storyteller.Sdk.Configuring.Engine;
+using _42.Platform.Storyteller.Sdk.Configuring.Polling;
 using _42.Platform.Storyteller.Sdk.Hosting.Reading;
 using Microsoft.Extensions.Logging;
 
@@ -13,8 +13,9 @@ namespace _42.Platform.Storyteller.Sdk.Hosting.Informer;
 // and before the diff, as an ancestor's change moves no fingerprint of its descendants: a descendant is held only
 // while all its ancestors are active, and one that leaves for an ancestor names that ancestor. Reads run at most
 // maxConcurrentReads at once. Each complete poll yields one batch; a failed poll yields its failure, logs a warning and
-// keeps what is held. The next poll starts the interval, with the provider's jitter, after the previous one completed;
-// a zero interval polls once. The join of executions with their usages is PollingSubscriptionSource's; the two share
+// keeps what is held. The next poll starts the interval, with the provider's jitter, after the previous one completed, and
+// sooner after a failure of the poll or of one of its reads that may be over soon (PollSchedule); a zero interval polls
+// once. Its first read goes alone, which a circuit whose break is over needs. The join of executions with their usages is PollingSubscriptionSource's; the two share
 // ListPaging.
 internal sealed class DescendantPollingSource
 {
@@ -55,10 +56,12 @@ internal sealed class DescendantPollingSource
 
         using var limiter = new SemaphoreSlim(_maxConcurrentReads, _maxConcurrentReads);
         var poll = new PollState(scope, limiter);
+        var schedule = new PollSchedule(_pollInterval, _timeProvider, _nextRandom);
 
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            poll.Failures = new PollFailures();
             DescendantBatch batch;
 
             try
@@ -81,8 +84,8 @@ internal sealed class DescendantPollingSource
                 yield break;
             }
 
-            var delay = StorytellerConfigurationEngine.ComputeDelay(_pollInterval, _nextRandom());
-            await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
+            schedule.Record(poll.Failures.HasTransient);
+            await Task.Delay(schedule.NextDelay(_pages.RetryAfter), _timeProvider, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -119,6 +122,7 @@ internal sealed class DescendantPollingSource
                 exception.IsTransient ? "transient" : "definitive",
                 poll.Held.Count,
                 exception.Message);
+            poll.Failures.Add(exception);
             return DescendantBatch.Failed(exception);
         }
 
@@ -362,6 +366,7 @@ internal sealed class DescendantPollingSource
         }
         catch (StorytellerConfigurationException exception) when (!cancellationToken.IsCancellationRequested)
         {
+            poll.Failures.Add(exception);
             return new PointRead(key, null, exception);
         }
     }
@@ -405,7 +410,8 @@ internal sealed class DescendantPollingSource
             ancestor.IsRestricted ? scope.CannotReadAncestor(ancestor.Key, failure).Message : failure.Message);
     }
 
-    // What one enumeration holds: the annotations it reported, by full key, and whether a poll completed.
+    // What one enumeration holds: the annotations it reported, by full key, whether a poll completed, and what failed in
+    // the running poll.
     private sealed class PollState
     {
         public PollState(DescendantScope scope, SemaphoreSlim limiter)
@@ -421,6 +427,8 @@ internal sealed class DescendantPollingSource
         public Dictionary<string, Held> Held { get; } = new(StringComparer.Ordinal);
 
         public bool HasCompleted { get; set; }
+
+        public PollFailures Failures { get; set; } = new();
     }
 
     // A listed descendant that passes the filters, with the fingerprint of its list item.

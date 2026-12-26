@@ -72,6 +72,23 @@ internal static class ReadFailures
         }
     }
 
+    // Whether nothing was asked, as a circuit was open: that of the transport, or that of a token endpoint, whose failure
+    // the credential's wraps.
+    public static bool IsRefusedByCircuit(StorytellerConfigurationException failure)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+
+        for (var cause = failure.InnerException; cause is not null; cause = cause.InnerException)
+        {
+            if (cause is BrokenCircuitException)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static bool IsSuccessStatus(int status)
     {
         return status is >= 200 and < 300;

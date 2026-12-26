@@ -496,7 +496,6 @@ public sealed class InformerTests : IDisposable
         (await ToListAsync(watch)).ShouldHaveSingleItem().Kind.ShouldBe(StorytellerChangeKind.Added);
     }
 
-    // Without an interval, the default of 30 s.
     [Theory]
     [InlineData(0.0, 26_999, 27_000)]
     [InlineData(0.999999, 32_998, 33_000)]
@@ -504,7 +503,7 @@ public sealed class InformerTests : IDisposable
     {
         _catalog.Subscribe("northwind");
         await using var probe = new PollProbe<StorytellerExecutionChange>(
-            Catalog(options => options.NextRandom = () => random).WatchExecutionsAsync(FakeCatalog.Responsibility, FakeCatalog.Context),
+            Catalog(options => options.NextRandom = () => random).WatchExecutionsAsync(FakeCatalog.Responsibility, FakeCatalog.Context, Interval),
             _fixture.Time);
         await probe.FirstPollAsync();
         var timers = (_fixture.Time.Created, _fixture.Time.Active);

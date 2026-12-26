@@ -1,4 +1,5 @@
 using System.IO.Abstractions;
+using _42.Platform.Storyteller.Sdk.Configuring.Polling;
 using _42.Platform.Storyteller.Sdk.Credentials;
 using _42.Platform.Storyteller.Sdk.Resilience;
 using Microsoft.Extensions.Logging;
@@ -6,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace _42.Platform.Storyteller.Sdk.Configuring.Settings;
 
 // StorytellerConfigurationOptions after the environment filled them in and validation passed; immutable, so a later
-// change of the options object changes nothing.
+// change of the options object changes nothing. The one thing that moves is the pause the platform asked for.
 internal sealed class StorytellerSettings
 {
     // The API base, /api included, without user info, a query or a fragment.
@@ -51,6 +52,9 @@ internal sealed class StorytellerSettings
     public ILoggerFactory? LoggerFactory { get; init; }
 
     public required TimeProvider TimeProvider { get; init; }
+
+    // The Retry-After of the platform: every transport over these settings notes it, and every poll over them waits for it.
+    public required RetryAfterPause RetryAfterPause { get; init; }
 
     public required IFileSystem FileSystem { get; init; }
 

@@ -11,6 +11,10 @@ internal sealed record SubscriptionBatch(
     IReadOnlyCollection<string> DirtyKeys,
     StorytellerConfigurationException? Failure = null)
 {
+    // The temporary failures of the poll, its own and those of single reads. The consumer adds the ones of the documents
+    // before it asks for the next batch, so the source polls sooner after them too.
+    public PollFailures Failures { get; init; } = new();
+
     public static SubscriptionBatch Failed(StorytellerConfigurationException failure)
     {
         ArgumentNullException.ThrowIfNull(failure);

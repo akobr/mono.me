@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using _42.Platform.Storyteller.Sdk.Configuring;
 using _42.Platform.Storyteller.Sdk.Configuring.Logging;
+using _42.Platform.Storyteller.Sdk.Configuring.Polling;
 using _42.Platform.Storyteller.Sdk.Configuring.Settings;
 using _42.Platform.Storyteller.Sdk.Hosting.Informer;
 using _42.Platform.Storyteller.Sdk.Hosting.Reading;
@@ -18,8 +19,6 @@ internal sealed class StorytellerCatalog : IStorytellerCatalog
 {
     // Reads at once: of one list, and of one poll.
     private const int MaxConcurrentReads = 4;
-
-    private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(30);
 
     private static readonly IReadOnlyDictionary<string, AncestorRead> NoAncestors = ReadOnlyDictionary<string, AncestorRead>.Empty;
 
@@ -125,7 +124,7 @@ internal sealed class StorytellerCatalog : IStorytellerCatalog
     {
         ArgumentNullException.ThrowIfNull(target);
 
-        var interval = pollInterval ?? DefaultPollInterval;
+        var interval = pollInterval ?? PollSchedule.DefaultInterval;
 
         if (!PollingSubscriptionSource.IsValidPollInterval(interval))
         {
