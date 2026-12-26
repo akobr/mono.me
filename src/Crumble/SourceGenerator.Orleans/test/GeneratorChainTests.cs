@@ -59,6 +59,24 @@ public class GeneratorChainTests
         GeneratorRunner.Run(AllShapes).WarningsInGeneratedCrumbs.ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// A crumb that returns no task blocks while it waits, so it must not hold the turn of its grain. The parts of a crumb
+    /// that returns one never run at the same time, which only the turns of the grain ensure.
+    /// </summary>
+    [Fact]
+    public void Only_the_crumbs_that_return_no_task_run_on_the_thread_pool()
+    {
+        var grains = GeneratorRunner.Run(AllShapes).CrumbleText("Crumbs.Shop.Crumbs")
+            .Split("public class Crumbs")
+            .Skip(1)
+            .ToLookup(
+                static grain => grain.Contains(".Task.Run(", StringComparison.Ordinal),
+                static grain => grain[..grain.IndexOf("Grain(", StringComparison.Ordinal)]);
+
+        grains[true].ShouldBe(["NoInputNoOutput", "InputNoOutput", "NoInputOutput", "InputOutput", "Single"], ignoreOrder: true);
+        grains[false].ShouldBe(["AsyncNoInputNoOutput", "AsyncInputNoOutput", "AsyncNoInputOutput", "AsyncInputOutput", "ValueNoInputNoOutput", "ValueInputOutput"], ignoreOrder: true);
+    }
+
     [Fact]
     public void Crumbs_can_use_the_generated_executor_in_their_constructor()
     {

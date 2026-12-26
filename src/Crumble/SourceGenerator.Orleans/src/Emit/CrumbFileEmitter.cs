@@ -177,7 +177,9 @@ internal static class CrumbFileEmitter
         }
         else
         {
-            source.AppendLine("            () =>");
+            // Such a crumb blocks while it waits for a call. On the turn of its grain it would wait forever, because Orleans
+            // needs that turn to send the call and to give the answer back.
+            source.AppendLine($"            () => {GeneratedCode.Task}.Run(() =>");
             source.AppendLine("            {");
             source.AppendLine(crumb.OutputType is null
                 ? $"                {call};"
@@ -189,12 +191,7 @@ internal static class CrumbFileEmitter
             source.AppendLine("                context.Output = output;");
         }
 
-        if (!crumb.IsAsync)
-        {
-            source.AppendLine($"                return {GeneratedCode.Task}.CompletedTask;");
-        }
-
-        source.AppendLine("            });");
+        source.AppendLine(crumb.IsAsync ? "            });" : "            }));");
     }
 
     private static string Signature(CrumbModel crumb)
