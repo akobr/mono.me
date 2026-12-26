@@ -239,6 +239,9 @@ internal sealed class VolumeActionPoolingGrain(
             if (from > now)
             {
                 logger.LogWarning("The volume '{VolumeKey}' is swept until {SweptUntil:u}, but its storage has {Now:u}. A clock was wrong.", _volumeKey, from, now);
+
+                // Not the present: maybe no sweep has looked at the entities that are younger than the settling time, and a start
+                // twice is better than one that is lost.
                 await StoreAsync(new VolumeActionPoolingState(until));
                 return false;
             }
