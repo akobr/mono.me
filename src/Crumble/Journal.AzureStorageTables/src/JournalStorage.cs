@@ -27,7 +27,8 @@ internal static class JournalStorage
     {
         var account = services.GetService<BlobServiceClient>()
             ?? throw new InvalidOperationException(
-                $"The inputs and outputs of crumbs are blobs, so the journal needs a {nameof(BlobServiceClient)} in the services of the application.");
+                $"The inputs and outputs of crumbs are blobs, so the journal needs a {nameof(BlobServiceClient)} in the services of the application. "
+                + $"To store none of them, set {nameof(TableJournalSettings)}.{nameof(TableJournalSettings.IsFullStoreEnabled)} to false.");
 
         return account.GetBlobContainerClient(ContainerName);
     }

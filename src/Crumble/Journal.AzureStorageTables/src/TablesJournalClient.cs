@@ -7,8 +7,8 @@ using Microsoft.Extensions.Options;
 namespace _42.Crumble;
 
 /// <summary>
-/// Records each run in a row of an Azure table, and with <see cref="TableJournalSettings.IsFullStoreEnabled"/> its input and
-/// output in blobs. <see cref="TablesJournalReader"/> reads them.
+/// Records each run in a row of an Azure table, and its input and output in blobs, see
+/// <see cref="TableJournalSettings.IsFullStoreEnabled"/>. <see cref="TablesJournalReader"/> reads them.
 /// </summary>
 public class TablesJournalClient(
     TableServiceClient tables,

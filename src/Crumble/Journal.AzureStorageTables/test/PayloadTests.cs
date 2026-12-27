@@ -21,7 +21,7 @@ public class PayloadTests
     private readonly FakeStorage _storage = new();
     private readonly FakeTimeProvider _time = new();
     private readonly RecordingLogger<TablesJournalClient> _logger = new();
-    private readonly TableJournalSettings _settings = new() { IsFullStoreEnabled = true };
+    private readonly TableJournalSettings _settings = new();
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 

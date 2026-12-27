@@ -611,7 +611,7 @@ What to know before you use it:
 | Traces | `ActivitySource` named `42.Crumble` | Spans for context creation, instantiation, execution and events |
 | Metrics | `Meter` named `42.Crumble` | `crumble.crumbs` and `crumble.events` count each run of a crumb and of an event once, with the tag `outcome`. `crumble.crumb.duration` has a phase tag |
 | Logs | `ICrumbTracer` (`DefaultCrumbTracer`) | Exceptions, also the ones of the journal, with crumb key, execution id and context key |
-| Journal | `IJournalClient` | Optional, per execution; the [provider for Azure Storage](#the-journal) records state, duration and event, and the inputs and outputs when this is on |
+| Journal | `IJournalClient` | Optional, per execution; the [provider for Azure Storage](#the-journal) records state, duration, event, input and output |
 
 **The outcome of a run** is `failure` when `context.Exception` is set at its end, and `success` otherwise. The journal uses the same rule.
 
@@ -636,26 +636,29 @@ What to know before you use it:
 
 ## The journal
 
-`AddTableJournal()` records each run of a crumb in the table `Crumbs` of an Azure storage account. In the full store mode it also stores all inputs and outputs, as blobs of JSON in the private container `crumble-journal`:
+`AddTableJournal()` records each run of a crumb in the table `Crumbs` of an Azure storage account. It also stores all inputs and outputs, as blobs of JSON in the private container `crumble-journal`:
 
 ```csharp
 builder.Services.AddSingleton(new TableServiceClient(connection)); // or builder.AddAzureTableServiceClient() of Aspire
-builder.Services.AddSingleton(new BlobServiceClient(connection));  // only for the full store mode
-builder.Services.AddCrumble().AddCrumbs().AddTableJournal(static settings =>
-{
-    settings.IsFullStoreEnabled = true;
-});
+builder.Services.AddSingleton(new BlobServiceClient(connection));  // or builder.AddAzureBlobServiceClient()
+builder.Services.AddCrumble().AddCrumbs().AddTableJournal();
+```
+
+To record only the state, the duration and the event of each run, turn the full store mode off. The application then needs no `BlobServiceClient`:
+
+```csharp
+builder.Services.AddCrumble().AddCrumbs().AddTableJournal(static settings => settings.IsFullStoreEnabled = false);
 ```
 
 | `TableJournalSettings` | Default | Meaning |
 |---|---|---|
-| `IsFullStoreEnabled` | `false` | Stores the inputs and outputs of all crumbs |
+| `IsFullStoreEnabled` | `true` | The full store mode: stores the inputs and outputs of all crumbs |
 | `MaxPayloadSize` | `null` | The largest input or output that is stored, in bytes of its JSON. Each is measured alone. `null` is no limit of the size, but the [time](#how-long-an-upload-can-take) is limited |
 | `SerializerOptions` | Already configured | How an input and an output become JSON. Add to the options, for example a converter |
 
-> **The full store mode stores everything**, also personal data and secrets that are in an input or an output. Nothing is found or hidden. The development team is responsible for this data: for who can read the storage account, for how long it is kept, and for what goes into the models. `[JsonIgnore]` on a property keeps it out of the journal.
+> **The journal stores everything**, also personal data and secrets that are in an input or an output. Nothing is found or hidden. The development team is responsible for this data: for who can read the storage account, for how long it is kept, and for what goes into the models. `[JsonIgnore]` on a property keeps it out of the journal.
 
-**The host creates the table and the container** when it starts, before its silo runs a crumb. When this fails, it is a warning in the log, and the host starts all the same, after 30 seconds at most. Then it is tried again every 30 seconds for 15 minutes. A wrong setting, or the full store mode without a `BlobServiceClient`, does stop the host.
+**The host creates the table and the container** when it starts, before its silo runs a crumb. When this fails, it is a warning in the log, and the host starts all the same, after 30 seconds at most. Then it is tried again every 30 seconds for 15 minutes. A wrong setting, or a missing `BlobServiceClient` in the full store mode, does stop the host. A client that `AddAzureClients()` registers with a name does not count.
 
 **The rights.** The application writes rows and blobs (`Storage Table Data Contributor`, `Storage Blob Data Contributor`). Without the right to create a table or a container, create both yourself, the container without public access. The journal does not change a container that is already there. The warnings at the start and after 15 minutes then stay. They mean nothing when this right is the error in them. Another one, such as a storage that cannot be reached, can also keep the runs out of the journal.
 

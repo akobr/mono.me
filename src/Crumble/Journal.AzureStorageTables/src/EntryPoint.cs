@@ -9,12 +9,12 @@ public static class EntryPoint
 {
     /// <summary>
     /// Records each run of a crumb in the table <c>Crumbs</c> of an Azure storage account, which is created when the host
-    /// starts. With <see cref="TableJournalSettings.IsFullStoreEnabled"/> it also stores all inputs and outputs, as blobs in
-    /// the container <c>crumble-journal</c>.
+    /// starts. It also stores all inputs and outputs, as blobs in the container <c>crumble-journal</c>, unless
+    /// <see cref="TableJournalSettings.IsFullStoreEnabled"/> is <see langword="false"/>.
     /// </summary>
     /// <remarks>
     /// The application also needs a <c>TableServiceClient</c> in its services, and to store inputs and outputs a
-    /// <c>BlobServiceClient</c>.
+    /// <c>BlobServiceClient</c>. Without this one its host does not start, unless it stores none of them.
     /// </remarks>
     public static IServiceCollection AddTableJournal(this IServiceCollection @this, Action<TableJournalSettings>? configure = null)
     {

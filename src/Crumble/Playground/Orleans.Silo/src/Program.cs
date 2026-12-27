@@ -25,8 +25,8 @@ builder.Services
     .AddCrumbs()
     .AddBlobVolumes()
 
-    // it stores everything that the crumbs get and return
-    .AddTableJournal(static settings => settings.IsFullStoreEnabled = true)
+    // it also stores everything that the crumbs get and return
+    .AddTableJournal()
     .AddTimeEvents()
     .AddMessageEvents(static settings =>
     {
