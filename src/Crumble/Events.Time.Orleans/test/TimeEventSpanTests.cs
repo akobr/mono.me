@@ -28,6 +28,6 @@ public class TimeEventSpanTests
 
         await scheduler.TickAsync("2026-12-24 12:00:01");
 
-        (span?.OperationName, span?.Status, span?.StatusDescription).ShouldBe(("crumble.action", ActivityStatusCode.Error, "why"));
+        (span?.OperationName, span?.Status, span?.StatusDescription).ShouldBe(("crumble.event", ActivityStatusCode.Error, "why"));
     }
 }
