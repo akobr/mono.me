@@ -33,6 +33,7 @@ public static partial class AnnotationNames
         return name;
     }
 
-    [GeneratedRegex(@"^[a-zA-Z0-9\-_]+$")]
+    // \z and not $: a dollar also matches before a newline at the end of the name.
+    [GeneratedRegex(@"^[a-zA-Z0-9\-_]+\z")]
     private static partial Regex NamePattern();
 }

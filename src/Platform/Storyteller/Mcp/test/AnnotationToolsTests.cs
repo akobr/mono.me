@@ -246,14 +246,16 @@ public class AnnotationToolsTests
         sent.ResponsibilityKey.ShouldBe("rst.billing");
     }
 
-    [Fact]
-    public async Task SetAnnotation_NewNameOutsideTheRule_IsRefused()
+    [Theory]
+    [InlineData("north wind")]
+    [InlineData("northwind\n")]
+    public async Task SetAnnotation_NewNameOutsideTheRule_IsRefused(string name)
     {
-        Missing("sbt.north wind");
-        Absent("sbt.north wind");
+        Missing($"sbt.{name}");
+        Absent($"sbt.{name}");
 
-        (await Should.ThrowAsync<ToolInputException>(() => Tools.SetAnnotation(Organization, Project, "sbt.north wind")))
-            .Message.ShouldContain("'north wind'");
+        (await Should.ThrowAsync<ToolInputException>(() => Tools.SetAnnotation(Organization, Project, $"sbt.{name}")))
+            .Message.ShouldContain($"'{name}'");
         _creates.ShouldBeEmpty();
     }
 
