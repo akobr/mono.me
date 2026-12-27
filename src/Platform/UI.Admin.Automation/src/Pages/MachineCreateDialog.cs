@@ -121,6 +121,7 @@ public sealed partial class MachineCreateDialog(App app, AppRoutes routes)
         await Expect(CredentialKind).ToBeVisibleAsync();
         if (string.Equals((await CredentialKind.InnerTextAsync()).Trim(), kind, StringComparison.Ordinal))
         {
+            await SkipWhenNoKindIsLeftAsync();
             return;
         }
 
@@ -133,16 +134,27 @@ public sealed partial class MachineCreateDialog(App app, AppRoutes routes)
         var option = CredentialKindOption(kind);
         await Expect(option).ToBeVisibleAsync();
         var reason = option.Locator("[data-slot='itemDescription']");
-        FeatureLimits.SkipWhenLimited($"a machine of the credential kind {kind}", await reason.CountAsync() > 0 ? await reason.InnerTextAsync() : null);
+        FeatureLimits.SkipWhenLimited(MachineOf(kind), await reason.CountAsync() > 0 ? await reason.InnerTextAsync() : null);
         await option.ClickAsync();
         await Expect(CredentialKind).ToHaveTextAsync(kind);
     }
 
     // Clicks Create and returns the credentials' dialog "Machine access created" once it showed (not for Federated); its
-    // credentials are secrets of the test by then.
+    // credentials are secrets of the test by then. The test is skipped when the API refuses the machine because the
+    // deployment or the plan of the organization has no machines of the kind, and fails at once with any other refusal.
     public async Task<OneTimeSecretDialog> CreateAsync()
     {
-        await CreateButton.ClickAsync();
+        await ClickCreateAsync();
+
+        // The refusal, or the credentials by the element that OneTimeSecretDialog registers them by. They are no secrets
+        // of the test yet, so this is no Expect, whose message would show them.
+        var refusal = NuxtLocators.Refusal(Root);
+        await app.Page.GetByRole(AriaRole.Dialog).Locator("code").Or(refusal).First.WaitForAsync(new() { Timeout = app.ApiWriteTimeoutMs });
+        if (await refusal.IsVisibleAsync())
+        {
+            await FeatureLimits.FailRefusedAsync(refusal, "The machine");
+        }
+
         var secret = await OneTimeSecretDialog.WaitForAsync(app, OneTimeSecretDialog.CreatedTitle);
         await Expect(secret.Root).ToBeVisibleAsync();
         await Expect(Root).ToBeHiddenAsync();
@@ -154,7 +166,7 @@ public sealed partial class MachineCreateDialog(App app, AppRoutes routes)
     // Federated machines.
     public async Task<FederatedSetupDialog> CreateFederatedAsync()
     {
-        await CreateButton.ClickAsync();
+        await ClickCreateAsync();
         var setup = new FederatedSetupDialog(app, FederatedSetupDialog.CreatedTitle);
         await FeatureLimits.ExpectDoneAsync(setup.Root, NuxtLocators.Refusal(Root), "The Federated machine");
         await Expect(Root).ToBeHiddenAsync();
@@ -183,5 +195,41 @@ public sealed partial class MachineCreateDialog(App app, AppRoutes routes)
         await setup.DoneAsync();
         await Expect(machines.MachineRow(id)).ToBeVisibleAsync();
         return id;
+    }
+
+    // What a test needs from a kind, for the reason of its skip.
+    private static string MachineOf(string kind)
+    {
+        return $"a machine of the credential kind {kind}";
+    }
+
+    // Clicks Create. The page may learn only after the pick that no new machine can have the kind (FeatureLimits), and
+    // then disables Create.
+    private async Task ClickCreateAsync()
+    {
+        try
+        {
+            await CreateButton.ClickAsync();
+        }
+        catch (TimeoutException)
+        {
+            await SkipWhenNoKindIsLeftAsync();
+            throw;
+        }
+    }
+
+    // Skips the test when no new machine can have any enabled kind. The select then keeps the kind it shows, and the
+    // alert above it has a line "<kind>: <reason>" for each.
+    private async Task SkipWhenNoKindIsLeftAsync()
+    {
+        var reasons = await NuxtLocators.AlertDescription(Root, "No new machine can have an enabled credential kind").Locator("p").AllInnerTextsAsync();
+        if (reasons.Count == 0)
+        {
+            return;
+        }
+
+        var kind = (await CredentialKind.InnerTextAsync()).Trim();
+        var prefix = $"{kind}: ";
+        FeatureLimits.SkipWhenLimited(MachineOf(kind), reasons.FirstOrDefault(reason => reason.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..]);
     }
 }

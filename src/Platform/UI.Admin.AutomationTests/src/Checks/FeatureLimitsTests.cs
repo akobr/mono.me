@@ -132,6 +132,64 @@ public sealed class FeatureLimitsTests
         await Assert.That(skip).IsEqualTo($"The test needs a machine of the credential kind Federated. {NotOffered}");
     }
 
+    // With no kind that a new machine can have, the dialog keeps the default of the project and disables Create.
+    [Test]
+    [Arguments("ApiKey", NotOffered)]
+    [Arguments("Federated", NotInPlan)]
+    public async Task APreselectedKind_ThatNoNewMachineCanHave_SkipsTheTest_WithTheReason(string kind, string reason)
+    {
+        await using var browser = await StandInPage.OpenAsync(NewMachine(selected: kind));
+        await LeaveNoKindAsync(browser);
+
+        var skip = await SkipOfAsync(() => MachineDialogOf(browser).PickCredentialKindAsync(kind));
+
+        await Assert.That(skip).IsEqualTo($"The test needs a machine of the credential kind {kind}. {reason}");
+    }
+
+    [Test]
+    public async Task AReasonThatComesAfterThePick_SkipsTheTest()
+    {
+        await using var browser = await StandInPage.OpenAsync(NewMachine());
+        var dialog = MachineDialogOf(browser);
+        await dialog.PickCredentialKindAsync("ApiKey");
+        await LeaveNoKindAsync(browser);
+
+        await Assert.That(await SkipOfAsync(dialog.CreateAsync)).IsEqualTo($"The test needs a machine of the credential kind ApiKey. {NotOffered}");
+    }
+
+    // Create is also disabled for another reason, such as a machine without a runtime scope.
+    [Test]
+    public async Task ADisabledCreate_WithoutSuchAReason_FailsTheTest()
+    {
+        await using var browser = await StandInPage.OpenAsync(NewMachine());
+        await browser.Page.EvaluateAsync("document.getElementById('create').disabled = true");
+
+        await Assert.That(await FailureOfAsync(MachineDialogOf(browser).CreateAsync)).IsTypeOf<System.TimeoutException>();
+    }
+
+    [Test]
+    [Arguments("This deployment doesn't offer machines with an API key (ApiKey).")]
+    [Arguments("The plan of the organization 'acme' doesn't include machines with an API key (ApiKeys).")]
+    public async Task ARefusedMachine_SkipsTheTest_WithTheMessageOfTheApi(string refusal)
+    {
+        await using var browser = await StandInPage.OpenAsync(NewMachine(refusal: refusal));
+        var dialog = MachineDialogOf(browser);
+        await dialog.PickCredentialKindAsync("ApiKey");
+
+        await Assert.That(await SkipOfAsync(dialog.CreateAsync)).IsEqualTo(refusal);
+    }
+
+    [Test]
+    public async Task AnotherRefusalOfAMachine_FailsTheTest_WithTheMessageOfTheApi()
+    {
+        const string refusal = "The credential kind ApiKey is not enabled in the project acme.billing.";
+        await using var browser = await StandInPage.OpenAsync(NewMachine(refusal: refusal));
+
+        var failure = await FailureOfAsync(MachineDialogOf(browser).CreateAsync);
+
+        await Assert.That(failure.Message).IsEqualTo($"The machine was refused: {refusal}");
+    }
+
     [Test]
     [Arguments(KindNotOffered)]
     [Arguments("Federated machine access is not configured for this deployment.")]
@@ -204,7 +262,7 @@ public sealed class FeatureLimitsTests
     }
 
     // "New machine access" with the kinds ApiKey and Federated; Create answers with the refusal.
-    private static string NewMachine(string? reason = null, string refusal = "")
+    private static string NewMachine(string? reason = null, string refusal = "", string selected = "ApiKey")
     {
         var limits = reason is null ? string.Empty : "aria-disabled=\"true\"";
         var description = reason is null ? string.Empty : $"""<span data-slot="itemDescription">{reason}</span>""";
@@ -214,9 +272,10 @@ public sealed class FeatureLimitsTests
             <div role="dialog" aria-label="New machine access">
               <div data-slot="wrapper"><h2 data-slot="title">New machine access</h2><p data-slot="description">For acme/billing.</p></div>
               <div data-slot="root"><div data-slot="wrapper"><label data-slot="label">Annotation.Read</label><p data-slot="description">Reads annotations.</p></div></div>
-              <button role="combobox" aria-label="Credential kind" onclick="document.querySelector('[role=listbox]').hidden = false">ApiKey</button>
+              <div id="no-kind"></div>
+              <button role="combobox" aria-label="Credential kind" onclick="document.querySelector('[role=listbox]').hidden = false">{selected}</button>
               <div id="alert"></div>
-              <button onclick="document.getElementById('alert').innerHTML = `<div data-slot='root'><div data-slot='wrapper'><div data-slot='description'>{refusal}</div></div></div>`">Create</button>
+              <button id="create" onclick="document.getElementById('alert').innerHTML = `<div data-slot='root'><div data-slot='wrapper'><div data-slot='description'>{refusal}</div></div></div>`">Create</button>
             </div>
             <div role="listbox" hidden>
               <div role="option" aria-labelledby="api-key"><span id="api-key">ApiKey</span></div>
@@ -224,6 +283,19 @@ public sealed class FeatureLimitsTests
             </div>
             </body></html>
             """;
+    }
+
+    // The page learns that no new machine can have a kind of the project: New machine says why and disables Create.
+    private static Task LeaveNoKindAsync(StandInPage browser)
+    {
+        return browser.Page.EvaluateAsync(
+            """
+            reasons => {
+              document.getElementById('no-kind').innerHTML = `<div data-slot="root"><div data-slot="wrapper"><div data-slot="title">No new machine can have an enabled credential kind</div><div data-slot="description">${reasons.map(reason => `<p>${reason}</p>`).join('')}</div></div></div>`;
+              document.getElementById('create').disabled = true;
+            }
+            """,
+            new[] { $"CertificateAndApiKey: {NotInPlan}", $"ApiKey: {NotOffered}", $"Federated: {NotInPlan}", "Enable another kind in Settings, under Machine authentication." });
     }
 
     // The dialog "New organization"; "Create organization" closes it and says what it would send.
