@@ -3,7 +3,7 @@ using _42.Platform.Storyteller.Api.Security;
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests.TenantIsolation;
 
 // The allow-list of machines (424-58) in the whole pipeline: the real middlewares as the API registers them and the real
-// handlers, called by machines of acme with every machine scope, one per kind of credentials the middlewares tell apart.
+// handlers, called by the machines of acme of TenantWorld.Callers, with every machine scope.
 // That a machine gets past the gate of the functions it may call is TenantIsolationHttpTests' control.
 [Collection(nameof(BearerValidationMode))]
 public class MachineAllowListHttpTests
@@ -36,24 +36,28 @@ public class MachineAllowListHttpTests
         }
     }
 
-    // A client may send its credentials to an anonymous function: `sform account ca` does, as a machine.
+    // A client may send its credentials to an anonymous function: `sform account ca` does, as a machine. It gets the status
+    // of a request without credentials, or 400 from a token endpoint, which takes no Authorization header. A 500 is only a
+    // service of the handler, which the tests do not have.
     [Theory]
     [MemberData(nameof(AnonymousFunctions))]
-    public async Task AnonymousFunction_RunsForAMachine(string function, TenantCaller machine)
+    public async Task AnonymousFunction_AnswersAMachine(string function, TenantCaller machine)
     {
         var outcome = await InvokeAsync(function, machine);
+        var anonymous = await InvokeAsync(function, caller: null);
 
         outcome.HandlerRan.ShouldBeTrue(outcome.ToString());
-        outcome.Status.ShouldNotBe(403, outcome.ToString());
+        new[] { anonymous.Status, 400 }.ShouldContain(outcome.Status, outcome.ToString());
+        (outcome.Status < 500 || outcome.Reached.Count > 0).ShouldBeTrue(outcome.ToString());
     }
 
-    private static async Task<TenantOutcome> InvokeAsync(string function, TenantCaller machine, Type? without = null)
+    private static async Task<TenantOutcome> InvokeAsync(string function, TenantCaller? caller, Type? without = null)
     {
         var world = await TenantWorld.GetAsync();
         TenantOutcome? outcome = null;
 
         await TenantPipeline.WithValidatedTokensAsync(async () =>
-            outcome = await TenantPipeline.InvokeAsync(world, TenantRoutes.Get(function), machine, TenantIsolationHttpTests.A, without: without));
+            outcome = await TenantPipeline.InvokeAsync(world, TenantRoutes.Get(function), caller, TenantIsolationHttpTests.A, without: without));
 
         return outcome!;
     }

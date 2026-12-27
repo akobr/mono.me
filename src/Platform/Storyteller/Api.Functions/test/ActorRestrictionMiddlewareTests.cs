@@ -250,7 +250,7 @@ public class ActorRestrictionMiddlewareTests
             ignoreOrder: true);
     }
 
-    // Inside ExceptionHandlingMiddleware, as Program.cs registers it: the refusal is a 403 with an ErrorResponse.
+    // Inside ExceptionHandlingMiddleware, as UseApiMiddlewares registers it: the refusal is a 403 with an ErrorResponse.
     [Fact]
     public async Task Refusal_IsAnswered403WithTheErrorCode()
     {
