@@ -6,9 +6,9 @@ using Xunit;
 namespace _42.Crumble.Journal.AzureStorageTables.UnitTests;
 
 /// <summary>The JSON of an input or an output has all of it, or there is none.</summary>
-public class JournalJsonTests
+public partial class JournalJsonTests
 {
-    private readonly JsonSerializerOptions _options = new TableJournalSettings().SerializerOptions;
+    private readonly JsonSerializerOptions _options = JournalJson.CreateWriteOptions(new TableJournalSettings().SerializerOptions);
 
     [Fact]
     public void The_fields_of_a_tuple_are_in_the_JSON()
@@ -30,6 +30,28 @@ public class JournalJsonTests
 
         failure.Message.ShouldContain(nameof(Circle));
         failure.Message.ShouldContain("JsonDerivedType");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_derived_item_is_refused_also_when_the_application_brings_its_own_resolver(bool isBeforeTheDefault)
+    {
+        var settings = new TableJournalSettings();
+
+        if (isBeforeTheDefault)
+        {
+            settings.SerializerOptions.TypeInfoResolverChain.Insert(0, ShapesContext.Default);
+        }
+        else
+        {
+            settings.SerializerOptions.TypeInfoResolver = ShapesContext.Default;
+        }
+
+        var options = JournalJson.CreateWriteOptions(settings.SerializerOptions);
+
+        JsonSerializer.Serialize(new List<Shape> { new() }, options).ShouldBe("""[{"name":"shape"}]""");
+        Should.Throw<NotSupportedException>(() => JsonSerializer.Serialize(new List<Shape> { new Circle(2) }, options));
     }
 
     [Fact]
@@ -87,17 +109,63 @@ public class JournalJsonTests
     [InlineData("""{"a":1}""", """{}""", false)]
     [InlineData("""{"a":1}""", """{"a":null}""", false)]
     [InlineData("""{"a":[1,2]}""", """{"a":[1]}""", false)]
-    [InlineData("""{"a":[1,2]}""", """{"a":[2,1]}""", false)]
+    [InlineData("""{"a":[1,1,2]}""", """{"a":[1,2,2]}""", false)]
+    [InlineData("""["2026-12-27T10:15:00+05:00"]""", """["2026-12-27T06:15:00+01:00"]""", true)]
+    [InlineData("""["2026-12-27T10:15:00+05:00"]""", """["2026-12-27T10:15:00+01:00"]""", false)]
     [InlineData("""{"a":{"b":"x"}}""", """{"a":{"b":"y"}}""", false)]
     [InlineData("""{"a":{}}""", """{"a":[]}""", false)]
-    public void Nothing_that_was_stored_can_be_missing(string stored, string read, bool isContained)
+    public void Nothing_that_was_stored_can_be_missing(string stored, string read, bool isComplete)
     {
-        JournalJson.IsContained(JsonElement.Parse(stored), JsonElement.Parse(read)).ShouldBe(isContained);
+        JournalJson.IsComplete(JsonElement.Parse(stored), JsonElement.Parse(read), _options).ShouldBe(isComplete);
+    }
+
+    [Fact]
+    public void Only_a_set_can_have_another_order()
+    {
+        // as from another process, where an immutable set of texts has another order
+        IsRead<SortedSet<int>>("[3,2,1]").ShouldBeTrue();
+        IsRead<Dictionary<string, SortedSet<int>>>("""{"a":[1,2],"b":[3,2,1]}""").ShouldBeTrue();
+        IsRead<List<int>>("[3,2,1]").ShouldBeTrue();
+
+        // it is read upside down
+        IsRead<Stack<int>>("[3,2,1]").ShouldBeFalse();
+        IsRead<Dictionary<string, Stack<int>>>("""{"a":[3,2,1]}""").ShouldBeFalse();
+
+        bool IsRead<T>(string stored)
+            where T : notnull => JournalJson.IsComplete(JsonElement.Parse(stored), JsonSerializer.Deserialize<T>(stored, _options)!, _options);
+    }
+
+    [Fact]
+    public void What_would_be_lost_has_a_remedy()
+    {
+        IsReadBack(new Closed(7)).ShouldBeFalse();
+        IsReadBack(new Opened(7)).ShouldBeTrue();
+
+        bool IsReadBack<T>(T value)
+            where T : Lines
+        {
+            value.Items.Add("line");
+            var stored = JsonSerializer.SerializeToElement(value, _options);
+            return JournalJson.IsComplete(stored, stored.Deserialize<T>(_options)!, _options);
+        }
+    }
+
+    [Fact]
+    public void A_large_dictionary_does_not_take_long()
+    {
+        var value = Enumerable.Range(0, 100_000).ToDictionary(static number => $"key {number}");
+        var stored = JsonSerializer.SerializeToElement(value, _options);
+        var start = TimeProvider.System.GetTimestamp();
+
+        JournalJson.IsComplete(stored, value, _options).ShouldBeTrue();
+
+        // a search of the whole object for each member takes about 20 seconds
+        TimeProvider.System.GetElapsedTime(start).ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
 
     private string Write(object value) => JsonSerializer.Serialize(value, value.GetType(), _options);
 
-    private class Shape
+    internal class Shape
     {
         public string Name { get; } = "shape";
     }
@@ -108,6 +176,48 @@ public class JournalJsonTests
     }
 
     private sealed record Drawing(Shape Shape);
+
+    private abstract class Lines
+    {
+        public abstract int Number { get; protected set; }
+
+        public abstract List<string> Items { get; }
+    }
+
+    private sealed class Closed : Lines
+    {
+        public Closed()
+        {
+        }
+
+        public Closed(int number) => Number = number;
+
+        public override int Number { get; protected set; }
+
+        public override List<string> Items { get; } = [];
+    }
+
+    private sealed class Opened : Lines
+    {
+        public Opened()
+        {
+        }
+
+        public Opened(int number) => Number = number;
+
+        [JsonInclude]
+        public override int Number { get; protected set; }
+
+        [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
+        public override List<string> Items { get; } = [];
+
+        [JsonIgnore]
+        public long Now => TimeProvider.System.GetTimestamp();
+    }
+
+    [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+    [JsonSerializable(typeof(List<Shape>))]
+    private sealed partial class ShapesContext : JsonSerializerContext;
 
     [JsonDerivedType(typeof(Dog), "dog")]
     private abstract record Animal(string Name);

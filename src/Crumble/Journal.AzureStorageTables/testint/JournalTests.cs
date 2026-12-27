@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Azure;
 using Shouldly;
 using Xunit;
 
@@ -84,6 +85,16 @@ public class JournalTests(JournalFixture fixture) : IClassFixture<JournalFixture
         failed.Output.ShouldBe(CrumbPayload.None);
         await Should.ThrowAsync<InvalidOperationException>(Reader.ReadOutputAsync<string>(running, Cancellation));
         await Should.ThrowAsync<InvalidOperationException>(Reader.ReadOutputAsync<string>(failed, Cancellation));
+    }
+
+    [Fact]
+    public async Task The_end_of_a_run_without_a_record_creates_none()
+    {
+        // half of a record could not be read, and with it the whole day
+        var failure = await Should.ThrowAsync<RequestFailedException>(fixture.Journal.EnrollEndOfCrumb(_run));
+
+        failure.ErrorCode.ShouldBe("ResourceNotFound");
+        (await Reader.FindRunAsync(_run.ExecutionContext.Id, Cancellation)).ShouldBeNull();
     }
 
     [Fact]
@@ -194,6 +205,19 @@ public class JournalTests(JournalFixture fixture) : IClassFixture<JournalFixture
 
         failure.Message.ShouldContain(nameof(Counter));
         (await Reader.ReadInputAsync<JsonElement>(record, Cancellation)).GetProperty("count").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_type_that_does_not_fit_an_input_is_refused()
+    {
+        _run.Input = "input";
+        await fixture.Journal.EnrollBeginningOfCrumb(_run);
+        var record = await FindAsync();
+
+        var failure = await Should.ThrowAsync<InvalidOperationException>(Reader.ReadInputAsync<Parcel>(record, Cancellation));
+
+        failure.InnerException.ShouldBeOfType<JsonException>();
+        failure.Message.ShouldContain(record.CrumbId.ToString());
     }
 
     private static CrumbInnerExecutionContext CreateRun(Guid id, string crumbKey = "Tests.Crumb") => new()

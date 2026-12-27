@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Azure;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -13,6 +14,9 @@ namespace _42.Crumble.Journal.AzureStorageTables.UnitTests;
 public class PayloadTests
 {
     private const int LargeLength = 3 * 1024 * 1024;
+
+    /// <summary>In real time, so that a test whose fake time is not enough fails and does not hang.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
     private readonly FakeStorage _storage = new();
     private readonly FakeTimeProvider _time = new();
@@ -56,16 +60,28 @@ public class PayloadTests
         await CreateJournal().EnrollBeginningOfCrumb(CreateRun(new[] { new string('a', LargeLength), "b" }));
 
         InputOf(_storage.Rows.Single()).ShouldBe((CrumbPayloadState.TooLarge, "System.String[]", LargeLength + 8));
+
+        using var buffer = new PayloadBuffer(1000);
+        buffer.Write(new byte[600]);
+        buffer.Write(new byte[LargeLength]);
+        buffer.Size.ShouldBe(LargeLength + 600);
+        buffer.Length.ShouldBe(600);
     }
 
     [Fact]
     public async Task An_input_that_cannot_become_JSON_does_not_cost_the_record()
     {
-        await CreateJournal().EnrollBeginningOfCrumb(CreateRun(new Unreadable()));
+        object[] inputs = [new Unreadable(), new List<Exception> { new InvalidOperationException("derived") }];
 
-        InputOf(_storage.Rows.Single()).ShouldBe((CrumbPayloadState.NotSerializable, typeof(Unreadable).ToString(), null));
+        foreach (var input in inputs)
+        {
+            await CreateJournal().EnrollBeginningOfCrumb(CreateRun(input));
+
+            InputOf(_storage.Rows.Last()).ShouldBe((CrumbPayloadState.NotSerializable, input.GetType().ToString(), null));
+        }
+
         _storage.Uploads.ShouldBeEmpty();
-        Levels.ShouldBe([LogLevel.Warning]);
+        Levels.ShouldBe([LogLevel.Warning, LogLevel.Warning]);
     }
 
     [Fact]
@@ -87,17 +103,17 @@ public class PayloadTests
         var upload = Hang(static request => request.IsUpload);
 
         var beginning = CreateJournal().EnrollBeginningOfCrumb(CreateRun("text"));
-        await upload.Asked.WaitAsync(Cancellation);
+        await upload.Asked.WaitAsync(Patience, Cancellation);
         _time.Advance(TimeSpan.FromSeconds(1.9));
         await Task.Delay(50, Cancellation);
         beginning.IsCompleted.ShouldBeFalse();
 
         // half of the time of a record, so that the other half is left for the row
         _time.Advance(TimeSpan.FromSeconds(0.1));
-        await beginning;
+        await beginning.WaitAsync(Patience, Cancellation);
 
         InputOf(_storage.Rows.Single()).ShouldBe((CrumbPayloadState.Failed, "System.String", 6));
-        await upload.Cancelled.WaitAsync(Cancellation);
+        await upload.Cancelled.WaitAsync(Patience, Cancellation);
         Levels.ShouldBe([LogLevel.Error]);
     }
 
@@ -107,9 +123,9 @@ public class PayloadTests
         var journal = CreateJournal();
         var upload = Hang(static request => request.IsUpload && request.Body.Length > 1024 * 1024);
         var beginning = journal.EnrollBeginningOfCrumb(CreateRun(new string('a', LargeLength)));
-        await upload.Asked.WaitAsync(Cancellation);
+        await upload.Asked.WaitAsync(Patience, Cancellation);
         _time.Advance(TimeSpan.FromSeconds(2));
-        await beginning;
+        await beginning.WaitAsync(Patience, Cancellation);
 
         await journal.EnrollBeginningOfCrumb(CreateRun("small"));
         await journal.EnrollBeginningOfCrumb(CreateRun(new string('b', LargeLength)));
@@ -118,7 +134,7 @@ public class PayloadTests
         _storage.Uploads.Count().ShouldBe(2);
         _storage.Rows.Select(static row => InputOf(row).State).ShouldBe([CrumbPayloadState.Failed, CrumbPayloadState.Stored, CrumbPayloadState.Failed]);
 
-        _time.Advance(TimeSpan.FromSeconds(10));
+        _time.Advance(TimeSpan.FromSeconds(7));
         _storage.OnRequest = static (_, _) => Task.FromResult<HttpResponseMessage?>(null);
         await journal.EnrollBeginningOfCrumb(CreateRun(new string('b', LargeLength)));
         InputOf(_storage.Rows.Last()).State.ShouldBe(CrumbPayloadState.Stored);
@@ -136,12 +152,12 @@ public class PayloadTests
         };
 
         var beginning = CreateJournal(Timeout.InfiniteTimeSpan).EnrollBeginningOfCrumb(CreateRun("text"));
-        await asked.Task.WaitAsync(Cancellation);
+        await asked.Task.WaitAsync(Patience, Cancellation);
         _time.Advance(TimeSpan.FromDays(1));
         await Task.Delay(50, Cancellation);
         beginning.IsCompleted.ShouldBeFalse();
         answer.SetResult(null);
-        await beginning;
+        await beginning.WaitAsync(Patience, Cancellation);
 
         InputOf(_storage.Rows.Single()).State.ShouldBe(CrumbPayloadState.Stored);
     }
@@ -216,9 +232,9 @@ public class PayloadTests
     private TablesJournalClient CreateJournal(TimeSpan? timeout = null) => new(
         _storage.Tables,
         Options.Create(_settings),
-        new JournalGuard(_time) { Timeout = timeout ?? TimeSpan.FromSeconds(4), Pause = TimeSpan.FromSeconds(10) },
+        new JournalGuard(_time) { Timeout = timeout ?? TimeSpan.FromSeconds(4), Pause = TimeSpan.FromSeconds(7) },
         _logger,
-        _storage.Blobs,
+        new ServiceCollection().AddSingleton(_storage.Blobs).BuildServiceProvider(),
         _time);
 
     private (Task Asked, Task Cancelled) Hang(Func<StorageRequest, bool> isHanging)
