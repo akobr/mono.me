@@ -1,0 +1,9 @@
+{
+  "Name": "plans",
+  "Version": 1,
+  "Description": "The plans of the organizations and what each of them includes: the configuration of rst.storyteller, which the API reads while its setting Plans:Enabled is true. The plan of one organization is the configuration of usg.<organization>.storyteller, which this set doesn't hold.",
+  "Organization": "42dotnet",
+  "Project": "main",
+  "View": "default",
+  "DependsOn": [ "core" ]
+}

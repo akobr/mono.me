@@ -1,11 +1,13 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Api.Features;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
+using OrganizationFeatures = _42.Platform.Storyteller.Api.V1.Models.OrganizationFeatures;
 
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
@@ -105,11 +107,83 @@ public class OrganizationsHttpTests
         access.Changes.ShouldBeEmpty();
     }
 
-    private static OrganizationsHttp Http(IAccessService access) => new(access, FunctionTestDoubles.ApiJsonOptions);
+    [Theory]
+    [InlineData("acme", "acme")]
+    [InlineData(" ACME ", "acme")]
+    [InlineData("acme.billing", "acme.billing")]
+    public async Task GetOrganizationFeatures_AnyRoleOnTheKey_AnswersForTheOrganization(string key, string asked)
+    {
+        var access = new RecordingAccess { Role = AccountRole.Reader, Type = OrganizationTypes.Personal };
+
+        var features = await FeaturesAsync(Http(access), key);
+
+        (features.Organization, features.Type).ShouldBe(("acme", OrganizationTypes.Personal));
+
+        if (!DevAuth)
+        {
+            access.Asked.ShouldBe([asked]);
+        }
+    }
+
+    // An organization from before the types is commercial.
+    [Fact]
+    public async Task GetOrganizationFeatures_AnOrganizationWithoutAType_IsCommercial()
+    {
+        (await FeaturesAsync(Http(new RecordingAccess { Type = null }))).Type.ShouldBe(OrganizationTypes.Commercial);
+    }
+
+    [Fact]
+    public async Task GetOrganizationFeatures_WithoutARole_IsAccessDenied()
+    {
+        var access = new RecordingAccess { Role = AccountRole.None };
+
+        if (DevAuth)
+        {
+            (await Http(access).GetOrganizationFeatures(TestRequests.User("GET"), "acme")).ShouldBeOfType<OkObjectResult>();
+            return;
+        }
+
+        (await Should.ThrowAsync<AccessDeniedException>(() => Http(access).GetOrganizationFeatures(TestRequests.User("GET"), "acme")))
+            .ErrorCode.ShouldBe(ErrorCodes.AccessDenied);
+    }
+
+    [Fact]
+    public async Task GetOrganizationFeatures_AnUnknownOrganization_IsNotFound()
+    {
+        var result = await Http(new RecordingAccess { Exists = false }).GetOrganizationFeatures(TestRequests.User("GET"), "acme");
+
+        result.ShouldBeOfType<NotFoundObjectResult>().Value.ShouldBeOfType<ErrorResponse>().Message.ShouldBe("The organization 'acme' doesn't exist.");
+    }
+
+    [Fact]
+    public async Task GetOrganizationFeatures_Machine_IsRefusedInEveryBuild()
+    {
+        await UserOnlyRoutes.ShouldRefuseMachineAsync(
+            () => Http(new RecordingAccess()).GetOrganizationFeatures(UserOnlyRoutes.Machine(), "acme"),
+            "Reading the features of an organization needs a user with a role on it.");
+    }
+
+    private static async Task<OrganizationFeatures> FeaturesAsync(OrganizationsHttp http, string key = "acme")
+    {
+        var result = await http.GetOrganizationFeatures(TestRequests.User("GET"), key);
+        return result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<OrganizationFeatures>();
+    }
+
+    private static OrganizationsHttp Http(IAccessService access)
+    {
+        return new(access, new OrganizationFeatureStates(new SwitchableAvailability(), new FixedPlans(), []), FunctionTestDoubles.ApiJsonOptions);
+    }
 
     private sealed class RecordingAccess : IAccessService
     {
         public AccountRole Role { get; init; } = AccountRole.Owner;
+
+        public string? Type { get; init; } = OrganizationTypes.Commercial;
+
+        public bool Exists { get; init; } = true;
+
+        // The keys of the access points that a role was asked for.
+        public List<string> Asked { get; } = [];
 
         public List<(string Organization, string Type, string CallerId)> Changes { get; } = [];
 
@@ -124,7 +198,11 @@ public class OrganizationsHttpTests
             });
         }
 
-        public Task<AccountRole> GetAccountRoleAsync(string accountId, string accessPointKey) => Task.FromResult(Role);
+        public Task<AccountRole> GetAccountRoleAsync(string accountId, string accessPointKey)
+        {
+            Asked.Add(accessPointKey);
+            return Task.FromResult(Role);
+        }
 
         public Task<Account?> GetAccountAsync(string id) => throw new NotSupportedException();
 
@@ -132,7 +210,10 @@ public class OrganizationsHttpTests
 
         public Task<IEnumerable<AccessPoint>> GetAccessPointsAsync(string accountId) => throw new NotSupportedException();
 
-        public Task<AccessPoint?> GetAccessPointAsync(string key) => throw new NotSupportedException();
+        public Task<AccessPoint?> GetAccessPointAsync(string key)
+        {
+            return Task.FromResult(Exists ? new AccessPoint { Key = key, Type = Type, AccessMap = new Dictionary<string, AccountRole>() } : null);
+        }
 
         public Task<AccessPoint> CreateAccessPointAsync(AccessPointCreate model, AccessCaller caller) => throw new NotSupportedException();
 

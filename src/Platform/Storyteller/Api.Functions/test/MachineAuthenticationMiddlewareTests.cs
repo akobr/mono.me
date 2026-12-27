@@ -30,6 +30,7 @@ public class MachineAuthenticationMiddlewareTests
 
     private readonly RecordingMiddleware _middleware = new();
     private readonly FakePolicyStore _policyStore = new();
+    private readonly FixedPlans _plans = new();
     private readonly FakeApiKeyValidator _apiKeyValidator = new();
     private readonly FakeCertificateValidator _certificateValidator = new();
     private MachineCredentialKind[] _turnedOff = [];
@@ -424,6 +425,63 @@ public class MachineAuthenticationMiddlewareTests
         _middleware.Response!.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    // The plan lost the certificates: the machines go on until their last day, and then are told so by a 403.
+    [Theory]
+    [InlineData(MachineCredentialKind.Certificate, false)]
+    [InlineData(MachineCredentialKind.CertificateAndApiKey, true)]
+    public async Task ACertificateOutsideThePlan_WorksUntilItsLastDay(MachineCredentialKind kind, bool sendApiKey)
+    {
+        _policyStore.Policy = Enable(kind);
+        GiveMachine(kind);
+
+        _plans.Without(PlatformFeatures.Certificates, FixedPlans.Now.AddTicks(1));
+        (await InvokeAsync(sendApiKey, sendCertificate: true)).Called.ShouldBeTrue();
+
+        _plans.Without(PlatformFeatures.Certificates, FixedPlans.Now);
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => InvokeAsync(sendApiKey, sendCertificate: true));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.FeatureNotInPlan);
+        exception.Message.ShouldContain("its existing machines worked until 2027-03-01 12:00 UTC.");
+        _plans.AskedForNew.ShouldBeEmpty("a sign-in never waits for the plan to be read again");
+    }
+
+    // Nobody knows when it ended, so nobody is locked out.
+    [Fact]
+    public async Task ACertificateOutsideThePlan_WithoutALastDay_Works()
+    {
+        _policyStore.Policy = Enable(MachineCredentialKind.Certificate);
+        GiveMachine(MachineCredentialKind.Certificate);
+        _plans.Without(PlatformFeatures.Certificates);
+
+        (await InvokeAsync(sendApiKey: false, sendCertificate: true)).Called.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task AnApiKey_WorksInEveryPlan()
+    {
+        _policyStore.Policy = Enable(MachineCredentialKind.ApiKey);
+        GiveMachine(MachineCredentialKind.ApiKey);
+
+        foreach (var feature in PlatformFeatures.DecidedByPlan)
+        {
+            _plans.Without(feature, FixedPlans.Now.AddDays(-1));
+        }
+
+        (await InvokeAsync(sendApiKey: true, sendCertificate: false)).Called.ShouldBeTrue();
+    }
+
+    // A machine that can't sign in anyway stays a plain 401, which tells nothing about the organization.
+    [Fact]
+    public async Task ACertificateOutsideThePlan_OfAProjectThatDoesNotEnableIt_IsUnauthorized()
+    {
+        _policyStore.Policy = Enable(MachineCredentialKind.ApiKey);
+        GiveMachine(MachineCredentialKind.Certificate);
+        _plans.Without(PlatformFeatures.Certificates, FixedPlans.Now);
+
+        (await InvokeAsync(sendApiKey: false, sendCertificate: true)).Called.ShouldBeFalse();
+        _middleware.Response!.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
     private static List<string> Roles(TestFunctionContext context)
     {
         return ((IEnumerable<Claim>)context.Items[FunctionContextItemKeys.CachedClaims])
@@ -509,6 +567,7 @@ public class MachineAuthenticationMiddlewareTests
                 IsCertificateHeaderFromClientAllowed = true,
                 DisabledCredentialKinds = _turnedOff,
             }))
+            .AddSingleton<IOrganizationPlans>(_plans)
             .AddSingleton<IMachineAuthenticationPolicyStore>(_policyStore)
             .AddSingleton<IApiKeyValidator>(_apiKeyValidator)
             .AddSingleton<IClientCertificateValidator>(_certificateValidator)

@@ -25,6 +25,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
     private readonly IContainerRepositoryProvider _repositoryProvider;
     private readonly IMachineAuthenticationPolicyStore _machinePolicies;
     private readonly IDeploymentAvailability _availability;
+    private readonly IOrganizationPlans _plans;
     private readonly IKeyValueAuditLog? _audit;
     private readonly KeyValueOptions _options;
     private readonly TimeProvider _timeProvider;
@@ -37,6 +38,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
         IOptions<KeyValueOptions> options,
         IMachineAuthenticationPolicyStore machinePolicies,
         IDeploymentAvailability availability,
+        IOrganizationPlans plans,
         IKeyValueAuditLog? audit = null,
         TimeProvider? timeProvider = null,
         IDeletionStateReader? deletionState = null)
@@ -46,6 +48,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
         _repositoryProvider = repositoryProvider;
         _machinePolicies = machinePolicies;
         _availability = availability;
+        _plans = plans;
         _audit = audit;
         _options = options.Value;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -450,6 +453,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
     private async Task<KeyValuePolicy> EnableAsync(KeyValuePolicy policy, KeyValueScope scope, KeyValueProtection level, CancellationToken cancellationToken)
     {
         await _availability.EnsureOfferedAsync(level, cancellationToken);
+        await _plans.EnsureIncludedAsync(scope.Organization, level, cancellationToken);
 
         switch (level)
         {

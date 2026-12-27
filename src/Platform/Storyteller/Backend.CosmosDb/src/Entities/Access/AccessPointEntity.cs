@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
+using _42.Platform.Storyteller.Features;
 using Newtonsoft.Json;
 
 namespace _42.Platform.Storyteller.Entities.Access;
@@ -30,6 +31,9 @@ public record class AccessPointEntity
 
     // The account whose one personal organization this is; absent for a commercial one.
     public string? PersonalAccountId { get; init; }
+
+    // The last known plan of the organization (IOrganizationPlans); absent until something asked for its plan.
+    public OrganizationPlanRecord? Plan { get; init; }
 
     public MachineAuthenticationPolicy? MachineAuthentication { get; init; }
 

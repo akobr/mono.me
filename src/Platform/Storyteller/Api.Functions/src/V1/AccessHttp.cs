@@ -30,6 +30,7 @@ public class AccessHttp
     private readonly IMachineAuthenticationPolicyStore? _policyStore;
     private readonly IUserProfileResolver? _profileResolver;
     private readonly IDeploymentAvailability _availability;
+    private readonly IOrganizationPlans _plans;
     private readonly FederationOptions _federationOptions;
     private readonly UserAuthenticationOptions _authOptions;
     private readonly IOptionsMonitor<AgreementsOptions>? _agreementsOptions;
@@ -48,7 +49,8 @@ public class AccessHttp
         IOptions<FederationOptions>? federationOptions = null,
         IOptions<UserAuthenticationOptions>? authOptions = null,
         IOptionsMonitor<AgreementsOptions>? agreementsOptions = null,
-        IKeyValuePolicyStore? keyValuePolicies = null)
+        IKeyValuePolicyStore? keyValuePolicies = null,
+        IOrganizationPlans? plans = null)
     {
         _accessService = accessService;
         _bodyJsonOptions = jsonOptions.Value.JsonSerializerOptions;
@@ -57,6 +59,7 @@ public class AccessHttp
         _policyStore = policyStore;
         _profileResolver = profileResolver;
         _availability = availability ?? new AppSettingsAvailability();
+        _plans = plans ?? UnlimitedOrganizationPlans.Instance;
         _federationOptions = federationOptions?.Value ?? new FederationOptions();
         _authOptions = authOptions?.Value ?? new UserAuthenticationOptions();
         _agreementsOptions = agreementsOptions;
@@ -726,6 +729,13 @@ public class AccessHttp
         if (MachineAuthenticationPolicies.FindNotOffered(normalized, stored, offered) is { } notOffered)
         {
             throw FeatureErrors.NotOffered(notOffered);
+        }
+
+        // Only what the project enables with this save needs the plan: an unrelated change works also after a kind left it,
+        // and the machines of that kind go on until their time is over.
+        foreach (var added in normalized.EnabledCredentialKinds!.Except(MachineAuthenticationPolicies.GetEnabledKinds(stored, offered)))
+        {
+            await _plans.EnsureIncludedAsync(organization, added, request.FunctionContext.CancellationToken);
         }
 
         // The kinds of the project that the deployment has turned off stay stored, whatever the body says about them. What

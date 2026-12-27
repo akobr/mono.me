@@ -905,6 +905,7 @@ public class MachineAccessCheckTests
         return new ServiceCollection().WithNoDeletions()
             .AddSingleton(store)
             .AddSingleton<IDeploymentAvailability>(new AppSettingsAvailability())
+            .AddSingleton<IOrganizationPlans>(UnlimitedOrganizationPlans.Instance)
             .BuildServiceProvider();
     }
 

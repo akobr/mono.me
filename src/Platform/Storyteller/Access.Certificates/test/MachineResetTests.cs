@@ -127,6 +127,7 @@ public class MachineResetTests
             null!,
             Mock.Of<IMachineAuthenticationPolicyStore>(MockBehavior.Strict),
             new AppSettingsAvailability(TestCertificateHelper.DefaultOptions),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<PolicyAwareMachineAccessService>.Instance);
     }
 }

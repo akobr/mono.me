@@ -32,6 +32,7 @@ public static class FeaturesEntryPoint
             ownKind));
         services.Replace(ServiceDescriptor.Singleton<IDeploymentAvailability>(provider => provider.GetRequiredService<PlatformAvailability>()));
         services.AddHostedService(provider => provider.GetRequiredService<PlatformAvailability>());
+        services.AddSingleton<OrganizationFeatureStates>();
         return services;
     }
 }

@@ -781,6 +781,7 @@ public class MachineResetTests(CosmosFixture fixture)
             fixture.Services.GetRequiredService<CertificateMachineAccessService>(),
             fixture.Services.GetRequiredService<IMachineAuthenticationPolicyStore>(),
             fixture.Services.GetRequiredService<IDeploymentAvailability>(),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<PolicyAwareMachineAccessService>.Instance,
             fixture.Services.GetRequiredService<IIdentityProviderMachineAccessService>()));
     }

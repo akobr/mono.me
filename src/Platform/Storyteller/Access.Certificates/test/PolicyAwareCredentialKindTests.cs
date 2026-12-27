@@ -241,6 +241,60 @@ public class PolicyAwareCredentialKindTests
         _hashStore.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData(MachineCredentialKind.Certificate)]
+    [InlineData(MachineCredentialKind.CertificateAndApiKey)]
+    public async Task Create_AKindOutsideThePlan_IsNotInPlan(MachineCredentialKind kind)
+    {
+        var service = CreateService(plans: Without(PlatformFeatures.Certificates));
+
+        var exception = await Should.ThrowAsync<ConflictException>(() => service.CreateMachineAccessAsync(Model(kind)));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.FeatureNotInPlan);
+        exception.Message.ShouldBe($"The plan of the organization 'org1' doesn't include {FeatureErrors.Describe(kind)} (Certificates).");
+        _authority.VerifyNoOtherCalls();
+        _hashStore.VerifyNoOtherCalls();
+    }
+
+    // The deployment first, then the plan, then the project: the reason that is the hardest to change is told.
+    [Fact]
+    public async Task Create_WithMoreReasonsAgainstIt_TellsTheDeploymentThenThePlanThenTheProject()
+    {
+        SetPolicy(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey], CredentialKind = MachineCredentialKind.ApiKey });
+        var model = Model(MachineCredentialKind.Certificate);
+
+        var byDeployment = await Should.ThrowAsync<ConflictException>(
+            () => CreateService([MachineCredentialKind.Certificate], Without(PlatformFeatures.Certificates)).CreateMachineAccessAsync(model));
+        var byPlan = await Should.ThrowAsync<ConflictException>(
+            () => CreateService(plans: Without(PlatformFeatures.Certificates)).CreateMachineAccessAsync(model));
+        await Should.ThrowAsync<MachineAccessNotSupportedException>(() => CreateService().CreateMachineAccessAsync(model));
+
+        (byDeployment.ErrorCode, byPlan.ErrorCode).ShouldBe((ErrorCodes.FeatureNotOffered, ErrorCodes.FeatureNotInPlan));
+    }
+
+    // An API key is what an organization can always go back to.
+    [Fact]
+    public async Task Create_AnApiKey_WorksWithNothingInThePlan()
+    {
+        SetPolicy(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey], CredentialKind = MachineCredentialKind.ApiKey });
+
+        var access = await CreateService(plans: Without([.. PlatformFeatures.DecidedByPlan])).CreateMachineAccessAsync(Model());
+
+        access.CredentialKind.ShouldBe(MachineCredentialKind.ApiKey);
+    }
+
+    private static IOrganizationPlans Without(params string[] features)
+    {
+        var plan = new OrganizationPlan(
+            "org1",
+            PlanState.Current,
+            DateTimeOffset.UtcNow,
+            PlatformFeatures.DecidedByPlan.Select(feature => new PlanFeature(feature, IsIncluded: !features.Contains(feature))));
+        var plans = new Mock<IOrganizationPlans>(MockBehavior.Strict);
+        plans.Setup(mock => mock.GetForNewAsync("org1", It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(ValueTask.FromResult(plan));
+        return plans.Object;
+    }
+
     private static MachineAccessCreate Model(MachineCredentialKind? kind = null, int? lifetimeDays = null, bool? useSharedCertificate = null)
     {
         return new MachineAccessCreate
@@ -259,7 +313,7 @@ public class PolicyAwareCredentialKindTests
         _policyStore.Setup(store => store.GetAsync("org1", "proj1")).ReturnsAsync(policy);
     }
 
-    private PolicyAwareMachineAccessService CreateService(MachineCredentialKind[]? turnedOff = null)
+    private PolicyAwareMachineAccessService CreateService(MachineCredentialKind[]? turnedOff = null, IOrganizationPlans? plans = null)
     {
         var settings = TestCertificateHelper.DefaultOptions;
         settings.DisabledCredentialKinds = turnedOff ?? [];
@@ -270,6 +324,7 @@ public class PolicyAwareCredentialKindTests
             new CertificateMachineAccessService(_authority.Object, options),
             _policyStore.Object,
             new AppSettingsAvailability(options.Value),
+            plans ?? UnlimitedOrganizationPlans.Instance,
             NullLogger<PolicyAwareMachineAccessService>.Instance);
     }
 }

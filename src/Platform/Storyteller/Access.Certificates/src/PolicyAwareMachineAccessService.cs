@@ -14,6 +14,7 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
     private readonly CertificateMachineAccessService _certificateService;
     private readonly IMachineAuthenticationPolicyStore _policyStore;
     private readonly IDeploymentAvailability _availability;
+    private readonly IOrganizationPlans _plans;
     private readonly ILogger<PolicyAwareMachineAccessService> _logger;
     private readonly IIdentityProviderMachineAccessService? _identityProviderService;
     private readonly IFederatedMachineAccessService? _federatedService;
@@ -23,6 +24,7 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
         CertificateMachineAccessService certificateService,
         IMachineAuthenticationPolicyStore policyStore,
         IDeploymentAvailability availability,
+        IOrganizationPlans plans,
         ILogger<PolicyAwareMachineAccessService> logger,
         IIdentityProviderMachineAccessService? identityProviderService = null,
         IFederatedMachineAccessService? federatedService = null)
@@ -31,6 +33,7 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
         _certificateService = certificateService;
         _policyStore = policyStore;
         _availability = availability;
+        _plans = plans;
         _logger = logger;
         _identityProviderService = identityProviderService;
         _federatedService = federatedService;
@@ -39,8 +42,8 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
     // The machine picks one of the kinds its project enables (the project default when it names none).
     // A certificate gets the requested lifetime, else the project default. A CertificateAndApiKey machine
     // that uses a shared certificate gets no certificate of its own, so no lifetime either.
-    // Only a Federated machine has federation rules. The deployment is asked before the project, so a kind that it turned
-    // off is refused as such, also where the project enabled it.
+    // Only a Federated machine has federation rules. The deployment is asked first, then the plan of the organization and
+    // then the project, so a kind that one of them doesn't have is refused as such, also where the project enabled it.
     public async Task<MachineAccess> CreateMachineAccessAsync(MachineAccessCreate model)
     {
         if (model.CredentialKind is { } requestedKind)
@@ -58,6 +61,8 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
         {
             await _availability.EnsureOfferedAsync(credentialKind);
         }
+
+        await _plans.EnsureIncludedAsync(model.Organization, credentialKind);
 
         if (!policy.IsEnabled(credentialKind))
         {

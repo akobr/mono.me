@@ -36,7 +36,8 @@ public class KeyValuePolicyAnswerTests
             new Mock<IContainerRepositoryProvider>(MockBehavior.Strict).Object,
             Options.Create(new KeyValueOptions()),
             _machines,
-            new AppSettingsAvailability());
+            new AppSettingsAvailability(),
+            UnlimitedOrganizationPlans.Instance);
     }
 
     [Theory]

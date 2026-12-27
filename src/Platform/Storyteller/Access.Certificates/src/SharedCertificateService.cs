@@ -11,6 +11,7 @@ public class SharedCertificateService
     private readonly ISharedCertificateStore _store;
     private readonly IMachineAuthenticationPolicyStore _policyStore;
     private readonly IDeploymentAvailability _availability;
+    private readonly IOrganizationPlans _plans;
     private readonly ILogger<SharedCertificateService> _logger;
 
     public SharedCertificateService(
@@ -18,21 +19,25 @@ public class SharedCertificateService
         ISharedCertificateStore store,
         IMachineAuthenticationPolicyStore policyStore,
         IDeploymentAvailability availability,
+        IOrganizationPlans plans,
         ILogger<SharedCertificateService> logger)
     {
         _authority = authority;
         _store = store;
         _policyStore = policyStore;
         _availability = availability;
+        _plans = plans;
         _logger = logger;
     }
 
-    // Shared certificates follow CertificateAndApiKey: FeatureNotOffered when the deployment turned it off, and
-    // MachineAccessNotSupportedException when the project does not enable it. Listing and revoking stay open, to clean up.
+    // Shared certificates follow CertificateAndApiKey: FeatureNotOffered when the deployment turned it off, FeatureNotInPlan
+    // when the plan of the organization doesn't include it, and MachineAccessNotSupportedException when the project does
+    // not enable it. Listing and revoking stay open, to clean up.
     // IssueAsync checks it too.
     public async Task EnsureIssuableAsync(string organization, string project)
     {
         await _availability.EnsureOfferedAsync(MachineCredentialKind.CertificateAndApiKey);
+        await _plans.EnsureIncludedAsync(organization, MachineCredentialKind.CertificateAndApiKey);
         var policy = await _policyStore.GetEffectiveAsync(organization, project, _availability.Current.MachineAuthentication);
 
         if (!policy.AllowsSharedCertificates())

@@ -39,6 +39,7 @@ public class CosmosKeyValueService : IKeyValueService
     private readonly IValueProtector _protector;
     private readonly IKeyValuePolicyStore _policies;
     private readonly IDeploymentAvailability _availability;
+    private readonly IOrganizationPlans _plans;
     private readonly IKeyValueAuditLog? _audit;
     private readonly IKeyValueUsageRecorder? _usage;
     private readonly IKeyValueMaintenanceService? _maintenance;
@@ -56,6 +57,7 @@ public class CosmosKeyValueService : IKeyValueService
         IJsonSerializationSettingsProvider jsonSettingsProvider,
         IOptions<JsonSerializerSettings> serializerOptions,
         IDeploymentAvailability availability,
+        IOrganizationPlans plans,
         IKeyValueAuditLog? audit = null,
         IKeyValueUsageRecorder? usage = null,
         TimeProvider? timeProvider = null,
@@ -66,6 +68,7 @@ public class CosmosKeyValueService : IKeyValueService
         _protector = protector;
         _policies = policies;
         _availability = availability;
+        _plans = plans;
         _audit = audit;
         _usage = usage;
         _maintenance = maintenance;
@@ -149,7 +152,7 @@ public class CosmosKeyValueService : IKeyValueService
             if (existing is null)
             {
                 var protection = write.Protection ?? throw KeyValueErrors.ProtectionRequired(key);
-                await EnsureProtectionUsableAsync(policy, protection);
+                await EnsureProtectionUsableAsync(organization, policy, protection, isNew: true);
                 KeyValueRules.EnsureValue(write.Value, protection);
                 EnsureReference(protection, write.Value, write.ContentType);
 
@@ -196,7 +199,10 @@ public class CosmosKeyValueService : IKeyValueService
             }
 
             var targetProtection = write.Protection ?? existing.Content.Protection;
-            await EnsureProtectionUsableAsync(policy, targetProtection);
+
+            // An existing secret can be updated without an end, also after its level left the plan.
+            var isNew = existing.IsDeleted || targetProtection != existing.Content.Protection;
+            await EnsureProtectionUsableAsync(organization, policy, targetProtection, isNew);
             KeyValueRules.EnsureValue(write.Value, targetProtection);
             EnsureReference(targetProtection, write.Value, write.ContentType);
             EnsureSecretWriteRights(existing, targetProtection, caller);
@@ -283,7 +289,7 @@ public class CosmosKeyValueService : IKeyValueService
         var target = request.Protection
             ?? throw new InvalidInputException("The target protection level is required.", ErrorCodes.ProtectionRequired);
         var policy = await _policies.GetAsync(organization, project);
-        await EnsureProtectionUsableAsync(policy, target);
+        await EnsureProtectionUsableAsync(organization, policy, target, isNew: true);
 
         var result = await RunBulkAsync(organization, project, view, request, caller, KeyValueState.Active, (place, key, bulkCaller) => ProtectOneAsync(place, key, target, bulkCaller));
 
@@ -482,7 +488,8 @@ public class CosmosKeyValueService : IKeyValueService
         var place = GetPlace(organization, project, view);
         var policy = await _policies.GetAsync(organization, project);
         var normalizedPrefix = string.IsNullOrWhiteSpace(options.KeyPrefix) ? null : KeyValueRules.Normalize(options.KeyPrefix.Trim());
-        var errors = await ValidateImportItemsAsync(document, options, normalizedPrefix, policy);
+        var planRefusals = new Dictionary<KeyValueProtection, ConflictException?>();
+        var errors = await ValidateImportItemsAsync(organization, document, options, normalizedPrefix, policy, planRefusals);
         var invalidKeys = errors.Select(error => error.Key).ToHashSet(StringComparer.Ordinal);
 
         // a caller without secret rights submits no secret values, and never makes the plan decrypt existing secrets
@@ -501,7 +508,7 @@ public class CosmosKeyValueService : IKeyValueService
         {
             var normalizedKey = KeyValueRules.Normalize(item.Key);
             existingByKey.TryGetValue(normalizedKey, out var existing);
-            var action = await PlanImportItemAsync(place, item, existing, caller, errors);
+            var action = await PlanImportItemAsync(place, item, existing, caller, errors, planRefusals);
             plan.Add(new ImportPlanItem(item, normalizedKey, existing, action));
         }
 
@@ -620,11 +627,38 @@ public class CosmosKeyValueService : IKeyValueService
         return $"{GetVersionIdPrefix(normalizedKey)}{version}";
     }
 
-    // The deployment first, then the project: a level that is turned off is not a setting of the project.
-    private async Task EnsureProtectionUsableAsync(KeyValuePolicy policy, KeyValueProtection protection)
+    // The deployment first, then the plan of the organization for a new secret of the level, and then the project: a level
+    // that is turned off or not in the plan is not a setting of the project.
+    private async Task EnsureProtectionUsableAsync(string organization, KeyValuePolicy policy, KeyValueProtection protection, bool isNew)
     {
         await _availability.EnsureOfferedAsync(protection);
+
+        if (isNew)
+        {
+            await _plans.EnsureIncludedAsync(organization, protection);
+        }
+
         EnsureProtectionAllowed(policy, protection);
+    }
+
+    // The same for the items of an import, once per level: a refusal reads the plan again, and an import has many items.
+    private async Task<ConflictException?> FindPlanRefusalAsync(string organization, KeyValueProtection protection, Dictionary<KeyValueProtection, ConflictException?> refusals)
+    {
+        if (!refusals.TryGetValue(protection, out var refusal))
+        {
+            try
+            {
+                await _plans.EnsureIncludedAsync(organization, protection);
+            }
+            catch (ConflictException exception)
+            {
+                refusal = exception;
+            }
+
+            refusals[protection] = refusal;
+        }
+
+        return refusal;
     }
 
     private static void EnsureProtectionAllowed(KeyValuePolicy policy, KeyValueProtection protection)
@@ -1280,7 +1314,13 @@ public class CosmosKeyValueService : IKeyValueService
         return ToFailure(key, KeyValueErrors.Busy(place.View, key, MaxRetries));
     }
 
-    private async Task<List<KeyValueImportItemResult>> ValidateImportItemsAsync(KeyValueDocument document, KeyValueImportOptions options, string? normalizedPrefix, KeyValuePolicy policy)
+    private async Task<List<KeyValueImportItemResult>> ValidateImportItemsAsync(
+        string organization,
+        KeyValueDocument document,
+        KeyValueImportOptions options,
+        string? normalizedPrefix,
+        KeyValuePolicy policy,
+        Dictionary<KeyValueProtection, ConflictException?> planRefusals)
     {
         var errors = new List<KeyValueImportItemResult>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -1296,6 +1336,13 @@ public class CosmosKeyValueService : IKeyValueService
                 if (item.Value is not null)
                 {
                     await _availability.EnsureOfferedAsync(item.Protection);
+
+                    // A project can't disable a level that it uses, so a value of a level it doesn't enable is new.
+                    if (!policy.AllowedProtections.Contains(item.Protection)
+                        && await FindPlanRefusalAsync(organization, item.Protection, planRefusals) is { } refusal)
+                    {
+                        throw refusal;
+                    }
                 }
 
                 EnsureProtectionAllowed(policy, item.Protection);
@@ -1340,8 +1387,31 @@ public class CosmosKeyValueService : IKeyValueService
         return errors;
     }
 
-    private async Task<KeyValueImportAction> PlanImportItemAsync(Place place, KeyValueDocumentItem item, KeyValueEntity? existing, KeyValueCaller caller, List<KeyValueImportItemResult> errors)
+    private async Task<KeyValueImportAction> PlanImportItemAsync(
+        Place place,
+        KeyValueDocumentItem item,
+        KeyValueEntity? existing,
+        KeyValueCaller caller,
+        List<KeyValueImportItemResult> errors,
+        Dictionary<KeyValueProtection, ConflictException?> planRefusals)
     {
+        // A new secret of the level, or an existing one that changes to it.
+        if (item.Value is not null
+            && (existing is null || existing.IsDeleted || existing.Content.Protection != item.Protection)
+            && await FindPlanRefusalAsync(place.Organization, item.Protection, planRefusals) is { } refusal)
+        {
+            var refused = existing is null || existing.IsDeleted ? KeyValueImportAction.Create : KeyValueImportAction.Update;
+            errors.Add(new KeyValueImportItemResult
+            {
+                Key = item.Key,
+                Protection = item.Protection,
+                Action = refused,
+                ErrorCode = refusal.ErrorCode,
+                Message = refusal.Message,
+            });
+            return refused;
+        }
+
         if (existing is null)
         {
             if (item.Value is null)

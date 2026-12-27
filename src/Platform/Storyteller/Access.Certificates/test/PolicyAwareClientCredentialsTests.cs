@@ -105,6 +105,7 @@ public class PolicyAwareClientCredentialsTests
             null!,
             _policyStore.Object,
             new AppSettingsAvailability(options),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<PolicyAwareMachineAccessService>.Instance,
             withIdentityProvider ? _identityProvider.Object : null);
     }

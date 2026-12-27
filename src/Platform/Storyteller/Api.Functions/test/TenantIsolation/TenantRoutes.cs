@@ -160,6 +160,7 @@ public static class TenantRoutes
         Key(nameof(AccessHttp.GetAccessPoint), "access-point", TenantGate.Api),
         Key(nameof(AccessHttp.PutAccessPoint), "access-point", TenantGate.Api, body: "{}"),
         Key(nameof(OrganizationsHttp.SetOrganizationType), "organization-type", TenantGate.Api, body: """{"type":"Commercial"}""") with { ControlStatus = 400, ActorsRefused = true },
+        Key(nameof(OrganizationsHttp.GetOrganizationFeatures), "organization-features", TenantGate.Api),
         Key(nameof(AccessAuditHttp.GetAccessAudit), "access-audit", TenantGate.Api),
         Key(nameof(AccessHttp.GetMachineAuthentication), "machine-authentication", TenantGate.Api),
         Key(nameof(AccessHttp.PutMachineAuthentication), "machine-authentication", TenantGate.Api, body: """{"enabledCredentialKinds":["ApiKey"]}"""),
