@@ -44,24 +44,7 @@ var host = new HostBuilder()
         //     Converters = new List<JsonConverter> { new StringEnumConverter(new DefaultNamingStrategy()) },
         // });
 
-        // First, when errors go to Sentry: the invocation's scope (route template, function, its own breadcrumbs) must
-        // wrap the error log of ExceptionHandlingMiddleware.
-        if (context.Configuration.IsErrorReportingEnabled())
-        {
-            worker.UseMiddleware<SentryScopeMiddleware>();
-        }
-
-        worker.UseMiddleware<ExceptionHandlingMiddleware>();
-        worker.UseMiddleware<TransportSecurityMiddleware>();
-
-        // Before any credential or storage is read: the organization, project and view of a route are names (424-241).
-        worker.UseMiddleware<RouteNameMiddleware>();
-        worker.UseMiddleware<MachineAuthenticationMiddleware>();
-        worker.UseMiddleware<BearerAuthenticationMiddleware>();
-
-        // Right after the bearer middleware, which stores the delegation: the restriction ReadOnly refuses the changes of
-        // a client app that may only read, before any role check.
-        worker.UseMiddleware<ActorRestrictionMiddleware>();
+        worker.UseApiMiddlewares(context.Configuration.IsErrorReportingEnabled());
     })
     .ConfigureAppConfiguration((context, configuration) =>
     {

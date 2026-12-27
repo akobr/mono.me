@@ -13,6 +13,7 @@ using Azure.Core.Serialization;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests.TenantIsolation;
@@ -54,9 +55,10 @@ internal sealed class TenantWorld
 
     private static readonly Lazy<Task<TenantWorld>> Shared = new(CreateAsync, LazyThreadSafetyMode.ExecutionAndPublication);
 
-    private TenantWorld(ServiceProvider services, string delegatedToken, string federatedToken, string certificate)
+    private TenantWorld(ServiceProvider services, TestWorkerApplicationBuilder middlewares, string delegatedToken, string federatedToken, string certificate)
     {
         Services = services;
+        Middlewares = middlewares;
         DelegatedToken = delegatedToken;
         FederatedToken = federatedToken;
         Certificate = certificate;
@@ -68,6 +70,9 @@ internal sealed class TenantWorld
 
     // The services the middlewares read from FunctionContext.InstanceServices.
     public ServiceProvider Services { get; }
+
+    // The middlewares of the API, as it registers them.
+    public TestWorkerApplicationBuilder Middlewares { get; }
 
     public string DelegatedToken { get; }
 
@@ -139,6 +144,9 @@ internal sealed class TenantWorld
         services.AddSingleton<IApiKeyValidator>(new ApiKeyOfA());
         services.AddSingleton<IClientCertificateValidator>(new CertificateOfA());
         services.AddSingleton(Options.Create(new WorkerOptions { Serializer = new JsonObjectSerializer() }));
+        services.AddSingleton<IHostEnvironment>(new TestHostEnvironment(Environments.Production));
+        var middlewares = new TestWorkerApplicationBuilder(services);
+        middlewares.UseApiMiddlewares(isErrorReportingEnabled: false);
         var provider = services.BuildServiceProvider();
 
         var issuer = provider.GetRequiredService<StorytellerTokenIssuer>();
@@ -162,7 +170,7 @@ internal sealed class TenantWorld
             FederationSubject = "repo:acme/app:ref:refs/heads/main",
         });
 
-        return new TenantWorld(provider, delegated.AccessToken, federated.AccessToken, CreateCertificate());
+        return new TenantWorld(provider, middlewares, delegated.AccessToken, federated.AccessToken, CreateCertificate());
     }
 
     private static string CreateCertificate()
