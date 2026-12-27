@@ -60,7 +60,7 @@ As planned. The silo and the web client ran on the local machine with Azurite an
 
 | Project | Before | Now |
 |---|---|---|
-| `Journal.AzureStorageTables/test` | – | 61 |
+| `Journal.AzureStorageTables/test` | – | 62 |
 | `Journal.AzureStorageTables/testint` (Azurite) | 4 | 17 |
 | `Events.Time.Orleans/test` | 64 | 65 |
 | `Events.Message.AzureStorageQueue.Orleans/test` | 74 | 75 |
@@ -113,6 +113,8 @@ Each finding was checked against the code first.
 | A host with only the reader needs a `BlobServiceClient` to read inputs and outputs | **Right, documented.** Before, only the XML comment said it |
 | An input with a property that never returns costs the record, although the text said that nothing does | **Right, documented.** The plan accepts it: nothing limits the time of the serializer |
 | `crumbs.md` says that inputs and outputs are stored completely, but a few types cannot be | **Right, the text is changed** |
+| The warnings at the start do not always mean nothing when the table and the container exist | **Right, documented.** Only for a missing right they mean nothing |
+| Making a large JSON takes a part of the 5 seconds of the record, so the end of the run can be lost | Wrong. The serializer works before the journal waits for the first time, and `JournalGuard` starts to count only then. A test shows it now |
 | A list that the setter of its own type sorts is read in the new order, without an error | True and accepted. Such a type can never hold the other order, so nobody could start the crumb with it. The documentation says so |
 
 ## Not checked
