@@ -333,16 +333,20 @@ public class VersionCommandTests
     }
 
     [Theory]
-    [InlineData("update")]
-    [InlineData("new")]
-    public async Task ATextOfTheCommandLineThatIsNoVersion_IsRefused(string command)
+    [InlineData("update", "nonsense")]
+    [InlineData("update", "")]
+    [InlineData("update", " ")]
+    [InlineData("new", "nonsense")]
+    [InlineData("new", "")]
+    [InlineData("new", " ")]
+    public async Task ATextOfTheCommandLineThatIsNoVersion_IsRefused(string command, string text)
     {
         using var git = new GitSandbox("1.0");
         var console = new ScriptedConsole();
 
-        (await MrepoTool.RunAsync(git, SHOP, console, command, "version", "nonsense")).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        (await MrepoTool.RunAsync(git, SHOP, console, command, "version", text)).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
 
-        console.Output.ShouldContain("'nonsense' is not a version.");
+        console.Output.ShouldContain($"'{text}' is not a version.");
         ReadVersion(git).ShouldBe("1.0");
         git.Exists(SHOP_VERSION_FILE).ShouldBeFalse();
     }

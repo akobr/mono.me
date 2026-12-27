@@ -23,13 +23,13 @@ namespace _42.Monorepo.Cli.Commands.New
         }
 
         [Argument(0, Description = "A custom version to set.")]
-        public string? Version { get; } = string.Empty;
+        public string? Version { get; }
 
         protected override async Task<int> ExecuteAsync()
         {
             VersionTemplate? inputVersion = null;
 
-            if (!string.IsNullOrWhiteSpace(Version)
+            if (Version is not null
                 && !VersionTemplate.TryParse(Version, out inputVersion))
             {
                 Console.WriteInvalidVersion(Version);
