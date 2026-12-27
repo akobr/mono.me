@@ -23,9 +23,9 @@ The API reads its own configuration from itself: the provider calls the API's re
 | Annotation | What it holds for the API |
 | --- | --- |
 | `rst.storyteller` | What every deployment of the API shares |
-| `exe.42.storyteller.system` | What is this deployment's own, such as its exhibition |
+| `exe.42.storyteller.system` | What is this deployment's own, such as its exhibition and [what it turns off](#what-the-platform-turns-off) |
 
-The effective document of the execution merges its ancestors (`sbt.42`, `rst.storyteller`, `usg.42.storyteller`, `cnt.42.system`) and the type templates of the view. `cnt.42.system` holds `IsSystem`, `Number` and `Text`, which the API does not take (see [Sections](#sections)).
+The effective document of the execution merges its ancestors (`sbt.42`, `rst.storyteller`, `usg.42.storyteller`, `cnt.42.system`) and the type templates of the view. `cnt.42.system` holds `IsSystem`, `Number` and `Text`, which the API does not take (see [Sections](#sections)). `rst.storyteller` can also hold `Plans`, the definitions of the [plans](plans.md#the-definitions) of the organizations. They are no settings: the API leaves them out here too and reads them from the database when it needs them.
 
 ### Sections
 
@@ -35,21 +35,57 @@ The API takes only these top-level sections of the document; the provider leaves
 | --- | --- | --- |
 | `Exhibition` | `Organization`, `Project`, `Owner` ([the exhibition](access.md#exhibition)); outside Development only with [its pins](#the-pins-of-the-exhibition) | `ExhibitionHttp`, through `IOptionsMonitor`, once per invocation, and `ExhibitionDeletionProtection`, on each question whether a target may be deleted or purged |
 | `Clients` | `Sform` and `AdminUi`, each with `SentryDsn`, `PostHogProjectToken` and `PostHogHost` ([the clients](#the-clients)) | `InternalClientsHttp`, through `IOptionsMonitor`, once per request |
+| `Availability` | `MachineKinds` and `SecretLevels`: [what the platform turns off](#what-the-platform-turns-off) | `PlatformAvailability`, which reads the section again at every change |
 
 `OwnConfigurationEntryPoint.Sections` (`Api.Functions/src/OwnConfiguration/`) is the list. A section is added only when:
 
-1. its consumers follow a change: `IOptionsMonitor<T>` (or a read of `IConfiguration` when it is needed), with `ValidateOnStart`, so a document that fails the validation is rolled back instead of applied;
+1. its consumers follow a change: `IOptionsMonitor<T>` (or a read of `IConfiguration` when it is needed), with `ValidateOnStart`, so a document that fails the validation is rolled back instead of applied. `Availability` is the exception: it is read without a validation, so a mistake in it never rolls back the other sections, and a roll back of the others leaves it alone;
 2. every key in it is safe for any writer of the configuration's chain to set (see [Trust](#trust)). `Exhibition` is so only with its organization and owner pinned in the app settings, so outside Development the API takes it only then.
 
 `OwnConfigurationEntryPoint.SectionsFor` chooses the sections at the start, and the API logs them: "The API reads its own configuration … the sections …, as …".
 
 #### The pins of the exhibition
 
-Outside `Development` the API takes the section `Exhibition` only while both `Exhibition__Organization` and `Exhibition__Owner` are set as app settings (environment variables; `Exhibition:Organization` works too). They sit above the platform, so the platform can choose only the project: one of the operator's organization that the operator's account owns, which `ExhibitionHttp` checks at every offer and join. Without both pins the section is left out, the start logs why at Information, and the platform cannot reach the exhibition at all; the settings of the clients still come from it. In `Development` no pin is needed.
+Outside `Development` the API takes the section `Exhibition` only while both `Exhibition__Organization` and `Exhibition__Owner` are set as app settings (environment variables; `Exhibition:Organization` works too). They sit above the platform, so the platform can choose only the project: one of the operator's organization that the operator's account owns, which `ExhibitionHttp` checks at every offer and join. Without both pins the section is left out, the start logs why at Information, and the platform cannot reach the exhibition at all; the settings of the clients and what it turns off still come from it. In `Development` no pin is needed.
 
 With the pins and no `Exhibition__Project`, the exhibition is pinned and waits for its project: valid, and not offered (`404`) until the platform names a project. Until then no project of the pinned organization can be deleted, nor the organization itself; afterwards the organization and the named project cannot ([Deleting it](access.md#deleting-it)). The pins are valid only while the own configuration is on: with `OwnConfiguration__Enabled` off nothing could name the project, so the start stops and names `Exhibition:Project` and `OwnConfiguration__Enabled`. Every start of such a deployment begins so, because the first read comes after the start. `Exhibition__Project` as an app setting wins over the platform's project, as every app setting wins.
 
-These never become sections: `Auth`, `MachineAuth`, `Kestrel`, `AllowedHosts`, `Sentry`, `AzureKeyVaults`, `KeyValues`, `ConditionalReads`, `Deletion` (the restore window of every tenant) and the retentions of the audit trails. Settings that are read while the services are registered (the provider of users, the vaults, Sentry) cannot follow the platform anyway.
+These never become sections: `Auth`, `MachineAuth`, `Kestrel`, `AllowedHosts`, `Sentry`, `AzureKeyVaults`, `KeyValues`, `Plans`, `ConditionalReads`, `Deletion` (the restore window of every tenant) and the retentions of the audit trails. Settings that are read while the services are registered (the provider of users, the vaults, Sentry) cannot follow the platform anyway.
+
+#### What the platform turns off
+
+The section `Availability` turns machine kinds and secret levels off for every project of the deployment, while the API runs and without a restart:
+
+```json
+{
+  "Availability": {
+    "MachineKinds": { "ClientCredentials": false },
+    "SecretLevels": { "Hyok": false }
+  }
+}
+```
+
+```sh
+sform account set -p 42dotnet.main -v default
+sform story config set exe.42.storyteller.system -x "Availability.SecretLevels.Hyok=false"   # off
+sform story config set exe.42.storyteller.system -x "Availability.SecretLevels.Hyok=true"    # as the app settings say
+```
+
+Each instance follows with its next poll: 10 s with Aspire, 150 s in production. The paths of `-x` need an `sform` built from this repository, as [below](#locally-with-aspire). What then answers `409 FeatureNotOffered`, and what still works, is in [Kinds a deployment turns off](authentication.md#machine-authentication-policy) and [Levels a deployment turns off](key-values.md#levels-a-deployment-turns-off). The steps and the checks of production are in the runbook: [Turning a machine kind or a secret level off](../Deployment/runbook-azure-production.md#turning-a-machine-kind-or-a-secret-level-off).
+
+- **Only `false` means something.** A name that is missing or `true` follows the app settings (`MachineAuth:DisabledCredentialKinds` and `KeyValues:DisabledProtections`). So the platform can only offer less than the app settings, never more.
+- **The names** are those of the machine credential kinds and of the protection levels, in any case.
+- **A mistake is a warning, never a failure.** An unknown name is ignored, also one in place of `MachineKinds` or `SecretLevels`. A value that is neither `true` nor `false` counts as `false`. The rest of the document, such as the settings of the clients, applies as before, and each problem is in the log once. After a change of what is off, the log says "The deployment has these features turned off now: …" at Information.
+- **A mistake in another section doesn't undo it.** A document whose `Clients` or `Exhibition` fails its validation is rolled back for them, but what its `Availability` turns off stays off.
+
+**What it can never turn off.** These are ignored, with a warning:
+
+- `Federated`, the kind of `MachineAuth:DefaultCredentialKind` (`ApiKey`), and the kind of the machine that the API reads this configuration with. Otherwise the API could no longer read that something is on again;
+- `Public` and `Standard`, which belong to every deployment.
+
+**The first 10 seconds.** An instance starts to answer before it has read its own configuration. A request that needs something the platform could still turn off waits for that read, until 10 seconds after the start. That is a machine with a certificate or client credentials, a value of the level `Hsm`, `Byok` or `Hyok`, or the question [what an organization can use](plans.md#reading-the-features). Everything else never waits: people, API keys, federated machines, public pairs and `Standard` secrets. When the read doesn't succeed in that time, the app settings alone decide until one does, and the log has an error. So a feature that must be off from the first request on belongs in the app settings. Without the own configuration nothing waits.
+
+**Its own secrets.** The configuration of the API must not bind a secret of the level `Hsm`, `Byok` or `Hyok`: the API couldn't read it any more once the level is off.
 
 ### Turning it on
 
@@ -93,7 +129,7 @@ The source starts [deferred](configuration-provider.md#deferred-startup): the AP
 
 ### Trust
 
-Writing the effective configuration of the API's key chooses the API's sections, today its exhibition and the telemetry settings of the clients. The writers are:
+Writing the effective configuration of the API's key chooses the API's sections, today its exhibition, the telemetry settings of the clients, and what the platform turns off. The writers are:
 
 - the Contributors and above of `42dotnet.main`, through the configurations of `rst.storyteller`, `sbt.42`, `usg.42.storyteller`, `cnt.42.system` and `exe.42.storyteller.system`;
 - the writers of the view's templates of those types, and an Administrator's view import;
@@ -104,6 +140,8 @@ The checks of the exhibition (its owner is the project's only Owner or Administr
 **Never delete the project the API reads itself from**, nor its organization (`42dotnet.main` and `42dotnet` of the platform's own deployments): nothing refuses it, only the exhibition is protected. A [deleted](access.md#deletion) project refuses the API's machine with `401`, so a running instance keeps its last values, and every instance that starts later has none: the clients' configuration stays `503 ClientsConfigurationUnavailable`, and an exhibition whose project the platform names is not offered. Restore the project within its window; after the purge the machine and the configuration have to be made again.
 
 With `Clients` a writer can turn the telemetry of `sform` and the admin UI off, or send it to a Sentry project and a PostHog project of their own: the error reports and the usage data that [sform](../../42for.net/cli/sform.md#telemetry) and the [admin UI](../../../src/Platform/ui.admin/README.md#telemetry) describe, never a token or a secret. A deployed admin UI sends only to the origins its deployment allows in the content security policy. No setting of the section reaches the sign-in or the address of the API.
+
+With `Availability` a writer can stop the machines and close the secrets of the kinds and levels that can be turned off, for every organization, until somebody corrects the document. Nothing is lost, and nobody gets more than the app settings allow.
 
 ### Locally, with Aspire
 

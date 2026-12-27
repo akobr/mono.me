@@ -30,13 +30,44 @@ Two content types mark a **reference**: `application/vnd.2s.secret-reference` an
 | `Byok` | As Standard, with the customer's own key in the customer's vault and tenant | Callers with secret rights, while the customer allows it | All, plus the customer's revocation and the customer's own audit log |
 | `Hyok` | A JWE document the client encrypted for the project's recipients; the platform cannot read it | Holders of a recipient's private key | Storage, versions, listing, binding of the document. No preview, diff or server-side level change |
 
-Everything except `Public` is a secret. The level is chosen when a key is created and is required then, so a secret never becomes public because a client left the field out. An update without a level keeps the level. The [project policy](#project-policy) decides which levels a project allows; a level it does not allow answers `409 ProtectionNotAllowed`.
+Everything except `Public` is a secret. The level is chosen when a key is created and is required then, so a secret never becomes public because a client left the field out. An update without a level keeps the level. The [project policy](#project-policy) decides which levels a project allows; a level it does not allow answers `409 ProtectionNotAllowed`. Before the project, the deployment may [turn a level off](#levels-a-deployment-turns-off), and the [plan of the organization](#levels-and-the-plan) may not include it.
 
 A write that turns a public pair into a secret or a secret into a public pair needs secret rights, because the old versions keep their old level until they expire.
 
 ### Changing the level of a key
 
 `ProtectAsync` (`POST …/key-values/protect` in Phase 2) moves keys between the server-side levels `Standard`, `Hsm` and `Byok`: the current value is decrypted and written again under the target level as a **new version**. Older versions keep their level until they expire, so the history shows both. It takes a list of keys or a prefix, and each key gets its own outcome. `Public` and `Hyok` cannot be reached or left this way (`NotAllowed`, `ReprotectNotPossible`): they need a new value from the client through a normal write.
+
+### Levels a deployment turns off
+
+A deployment can turn `Hsm`, `Byok` and `Hyok` off for every project, whatever the policies say. `Public` and `Standard` belong to every deployment. A level is off when one of these says so:
+
+- **The app settings.** `KeyValues:DisabledProtections` lists the levels; it is empty by default, and any other name stops the start. It holds from the first request on, and a change needs a restart.
+- **The platform, while the API runs.** The section `Availability` of the API's own configuration turns more levels off within one poll and without a restart, for example when a vault has a problem. It never turns on what the app settings turned off. See [What the platform turns off](own-configuration.md#what-the-platform-turns-off).
+
+The stored values and their keys are kept, and everything works again when the level is on again. Until then nothing encrypts or decrypts a value of the level:
+
+| Refused with `409 FeatureNotOffered` | Still works |
+| --- | --- |
+| Create or change a pair of the level | List the pairs, read their metadata and their versions without the values |
+| Reveal a value, also of an old version, or compare two | Delete, restore and delete permanently |
+| An export with secrets that has such a value | An export without the values of secrets |
+| An import with a value of the level (`400 ImportInvalid`, the item with this code) | An import of an item without a value |
+| `protect` to the level | `protect` between the other levels. A key that would leave the level gets the outcome `Failed` with this code |
+| A resolved configuration that binds such a value, for a caller who may read secrets: the whole read fails | Every other configuration, and the effective one with its bindings as text |
+| Allow the level in a project, verify the customer's key, rotate the HSM key | Save a policy that allows the level already, or turn it off there |
+
+- **It works at once**, also for a value in the memory of an instance: the check comes before [the cache](#envelope-encryption).
+- **An application that polls** a resolved configuration gets the `409` and never a `304`, because the tag of the document names the levels that are off. One that uses the .NET provider keeps the document it applied and logs the failure.
+- **The hourly maintenance** leaves the level alone. A re-wrap that is under way waits, and the re-wrap that a new key version of another level needs waits with it.
+
+### Levels and the plan
+
+While the deployment uses [plans](plans.md), the levels `Hsm`, `Byok` and `Hyok` are features of the organization's plan. Without the feature, everything new answers `409 FeatureNotInPlan`: allowing the level in a project that doesn't have it yet, a new secret of the level, a deleted one written again, and a change to the level. In an import, each such item has this code.
+
+Existing secrets go on without an end: they can be read, changed, rotated, deleted and restored, and the policy that allows their level can still be saved.
+
+The order of the checks is always the same: the deployment, the plan, then the policy of the project.
 
 ## Project policy
 
@@ -58,6 +89,7 @@ A write that turns a public pair into a secret or a secret into a public pair ne
 
 Readers see the policy; Administrators change it (`IKeyValuePolicyService`: `UpdateAsync`, `VerifyByokAsync`, `RotateAsync`, the recipient methods). Every change by an Administrator is audited: `UpdateAsync` writes a `PolicyChange` event, a rotation `Rotate`, a verification of the customer key `ByokVerify`, and the recipient methods `RecipientAdded`, `RecipientChanged` and `RecipientRemoved`. The platform's own updates of the read-only members (the first Standard write and the daily check record the keys, a re-wrap its progress) write no `PolicyChange` event and stamp `Modified` with the `System` actor; a re-wrap writes its own `Rewrap` event, and a customer key that becomes unavailable a `ByokUnavailable` event. They raise `Version` too, so a client that holds the previous version gets `409 PolicyVersionMismatch` and reloads. Enabling a level has requirements:
 
+- `Hsm`, `Byok` and `Hyok`: the deployment [offers the level](#levels-a-deployment-turns-off) (`409 FeatureNotOffered`), and the [plan of the organization](#levels-and-the-plan) includes it (`409 FeatureNotInPlan`).
 - `Hsm`: an HSM provider is configured; the project's HSM key is created and recorded, and the backend is noted.
 - `Byok`: the customer key is set and verified (`VerifiedAt`), otherwise `409 ByokNotConfigured`.
 - `Hyok`: at least one enabled recipient.
@@ -75,7 +107,7 @@ The customer's key stays in the customer's vault and tenant. The platform reache
 3. An Administrator sets `Byok.KeyUri` and `Byok.TenantId` in the policy; the key version in the URI is dropped.
 4. `VerifyByokAsync` checks that the key is enabled, RSA of at least 2048 bits, allows `wrapKey` and `unwrapKey`, and that a wrap and unwrap round trip of 32 random bytes works. It records `VerifiedAt`, `CurrentKeyVersion` and `Health`; a failed check answers `424 CustomerKeyInvalid`.
 
-When the customer disables or deletes the key, or removes the role, the vault answers 401, 403 or 404 and every BYOK read of an uncached version, write and binding of the project fails with `424 CustomerKeyUnavailable`. The daily check records `Health = Unavailable` with the error and writes a `ByokUnavailable` audit event once. Cached plaintexts keep working for at most `KeyValues:Protection:Byok:CacheDuration` (5 minutes): that is the revocation latency. A conditional resolved read that answers 304 from a dependency manifest decrypts nothing, so a poller can keep getting 304s for up to `ConditionalReads:ManifestLifetime` (5 minutes) more; it receives no plaintext it did not already hold ([conditional reads](inheritance.md#conditional-reads)). The customer rotates the key; the daily check notices the new version and starts a re-wrap, and the customer must keep the old version enabled until the re-wrap is complete. Wrap and unwrap operations on the customer's key are billed by Azure to the customer. The Byok settings cannot be removed or changed while the level is allowed (`409 ProtectionInUse`).
+When the customer disables or deletes the key, or removes the role, the vault answers 401, 403 or 404 and every BYOK read of an uncached version, write and binding of the project fails with `424 CustomerKeyUnavailable`. The daily check records `Health = Unavailable` with the error and writes a `ByokUnavailable` audit event once. An instance of the API that has decrypted a value keeps it in memory until nobody has read it there for `KeyValues:Protection:Byok:CacheDuration` (5 minutes), and each read starts these 5 minutes again. So after the customer revoked the key, a value that is read more often than that can still be delivered, for as long as the instance runs. A `CacheDuration` of `00:00:00` turns the cache off: every read then asks the customer's vault, and a revocation works at once. The operator can stop the cached values too, for the whole deployment: a level that is [turned off](#levels-a-deployment-turns-off) is refused before the cache is asked. A conditional resolved read that answers 304 from a dependency manifest decrypts nothing, so a poller can keep getting 304s for up to `ConditionalReads:ManifestLifetime` (5 minutes) more; it receives no plaintext it did not already hold ([conditional reads](inheritance.md#conditional-reads)). The customer rotates the key; the daily check notices the new version and starts a re-wrap, and the customer must keep the old version enabled until the re-wrap is complete. Wrap and unwrap operations on the customer's key are billed by Azure to the customer. The Byok settings cannot be removed or changed while the level is allowed (`409 ProtectionInUse`).
 
 ### The client-side level (HYOK)
 
@@ -91,7 +123,7 @@ A reference is a public pair with the content type `application/vnd.2s.secret-re
 
 ## Rotation and re-wrap
 
-The Standard and HSM keys carry a Key Vault rotation policy (`RotationInterval`, 365 days by default), and an Administrator rotates now with `RotateAsync` (`POST …/policy/rotate`), which also starts a **re-wrap**. New writes always wrap with the current key version. A re-wrap (`IKeyValueMaintenanceService.RewrapAsync`) finds every envelope of the level whose key id is not the current version, unwraps its data key with the old version and wraps it with the new one; the ciphertext does not change. The patch keeps the item's `ttl` (Cosmos counts it from the last write) and skips items that changed meanwhile. Progress is in `KeyValuePolicy.Rewrap`. Old key versions are never disabled; an unused HSM key version stops costing after 30 days.
+The Standard and HSM keys carry a Key Vault rotation policy (`RotationInterval`, 365 days by default), and an Administrator rotates now with `RotateAsync` (`POST …/policy/rotate`), which also starts a **re-wrap**. New writes always wrap with the current key version. A re-wrap (`IKeyValueMaintenanceService.RewrapAsync`) finds every envelope of the level whose key id is not the current version, unwraps its data key with the old version and wraps it with the new one; the ciphertext does not change. The patch keeps the item's `ttl` (Cosmos counts it from the last write) and skips items that changed meanwhile. Progress is in `KeyValuePolicy.Rewrap`, which holds one re-wrap: while one is open, the daily check leaves a new key version of another level alone, and starts its re-wrap once the open one is done. Old key versions are never disabled; an unused HSM key version stops costing after 30 days.
 
 `KeyValueProtectionTimer` (hourly) runs `IKeyValueMaintenanceService.RunAsync`: for every project with a stored policy, the daily key check (at most once per 20 hours) and then the pending re-wrap. A project gets a stored policy with its first Standard secret at the latest. The check makes sure of the free Standard key (a Standard key the policy does not know yet is recorded at the next run, however recently the other keys were checked), reads the current version of the HSM key once the level was enabled, records the customer key's health, and starts a re-wrap when a version changed. Timer triggers need `AzureWebJobsStorage`; the Functions host keeps serving HTTP when that storage is missing locally, and only the timers fail to listen.
 
@@ -133,7 +165,7 @@ By default, every machine with the scope `Secrets.Read` or `Secrets.Write` gets 
 The table is the same for reads and for writes. A machine still needs its scope, `Secrets.Read` or `Secrets.Write`, and people are never affected.
 
 - **What the API checks.** The request, never the kind that is stored on the machine: the validated client certificate of the call (`PresentingCertificateThumbprint`), or the validated token of a federated machine.
-- **When a box can be ticked.** One of its kinds must be enabled in the project's [machine authentication policy](authentication.md#machine-authentication-policy) and offered by the deployment, otherwise the update answers `409 SecretDeliveryKindNotAvailable`. `SecretDeliveryOptions` of the policy says it for each box: `Available`, `NotEnabledInProject` or `NotOffered` (`MachineAuth:DisabledCredentialKinds` turns its kinds off). Unticking always works. A box that is ticked already is not checked again, so other changes of the policy still save.
+- **When a box can be ticked.** One of its kinds must be enabled in the project's [machine authentication policy](authentication.md#machine-authentication-policy) and offered by the deployment, otherwise the update answers `409 SecretDeliveryKindNotAvailable`. `SecretDeliveryOptions` of the policy says it for each box: `Available`, `NotEnabledInProject` or `NotOffered` (the deployment [turned its kinds off](authentication.md#machine-authentication-policy)). Unticking always works. A box that is ticked already is not checked again, so other changes of the policy still save.
 - **When the last kind of a ticked box goes away**, because the project turns it off or the deployment stops offering it, the box stays ticked and the secrets stay closed. Turning off a kind never opens secrets to other machines. The clients warn about such a box; an Administrator unticks it, or enables a kind for it again.
 - **What an AI assistant can't do.** Through an [actor](access.md#actors) under `NoSecretReveal`, nobody can give the secrets to more kinds of machines, whatever their role. `403 ActorRestricted` refuses an update of the policy that does (unticking the last box, ticking the second one, or moving from one to the other), and the enabling of a credential kind when that would give the secrets to machines the project already has. Limiting the secrets further is allowed.
 
@@ -203,7 +235,7 @@ A `Standard` (later also `Hsm` and `Byok`) version is encrypted on the server:
 3. The data key is wrapped with RSA-OAEP-256 by the key-encryption key (KEK) of the level, and the data key is zeroed.
 4. The catalog or version item stores the envelope: the versioned KEK id, the algorithm, and the base64url wrapped key, nonce and ciphertext-plus-tag.
 
-Plaintext never reaches Cosmos DB or the logs. Decrypted values are cached in process memory per version, for `KeyValues:Protection:Standard:CacheDuration` (10 minutes, sliding) and up to `CacheSizeLimit` bytes (64 MiB). A version is immutable and a new version has a new cache key, so the cache can never serve a stale value.
+Plaintext never reaches Cosmos DB or the logs. Decrypted values are cached in process memory per version, until nobody has read them for `KeyValues:Protection:Standard:CacheDuration` (10 minutes; `Hsm` and `Byok` 5 minutes), and up to `CacheSizeLimit` bytes (64 MiB). A version is immutable and a new version has a new cache key, so the cache can never serve a stale value.
 
 ### The Standard level and Key Vault
 
@@ -235,6 +267,7 @@ The identity needs the right to delete keys: **Key Vault Crypto Officer** on the
     "DeletedRetention": "90.00:00:00",
     "AuditRetention": "400.00:00:00",
     "MaxRecipients": 20,
+    "DisabledProtections": [],           // Hsm, Byok, Hyok: the levels this deployment doesn't offer
     "Protection": {
       "Emulator": false,                 // Lowkey Vault for local work, never in production
       "MaxConcurrentKeyOperations": 8,
@@ -244,7 +277,7 @@ The identity needs the right to delete keys: **Key Vault Crypto Officer** on the
         "KeyNamePrefix": "kek-",
         "KeySize": 2048,
         "RotationInterval": "365.00:00:00",
-        "CacheDuration": "00:10:00"      // 00:00:00 turns the cache off
+        "CacheDuration": "00:10:00"      // since the last read of a value; 00:00:00 turns the cache off
       },
       "Hsm": {
         "VaultName": "premium",          // a Key Vault Premium vault in AzureKeyVaults
@@ -258,7 +291,7 @@ The identity needs the right to delete keys: **Key Vault Crypto Officer** on the
       "Byok": {
         "ClientId": "<multi-tenant app id>",
         "ManagedIdentityClientId": "<user-assigned identity client id>",
-        "CacheDuration": "00:05:00",     // the revocation latency
+        "CacheDuration": "00:05:00",     // 00:00:00: a revocation by the customer works at once
         "RequiredRole": "Key Vault Crypto Service Encryption User"
       }
     },
@@ -297,7 +330,7 @@ The integration tests of `KeyValues.Azure.KeyVault/testint` start Lowkey Vault w
 | `LookupAsync` | For the binding sources: the current value, or null when missing, deleted, or a secret without secrets included |
 | `LookupWithMarkerAsync` | `LookupAsync` with the storage marker of the pair for the dependency manifest: the `_etag` of its catalog item in any state, or `absent` without one |
 
-Error codes of this area: `InvalidKey`, `ValueRequired`, `ValueTooLarge`, `InvalidContentType`, `ProtectionRequired`, `ProtectionNotAllowed` (409), `ProtectionInUse` (409), `ProtectionNotConfigured` (501), `KeyValueNotFound`, `KeyValueBusy` (409), `KeyValueVersionMismatch` (412), `PolicyVersionMismatch` (409), `KeyEncryptionUnavailable` (503 with `Retry-After`), `CustomerKeyUnavailable` (424), `CustomerKeyInvalid`, `ByokNotConfigured` (409), `MtlsRequired` and `FederationRequired` (403), `InvalidSecretDelivery` (400), `SecretDeliveryKindNotAvailable` (409), `ActorRestricted` (403), `StepUpRequired` (401 with `Details.MaxAge` and `WWW-Authenticate`; the outcome of a secret key in a restore or purge), `HttpsRequired` (400), `ImportInvalid` (400 with the failing items in `Details`), `SecretValueMissing`, `NotSupportedForProtection`, `ReprotectNotPossible`, `InvalidClientEncryptedValue`, `UnknownRecipient`, `RecipientExists`, `RecipientNotFound`, `RecipientInvalid`, `InvalidSecretReference`, `BodyTooLarge` (413 for a body larger than its route reads: 512 KiB for a write, 28 MiB for an import, 64 KiB for a bulk request or a new recipient, 8 KiB for the other bodies), and `AccessDenied` for missing secret rights.
+Error codes of this area: `InvalidKey`, `ValueRequired`, `ValueTooLarge`, `InvalidContentType`, `ProtectionRequired`, `FeatureNotOffered` (409, the deployment [turned the level off](#levels-a-deployment-turns-off)), `FeatureNotInPlan` (409, the [plan](#levels-and-the-plan) doesn't include the level), `ProtectionNotAllowed` (409), `ProtectionInUse` (409), `ProtectionNotConfigured` (501), `KeyValueNotFound`, `KeyValueBusy` (409), `KeyValueVersionMismatch` (412), `PolicyVersionMismatch` (409), `KeyEncryptionUnavailable` (503 with `Retry-After`), `CustomerKeyUnavailable` (424), `CustomerKeyInvalid`, `ByokNotConfigured` (409), `MtlsRequired` and `FederationRequired` (403), `InvalidSecretDelivery` (400), `SecretDeliveryKindNotAvailable` (409), `ActorRestricted` (403), `StepUpRequired` (401 with `Details.MaxAge` and `WWW-Authenticate`; the outcome of a secret key in a restore or purge), `HttpsRequired` (400), `ImportInvalid` (400 with the failing items in `Details`), `SecretValueMissing`, `NotSupportedForProtection`, `ReprotectNotPossible`, `InvalidClientEncryptedValue`, `UnknownRecipient`, `RecipientExists`, `RecipientNotFound`, `RecipientInvalid`, `InvalidSecretReference`, `BodyTooLarge` (413 for a body larger than its route reads: 512 KiB for a write, 28 MiB for an import, 64 KiB for a bulk request or a new recipient, 8 KiB for the other bodies), and `AccessDenied` for missing secret rights.
 
 ## API
 
@@ -312,16 +345,16 @@ Base `K` = `v1/{organization}/{project}/{view}/key-values`.
 | Method | Route | Query | Body → response | Errors |
 | --- | --- | --- | --- | --- |
 | `GET` | `K` | `keyPrefix`, `protection` (repeatable or comma-separated), `state` (`Active`, `Deleted`, `All`), `includeValues`, `continuationToken` | → `KeyValuesResponse`, ordered by key, up to 1,000 per page | 400 |
-| `GET` | `K/{key}` | `reveal`, `includeDeleted` | → `KeyValue`; a secret's value only with `reveal=true` and secret rights | 403, 404, 424, 503 |
+| `GET` | `K/{key}` | `reveal`, `includeDeleted` | → `KeyValue`; a secret's value only with `reveal=true` and secret rights | 403, 404, 409, 424, 503 |
 | `PUT` | `K/{key}` | | `KeyValueWrite` → `KeyValue` without a secret value | 400, 403, 409, 412, 413, 424, 501, 503 |
 | `DELETE` | `K/{key}` | `permanent` (Administrator), `expectedVersion` | → `204` | 403, 404, 409, 412 |
 | `POST` | `K/restore` | | `KeyValueBulkRequest` → `KeyValueBulkResult` | 400, 403, 413 |
 | `POST` | `K/purge` | | `KeyValueBulkRequest` → `KeyValueBulkResult` (Administrator) | 400, 403, 413 |
 | `POST` | `K/protect` | | `KeyValueBulkRequest` with `Protection` → `KeyValueBulkResult` | 400, 403, 409, 413, 424, 501, 503 |
 | `GET` | `K/{key}/versions` | | → `KeyValueVersion[]`, oldest first | 404 |
-| `GET` | `K/{key}/versions/{version}` | `reveal` | → `KeyValue` | 403, 404, 424, 503 |
-| `GET` | `K/{key}/versions/{version}/diff`, `…/diff/{versionFrom}` | `format=unified` | → `DiffResult`, or `text/plain`; version 0 is the empty text | 400, 403, 404, 424 |
-| `POST` | `K/export` | | `KeyValueExportRequest` (`KeyPrefix`, `Protections`, `IncludeSecrets`; an empty body or `null` exports the whole view, secrets without their values) → `KeyValueDocument` | 400, 403, 413, 424, 503 |
+| `GET` | `K/{key}/versions/{version}` | `reveal` | → `KeyValue` | 403, 404, 409, 424, 503 |
+| `GET` | `K/{key}/versions/{version}/diff`, `…/diff/{versionFrom}` | `format=unified` | → `DiffResult`, or `text/plain`; version 0 is the empty text | 400, 403, 404, 409, 424 |
+| `POST` | `K/export` | | `KeyValueExportRequest` (`KeyPrefix`, `Protections`, `IncludeSecrets`; an empty body or `null` exports the whole view, secrets without their values) → `KeyValueDocument` | 400, 403, 409, 413, 424, 503 |
 | `POST` | `K/import` | `mode` (`Merge`, `Replace`), `dryRun`, `keyPrefix` | `KeyValueDocument` → `KeyValueImportResult` | 400, 403, 409, 413, 424, 501, 503 |
 
 ### Policy, recipients, audit and usage of a project
@@ -496,7 +529,7 @@ The API speaks one format; clients convert `.env` and flat JSON to it.
 
 An export lists the active keys, filtered by prefix and levels, ordered by key. Secret values are included only with `IncludeSecrets`, which needs `CanReadSecrets`; otherwise a secret item has no `Value`. Such an item imports as "leave the existing secret alone", and fails with `SecretValueMissing` for a key that does not exist.
 
-An import of up to 1,000 items first validates everything (keys, sizes, duplicates, allowed levels, and with `Replace` the prefix) and plans every item against the current state, deleted keys included. Any error returns `400 ImportInvalid` with the failing items, and nothing is written. The plan gives each item `Create`, `Update`, `Unchanged` or, in `Replace` mode, `Delete` for the active keys under the prefix that the document does not list. `DryRun` returns the plan. The writes go in atomic batches of 50 keys; a batch that another writer disturbed falls back to single writes. An import is idempotent: a second run of the same document changes nothing, and a run after a partial failure writes the rest. A caller who may write secrets but not read them (a person through an actor under `NoSecretReveal`) gets `Update` for every secret with a value, because the plan never compares a secret for such a caller. The keys a `Replace` deleted come back with one restore by prefix.
+An import of up to 1,000 items first validates everything (keys, sizes, duplicates, whether the [deployment offers](#levels-a-deployment-turns-off) the level, the [plan](#levels-and-the-plan) includes it and the project allows it, and with `Replace` the prefix) and plans every item against the current state, deleted keys included. Any error returns `400 ImportInvalid` with the failing items, and nothing is written. The plan gives each item `Create`, `Update`, `Unchanged` or, in `Replace` mode, `Delete` for the active keys under the prefix that the document does not list. `DryRun` returns the plan. The writes go in atomic batches of 50 keys; a batch that another writer disturbed falls back to single writes. An import is idempotent: a second run of the same document changes nothing, and a run after a partial failure writes the rest. A caller who may write secrets but not read them (a person through an actor under `NoSecretReveal`) gets `Update` for every secret with a value, because the plan never compares a secret for such a caller. The keys a `Replace` deleted come back with one restore by prefix.
 
 DbCreator seeds the `key-values.json` of a [data set](data-sets.md#key-valuesjson) with this import, as the `System` caller: a dry run plans the pairs, and only the missing ones are written, so a seed never changes an existing pair or restores a deleted one.
 
@@ -524,6 +557,7 @@ The native store is the **default binding source** of resolved configurations, a
 - A missing or deleted key declines too. When a key declines at the top level, the string stays as stored, like any unresolved binding; inside an interpolation, a math expression or an argument of a function the read fails with a binding error (`422`).
 - Each key is looked up once per resolved read, and a changed pair takes effect on the next read. No value is cached across reads. A resolve records the `_etag` of every pair it reads, or `absent`, and a conditional read (`If-None-Match`) of the tag revalidates those versions in one ReadMany instead of looking the keys up: a changed, deleted, restored or re-protected pair makes it resolve again ([conditional reads](inheritance.md#conditional-reads)).
 - A vault that keeps throttling fails the read with `503`; a secret is never silently left unbound.
+- A secret of a level that the deployment [turned off](#levels-a-deployment-turns-off) fails the read with `409 FeatureNotOffered`, for the same reason.
 
 A vault entry of `AzureKeyVaults` named `default`, `public` or `secret` is still a vault, but no longer a raw binding source. Give such a vault another name to read it by its native secret names, for example `@(db.password, shared)`.
 
