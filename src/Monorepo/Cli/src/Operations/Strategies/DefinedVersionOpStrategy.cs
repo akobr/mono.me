@@ -47,7 +47,8 @@ namespace _42.Monorepo.Cli.Operations.Strategies
                 // A file that inherits can leave the version to a parent.
                 if (rootElement.TryGetProperty(Constants.VERSION_PROPERTY_NAME, out var versionElement))
                 {
-                    versionString = versionElement.GetString();
+                    // Not GetString, which throws for a version without quotes: 1.0
+                    versionString = versionElement.ToString();
                 }
             }
             catch (JsonException exception)

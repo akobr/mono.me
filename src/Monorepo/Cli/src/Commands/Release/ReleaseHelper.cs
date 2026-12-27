@@ -53,16 +53,16 @@ namespace _42.Monorepo.Cli.Commands.Release
             }
 
             var rootObject = versionNode.AsObject();
-            var versionProperty = rootObject["version"];
 
-            if (versionProperty is null)
+            // Nothing to write: a file that is written again loses its comments.
+            if (rootObject[Constants.VERSION_PROPERTY_NAME] is JsonValue currentVersion
+                && currentVersion.TryGetValue(out string? currentText)
+                && currentText == version)
             {
-                rootObject.Add("version", version);
+                return true;
             }
-            else
-            {
-                rootObject["version"] = version;
-            }
+
+            rootObject[Constants.VERSION_PROPERTY_NAME] = version;
 
             using (var versionFileStream = fileSystem.FileStream.New(versionFilePath, FileMode.Create, FileAccess.Write))
             {

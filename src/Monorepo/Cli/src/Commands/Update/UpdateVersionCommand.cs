@@ -172,13 +172,19 @@ namespace _42.Monorepo.Cli.Commands.Update
                 return ExitCodes.WARNING_NO_WORK_NEEDED;
             }
 
-            var currentVersion = await Context.Item.TryGetDefinedVersionAsync();
+            var currentText = ReleaseHelper.ReadVersionText(versionFileFullPath, _fileSystem);
+
+            if (string.IsNullOrEmpty(currentText))
+            {
+                currentText = (await Context.Item.TryGetDefinedVersionAsync())?.Template ?? "unknown";
+            }
+
             var versionFileRepoPath = versionFileFullPath.GetRelativePath(Context.Repository.Record.Path);
 
             Console.WriteImportant(
                 "New version will be ",
                 newVersion.Template.ThemedHighlight(Console.Theme),
-                $" (currently {currentVersion?.Template ?? "unknown"})".ThemedLowlight(Console.Theme));
+                $" (currently {currentText})".ThemedLowlight(Console.Theme));
             Console.WriteLine();
 
             if (Console.Confirm($"Do you want to update '{versionFileRepoPath}' version file"))
