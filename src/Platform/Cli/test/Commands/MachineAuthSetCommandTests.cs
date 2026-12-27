@@ -163,6 +163,70 @@ public class MachineAuthSetCommandTests
         Line("Default kind:").ShouldEndWith(" none");
     }
 
+    // The API keeps the kinds that the deployment turned off, so the project has them again when it turns them on.
+    [Fact]
+    public async Task KindsTheDeploymentTurnedOff_AreNamed()
+    {
+        _accessApi.Setup(api => api.GetMachineAuthenticationAsync("org1.proj1")).ReturnsAsync(new MachineAuthenticationPolicy
+        {
+            EnabledCredentialKinds = [MachineCredentialKind.ApiKey],
+            CredentialKind = MachineAuthenticationPolicyCredentialKind.ApiKey,
+            TurnedOffCredentialKinds = [TurnedOffCredentialKinds.Certificate, TurnedOffCredentialKinds.ClientCredentials],
+        });
+
+        (await Execute(null)).ShouldBe(ExitCodes.SUCCESS);
+
+        _console.Lines.ShouldBe([
+            "! Machine authentication policy of org1.proj1:",
+            "  Enabled kinds:        ApiKey",
+            "  Default kind:         ApiKey",
+            "  Turned off:           Certificate, ClientCredentials (not offered by this deployment now, kept by the project)",
+        ]);
+        _accessApi.Verify(api => api.GetOrganizationFeaturesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Shown by the read and after a change: the enabled kinds alone, with until when their machines work.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task KindsThatLeftThePlan_SayUntilWhenTheirMachinesWork(bool sets)
+    {
+        var future = new DateTimeOffset(2100, 2, 25, 0, 0, 0, TimeSpan.Zero);
+        var past = new DateTimeOffset(2026, 2, 25, 0, 0, 0, TimeSpan.Zero);
+        SetupPolicy(MachineCredentialKind.ApiKey, MachineCredentialKind.Certificate, MachineCredentialKind.Federated);
+        _accessApi.Setup(api => api.GetOrganizationFeaturesAsync("org1.proj1", It.IsAny<CancellationToken>())).ReturnsAsync(new OrganizationFeatures
+        {
+            MachineCredentialKinds =
+            [
+                new FeatureState { Name = "ApiKey", State = "Available" },
+                new FeatureState { Name = "Certificate", State = "NotInPlan", WorksUntil = past },
+                new FeatureState { Name = "CertificateAndApiKey", State = "NotInPlan", WorksUntil = past },
+                new FeatureState { Name = "Federated", State = "NotInPlan", WorksUntil = future },
+            ],
+        });
+
+        (await Execute(sets ? ["api-key", "certificate", "federated"] : null)).ShouldBe(ExitCodes.SUCCESS);
+
+        _console.Lines.TakeLast(2).ShouldBe([
+            $"  Not in the plan:      Certificate (existing machines worked until {past.ToLocalTime():yyyy-MM-dd HH:mm})",
+            $"  Not in the plan:      Federated (existing machines work until {future.ToLocalTime():yyyy-MM-dd HH:mm})",
+        ]);
+    }
+
+    [Theory]
+    [InlineData(typeof(ApiException))]
+    [InlineData(typeof(HttpRequestException))]
+    [InlineData(typeof(TaskCanceledException))]
+    public async Task FeaturesThatCannotBeRead_LeaveThePolicyAsItIs(Type failure)
+    {
+        SetupPolicy(MachineCredentialKind.Federated);
+        _accessApi.Setup(api => api.GetOrganizationFeaturesAsync("org1.proj1", It.IsAny<CancellationToken>())).ThrowsAsync(Failure(failure));
+
+        (await Execute(null)).ShouldBe(ExitCodes.SUCCESS);
+
+        _console.Lines[^1].ShouldBe("  Default kind:         ApiKey");
+    }
+
     // Turning off the last kind of the machines that get secrets never opens the secrets: they stay closed, and the
     // command says so and how to open them.
     [Fact]
@@ -240,6 +304,15 @@ public class MachineAuthSetCommandTests
         return type == typeof(ApiException) ? KeyValueTestContext.Error(HttpStatusCode.Unauthorized, "No access.", null)
             : type == typeof(AuthenticationException) ? new AuthenticationException(AuthenticationFailureReason.ServiceError, "The sign-in could not be renewed.")
             : (Exception)Activator.CreateInstance(type)!;
+    }
+
+    private void SetupPolicy(params MachineCredentialKind[] kinds)
+    {
+        _accessApi.Setup(api => api.GetMachineAuthenticationAsync("org1.proj1")).ReturnsAsync(new MachineAuthenticationPolicy
+        {
+            EnabledCredentialKinds = kinds,
+            CredentialKind = MachineAuthenticationPolicyCredentialKind.ApiKey,
+        });
     }
 
     private void SetupKeyValuePolicy(SecretDeliveryOptionAvailability certificate, params SecretDeliveryKinds[] kinds)

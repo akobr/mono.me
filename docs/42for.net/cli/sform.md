@@ -36,6 +36,30 @@ Every other command uses the stored session and refreshes it silently. `sform ac
 
 On the hosted 2S Platform (`general.baseUrl` is `https://api.2s.42for.net/api`), the message about an account that is not registered goes on with the other way to create it: the onboarding of the admin UI at `https://app.2s.42for.net`, which also offers the [exhibition](../platform/live-demo.md); then `sform account set` picks the default project. Every platform follows it with the address of this documentation, and on the hosted platform a QR code of the admin UI for your phone ends it.
 
+**Another project or organization.** `sform account points create` creates a project in a terminal and makes it your default project. It lists the organizations of your account and **Create new**, which asks for the name of the new organization and then "Is your organization personal or commercial?". The answers are "Commercial (for a company, a sole trader, or my employer)" and "Personal (for myself, outside any business)"; no answer is preselected. If you signed up as a private person, `sform` doesn't ask: the organization is personal, and for a commercial one you first [switch to business](../platform/admin-ui.md#the-agreements) on the account page of the admin UI. An account has at most one personal organization. The refusal of a second one names the one you have (`PersonalOrganizationExists`). A project in an existing organization takes the type of that organization. `sform account register` doesn't ask for the type either: a private person gets a personal organization, everybody else a commercial one.
+
+**What an organization can use.** A platform can turn a feature off, and the plan of an organization can leave it out. `sform account points get -p acme`, or with one of its projects (`-p acme.web`), needs the Administrator role there. It lists the members, then the type and the plan of the organization, and each kind of machines, level of secrets and other feature that it can't use or has from an add-on:
+
+``` text
+# Access point acme
+ - 4f8b2c71 [Owner]
+
+# Organization acme
+  Type: Commercial
+  Plan: Business, until 2027-12-31 01:00
+  Not available:
+   - Machine kind ClientCredentials: not offered by this deployment
+   - Machine kind Federated: not in the plan; existing machines work until 2027-02-25 01:00
+   - Secret level Byok: not in the plan, but an add-on can include it; existing secrets go on
+  From an add-on:
+   - Secret level Hsm, until 2027-03-01 01:00
+```
+
+- "Features: all available" stands in place of the list when nothing is missing.
+- A platform without plans shows no plan. When the platform can't read the plan at the moment, `sform` says so, and whether the last known plan decides.
+- Dates are in the local time of your computer.
+- An older platform doesn't answer the plan and the features: `sform` then lists the members as before.
+
 **Next steps.** `sform account` (and `sform login`) ends with where to go next whenever it shows your account: after a new sign-in, and when you are already logged in, also without a default project, which still ends with `43`. So does `sform account register` after it created the account. On the hosted platform, these are the admin UI (`https://app.2s.42for.net`), the exhibition (`https://exhibition.2s.42for.net`, the live demo) and the documentation (`https://42for.net/platform/documentation/`). On any other platform, such as one you host yourself or a local API, it is the documentation alone, as `sform` does not know where its admin UI is.
 
 These help links fit the hosted platform. `general.showHelpLinks` in `app.config.json`, next to `general.baseUrl` in the folder of the installed tool, turns them off with `false`: then `sform account` and `sform account register` print neither the next steps nor the onboarding of the admin UI, its QR code or the address of this documentation, and an account that is not registered gets only the sentence that says so. `SFORM_general__showHelpLinks=false` does the same for a run, or for every run when it is in your profile. The QR code of the sign-in page is no help link: `SFORM_QR_CODE` turns it off.
@@ -304,6 +328,8 @@ sform account machine create -r --scope secrets-read -a exe.northwind.invoicing.
 **Which machines get secrets.** An Administrator can limit the secrets of a project to some kinds of machines, in the admin UI (**Settings → Secrets → Only these machines get secrets**) or with `sform story kv policy set --secrets-for`: `federated` for federated machines, `certificate` for machines with a certificate, both (`certificate,federated`), or `any` for every machine whose scopes allow it, the default. The setting holds for reading and writing secrets, and for every machine of the project, not only the machine of the job. People are never affected. `sform story kv policy` prints it. The command refuses to add a kind that the project does not enable or the platform does not offer. A platform from before this setting stores no limit in a project without a stored policy; the command says so and fails. When the last kind the setting names is turned off, the secrets stay closed until an Administrator changes the setting. The older option `--require-mtls true|false` stays for scripts and cannot be used together with `--secrets-for`.
 
 Without `Secrets.Read`, or with a machine the project leaves out, the export stops with exit code `2` on the withheld secrets, or on the expressions of the bindings that were not resolved; `--allow-unresolved` exports such expressions as they are.
+
+**Which kinds of machines work.** `sform account machine machine-auth` prints the kinds the project enabled. Two lines appear only when something else decides. `Turned off` names the kinds that the platform doesn't offer now: the project keeps them, whether `-k` names them or not, and has them again when the platform turns them on. `Not in the plan` names an enabled kind that the plan of the organization no longer includes, with until when its machines work. After that, the API refuses them with `403` and `FeatureNotInPlan`, and `sform` prints why. New machines of such a kind are refused at once.
 
 **Set up a certificate machine.** This works only where your deployment offers certificates: its API sits behind a front end that forwards them. `sform account machine create` without `-k` creates the default kind of the project, which is an API key unless an Administrator changed it. So a certificate machine takes `-k certificate`, and an Administrator enables the kind for the project first: `sform account machine machine-auth` prints the policy, and with `-k` it sets the whole policy, so name the kinds it printed, the default kind first, add `-k certificate`, and add `-l` when the project has a certificate lifetime of its own. A user with the `ContributorWithSecrets` role then creates the machine, with a [recent sign-in](#sign-in). `machine create` prints the password of the certificate once. The repository keeps the password as the secret `STORYTELLER_CERTIFICATE_PASSWORD`, and the file, in base64 on one line, as `STORYTELLER_CERTIFICATE_BASE64`:
 
@@ -681,16 +707,21 @@ A program that runs `sform account` and confirms the code itself, such as an aut
 
 Every command ends with one of these codes. A refusal or a failure of the API is never a crash: `sform` prints the server's message and, when the response has one, its error code (`Error code: AccessDenied`), and ends with the code of the status. A refusal without a message of the server prints "You are not authorized to execute the command or you don't have access to requested resources.", any other status without one "The request failed with N Status.". `story export` and `story import` print the message of a refused start or download without the error code.
 
+A feature that you can't use here has one of two codes, and `sform` adds a line on what helps, whatever the command:
+
+- `FeatureNotOffered`: this platform doesn't offer it now. Its operator decides that, not your project.
+- `FeatureNotInPlan`: the plan of your organization doesn't include it. An Administrator sees the plan with [`sform account points get`](#sign-in). Every plan includes machines with an API key and secrets of the level `Standard`.
+
 | Exit code | When |
 |---|---|
 | `0` | Success |
 | `-1` | The command line does not parse: an unknown command or option, or an option without its value. Shells on Linux and macOS show `255` |
-| `2` | Wrong input: a value `sform` refuses before any call, a missing file or a file that is not a JSON object, a key, configuration or version that does not exist, or a request the API rejects (`400`, `404`, `409`, `412`, `413`, `422` and the other `4xx`), for example a key it cannot parse (`InvalidKey`), a certificate renewal before its window (`NotInRenewalWindow`) or the revoke of a role lower than the member's (`ElevatedRole`), `sform account register` when the agreements changed while it asked (see [Sign in](#sign-in)), and a deleted organization, project or view (`OrganizationDeleted`, `ProjectDeleted`, `ViewDeleted`), for which `sform` prints the command that restores it. Also a `501` or `505`, which no retry changes: a deployment without the feature, such as `story kv policy byok-setup` without a customer-managed key provider (`ProtectionNotConfigured`) |
+| `2` | Wrong input: a value `sform` refuses before any call, a missing file or a file that is not a JSON object, a key, configuration or version that does not exist, or a request the API rejects (`400`, `404`, `409`, `412`, `413`, `422` and the other `4xx`), for example a key it cannot parse (`InvalidKey`), a certificate renewal before its window (`NotInRenewalWindow`), the revoke of a role lower than the member's (`ElevatedRole`) or a feature that the platform doesn't offer or the plan doesn't include (`FeatureNotOffered`, `FeatureNotInPlan`), `sform account register` when the agreements changed while it asked (see [Sign in](#sign-in)), and a deleted organization, project or view (`OrganizationDeleted`, `ProjectDeleted`, `ViewDeleted`), for which `sform` prints the command that restores it. Also a `501` or `505`, which no retry changes: a deployment without the feature, such as `story kv policy byok-setup` without a customer-managed key provider (`ProtectionNotConfigured`) |
 | `3` | The service failed or could not be reached: a `5xx` but `501` and `505`, a `408` or `429`, a refused connection, a name that does not resolve, or a timeout. A retry may help. Also a purge that failed while `--wait` waited for it; the server tries it again |
 | `40` | The command stopped before it finished: you declined a confirmation (also a no to the age in `sform account register`) or typed another key, a job of `story export` or `story import` outlasted the wait and continues on the server, or the purge of `--wait` outlasted `--timeout`, starts after it, or was undone by a restore |
 | `42` | Nothing to do: no changes, or nothing to import or delete; `account points purge` of a target purged already |
 | `43` | The command needs a terminal or a confirmation, see [Run without a terminal](#run-without-a-terminal); or your account is not registered yet (`account`, `account set` and the `account points` commands), run `sform account register` |
-| `44` | Not authorized: the sign-in failed or was declined, or the API refused the request (`401`, `403`), also for a sign-in that is not recent enough (`StepUpRequired`, see [Sign in](#sign-in)) |
+| `44` | Not authorized: the sign-in failed or was declined, or the API refused the request (`401`, `403`), also for a sign-in that is not recent enough (`StepUpRequired`, see [Sign in](#sign-in)), and for a machine of a kind that the plan no longer includes (`FeatureNotInPlan`) |
 | `45` | A partial result, for example a bulk operation that skipped some keys |
 | `1` | A crash of the tool, with the log file named in the output; a job of `story export` or `story import` that failed on the server, with its error; or an editor of an `edit` command (or of `config patch` without `-i`) that exited with a non-zero code |
 

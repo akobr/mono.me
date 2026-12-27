@@ -123,6 +123,39 @@ public sealed class ProgramProcessTests : IDisposable
         File.Exists(Path.Combine(_home, "telemetry.json")).ShouldBeTrue();
     }
 
+    // A machine of a kind that left the plan of its organization: its credential is right, so sform prints why it was
+    // refused and who sees the plan, not the note about the credentials.
+    [Fact]
+    public async Task AMachineWhoseKindLeftThePlan_SeesWhy()
+    {
+        const string message = "The plan of the organization 'org1' doesn't include federated machines (FederatedMachines) any more.";
+
+        var result = await RunRefusedAsync(["story", "config", "exe.shop.billing.prod", "--resolved", "-p", "org1.proj1"], HttpStatusCode.Forbidden, message, "FeatureNotInPlan");
+
+        result.ExitCode.ShouldBe(ExitCodes.WARNING_UNAUTHORIZED_ACCESS, result.ToString());
+        result.Lines.Where(line => line.Length > 0).ShouldBe([
+            $"! {message}",
+            "  Error code: FeatureNotInPlan",
+            "  An Administrator sees the plan with 'sform account points get'. Every plan includes machines with an API key and secrets of the level Standard.",
+        ]);
+    }
+
+    // What the command leaves to Program, as account points create does.
+    [Fact]
+    public async Task AFeatureThatIsNotOffered_SaysWhoDecides()
+    {
+        const string message = "This deployment doesn't offer federated machines (Federated).";
+
+        var result = await RunRefusedAsync(["account", "machine", "machine-auth", "-p", "org1.proj1"], HttpStatusCode.Conflict, message, "FeatureNotOffered");
+
+        result.ExitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT, result.ToString());
+        result.Lines.Where(line => line.Length > 0).ShouldBe([
+            $"! {message}",
+            "  Error code: FeatureNotOffered",
+            "  The operator of the platform decides this, not your project. An Administrator sees what is offered with 'sform account points get'.",
+        ]);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_home))
@@ -144,7 +177,7 @@ public sealed class ProgramProcessTests : IDisposable
     }
 
     // Answers every request with the body until the listener stops.
-    private static async Task ServeAsync(HttpListener listener, ConcurrentQueue<(string Path, string? Key, string? Authorization)> requests, string body)
+    private static async Task ServeAsync(HttpListener listener, ConcurrentQueue<(string Path, string? Key, string? Authorization)> requests, string body, HttpStatusCode status = HttpStatusCode.OK)
     {
         while (true)
         {
@@ -160,6 +193,7 @@ public sealed class ProgramProcessTests : IDisposable
             }
 
             requests.Enqueue((context.Request.Url!.AbsolutePath, context.Request.Headers[ClientsContract.KeyHeader], context.Request.Headers["Authorization"]));
+            context.Response.StatusCode = (int)status;
             context.Response.ContentType = "application/json";
             context.Response.Close(Encoding.UTF8.GetBytes(body), willBlock: true);
         }
@@ -186,6 +220,22 @@ public sealed class ProgramProcessTests : IDisposable
         }
 
         return Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } hostPath ? hostPath : "dotnet";
+    }
+
+    // sform as machine m1 of an API that refuses every request.
+    private async Task<ProcessResult> RunRefusedAsync(IReadOnlyList<string> args, HttpStatusCode status, string message, string errorCode)
+    {
+        using var api = new HttpListener();
+        var baseUrl = $"http://localhost:{ClosedPort()}/api";
+        api.Prefixes.Add($"{baseUrl}/");
+        api.Start();
+        var server = ServeAsync(api, new ConcurrentQueue<(string Path, string? Key, string? Authorization)>(), $$"""{"Message":"{{message}}","ErrorCode":"{{errorCode}}"}""", status);
+
+        var result = await RunAsync(args, MachineVariables(baseUrl));
+
+        api.Stop();
+        await server;
+        return result;
     }
 
     private async Task<ProcessResult> RunAsync(IReadOnlyList<string> args, IReadOnlyDictionary<string, string>? variables = null)

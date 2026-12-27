@@ -58,7 +58,7 @@ public static class PlainOutputExtensions
             @this.WriteErrorLine(SecretDeliveryConsoleExtensions.RefusedHint);
         }
 
-        if (DeletionErrors.HintOf(exception, errorCode) is { } hint)
+        if ((DeletionErrors.HintOf(exception, errorCode) ?? FeatureRefusal.HintOf(errorCode)) is { } hint)
         {
             @this.WriteErrorLine(hint);
         }

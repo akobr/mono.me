@@ -22,7 +22,8 @@ public class MachineAuthSetCommand : BaseContextCommand
         Without options the machine authentication policy of the project is shown.
         With -k it is set as a whole: the enabled credential kinds (-k), the default
         kind (-d, else the first kind given) and the default certificate lifetime (-l,
-        else the deployment's default).
+        else the deployment's default). A kind that the deployment turned off stays in
+        the policy, whether -k names it or not.
 
         A user needs the Contributor role on the project to show the policy, and the
         Administrator role to set it. A machine cannot show or set it, whatever its
@@ -61,7 +62,7 @@ public class MachineAuthSetCommand : BaseContextCommand
 
         if (values.Count < 1 && DefaultKind is null && CertificateLifetimeDays is null)
         {
-            WritePolicy(accessPointKey, await _accessApi.GetMachineAuthenticationAsync(accessPointKey));
+            await WritePolicyAsync(accessPointKey, await _accessApi.GetMachineAuthenticationAsync(accessPointKey));
             return ExitCodes.SUCCESS;
         }
 
@@ -104,7 +105,7 @@ public class MachineAuthSetCommand : BaseContextCommand
         };
 
         var result = await _accessApi.SetMachineAuthenticationAsync(accessPointKey, policy);
-        WritePolicy(accessPointKey, result);
+        await WritePolicyAsync(accessPointKey, result);
 
         // The change stands, whatever comes of the read of the policy.
         if (await _keyValues.TryGetPolicyAsync(Context.OrganizationName, Context.ProjectName) is { } keyValuePolicy)
@@ -116,7 +117,7 @@ public class MachineAuthSetCommand : BaseContextCommand
         return ExitCodes.SUCCESS;
     }
 
-    private void WritePolicy(string accessPointKey, MachineAuthenticationPolicy policy)
+    private async Task WritePolicyAsync(string accessPointKey, MachineAuthenticationPolicy policy)
     {
         var enabledKinds = policy.EnabledCredentialKinds ?? [];
 
@@ -128,6 +129,24 @@ public class MachineAuthSetCommand : BaseContextCommand
         if (policy.CertificateLifetimeDays.HasValue)
         {
             Console.WriteLine($"  Certificate lifetime: {policy.CertificateLifetimeDays} days");
+        }
+
+        if (policy.TurnedOffCredentialKinds is { Count: > 0 } turnedOffKinds)
+        {
+            Console.WriteLine($"  Turned off:           {string.Join(", ", turnedOffKinds)} (not offered by this deployment now, kept by the project)");
+        }
+
+        // A plan decides only about federated machines and certificates, so most projects need no second read.
+        if (!enabledKinds.Any(kind => kind is not (MachineCredentialKind.ApiKey or MachineCredentialKind.ClientCredentials)))
+        {
+            return;
+        }
+
+        var features = await _accessApi.TryGetFeaturesAsync(accessPointKey);
+
+        foreach (var kind in features.DescribeKindsNotInPlan(enabledKinds.Select(kind => kind.ToString()), DateTimeOffset.UtcNow))
+        {
+            Console.WriteLine($"  Not in the plan:      {kind}");
         }
     }
 }

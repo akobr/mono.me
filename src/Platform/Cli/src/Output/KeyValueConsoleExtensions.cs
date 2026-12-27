@@ -122,6 +122,7 @@ public static class KeyValueConsoleExtensions
             @this.WriteLine(StepUpRefusal.Hint);
         }
 
+        @this.WriteFeatureHints(items.Select(item => item.ErrorCode));
         return ExitCodes.WARNING_PARTIAL_RESULT;
     }
 
@@ -150,6 +151,7 @@ public static class KeyValueConsoleExtensions
         var counts = items.GroupBy(item => item.Action).OrderBy(group => group.Key).Select(group => $"{group.Count()} {group.Key.ToString().ToLowerInvariant()}");
         @this.WriteLine();
         @this.WriteImportant((result.IsDryRun ? "Plan: " : "Imported: ") + string.Join(", ", counts) + ".");
+        @this.WriteFeatureHints(items.Select(item => item.ErrorCode));
 
         return result.IsComplete ? ExitCodes.SUCCESS : ExitCodes.WARNING_PARTIAL_RESULT;
     }
@@ -264,8 +266,8 @@ public static class KeyValueConsoleExtensions
             @this.WriteLine(SecretDeliveryConsoleExtensions.RefusedHint);
         }
 
-        // a deleted target, or a refused delete, restore or purge: what helps
-        if (DeletionErrors.HintOf(exception, errorCode) is { } hint)
+        // a deleted target, a refused delete, restore or purge, or a feature that can't be used: what helps
+        if ((DeletionErrors.HintOf(exception, errorCode) ?? FeatureRefusal.HintOf(errorCode)) is { } hint)
         {
             @this.WriteLine(hint);
         }
@@ -333,6 +335,15 @@ public static class KeyValueConsoleExtensions
         catch (Newtonsoft.Json.JsonException)
         {
             return (exception.Response.Length > 200 ? exception.Response[..200] : exception.Response, null);
+        }
+    }
+
+    // Once per code, however many keys it refused: the message of each key names the level.
+    private static void WriteFeatureHints(this IExtendedConsole @this, IEnumerable<string?> errorCodes)
+    {
+        foreach (var hint in errorCodes.Select(FeatureRefusal.HintOf).OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            @this.WriteLine(hint);
         }
     }
 
