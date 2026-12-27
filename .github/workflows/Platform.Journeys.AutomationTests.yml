@@ -265,6 +265,9 @@ jobs:
         env:
           AzureKeyVaults__default: https://localhost:8443
           KeyValues__Protection__Emulator: 'true'
+          # The start of the Functions host in the API's log, which host.json leaves out.
+          AzureFunctionsJobHost__logging__logLevel__Host: Information
+          AzureFunctionsJobHost__logging__logLevel__Microsoft: Information
         run: |
           api_log="$RUNNER_TEMP/api.log"
           ui_log="$RUNNER_TEMP/admin-ui.log"

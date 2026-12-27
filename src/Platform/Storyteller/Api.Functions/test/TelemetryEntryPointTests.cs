@@ -44,7 +44,7 @@ public class TelemetryEntryPointTests
     [InlineData("Logging:LogLevel:Microsoft.AspNetCore", "Information", "Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Information, true)]
     [InlineData("Logging:LogLevel:Microsoft:AspNetCore", "Information", "Azure.Core", LogLevel.Information, false)]
     [InlineData("Logging:LogLevel:Default", "Information", "Azure.Core", LogLevel.Information, true)]
-    [InlineData("Logging:LogLevel:default", "error", "Azure.Core", LogLevel.Warning, false)]
+    [InlineData("Logging:LogLevel:default", " error ", "Azure.Core", LogLevel.Warning, false)]
     [InlineData("Logging:LogLevel:Default", "Error", PlatformCategory, LogLevel.Information, true)]
     [InlineData("Logging:LogLevel:_42", "Debug", PlatformCategory, LogLevel.Debug, true)]
     [InlineData("Logging:LogLevel:_42", "Warning", PlatformCategory, LogLevel.Information, false)]
@@ -58,6 +58,8 @@ public class TelemetryEntryPointTests
     [Theory]
     [InlineData("Warn")]
     [InlineData("42")]
+    [InlineData("2")]
+    [InlineData("Debug,Information")]
     public async Task AddTelemetry_AnInvalidLevel_IsIgnoredWithAWarning(string value)
     {
         var channel = new RecordingChannel();
@@ -115,6 +117,7 @@ public class TelemetryEntryPointTests
         samplers[0].IncludedTypes.ShouldBe("Dependency");
         samplers[0].MaxTelemetryItemsPerSecond.ShouldBe(1);
         samplers[0].SamplingPercentageDecreaseTimeout.ShouldBe(TimeSpan.FromSeconds(30));
+        samplers[0].SamplingPercentageIncreaseTimeout.ShouldBe(TimeSpan.FromMinutes(1));
         samplers[1].ExcludedTypes.ShouldBe("Dependency");
         samplers[1].IncludedTypes.ShouldBeNullOrEmpty();
         samplers[1].MaxTelemetryItemsPerSecond.ShouldBe(5);
@@ -153,6 +156,9 @@ public class TelemetryEntryPointTests
                     ["Function"] = "Warning",
                     ["Host"] = "Warning",
                     ["Microsoft"] = "Warning",
+
+                    // What the worker writes to its console: the stack trace of a crash, which nothing else reports.
+                    ["Host.Function.Console"] = "Information",
                     ["Host.Results"] = "Information",
                     ["Host.Aggregator"] = "Information",
                 },
