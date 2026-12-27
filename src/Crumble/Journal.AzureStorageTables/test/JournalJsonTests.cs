@@ -101,7 +101,7 @@ public partial class JournalJsonTests
     [Fact]
     public void Nothing_and_zero_are_never_left_out()
     {
-        var value = new Defaults { Name = null, Count = 0, Text = null };
+        var value = new Defaults { Name = null, Count = 0, Limit = null, Rate = default, Text = null };
 
         foreach (var isWithContext in new[] { false, true })
         {
@@ -117,8 +117,8 @@ public partial class JournalJsonTests
             var options = JournalJson.CreateReadOptions(settings.SerializerOptions);
             var read = json.Deserialize<Defaults>(options)!;
 
-            json.GetRawText().ShouldBe("""{"name":null,"count":0,"text":null}""");
-            (read.Name, read.Count, read.Text).ShouldBe((null, 0, null));
+            json.GetRawText().ShouldBe("""{"name":null,"count":0,"limit":null,"rate":{"percent":0},"text":null}""");
+            (read.Name, read.Count, read.Limit, read.Rate.Percent, read.Text).ShouldBe((null, 0, null, 0, null));
             JournalJson.IsComplete(json, read, options).ShouldBeTrue();
         }
     }
@@ -248,6 +248,15 @@ public partial class JournalJsonTests
 
     private string Write(object value) => JsonSerializer.Serialize(value, value.GetType(), _options);
 
+    internal struct Rate
+    {
+        public Rate()
+        {
+        }
+
+        public int Percent { get; set; } = 100;
+    }
+
     internal class Shape
     {
         public string Name { get; } = "shape";
@@ -260,6 +269,12 @@ public partial class JournalJsonTests
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Count { get; set; } = 3;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int? Limit { get; set; } = 5;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public Rate Rate { get; set; } = new();
 
         public string? Text { get; set; } = "none";
     }

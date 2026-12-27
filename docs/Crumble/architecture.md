@@ -657,7 +657,7 @@ builder.Services.AddCrumble().AddCrumbs().AddTableJournal(static settings =>
 
 **The host creates the table and the container** when it starts, before its silo runs a crumb. When this fails, it is a warning in the log, and the host starts all the same, after 30 seconds at most. Then it is tried again every 30 seconds for 15 minutes. A wrong setting, or the full store mode without a `BlobServiceClient`, does stop the host.
 
-**The rights.** The application writes rows and blobs (`Storage Table Data Contributor`, `Storage Blob Data Contributor`). Without the right to create a table or a container, create both yourself. The warnings at the start and after 15 minutes then stay and mean nothing.
+**The rights.** The application writes rows and blobs (`Storage Table Data Contributor`, `Storage Blob Data Contributor`). Without the right to create a table or a container, create both yourself, the container without public access. The journal does not change a container that is already there. The warnings at the start and after 15 minutes then stay and mean nothing.
 
 ### What a row has
 
@@ -691,12 +691,12 @@ The path of a blob is in the row also without the full store mode, so keep perso
 
 - **The input is taken before the middleware and the crumb run**, because both can change it.
 - **A failed run has no output**, also when a middleware failed after the crumb had one.
-- **A payload never costs the record of its run.** Whatever happens to it, the row is written.
+- **A payload that fails never costs the record of its run.** Only making its JSON has no limit of time: a property that never returns holds the crumb.
 - **To find runs in a tool** such as the Azure Storage Explorer, filter by the day and then by the crumb or the event: `PartitionKey eq '2026-12-27' and EventId eq 'orders/5f1c…'`.
 
 ### Reading a run, and starting it again
 
-`TablesJournalReader` finds a run by its id, or lists the runs of a day. `AddTableJournal()` registers it. A host that only reads calls `AddTableJournalReader()` instead, which creates and records nothing.
+`TablesJournalReader` finds a run by its id, or lists the runs of a day. `AddTableJournal()` registers it. A host that only reads calls `AddTableJournalReader()` instead, which creates and records nothing. It needs the `TableServiceClient`, and the `BlobServiceClient` to read inputs and outputs, but not `IsFullStoreEnabled`.
 
 ```csharp
 var run = await journal.FindRunAsync(id) ?? throw new KeyNotFoundException($"The run {id} is not in the journal.");
@@ -706,7 +706,7 @@ var input = await journal.ReadInputAsync<Order>(run);
 - `FindRunAsync` returns `null` when there is no record of the id: the run has not started yet, its beginning was not recorded, or the id is of something else. An id that is not a GUID of version 7 is an `ArgumentException`.
 - Reading an input or an output is an `InvalidOperationException` when it is not there: for any state but `Stored` and `None`, for a blob that was deleted, and for the output of a run that has not completed. With `None` it is the default of the type.
 - **Ask for the type that the run had**, which is in `run.Input.Type`. The one that the crumb declares can be a base class. Reading that is no error when the derived class adds nothing, but you get another object.
-- It is also an `InvalidOperationException` when the document does not fit the type, and when a part of it would be lost or different. `ReadInputAsync<JsonElement?>` gives any document as it is.
+- It is also an `InvalidOperationException` when the document does not fit the type, and when a part of it would be lost or different. The order of a set, or of a list that its own type sorts, is not a difference. `ReadInputAsync<JsonElement?>` gives any document as it is.
 
 A part would be lost or different in these cases:
 

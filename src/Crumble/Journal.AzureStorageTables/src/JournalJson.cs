@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -109,7 +110,10 @@ internal static class JournalJson
             if (isLeftOut == true && property.ShouldSerialize is { } shouldSerialize)
             {
                 // the application can have a condition of its own there, for example to keep a secret out
-                var zero = property.PropertyType.IsValueType ? Activator.CreateInstance(property.PropertyType) : null;
+                var type = property.PropertyType;
+
+                // not a new one: a struct can have a constructor that gives it other values
+                var zero = type.IsValueType && Nullable.GetUnderlyingType(type) is null ? RuntimeHelpers.GetUninitializedObject(type) : null;
                 property.ShouldSerialize = (owner, value) => Equals(value, zero) || shouldSerialize(owner, value);
             }
         }
