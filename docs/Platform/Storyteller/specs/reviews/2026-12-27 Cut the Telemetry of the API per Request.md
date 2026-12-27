@@ -48,7 +48,7 @@ As planned. `func start` with the new `host.json` was checked with and without t
 
 ### 8. Tests
 
-`Api.Functions/test/TelemetryEntryPointTests.cs`: 34 tests on the registration of `Program.cs` with a recording channel, so they check what is sent, not only the rules.
+`Api.Functions/test/TelemetryEntryPointTests.cs`: 38 tests on the registration of `Program.cs` with a recording channel, so they check what is sent, not only the rules.
 
 ### 9. Measurement
 
@@ -70,11 +70,25 @@ Three independent reviews (code, lost telemetry, documentation) found defects, w
 4. **The journeys workflow** prints the API's log when the start fails, and that log had lost the host's start. The step sets `Host` and `Microsoft` to Information.
 5. **The documentation**: the cap holds fewer requests when they are spread over the day; the local console never shows ASP.NET Core's request lines; the settings for the host's drain and stop were missing; the check of `KeyValueProtectionTimer` did not see a failed maintenance; the cap's day begins at 10:00 UTC; switching on the Cosmos DB logs also switches the Defender plans on again.
 
-After the pull request was opened, CodeRabbit had five comments, all on the documentation and all valid: where the sampling and the cap limit what an empty query proves, which metrics are exact, and how to check that the Cosmos DB logs are off.
+After the pull request was opened, CodeRabbit had five comments, all on the documentation: where the sampling and the cap limit what an empty query proves, which metrics are exact, and how to check that the Cosmos DB logs are off. Four were right. The fifth, that the sampling can hide a failed run of `KeyValueProtectionTimer`, holds only in theory: in three days of production each of its 72 runs had an instance of its own, and a new instance sends everything for its first 2 minutes. The runbook says so.
+
+A review by Grok had eight more points, each checked against the sources or by running it. Three led to a change:
+
+1. **A misspelled sampling switch** (`ApplicationInsights__EnableAdaptiveSampling=0`) left the sampling on without a word, as in the SDK. `TelemetryWarnings` now names it at the start, like a misspelled level.
+2. **A category in both spellings** (`Microsoft.AspNetCore` and `Microsoft:AspNetCore`): the second one wins, whichever source it comes from. That can happen only locally, so it is documented and has a test, and the code stays as it is.
+3. **No test logged with both providers.** One now checks that an error still reaches Sentry when the levels of the logs are `None`.
+
+Not changed:
+
+- **The processors are built twice**, but nothing is reported twice or lost. Against a stand-in for Live Metrics, with and without the second `Build()`: 8.7 and 8.8 dependencies a second in the live view, and `Dependency duration` with a count of 300 for 300 calls in both.
+- `Enum.GetNames` in the loop runs once at the start, for the few levels that are set.
+- `_42` without a period would also match `_420`: no such namespace exists, and with the period the app setting for `_42` would lose.
+- Exceptions share the budget of the traces: so it was before, with the dependencies in it too, and it is documented.
+- The volume query without any request answers `Infinity` in one column, not an error.
 
 ## Checks
 
-- `Api.Functions/test`: 4,737 tests in Release (1 skipped, only for Debug) and in Debug, all passed.
+- `Api.Functions/test`: 4,742 tests in Release (1 skipped, only for Debug) and in Debug, all passed.
 - The queries of the runbook ran against the production workspace, read-only.
 - No Bicep file changed.
 - Not run: the Cosmos DB suites (Docker did not answer on the machine; no code they cover changed) and the journeys.
