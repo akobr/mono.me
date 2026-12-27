@@ -92,6 +92,18 @@ param disabledCredentialKinds = [
   'ClientCredentials'
 ]
 
+// The secret levels the hosted platform doesn't offer: none. It has what all three need: Hsm the Premium vault, Byok the
+// application byokClientId, and Hyok nothing, because the client encrypts. A level that must be off for good belongs here
+// (a run and a restart). In a hurry, the section Availability of the API's own configuration turns one off within a few
+// minutes and without a restart (runbook, "Turning a machine kind or a secret level off").
+param disabledSecretLevels = []
+
+// The plans of the organizations: off, so every organization has every feature the deployment offers. To turn them on, the
+// definitions and the first plans come first (runbook, "Turning the plans on"); then plansEnabled = true and
+// plansIntroducedAt = '<yyyy-MM-dd>T00:00:00Z', the announced day. The 60 days of the existing machines start there, so
+// never move it once it has passed.
+param plansEnabled = false
+
 // The month of the first run; if that is a later month, set its first day before the run, then never change it.
 param budgetStartDate = '2026-11-01'
 
