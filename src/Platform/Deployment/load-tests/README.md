@@ -214,7 +214,7 @@ dependencies
 | summarize calls = sum(itemCount), average = sum(duration * itemCount) / sum(itemCount), failed = sumif(itemCount, success == false) by type, target, bin(timestamp, 5m)
 ```
 
-Dependencies are sampled under load, so a row stands for `itemCount` calls; the metrics `dependencies/count` and `dependencies/duration` are exact ([telemetry](../../../../docs/Platform/Storyteller/telemetry.md)). A new instance shows as the first request with its `cloud_RoleInstance`: the host's "Host started" trace is no longer sent.
+Dependencies are sampled under load, so a row stands for `itemCount` calls; the standard metrics `dependencies/count` and `dependencies/duration` are exact, the log-based ones of the same name are not ([telemetry](../../../../docs/Platform/Storyteller/telemetry.md)). A new instance shows as the first request with its `cloud_RoleInstance`: the host's "Host started" trace is no longer sent.
 
 Cosmos DB `429`s: the account's **Metrics → Total Requests**, split by **Status Code**, over the window. Flex instances: the Function App's **Automatic Scaling Instance Count**. Cost: **Cost Management → Cost analysis**, the day of the runs, by resource (Function App executions and GB-seconds, Cosmos DB, Log Analytics, Load Testing), a day after the runs.
 
