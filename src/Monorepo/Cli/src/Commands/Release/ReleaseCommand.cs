@@ -221,6 +221,7 @@ namespace _42.Monorepo.Cli.Commands.Release
             {
                 VersionDefinition = newVersion,
                 CurrentVersion = exactVersions.PackageVersion,
+                DefinedVersion = definedVersion,
                 VersionFileFullPath = versionFilePath,
                 PreviousRelease = lastRelease,
                 Tag = hierarchicalName is "." ? $"v.{newVersion.Version}" : $"{hierarchicalName}/v.{newVersion.Version}",
@@ -285,7 +286,7 @@ namespace _42.Monorepo.Cli.Commands.Release
                         break;
 
                     case "change version":
-                        ChangeVersion(preview, item);
+                        ChangeVersion(preview, item, newVersion);
                         ShowReleasePreview(preview);
                         break;
 
@@ -304,11 +305,10 @@ namespace _42.Monorepo.Cli.Commands.Release
         {
             Console.WriteLine();
             var inBranch = Console.Confirm("Should I automatically prepare a commit and a new branch", true);
-            var isNewVersion = preview.CurrentVersion != preview.VersionDefinition.Version;
 
             Console.WriteLine();
 
-            if (isNewVersion)
+            if (preview.IsVersionFileOutdated)
             {
                 ReleaseHelper.UpdateVersionFile(preview.VersionDefinition.Template, preview.VersionFileFullPath, _fileSystem);
                 var versionFileRepoPath = preview.VersionFileFullPath.GetRelativePath(Context.Repository.Record.Path);
@@ -342,7 +342,6 @@ namespace _42.Monorepo.Cli.Commands.Release
 
         private bool PrepareInGit(ReleasePreview preview)
         {
-            var isNewVersion = preview.CurrentVersion != preview.VersionDefinition.Version;
             using var repository = _repositoryService.BuildRepository();
             var statuses = repository.RetrieveStatus();
 
@@ -356,7 +355,7 @@ namespace _42.Monorepo.Cli.Commands.Release
             var branch = repository.CreateBranch(preview.Branch);
             LibGit2Sharp.Commands.Checkout(repository, branch);
 
-            if (isNewVersion)
+            if (preview.IsVersionFileOutdated)
             {
                 var versionFileRepoPath = preview.VersionFileFullPath.GetRelativePath(Context.Repository.Record.Path);
                 LibGit2Sharp.Commands.Stage(repository, versionFileRepoPath);
@@ -371,9 +370,16 @@ namespace _42.Monorepo.Cli.Commands.Release
             return true;
         }
 
-        private void ChangeVersion(ReleasePreview preview, IItem item)
+        private void ChangeVersion(ReleasePreview preview, IItem item, VersionTemplate offeredVersion)
         {
             var newVersion = Console.AskForVersionTemplate("Please provide new version", preview.VersionDefinition);
+
+            // Back at the first offer after another version: '1.0' stands for the same 1.0.4 again.
+            if (newVersion.Template == offeredVersion.Template)
+            {
+                newVersion = offeredVersion;
+            }
+
             var hierarchicalName = item.Record.GetHierarchicalName();
 
             preview.VersionDefinition = newVersion;
@@ -410,9 +416,7 @@ namespace _42.Monorepo.Cli.Commands.Release
 
             Console.WriteLine($"Notes:   {preview.NotesRepoPath}");
 
-            var isNewVersion = preview.CurrentVersion != preview.VersionDefinition.Version;
-
-            if (isNewVersion)
+            if (preview.IsVersionFileOutdated)
             {
                 Console.WriteImportant("Version.json file needs to be updated as part of the release.");
             }
@@ -423,7 +427,7 @@ namespace _42.Monorepo.Cli.Commands.Release
                 Console.WriteHeader("Released projects");
                 var pRoot = new Composition(preview.Tag);
 
-                if (isNewVersion)
+                if (preview.CurrentVersion != preview.VersionDefinition.Version)
                 {
                     pRoot.Children.AddRange(preview.ProjectsToRelease.Select(p => new Composition($"{p.Project}/v.{preview.VersionDefinition.Version}")));
                 }
