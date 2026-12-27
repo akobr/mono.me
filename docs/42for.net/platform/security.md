@@ -23,7 +23,7 @@ You store a value as a **key/value pair**, and each pair has a protection level.
 | --- | --- | --- |
 | **Public** | Nobody, it isn't a secret | Everybody in the project |
 | **Standard** | We do: a key per project in a vault in Sweden | People and machines with the right to read secrets. Our servers decrypt it for them |
-| **HSM**, hardware security module | Meant for a key in a device that it can't leave. [Don't count on that yet](#what-isn-t-there-yet) | The same as Standard |
+| **HSM**, hardware security module | Meant for a key in a device that it can't leave. Don't count on that yet, and treat it like Standard | The same as Standard |
 | **BYOK**, bring your own key | You do, in your own Azure Key Vault. You let our servers use it, and you can take that back | The same as Standard, for as long as you let us |
 | **HYOK**, hold your own key | Only the recipients you choose. We never get their private keys | Only the recipients. **Not even us** |
 
@@ -200,8 +200,6 @@ Want to test the platform on purpose? Ask us at the same address first, and we'l
 
 So that you don't find out later:
 
-- **Certificates (mTLS) for machines.** The onboarding names them, and the platform's software has them, but the hosted platform doesn't accept them yet. Use a federated token there.
-- **Keys in security hardware.** We don't promise yet that a project's key for the **HSM** level is a hardware key on the hosted platform. Treat the level like Standard.
 - **A sign-in on our own address.** Until then, the admin UI keeps your session in the storage of your browser, where a malicious script in the page could read it. We block foreign scripts, and we'll move the session to a protected cookie.
 - **A private network.** The API, the database and the vault can be reached from the internet. What protects them is the sign-in and the access rules, not a closed network.
 - **An audit archive that nobody can change,** not even us.
