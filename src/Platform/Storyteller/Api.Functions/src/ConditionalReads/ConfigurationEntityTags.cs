@@ -7,6 +7,7 @@ using System.Text;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Binding;
 using _42.Platform.Storyteller.ConfigurationFormats;
+using _42.Platform.Storyteller.KeyValues;
 
 using Microsoft.Net.Http.Headers;
 
@@ -17,7 +18,8 @@ namespace _42.Platform.Storyteller.Api.ConditionalReads;
 // Weak entity tags of the configuration reads, W/"<prefix>.<digest>": the first 16 bytes of SHA-256 over the fields of the body,
 // base64url. Every input is length-prefixed, so different inputs never hash alike. The full key ties a tag to its configuration.
 //   e  the effective read: full key, Version, Hash and Content.
-//   r  a resolved read of a document without bindings, which is the effective document: the same plus the secret rights.
+//   r  a resolved read of a document without bindings, which is the effective document: the same plus the secret rights,
+//      and for a caller who may read secrets the secret levels that the deployment turned off.
 //   b  a resolved read with bindings whose inputs are volatile: the same over the resolved Content, keyed (HMAC-SHA256),
 //      because it can carry secrets.
 //   d  a resolved read with bindings whose inputs were all recorded: the r tag of the effective read, the runtime version
@@ -48,19 +50,21 @@ public static class ConfigurationEntityTags
     public static EntityTagHeaderValue ForEffective(FullKey key, Configuration configuration, string? representation = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        return Create(hash, EffectivePrefix, key, rights: null, configuration, representation);
+        return Create(hash, EffectivePrefix, key, rightsCode: null, configuration, representation);
     }
 
-    public static EntityTagHeaderValue ForResolved(FullKey key, Configuration configuration, SecretRights rights, string? representation = null)
+    // turnedOff: the secret levels that are turned off in the deployment (IDeploymentAvailability). They are an input of the
+    // read, like a right: a document that used one was answered before, and is refused now.
+    public static EntityTagHeaderValue ForResolved(FullKey key, Configuration configuration, SecretRights rights, string? representation = null, IReadOnlyList<KeyValueProtection>? turnedOff = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        return Create(hash, ResolvedPrefix, key, rights, configuration, representation);
+        return Create(hash, ResolvedPrefix, key, RightsCode(rights, turnedOff), configuration, representation);
     }
 
-    public static EntityTagHeaderValue ForResolvedBindings(FullKey key, Configuration resolved, SecretRights rights, byte[] secret, string? representation = null)
+    public static EntityTagHeaderValue ForResolvedBindings(FullKey key, Configuration resolved, SecretRights rights, byte[] secret, string? representation = null, IReadOnlyList<KeyValueProtection>? turnedOff = null)
     {
         using var hash = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, secret);
-        return Create(hash, BoundPrefix, key, rights, resolved, representation);
+        return Create(hash, BoundPrefix, key, RightsCode(rights, turnedOff), resolved, representation);
     }
 
     // The canonical name and the formatter's version, never the raw query value: ?format=ENV and ?format=env share a tag,
@@ -110,10 +114,12 @@ public static class ConfigurationEntityTags
     // by the actor it acts through (NoSecretReveal); u: the read right is withheld from a user whose sign-in is not recent
     // (Auth:StepUp); p: none of them. w, f, a, u and p get the same body, but all except p get the withheld header, each
     // with its own value, so none of them shares a tag either; after a new sign-in, s never matches the tag of u.
-    private static string RightsCode(SecretRights rights)
+    // The levels that are turned off follow s ("s-Byok,Hyok"), and only s: nobody else is given a secret of any level. While
+    // none is off the code stays s, so the tags that clients hold stay too.
+    private static string RightsCode(SecretRights rights, IReadOnlyList<KeyValueProtection>? turnedOff)
     {
         return rights.CanReadSecrets
-            ? "s"
+            ? turnedOff is { Count: > 0 } ? $"s-{string.Join(',', turnedOff)}" : "s"
             : rights.ReadWithheldReason switch
             {
                 SecretRights.WithheldByMtls => "w",
@@ -124,11 +130,11 @@ public static class ConfigurationEntityTags
             };
     }
 
-    private static EntityTagHeaderValue Create(IncrementalHash hash, string prefix, FullKey key, SecretRights? rights, Configuration configuration, string? representation)
+    private static EntityTagHeaderValue Create(IncrementalHash hash, string prefix, FullKey key, string? rightsCode, Configuration configuration, string? representation)
     {
         Append(hash, prefix);
         Append(hash, key.ToString());
-        Append(hash, rights is null ? null : RightsCode(rights));
+        Append(hash, rightsCode);
         Append(hash, configuration.Version.ToString(CultureInfo.InvariantCulture));
         Append(hash, configuration.Hash);
         Append(hash, configuration.Content.ToString(Formatting.None));

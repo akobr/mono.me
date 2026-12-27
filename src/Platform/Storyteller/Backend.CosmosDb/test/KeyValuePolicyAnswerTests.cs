@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Protection;
 using _42.Platform.Storyteller.KeyValues.Policy;
@@ -35,7 +36,7 @@ public class KeyValuePolicyAnswerTests
             new Mock<IContainerRepositoryProvider>(MockBehavior.Strict).Object,
             Options.Create(new KeyValueOptions()),
             _machines,
-            Options.Create(new MachineAuthenticationOptions()));
+            new AppSettingsAvailability());
     }
 
     [Theory]

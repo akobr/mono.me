@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using _42.Platform.Storyteller.KeyValues.ClientEncryption;
@@ -113,7 +114,7 @@ public class KeyValuePolicyTests(Startup startup)
             Context.Services.GetRequiredService<IContainerRepositoryProvider>(),
             Context.Services.GetRequiredService<IOptions<KeyValueOptions>>(),
             MachinePolicies,
-            Options.Create(new MachineAuthenticationOptions { DisabledCredentialKinds = [MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey] }));
+            new AppSettingsAvailability(new MachineAuthenticationOptions { DisabledCredentialKinds = [MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey] }));
 
         var both = () => policies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Certificate, SecretDeliveryKind.Federated] }, Admin);
         var federated = await policies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Federated] }, Admin);
@@ -500,7 +501,7 @@ public class KeyValuePolicyTests(Startup startup)
             repositories,
             Context.Services.GetRequiredService<IOptions<KeyValueOptions>>(),
             MachinePolicies,
-            Context.Services.GetRequiredService<IOptions<MachineAuthenticationOptions>>());
+            Context.Services.GetRequiredService<IDeploymentAvailability>());
         (await otherStore.GetAsync(Org, project)).Version.Should().Be(0, "the other instance caches the defaults");
 
         await KeyValues.SetAsync(Org, project, View, "db.password", new KeyValueWrite { Protection = KeyValueProtection.Standard, Value = "s" }, Admin);

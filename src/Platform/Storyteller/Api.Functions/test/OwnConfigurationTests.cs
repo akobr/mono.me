@@ -1,8 +1,11 @@
 using System.Diagnostics;
 using _42.Platform.Storyteller.Api.Clients;
 using _42.Platform.Storyteller.Api.Exhibitions;
+using _42.Platform.Storyteller.Api.Features;
 using _42.Platform.Storyteller.Api.OwnConfiguration;
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.Features;
+using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.Sdk.Configuring;
 using _42.Platform.Storyteller.Sdk.Credentials;
 using Microsoft.AspNetCore.Builder;
@@ -43,9 +46,9 @@ public sealed class OwnConfigurationTests
     private static readonly IHostEnvironment Development = new TestHostEnvironment(Environments.Development);
 
     [Fact]
-    public void TheSections_AreTheExhibitionAndTheClients()
+    public void TheSections_AreTheExhibitionTheClientsAndTheAvailability()
     {
-        OwnConfigurationEntryPoint.Sections.ShouldBe([ExhibitionOptions.SectionName, ClientsOptions.SectionName]);
+        OwnConfigurationEntryPoint.Sections.ShouldBe([ExhibitionOptions.SectionName, ClientsOptions.SectionName, AvailabilitySection.SectionName]);
     }
 
     [Theory]
@@ -128,14 +131,14 @@ public sealed class OwnConfigurationTests
     [InlineData(null, "owner-1")]
     [InlineData("fourth-wall", " ")]
     [InlineData("", "owner-1")]
-    public void OutsideDevelopment_WithoutBothPins_OnlyTheClientsAreRead(string? organization, string? owner)
+    public void OutsideDevelopment_WithoutBothPins_TheExhibitionIsNotRead(string? organization, string? owner)
     {
         var variables = Variables("http://127.0.0.1:1/api");
         variables["Exhibition__Organization"] = organization;
         variables["Exhibition__Owner"] = owner;
         var production = new TestHostEnvironment(Environments.Production);
 
-        OwnConfigurationEntryPoint.SectionsFor(production, variables.GetValueOrDefault).ShouldBe([ClientsOptions.SectionName]);
+        OwnConfigurationEntryPoint.SectionsFor(production, variables.GetValueOrDefault).ShouldBe([ClientsOptions.SectionName, AvailabilitySection.SectionName]);
         new ConfigurationBuilder().AddOwnConfiguration(production, variables.GetValueOrDefault).Sources.ShouldHaveSingleItem();
     }
 
@@ -208,7 +211,7 @@ public sealed class OwnConfigurationTests
 
         var entry = entries.ShouldHaveSingleItem();
         entry.Level.ShouldBe(LogLevel.Information);
-        entry.Message.ShouldBe($"The API reads its own configuration {Key}, the sections Exhibition, Clients, as Federated.");
+        entry.Message.ShouldBe($"The API reads its own configuration {Key}, the sections Exhibition, Clients, Availability, as Federated.");
     }
 
     [Fact]
@@ -220,7 +223,7 @@ public sealed class OwnConfigurationTests
         var entries = StartLog(new TestHostEnvironment(Environments.Production), variables);
 
         entries.Count.ShouldBe(2);
-        entries[0].Message.ShouldContain("the sections Clients,");
+        entries[0].Message.ShouldContain("the sections Clients, Availability,");
         entries[1].Level.ShouldBe(LogLevel.Information);
         entries[1].Message.ShouldBe("The section Exhibition is not read from the platform: outside Development both Exhibition__Organization and Exhibition__Owner must be set as app settings.");
     }
@@ -366,6 +369,49 @@ public sealed class OwnConfigurationTests
         monitor.CurrentValue.ProjectKey.ShouldBe("fourth-wall.toons-and-tyrants");
         monitor.CurrentValue.Owner.ShouldBe("owner-1");
         host.Services.GetRequiredService<IOptionsMonitor<ClientsOptions>>().CurrentValue.AdminUi!.SentryDsn.ShouldBe("https://key@o1.ingest.de.sentry.io/2");
+
+        await host.StopAsync(cancellationToken);
+    }
+
+    // End to end: what the platform turns off applies without a restart, and a decision made before the first read waits for
+    // it (424-458). The own machine is an ApiKey one here, which the document can't turn off.
+    [Fact]
+    public async Task TheHost_TakesWhatTheDeploymentOffersFromThePlatform()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        const string document = """
+            {
+              "Availability": {
+                "MachineKinds": { "ClientCredentials": false, "ApiKey": false },
+                "SecretLevels": { "Byok": false }
+              }
+            }
+            """;
+        await using var platform = await StartPlatformAsync(document, cancellationToken);
+        var variables = Variables($"{platform.BaseUrl}/api");
+        var logger = new CapturingLogger<PlatformAvailability>();
+        using var host = new HostBuilder()
+            .ConfigureAppConfiguration(configuration => configuration
+                .AddOwnConfiguration(Development, variables.GetValueOrDefault)
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["KeyValues:DisabledProtections:0"] = "Hsm" }))
+            .ConfigureServices((context, services) => services
+                .AddStorytellerConfiguration()
+                .AddSingleton(TimeProvider.System)
+                .AddSingleton<ILogger<PlatformAvailability>>(logger)
+                .Configure<KeyValueOptions>(context.Configuration.GetSection(KeyValueOptions.SectionName))
+                .TryAddDeploymentAvailability()
+                .AddPlatformAvailability(Development, variables.GetValueOrDefault))
+            .Build();
+        var availability = host.Services.GetServices<IDeploymentAvailability>().ShouldHaveSingleItem().ShouldBeOfType<PlatformAvailability>();
+
+        availability.Current.IsOffered(MachineCredentialKind.ClientCredentials).ShouldBeTrue("nothing has been read yet");
+        await host.StartAsync(cancellationToken);
+        var offered = await availability.GetForAsync(MachineCredentialKind.ClientCredentials, cancellationToken);
+
+        offered.IsOffered(MachineCredentialKind.ClientCredentials).ShouldBeFalse();
+        offered.IsOffered(MachineCredentialKind.ApiKey).ShouldBeTrue();
+        offered.DisabledProtections.ShouldBe([KeyValueProtection.Hsm, KeyValueProtection.Byok]);
+        logger.Entries.Where(entry => entry.Level == LogLevel.Warning).ShouldHaveSingleItem().Message.ShouldContain("Availability:MachineKinds:ApiKey can't be turned off here");
 
         await host.StopAsync(cancellationToken);
     }

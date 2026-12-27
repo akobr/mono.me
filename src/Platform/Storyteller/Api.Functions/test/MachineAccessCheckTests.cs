@@ -3,6 +3,7 @@ using System.Reflection;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Api;
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues.Protection;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -903,7 +904,7 @@ public class MachineAccessCheckTests
     {
         return new ServiceCollection().WithNoDeletions()
             .AddSingleton(store)
-            .AddSingleton(Options.Create(new MachineAuthenticationOptions()))
+            .AddSingleton<IDeploymentAvailability>(new AppSettingsAvailability())
             .BuildServiceProvider();
     }
 

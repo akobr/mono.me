@@ -6,6 +6,7 @@ using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.V1;
+using _42.Platform.Storyteller.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -85,7 +86,7 @@ public class CertificateAuthorityHttpTests
             FunctionTestDoubles.ApiJsonOptions,
             NullLogger<AccessHttp>.Instance,
             withProvider ? _provider : null,
-            machineOptions: Options.Create(options));
+            availability: new AppSettingsAvailability(options));
         var (_, request) = FunctionTestDoubles.CreateRequest(new ServiceCollection().BuildServiceProvider());
 
         return http.GetCertificateAuthority(request);

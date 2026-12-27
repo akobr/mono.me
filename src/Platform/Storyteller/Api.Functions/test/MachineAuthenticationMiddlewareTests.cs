@@ -7,6 +7,7 @@ using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.Api;
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.Features;
 
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
@@ -112,6 +113,23 @@ public class MachineAuthenticationMiddlewareTests
 
         called.ShouldBeFalse();
         _middleware.Response!.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    // The platform turns a kind off while the API runs: the next request of its machines is refused, and they work again
+    // once the kind is back, since nothing about them was changed (424-458).
+    [Fact]
+    public async Task MachineOfAKindThatIsTurnedOffMeanwhile_IsUnauthorized_UntilItIsBack()
+    {
+        _policyStore.Policy = Enable(MachineCredentialKind.ApiKey, MachineCredentialKind.Certificate);
+        GiveMachine(MachineCredentialKind.Certificate);
+        (await InvokeAsync(sendApiKey: false, sendCertificate: true)).Called.ShouldBeTrue();
+
+        _turnedOff = [MachineCredentialKind.Certificate];
+        (await InvokeAsync(sendApiKey: false, sendCertificate: true)).Called.ShouldBeFalse();
+        _middleware.Response!.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        _turnedOff = [];
+        (await InvokeAsync(sendApiKey: false, sendCertificate: true)).Called.ShouldBeTrue();
     }
 
     [Theory]
@@ -485,7 +503,7 @@ public class MachineAuthenticationMiddlewareTests
         }
 
         var services = new ServiceCollection()
-            .AddSingleton(Options.Create(new MachineAuthenticationOptions
+            .AddSingleton<IDeploymentAvailability>(new AppSettingsAvailability(new MachineAuthenticationOptions
             {
                 CertificateHeaderName = CertificateHeader,
                 IsCertificateHeaderFromClientAllowed = true,

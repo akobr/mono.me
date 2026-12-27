@@ -6,6 +6,7 @@ using System.Security.Cryptography.X509Certificates;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.Features;
 
 using Azure.Core.Serialization;
 
@@ -128,7 +129,7 @@ internal sealed class TenantWorld
             Enabled = true,
             Actors = [new TokenExchangeActorOptions { Id = ActorId, SubjectAudiences = ["https://mcp.test/mcp"] }],
         }));
-        services.AddSingleton(Options.Create(new MachineAuthenticationOptions
+        services.AddSingleton<IDeploymentAvailability>(new AppSettingsAvailability(new MachineAuthenticationOptions
         {
             CertificateHeaderName = CertificateHeader,
             IsCertificateHeaderFromClientAllowed = true,

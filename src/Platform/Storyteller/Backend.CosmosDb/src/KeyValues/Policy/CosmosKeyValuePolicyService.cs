@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using _42.Platform.Storyteller.KeyValues.ClientEncryption;
 using _42.Platform.Storyteller.KeyValues.Policy;
@@ -23,7 +24,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
     private readonly IReadOnlyDictionary<KeyValueProtection, IKeyEncryptionProvider> _providers;
     private readonly IContainerRepositoryProvider _repositoryProvider;
     private readonly IMachineAuthenticationPolicyStore _machinePolicies;
-    private readonly MachineAuthenticationOptions _machineOptions;
+    private readonly IDeploymentAvailability _availability;
     private readonly IKeyValueAuditLog? _audit;
     private readonly KeyValueOptions _options;
     private readonly TimeProvider _timeProvider;
@@ -35,7 +36,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
         IContainerRepositoryProvider repositoryProvider,
         IOptions<KeyValueOptions> options,
         IMachineAuthenticationPolicyStore machinePolicies,
-        IOptions<MachineAuthenticationOptions> machineOptions,
+        IDeploymentAvailability availability,
         IKeyValueAuditLog? audit = null,
         TimeProvider? timeProvider = null,
         IDeletionStateReader? deletionState = null)
@@ -44,7 +45,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
         _providers = providers.ToDictionary(provider => provider.Protection);
         _repositoryProvider = repositoryProvider;
         _machinePolicies = machinePolicies;
-        _machineOptions = machineOptions.Value;
+        _availability = availability;
         _audit = audit;
         _options = options.Value;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -167,6 +168,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
     public async Task<KeyValuePolicy> VerifyByokAsync(string organization, string project, KeyValueCaller caller, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(caller);
+        await _availability.EnsureOfferedAsync(KeyValueProtection.Byok, cancellationToken);
         var provider = GetCustomerKeyProvider();
         var current = await _store.GetCurrentAsync(organization, project, cancellationToken);
         var settings = current.Byok ?? throw new ConflictException("The project has no customer key (BYOK) to verify.", ErrorCodes.ByokNotConfigured);
@@ -203,6 +205,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
             throw new InvalidInputException($"Only the Standard and Hsm keys are rotated by the platform; '{protection}' is not.", ErrorCodes.NotSupportedForProtection);
         }
 
+        await _availability.EnsureOfferedAsync(protection, cancellationToken);
         var provider = GetProvider(protection);
         var current = await _store.GetCurrentAsync(organization, project, cancellationToken);
         var options = await GetSecretDeliveryOptionsAsync(organization, project);
@@ -446,6 +449,8 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
 
     private async Task<KeyValuePolicy> EnableAsync(KeyValuePolicy policy, KeyValueScope scope, KeyValueProtection level, CancellationToken cancellationToken)
     {
+        await _availability.EnsureOfferedAsync(level, cancellationToken);
+
         switch (level)
         {
             case KeyValueProtection.Standard:
@@ -505,7 +510,8 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
     private async Task<IReadOnlyList<SecretDeliveryOption>> GetSecretDeliveryOptionsAsync(string organization, string project)
     {
         var stored = await _machinePolicies.GetCurrentAsync(organization, project);
-        return SecretDelivery.Options(MachineAuthenticationPolicies.Resolve(stored, _machineOptions), _machineOptions);
+        var offered = _availability.Current.MachineAuthentication;
+        return SecretDelivery.Options(MachineAuthenticationPolicies.Resolve(stored, offered), offered);
     }
 
     // Read fresh before a key or a key version is created: TargetDeletedException when the project or its organization is

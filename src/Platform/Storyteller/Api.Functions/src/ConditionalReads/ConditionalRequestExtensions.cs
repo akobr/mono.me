@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.ConfigurationFormats;
+using _42.Platform.Storyteller.Features;
+using _42.Platform.Storyteller.KeyValues;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -59,6 +61,13 @@ public static class ConditionalRequestExtensions
     public static DependencyManifests? GetDependencyManifests(this HttpRequestData @this)
     {
         return @this.FunctionContext.InstanceServices.GetService<DependencyManifests>();
+    }
+
+    // The secret levels that are turned off in the deployment now; none without the service. Never waited for: an instance
+    // that has not read the platform yet holds no manifest either, so it evaluates the document, and that waits.
+    public static IReadOnlyList<KeyValueProtection> GetDisabledProtections(this HttpRequestData @this)
+    {
+        return @this.FunctionContext.InstanceServices.GetService<IDeploymentAvailability>()?.Current.DisabledProtections ?? [];
     }
 
     // Shared caches never store the response, and a browser revalidates its copy before each use.

@@ -1,6 +1,7 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
 using _42.Platform.Storyteller.Deleting;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -32,7 +33,7 @@ public class FederatedTokenExchangeService : IFederatedTokenExchange
     private readonly SubjectTokenVerifier _verifier;
     private readonly StorytellerTokenIssuer _tokenIssuer;
     private readonly IOptions<FederationOptions> _options;
-    private readonly IOptions<MachineAuthenticationOptions> _machineOptions;
+    private readonly IDeploymentAvailability _availability;
     private readonly ILogger<FederatedTokenExchangeService> _logger;
     private readonly IDeletionStateReader _deletionState;
 
@@ -42,7 +43,7 @@ public class FederatedTokenExchangeService : IFederatedTokenExchange
         SubjectTokenVerifier verifier,
         StorytellerTokenIssuer tokenIssuer,
         IOptions<FederationOptions> options,
-        IOptions<MachineAuthenticationOptions> machineOptions,
+        IDeploymentAvailability availability,
         ILogger<FederatedTokenExchangeService> logger,
         IDeletionStateReader? deletionState = null)
     {
@@ -51,7 +52,7 @@ public class FederatedTokenExchangeService : IFederatedTokenExchange
         _verifier = verifier;
         _tokenIssuer = tokenIssuer;
         _options = options;
-        _machineOptions = machineOptions;
+        _availability = availability;
         _logger = logger;
         _deletionState = deletionState ?? DeletionStateReader.None;
     }
@@ -96,7 +97,8 @@ public class FederatedTokenExchangeService : IFederatedTokenExchange
             return Refuse(organization, project, machineId, "the project is deleted");
         }
 
-        var policy = MachineAuthenticationPolicies.Resolve(accessPoint.MachineAuthentication, _machineOptions.Value);
+        var availability = await _availability.GetForAsync(MachineCredentialKind.Federated, cancellationToken);
+        var policy = MachineAuthenticationPolicies.Resolve(accessPoint.MachineAuthentication, availability.MachineAuthentication);
 
         if (!policy.IsEnabled(MachineCredentialKind.Federated))
         {

@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues.Policy;
 using _42.Platform.Storyteller.KeyValues.Usage;
 using Microsoft.Extensions.Caching.Memory;
@@ -23,6 +24,7 @@ public sealed class EnvelopeValueProtector : IValueProtector, IDisposable
 
     private readonly IReadOnlyDictionary<KeyValueProtection, IKeyEncryptionProvider> _providers;
     private readonly IKeyValuePolicyStore _policies;
+    private readonly IDeploymentAvailability _availability;
     private readonly KeyValueProtectionOptions _options;
     private readonly IKeyValueUsageRecorder? _usage;
     private readonly MemoryCache _cache;
@@ -32,11 +34,13 @@ public sealed class EnvelopeValueProtector : IValueProtector, IDisposable
         IEnumerable<IKeyEncryptionProvider> providers,
         IKeyValuePolicyStore policies,
         IOptions<KeyValueOptions> options,
+        IDeploymentAvailability availability,
         IKeyValueUsageRecorder? usage = null,
         ILogger<EnvelopeValueProtector>? logger = null)
     {
         _providers = providers.ToDictionary(provider => provider.Protection);
         _policies = policies;
+        _availability = availability;
         _options = options.Value.Protection;
         _usage = usage;
         _cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = Math.Max(1, _options.CacheSizeLimit) });
@@ -65,6 +69,9 @@ public sealed class EnvelopeValueProtector : IValueProtector, IDisposable
     {
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(value);
+
+        // Every write of a value passes here, also one that a check of a service let through a moment ago.
+        await _availability.EnsureOfferedAsync(protection, cancellationToken);
 
         switch (protection)
         {
@@ -103,6 +110,10 @@ public sealed class EnvelopeValueProtector : IValueProtector, IDisposable
     {
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(value);
+
+        // Every read of a value passes here. First of all: a cached plaintext needs no provider, and a client-encrypted
+        // document never reaches one.
+        await _availability.EnsureOfferedAsync(value.Protection, cancellationToken);
 
         switch (value.Protection)
         {

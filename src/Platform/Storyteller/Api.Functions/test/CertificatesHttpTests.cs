@@ -7,6 +7,7 @@ using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1;
+using _42.Platform.Storyteller.Features;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -389,7 +390,7 @@ public class CertificatesHttpTests
                 this,
                 this,
                 this,
-                Options.Create(new MachineAuthenticationOptions()),
+                new AppSettingsAvailability(),
                 NullLogger<SharedCertificateService>.Instance);
         }
 

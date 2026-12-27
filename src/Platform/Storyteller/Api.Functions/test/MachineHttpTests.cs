@@ -7,12 +7,12 @@ using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues.Policy;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
@@ -216,6 +216,49 @@ public class MachineHttpTests
         store.Stored.CertificateLifetimeDays.ShouldBeNull();
         var policy = result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<MachineAuthenticationPolicy>();
         policy.CertificateLifetimeDays.ShouldBe(180);
+    }
+
+    // The deployment turned a kind off (424-458): another error than a mistake in the policy, since the policy is well formed.
+    [Fact]
+    public async Task PutMachineAuthentication_AKindTheDeploymentTurnedOff_IsNotOffered()
+    {
+        var store = new PolicyStore { Stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey] } };
+        var http = CreateHttp(Administrator(), store, turnedOff: [MachineCredentialKind.ClientCredentials]);
+        var body = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials] });
+
+        var exception = await Should.ThrowAsync<ConflictException>(() => http.PutMachineAuthentication(ContributorRequest(body), "org1.proj1"));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.FeatureNotOffered);
+        store.Caller.ShouldBeNull("nothing was stored");
+    }
+
+    // The clients see a turned-off kind only as such, so a save of anything else must not take it from the project: it would
+    // be missing once the deployment offers it again.
+    [Fact]
+    public async Task PutMachineAuthentication_KeepsTheKindsOfTheProjectThatAreTurnedOff()
+    {
+        var stored = new MachineAuthenticationPolicy
+        {
+            EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials],
+            CredentialKind = MachineCredentialKind.ApiKey,
+        };
+        var store = new PolicyStore { Stored = stored };
+        var http = CreateHttp(Administrator(), store, turnedOff: [MachineCredentialKind.ClientCredentials]);
+
+        var read = (await http.GetMachineAuthentication(ContributorRequest(), "org1.proj1")).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<MachineAuthenticationPolicy>();
+        read.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey]);
+        read.TurnedOffCredentialKinds.ShouldBe([MachineCredentialKind.ClientCredentials]);
+
+        var body = FunctionTestDoubles.ToJsonBody(read with { CertificateLifetimeDays = 30 });
+        var saved = (await http.PutMachineAuthentication(ContributorRequest(body), "org1.proj1")).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<MachineAuthenticationPolicy>();
+
+        saved.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey]);
+        saved.TurnedOffCredentialKinds.ShouldBe([MachineCredentialKind.ClientCredentials]);
+        store.Stored!.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials]);
+        store.Stored.CertificateLifetimeDays.ShouldBe(30);
+        store.Stored.TurnedOffCredentialKinds.ShouldBeNull("that is only an answer");
+        store.Expected.ShouldNotBeNull().Policy.ShouldBe(stored, "what is kept must still be stored at the write");
+        store.Expected!.SecretDeliveryKinds.ShouldBeNull("nothing was decided by the machines that get secrets");
     }
 
     // The policy store records the change with the caller: the account via the actor that acted for it.
@@ -1079,15 +1122,16 @@ public class MachineHttpTests
         return error;
     }
 
-    private static AccessHttp CreateHttp(RecordingAccess access, IMachineAuthenticationPolicyStore? policyStore = null, IKeyValuePolicyStore? keyValuePolicies = null)
+    private static AccessHttp CreateHttp(RecordingAccess access, IMachineAuthenticationPolicyStore? policyStore = null, IKeyValuePolicyStore? keyValuePolicies = null, MachineCredentialKind[]? turnedOff = null)
     {
-        var options = Options.Create(new MachineAuthenticationOptions
+        var options = new MachineAuthenticationOptions
         {
             DefaultCredentialKind = MachineCredentialKind.Certificate,
             CertificateLifetimeDays = 180,
-        });
+            DisabledCredentialKinds = turnedOff ?? [],
+        };
 
-        return new AccessHttp(access, FunctionTestDoubles.ApiJsonOptions, NullLogger<AccessHttp>.Instance, policyStore: policyStore, machineOptions: options, keyValuePolicies: keyValuePolicies);
+        return new AccessHttp(access, FunctionTestDoubles.ApiJsonOptions, NullLogger<AccessHttp>.Instance, policyStore: policyStore, availability: new AppSettingsAvailability(options), keyValuePolicies: keyValuePolicies);
     }
 
     private static RecordingAccess Administrator() => new(Machine()) { Role = AccountRole.Administrator };

@@ -1,8 +1,8 @@
 using _42.Platform.Storyteller.Accessing;
+using _42.Platform.Storyteller.Features;
 
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace _42.Platform.Storyteller.Api.Security;
@@ -21,9 +21,10 @@ public static class MachineCredentialPolicy
         }
 
         var policyStore = context.InstanceServices.GetService<IMachineAuthenticationPolicyStore>();
-        var options = context.InstanceServices.GetService<IOptions<MachineAuthenticationOptions>>()?.Value ?? new MachineAuthenticationOptions();
+        var availability = context.InstanceServices.GetService<IDeploymentAvailability>() ?? new AppSettingsAvailability();
+        var offered = await availability.GetForAsync(kind, context.CancellationToken);
         var stored = policyStore is null ? null : await policyStore.GetAsync(organization, project);
-        var policy = MachineAuthenticationPolicies.Resolve(stored, options);
+        var policy = MachineAuthenticationPolicies.Resolve(stored, offered.MachineAuthentication);
 
         if (!policy.IsEnabled(kind))
         {

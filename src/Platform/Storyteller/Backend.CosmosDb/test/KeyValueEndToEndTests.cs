@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Entities.Access;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.Json;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Policy;
@@ -38,14 +39,15 @@ public class KeyValueEndToEndTests(Startup startup, KeyValueEndToEndVault vault)
         var options = Options.Create(new KeyValueOptions { Protection = new KeyValueProtectionOptions { Emulator = true } });
         var provider = KeyVaultKeyProvider.CreateStandard(KeyVaultClients.CreateKeyClient(_vaultUri, emulator: true, isProduction: false), options);
         var policies = services.GetRequiredService<IKeyValuePolicyStore>();
-        using var protector = new EnvelopeValueProtector([provider], policies, options);
+        using var protector = new EnvelopeValueProtector([provider], policies, options, new AppSettingsAvailability());
         var keyValues = new CosmosKeyValueService(
             services.GetRequiredService<IContainerRepositoryProvider>(),
             protector,
             policies,
             options,
             services.GetRequiredService<IJsonSerializationSettingsProvider>(),
-            services.GetRequiredService<IOptions<JsonSerializerSettings>>());
+            services.GetRequiredService<IOptions<JsonSerializerSettings>>(),
+            new AppSettingsAvailability());
 
         var project = $"kv-e2e-{Guid.NewGuid():N}"[..30];
         var admin = KeyValueCaller.WithSecrets(AuditActor.Account("admin"));
@@ -77,8 +79,8 @@ public class KeyValueEndToEndTests(Startup startup, KeyValueEndToEndVault vault)
         var provider = KeyVaultKeyProvider.CreateStandard(KeyVaultClients.CreateKeyClient(_vaultUri, emulator: true, isProduction: false), options);
         var policies = services.GetRequiredService<IKeyValuePolicyStore>();
         var repositories = services.GetRequiredService<IContainerRepositoryProvider>();
-        using var protector = new EnvelopeValueProtector([provider], policies, options);
-        var maintenance = new CosmosKeyValueMaintenanceService(policies, [provider], repositories, options);
+        using var protector = new EnvelopeValueProtector([provider], policies, options, new AppSettingsAvailability());
+        var maintenance = new CosmosKeyValueMaintenanceService(policies, [provider], repositories, options, new AppSettingsAvailability());
         var keyValues = new CosmosKeyValueService(
             repositories,
             protector,
@@ -86,6 +88,7 @@ public class KeyValueEndToEndTests(Startup startup, KeyValueEndToEndVault vault)
             options,
             services.GetRequiredService<IJsonSerializationSettingsProvider>(),
             services.GetRequiredService<IOptions<JsonSerializerSettings>>(),
+            new AppSettingsAvailability(),
             maintenance: maintenance);
 
         var project = await Context.CreateProjectWithAccessPointAsync("e2e");

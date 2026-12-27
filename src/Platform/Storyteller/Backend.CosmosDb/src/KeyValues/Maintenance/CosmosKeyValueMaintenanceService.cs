@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using _42.Platform.Storyteller.KeyValues.Policy;
 using _42.Platform.Storyteller.KeyValues.Protection;
@@ -20,7 +21,8 @@ using Newtonsoft.Json;
 namespace _42.Platform.Storyteller.KeyValues;
 
 // Re-wraps move the data keys of stored envelopes to the current key version after a rotation; the ciphertext
-// itself does not change. The daily checks notice new key versions and the health of the customer's key.
+// itself does not change. The daily checks notice new key versions and the health of the customer's key. Neither touches a
+// level that the deployment turned off: its keys are left alone, and a pending re-wrap of it waits.
 public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(20);
@@ -28,6 +30,7 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
     private readonly IKeyValuePolicyStore _policies;
     private readonly IReadOnlyDictionary<KeyValueProtection, IKeyEncryptionProvider> _providers;
     private readonly IContainerRepositoryProvider _repositoryProvider;
+    private readonly IDeploymentAvailability _availability;
     private readonly IKeyValueAuditLog? _audit;
     private readonly KeyValueOptions _options;
     private readonly TimeProvider _timeProvider;
@@ -39,6 +42,7 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
         IEnumerable<IKeyEncryptionProvider> providers,
         IContainerRepositoryProvider repositoryProvider,
         IOptions<KeyValueOptions> options,
+        IDeploymentAvailability availability,
         IKeyValueAuditLog? audit = null,
         TimeProvider? timeProvider = null,
         ILogger<CosmosKeyValueMaintenanceService>? logger = null,
@@ -49,6 +53,7 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
         _repositoryProvider = repositoryProvider;
         _audit = audit;
         _options = options.Value;
+        _availability = availability;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger ?? NullLogger<CosmosKeyValueMaintenanceService>.Instance;
         _deletionState = deletionState ?? DeletionStateReader.None;
@@ -108,7 +113,9 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
         {
             var known = level == KeyValueProtection.Standard ? updated.Standard : updated.Hsm?.Key;
 
-            if (!updated.AllowedProtections.Contains(level) || !_providers.TryGetValue(level, out var provider))
+            if (!updated.AllowedProtections.Contains(level)
+                || !_providers.TryGetValue(level, out var provider)
+                || !await IsOfferedAsync(level, cancellationToken))
             {
                 continue;
             }
@@ -138,7 +145,9 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             }
         }
 
-        if (updated.Byok is { } byok && _providers.TryGetValue(KeyValueProtection.Byok, out var customer))
+        if (updated.Byok is { } byok
+            && _providers.TryGetValue(KeyValueProtection.Byok, out var customer)
+            && await IsOfferedAsync(KeyValueProtection.Byok, cancellationToken))
         {
             try
             {
@@ -228,7 +237,7 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
 
     public async Task<RewrapStatus?> RewrapAsync(string organization, string project, KeyValueProtection protection, CancellationToken cancellationToken = default)
     {
-        if (!_providers.TryGetValue(protection, out var provider))
+        if (!_providers.TryGetValue(protection, out var provider) || !await IsOfferedAsync(protection, cancellationToken))
         {
             return null;
         }
@@ -314,6 +323,11 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
 
         var expires = DateTimeOffset.FromUnixTimeSeconds(row.Timestamp).AddSeconds(row.TimeToLive.Value);
         return (int)Math.Max(1, (expires - now).TotalSeconds);
+    }
+
+    private async ValueTask<bool> IsOfferedAsync(KeyValueProtection protection, CancellationToken cancellationToken)
+    {
+        return (await _availability.GetForAsync(protection, cancellationToken)).IsOffered(protection);
     }
 
     private async Task<bool> RewrapOneAsync(OrganizationContainer repository, IKeyEncryptionProvider provider, KeyValueScope scope, KeyValuePolicy policy, RewrapRow row, CancellationToken cancellationToken)

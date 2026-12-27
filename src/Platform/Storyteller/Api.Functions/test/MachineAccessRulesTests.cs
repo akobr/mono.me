@@ -3,6 +3,7 @@ using System.Security.Claims;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Api;
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.Features;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -150,6 +151,23 @@ public class MachineAccessRulesTests
         {
             await check();
         }
+    }
+
+    // The platform turns client credentials off while the API runs (424-458): the token of the identity provider is still
+    // valid, and it signs nobody in.
+    [Fact]
+    public async Task Policy_AKindTurnedOffMeanwhile_RejectsTheBearerMachine_UntilItIsBack()
+    {
+        var policy = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials] };
+        var availability = new SwitchableAvailability();
+        var context = CreateContext(new FixedPolicyStore(policy), MachineCredentialKind.ClientCredentials, availability: availability);
+        await MachineCredentialPolicy.EnsureAllowedAsync(context, "org1", "proj1");
+
+        availability.TurnOff(MachineCredentialKind.ClientCredentials);
+        await Should.ThrowAsync<SecurityTokenException>(() => MachineCredentialPolicy.EnsureAllowedAsync(context, "org1", "proj1"));
+
+        availability.TurnEverythingOn();
+        await MachineCredentialPolicy.EnsureAllowedAsync(context, "org1", "proj1");
     }
 
     [Fact]
@@ -478,7 +496,7 @@ public class MachineAccessRulesTests
     {
         var services = new ServiceCollection().WithNoDeletions()
             .AddSingleton(store)
-            .AddSingleton(Options.Create(new MachineAuthenticationOptions()))
+            .AddSingleton<IDeploymentAvailability>(new AppSettingsAvailability())
             .BuildServiceProvider();
         var (context, request) = FunctionTestDoubles.CreateRequest(services);
         var claims = new List<Claim> { new("azp", FederatedMachineId), new("sub", FederatedMachineId) };
@@ -507,11 +525,12 @@ public class MachineAccessRulesTests
     private static TestFunctionContext CreateContext(
         IMachineAuthenticationPolicyStore store,
         MachineCredentialKind? credentialKind,
-        MachineCredentialKind defaultKind = MachineCredentialKind.ApiKey)
+        MachineCredentialKind defaultKind = MachineCredentialKind.ApiKey,
+        IDeploymentAvailability? availability = null)
     {
         var services = new ServiceCollection().WithNoDeletions()
             .AddSingleton(store)
-            .AddSingleton(Options.Create(new MachineAuthenticationOptions { DefaultCredentialKind = defaultKind }))
+            .AddSingleton(availability ?? new AppSettingsAvailability(new MachineAuthenticationOptions { DefaultCredentialKind = defaultKind }))
             .BuildServiceProvider();
         var (context, _) = FunctionTestDoubles.CreateRequest(services);
 

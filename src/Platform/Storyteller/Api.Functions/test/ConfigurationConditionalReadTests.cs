@@ -9,6 +9,7 @@ using _42.Platform.Storyteller.Api.V1;
 using _42.Platform.Storyteller.Binding;
 using _42.Platform.Storyteller.Binding.Language;
 using _42.Platform.Storyteller.Configuring;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Policy;
 
@@ -474,6 +475,44 @@ public class ConfigurationConditionalReadTests
         configurations.Revalidated.ShouldHaveSingleItem().ShouldHaveSingleItem().Marker.ShouldBe("\"1\"");
     }
 
+    // The deployment turned a secret level off (424-458): the tag of a document that may have used it must not answer 304 any
+    // more, since the client would go on with a secret that no read gives out. A caller without the secrets keeps its tag.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task GetConfigurationResolved_ALevelTurnedOffMeanwhile_DropsTheTagOfTheCallersWithSecrets(bool readsSecrets, bool isNotModified)
+    {
+        var (http, configurations) = Create(() => Stored(), Resolve("db-1"));
+        var availability = new SwitchableAvailability();
+        await using var provider = new ServiceCollection()
+            .AddConditionalReads(new ConfigurationBuilder().Build())
+            .AddSingleton<IDeploymentAvailability>(availability)
+            .BuildServiceProvider();
+        var first = Machine(mtls: readsSecrets, provider: provider);
+        await http.GetConfigurationResolved(first, Org, Project, View, Key);
+        var tag = Headers(first).ETag.ToString();
+
+        availability.TurnOff(KeyValueProtection.Byok);
+        var second = Machine(mtls: readsSecrets, ifNoneMatch: tag, provider: provider);
+        var result = await http.GetConfigurationResolved(second, Org, Project, View, Key);
+
+        if (isNotModified)
+        {
+            result.ShouldBeOfType<StatusCodeResult>().StatusCode.ShouldBe(StatusCodes.Status304NotModified);
+        }
+        else
+        {
+            result.ShouldBeOfType<OkObjectResult>();
+            configurations.Calls.Count(call => call == nameof(IConfigurationService.ResolveConfigurationAsync)).ShouldBe(2);
+            Headers(second).ETag.ToString().ShouldNotBe(tag);
+        }
+
+        // Back on, the first tag is the current one again.
+        availability.TurnEverythingOn();
+        var third = Machine(mtls: readsSecrets, ifNoneMatch: tag, provider: provider);
+        (await http.GetConfigurationResolved(third, Org, Project, View, Key)).ShouldBeOfType<StatusCodeResult>().StatusCode.ShouldBe(StatusCodes.Status304NotModified);
+    }
+
     [Fact]
     public async Task GetConfigurationResolved_TheTagOfAManifest_RepeatsTheWithheldHeader()
     {
@@ -747,6 +786,23 @@ public class ConfigurationConditionalReadTests
 
         resolved.Concat(bound).Distinct().Count().ShouldBe(12);
         bound.ShouldAllBe(tag => tag.StartsWith("W/\"b.", StringComparison.Ordinal));
+    }
+
+    // None turned off is the tag that every client holds already, whatever the release.
+    [Fact]
+    public void Tags_FollowTheLevelsThatAreTurnedOff_ForTheCallersWithSecretsOnly()
+    {
+        var reading = Rights(canReadSecrets: true, withheld: false);
+        var neither = Rights(canReadSecrets: false, withheld: false);
+        var secret = new byte[32];
+        string Resolved(SecretRights rights, params KeyValueProtection[] off) => ConfigurationEntityTags.ForResolved(FullKeyOfTheRead, Stored(), rights, turnedOff: off).ToString();
+        string Bound(SecretRights rights, params KeyValueProtection[] off) => ConfigurationEntityTags.ForResolvedBindings(FullKeyOfTheRead, Stored(), rights, secret, turnedOff: off).ToString();
+
+        Resolved(reading).ShouldBe(ConfigurationEntityTags.ForResolved(FullKeyOfTheRead, Stored(), reading).ToString());
+        new[] { Resolved(reading), Resolved(reading, KeyValueProtection.Byok), Resolved(reading, KeyValueProtection.Hyok), Resolved(reading, KeyValueProtection.Byok, KeyValueProtection.Hyok) }.ShouldBeUnique();
+        Bound(reading, KeyValueProtection.Byok).ShouldNotBe(Bound(reading));
+        Resolved(neither, KeyValueProtection.Byok).ShouldBe(Resolved(neither));
+        Bound(neither, KeyValueProtection.Byok).ShouldBe(Bound(neither));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using _42.Platform.Storyteller.Accessing;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -31,6 +32,8 @@ public static class CertificateEntryPoint
             .Bind(configuration.GetSection(MachineAuthenticationOptions.SectionName))
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MachineAuthenticationOptions>, MachineAuthenticationOptionsValidator>());
+
+        services.TryAddDeploymentAvailability();
 
         services.AddSingleton<CertificateMachineAccessService>();
         services.AddSingleton<LocalCertificateAuthority>();

@@ -10,13 +10,7 @@ public static class MachineAuthenticationPolicies
     // another kind would let in machines that nobody allowed, such as old API keys in a project of certificates.
     public static MachineAuthenticationPolicy Resolve(MachineAuthenticationPolicy? stored, MachineAuthenticationOptions options)
     {
-        var requested = GetRequestedKinds(stored);
-
-        if (requested.Count < 1)
-        {
-            requested = [options.DefaultCredentialKind];
-        }
-
+        var requested = GetEnabledKinds(stored, options);
         var enabled = Order(requested.Where(kind => Enum.IsDefined(kind) && !options.IsTurnedOff(kind)));
         MachineCredentialKind? defaultKind = enabled.Count < 1 ? null
             : stored?.CredentialKind is { } kind && enabled.Contains(kind) ? kind
@@ -26,6 +20,7 @@ public static class MachineAuthenticationPolicies
         {
             EnabledCredentialKinds = enabled,
             CredentialKind = defaultKind,
+            TurnedOffCredentialKinds = GetTurnedOffKinds(stored, options) is { Count: > 0 } turnedOff ? turnedOff : null,
             CertificateLifetimeDays = Math.Clamp(
                 stored?.CertificateLifetimeDays ?? options.CertificateLifetimeDays,
                 options.MinCertificateLifetimeDays,
@@ -43,7 +38,8 @@ public static class MachineAuthenticationPolicies
         return Resolve(stored, options);
     }
 
-    // Null when the policy can be stored, else why not.
+    // Null when the policy is well formed, else why not. Whether the deployment offers its kinds is another question
+    // (FindNotOffered).
     public static string? Validate(MachineAuthenticationPolicy? requested, MachineAuthenticationOptions options)
     {
         if (requested is null)
@@ -63,13 +59,6 @@ public static class MachineAuthenticationPolicies
         if (unknown.Count > 0)
         {
             return $"The machine credential kind {unknown[0]:D} doesn't exist.";
-        }
-
-        var turnedOff = kinds.Where(options.IsTurnedOff).ToList();
-
-        if (turnedOff.Count > 0)
-        {
-            return $"The machine credential kind {turnedOff[0]} is turned off in this deployment.";
         }
 
         if (requested.CredentialKind is { } defaultKind && !kinds.Contains(defaultKind))
@@ -96,7 +85,42 @@ public static class MachineAuthenticationPolicies
         {
             EnabledCredentialKinds = Order(kinds),
             CredentialKind = requested.CredentialKind ?? kinds[0],
+            TurnedOffCredentialKinds = null,
         };
+    }
+
+    // The first kind of the policy that the deployment turned off and the project doesn't have: it can't be enabled now.
+    // One the project has already may be named, since a client sends back what it read.
+    public static MachineCredentialKind? FindNotOffered(MachineAuthenticationPolicy requested, MachineAuthenticationPolicy? stored, MachineAuthenticationOptions options)
+    {
+        var kept = GetRequestedKinds(stored);
+        var refused = GetRequestedKinds(requested).Where(kind => options.IsTurnedOff(kind) && !kept.Contains(kind)).ToList();
+        return refused.Count > 0 ? refused[0] : null;
+    }
+
+    // A normalized policy with the kinds the project has and the deployment turned off. No client can see them as enabled,
+    // so without this the next save of any setting would drop them, and the project would be left without them once the
+    // deployment offers them again.
+    public static MachineAuthenticationPolicy KeepTurnedOff(MachineAuthenticationPolicy normalized, MachineAuthenticationPolicy? stored, MachineAuthenticationOptions options)
+    {
+        var kept = GetTurnedOffKinds(stored, options);
+
+        return kept.Count < 1
+            ? normalized
+            : normalized with { EnabledCredentialKinds = Order(GetRequestedKinds(normalized).Concat(kept)) };
+    }
+
+    // The kinds a project enabled that the deployment has turned off, in enum order.
+    public static IReadOnlyList<MachineCredentialKind> GetTurnedOffKinds(MachineAuthenticationPolicy? stored, MachineAuthenticationOptions options)
+    {
+        return Order(GetRequestedKinds(stored).Where(options.IsTurnedOff));
+    }
+
+    // The kinds a project asks for: the stored ones, or the deployment's default kind when it stored none.
+    public static IReadOnlyList<MachineCredentialKind> GetEnabledKinds(MachineAuthenticationPolicy? stored, MachineAuthenticationOptions options)
+    {
+        var kinds = GetRequestedKinds(stored);
+        return kinds.Count < 1 ? [options.DefaultCredentialKind] : kinds;
     }
 
     // Null when the deployment's settings are consistent, else why not: the kinds it turns off must exist, and the

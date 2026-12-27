@@ -8,6 +8,7 @@ using _42.Platform.Storyteller.Binding;
 using _42.Platform.Storyteller.Configuring;
 using _42.Platform.Storyteller.Entities;
 using _42.Platform.Storyteller.Entities.KeyValues;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.Json;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using _42.Platform.Storyteller.KeyValues.Policy;
@@ -37,6 +38,7 @@ public class CosmosKeyValueService : IKeyValueService
     private readonly IContainerRepositoryProvider _repositoryProvider;
     private readonly IValueProtector _protector;
     private readonly IKeyValuePolicyStore _policies;
+    private readonly IDeploymentAvailability _availability;
     private readonly IKeyValueAuditLog? _audit;
     private readonly IKeyValueUsageRecorder? _usage;
     private readonly IKeyValueMaintenanceService? _maintenance;
@@ -53,6 +55,7 @@ public class CosmosKeyValueService : IKeyValueService
         IOptions<KeyValueOptions> options,
         IJsonSerializationSettingsProvider jsonSettingsProvider,
         IOptions<JsonSerializerSettings> serializerOptions,
+        IDeploymentAvailability availability,
         IKeyValueAuditLog? audit = null,
         IKeyValueUsageRecorder? usage = null,
         TimeProvider? timeProvider = null,
@@ -62,6 +65,7 @@ public class CosmosKeyValueService : IKeyValueService
         _repositoryProvider = repositoryProvider;
         _protector = protector;
         _policies = policies;
+        _availability = availability;
         _audit = audit;
         _usage = usage;
         _maintenance = maintenance;
@@ -145,7 +149,7 @@ public class CosmosKeyValueService : IKeyValueService
             if (existing is null)
             {
                 var protection = write.Protection ?? throw KeyValueErrors.ProtectionRequired(key);
-                EnsureProtectionAllowed(policy, protection);
+                await EnsureProtectionUsableAsync(policy, protection);
                 KeyValueRules.EnsureValue(write.Value, protection);
                 EnsureReference(protection, write.Value, write.ContentType);
 
@@ -192,7 +196,7 @@ public class CosmosKeyValueService : IKeyValueService
             }
 
             var targetProtection = write.Protection ?? existing.Content.Protection;
-            EnsureProtectionAllowed(policy, targetProtection);
+            await EnsureProtectionUsableAsync(policy, targetProtection);
             KeyValueRules.EnsureValue(write.Value, targetProtection);
             EnsureReference(targetProtection, write.Value, write.ContentType);
             EnsureSecretWriteRights(existing, targetProtection, caller);
@@ -279,7 +283,7 @@ public class CosmosKeyValueService : IKeyValueService
         var target = request.Protection
             ?? throw new InvalidInputException("The target protection level is required.", ErrorCodes.ProtectionRequired);
         var policy = await _policies.GetAsync(organization, project);
-        EnsureProtectionAllowed(policy, target);
+        await EnsureProtectionUsableAsync(policy, target);
 
         var result = await RunBulkAsync(organization, project, view, request, caller, KeyValueState.Active, (place, key, bulkCaller) => ProtectOneAsync(place, key, target, bulkCaller));
 
@@ -478,7 +482,7 @@ public class CosmosKeyValueService : IKeyValueService
         var place = GetPlace(organization, project, view);
         var policy = await _policies.GetAsync(organization, project);
         var normalizedPrefix = string.IsNullOrWhiteSpace(options.KeyPrefix) ? null : KeyValueRules.Normalize(options.KeyPrefix.Trim());
-        var errors = ValidateImportItems(document, options, normalizedPrefix, policy);
+        var errors = await ValidateImportItemsAsync(document, options, normalizedPrefix, policy);
         var invalidKeys = errors.Select(error => error.Key).ToHashSet(StringComparer.Ordinal);
 
         // a caller without secret rights submits no secret values, and never makes the plan decrypt existing secrets
@@ -614,6 +618,13 @@ public class CosmosKeyValueService : IKeyValueService
     internal static string GetVersionId(string normalizedKey, ulong version)
     {
         return $"{GetVersionIdPrefix(normalizedKey)}{version}";
+    }
+
+    // The deployment first, then the project: a level that is turned off is not a setting of the project.
+    private async Task EnsureProtectionUsableAsync(KeyValuePolicy policy, KeyValueProtection protection)
+    {
+        await _availability.EnsureOfferedAsync(protection);
+        EnsureProtectionAllowed(policy, protection);
     }
 
     private static void EnsureProtectionAllowed(KeyValuePolicy policy, KeyValueProtection protection)
@@ -1269,7 +1280,7 @@ public class CosmosKeyValueService : IKeyValueService
         return ToFailure(key, KeyValueErrors.Busy(place.View, key, MaxRetries));
     }
 
-    private static List<KeyValueImportItemResult> ValidateImportItems(KeyValueDocument document, KeyValueImportOptions options, string? normalizedPrefix, KeyValuePolicy policy)
+    private async Task<List<KeyValueImportItemResult>> ValidateImportItemsAsync(KeyValueDocument document, KeyValueImportOptions options, string? normalizedPrefix, KeyValuePolicy policy)
     {
         var errors = new List<KeyValueImportItemResult>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -1280,6 +1291,13 @@ public class CosmosKeyValueService : IKeyValueService
             {
                 KeyValueRules.EnsureKey(item.Key);
                 KeyValueRules.EnsureContentType(item.ContentType);
+
+                // An item without a value writes nothing, so its level may be turned off in the deployment.
+                if (item.Value is not null)
+                {
+                    await _availability.EnsureOfferedAsync(item.Protection);
+                }
+
                 EnsureProtectionAllowed(policy, item.Protection);
 
                 if (item.Value is not null)

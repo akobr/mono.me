@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using _42.Platform.Storyteller.KeyValues.Policy;
@@ -136,7 +137,8 @@ public class KeyValueMaintenanceTests(Startup startup)
             otherStore,
             Context.Services.GetServices<IKeyEncryptionProvider>(),
             repositories,
-            Context.Services.GetRequiredService<IOptions<KeyValueOptions>>());
+            Context.Services.GetRequiredService<IOptions<KeyValueOptions>>(),
+            new AppSettingsAvailability());
         (await otherStore.GetAsync(Org, project)).Standard.Should().BeNull("the other instance caches the policy before the first Standard secret");
 
         await KeyValues.SetAsync(Org, project, View, "s", new KeyValueWrite { Protection = KeyValueProtection.Standard, Value = "v" }, Admin);

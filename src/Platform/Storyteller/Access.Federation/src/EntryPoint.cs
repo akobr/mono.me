@@ -1,5 +1,6 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -22,6 +23,7 @@ public static class EntryPoint
         }
 
         services.AddFederationOptions(configuration);
+        services.TryAddDeploymentAvailability();
         services.TryAddSingleton(TimeProvider.System);
         services.AddMemoryCache();
 

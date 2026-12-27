@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Annotating;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Protection;
 using FluentAssertions;
@@ -766,7 +767,8 @@ public class CosmosKeyValueServiceTests(Startup startup)
             services.GetRequiredService<KeyValues.Policy.IKeyValuePolicyStore>(),
             options,
             services.GetRequiredService<Json.IJsonSerializationSettingsProvider>(),
-            services.GetRequiredService<IOptions<JsonSerializerSettings>>());
+            services.GetRequiredService<IOptions<JsonSerializerSettings>>(),
+            new AppSettingsAvailability());
     }
 
     private async Task<string> ReadRawItemAsync(string project, string id)
