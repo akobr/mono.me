@@ -75,7 +75,7 @@ export const getGetTemplatesQueryKey = (
 
 export const getGetTemplatesQueryOptions = <
   TData = Awaited<ReturnType<typeof getTemplates>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -118,11 +118,11 @@ export const getGetTemplatesQueryOptions = <
 export type GetTemplatesQueryResult = NonNullable<
   Awaited<ReturnType<typeof getTemplates>>
 >;
-export type GetTemplatesQueryError = ErrorType<void | ErrorResponse>;
+export type GetTemplatesQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetTemplates<
   TData = Awaited<ReturnType<typeof getTemplates>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,

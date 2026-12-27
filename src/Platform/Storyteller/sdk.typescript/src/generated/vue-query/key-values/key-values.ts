@@ -91,7 +91,7 @@ export const getGetKeyValuePolicyQueryKey = (
 
 export const getGetKeyValuePolicyQueryOptions = <
   TData = Awaited<ReturnType<typeof getKeyValuePolicy>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -139,11 +139,11 @@ export const getGetKeyValuePolicyQueryOptions = <
 export type GetKeyValuePolicyQueryResult = NonNullable<
   Awaited<ReturnType<typeof getKeyValuePolicy>>
 >;
-export type GetKeyValuePolicyQueryError = ErrorType<void | ErrorResponse>;
+export type GetKeyValuePolicyQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetKeyValuePolicy<
   TData = Awaited<ReturnType<typeof getKeyValuePolicy>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -344,7 +344,7 @@ export const getGetByokSetupQueryKey = (
 
 export const getGetByokSetupQueryOptions = <
   TData = Awaited<ReturnType<typeof getByokSetup>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -384,11 +384,11 @@ export const getGetByokSetupQueryOptions = <
 export type GetByokSetupQueryResult = NonNullable<
   Awaited<ReturnType<typeof getByokSetup>>
 >;
-export type GetByokSetupQueryError = ErrorType<void | ErrorResponse>;
+export type GetByokSetupQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetByokSetup<
   TData = Awaited<ReturnType<typeof getByokSetup>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -446,7 +446,7 @@ export const verifyByok = async (
 export const getVerifyByokMutationKey = () => ["verifyByok"] as const;
 
 export const getVerifyByokMutationOptions = <
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -487,14 +487,14 @@ export type VerifyByokMutationResult = NonNullable<
   Awaited<ReturnType<typeof verifyByok>>
 >;
 
-export type VerifyByokMutationError = ErrorType<void | ErrorResponse>;
+export type VerifyByokMutationError = ErrorType<ErrorResponse | void>;
 export type VerifyByokMutationVariables = {
   organization: string;
   project: string;
 };
 
 export const useVerifyByok = <
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
   TContext = unknown,
 >(
   options?: {
@@ -670,7 +670,7 @@ export const getGetRecipientsQueryKey = (
 
 export const getGetRecipientsQueryOptions = <
   TData = Awaited<ReturnType<typeof getRecipients>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -714,11 +714,11 @@ export const getGetRecipientsQueryOptions = <
 export type GetRecipientsQueryResult = NonNullable<
   Awaited<ReturnType<typeof getRecipients>>
 >;
-export type GetRecipientsQueryError = ErrorType<void | ErrorResponse>;
+export type GetRecipientsQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetRecipients<
   TData = Awaited<ReturnType<typeof getRecipients>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -1031,7 +1031,7 @@ export const removeRecipient = async (
 export const getRemoveRecipientMutationKey = () => ["removeRecipient"] as const;
 
 export const getRemoveRecipientMutationOptions = <
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1072,7 +1072,7 @@ export type RemoveRecipientMutationResult = NonNullable<
   Awaited<ReturnType<typeof removeRecipient>>
 >;
 
-export type RemoveRecipientMutationError = ErrorType<void | ErrorResponse>;
+export type RemoveRecipientMutationError = ErrorType<ErrorResponse | void>;
 export type RemoveRecipientMutationVariables = {
   organization: string;
   project: string;
@@ -1080,7 +1080,7 @@ export type RemoveRecipientMutationVariables = {
 };
 
 export const useRemoveRecipient = <
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
   TContext = unknown,
 >(
   options?: {

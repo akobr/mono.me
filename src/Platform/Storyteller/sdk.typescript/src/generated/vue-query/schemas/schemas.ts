@@ -1548,7 +1548,7 @@ export const getGetConfigurationSchemasQueryKey = (
 
 export const getGetConfigurationSchemasQueryOptions = <
   TData = Awaited<ReturnType<typeof getConfigurationSchemas>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -1605,11 +1605,11 @@ export const getGetConfigurationSchemasQueryOptions = <
 export type GetConfigurationSchemasQueryResult = NonNullable<
   Awaited<ReturnType<typeof getConfigurationSchemas>>
 >;
-export type GetConfigurationSchemasQueryError = ErrorType<void | ErrorResponse>;
+export type GetConfigurationSchemasQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetConfigurationSchemas<
   TData = Awaited<ReturnType<typeof getConfigurationSchemas>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
