@@ -152,7 +152,7 @@ public class BearerAuthenticationMiddlewareTests
             var claims = new List<Claim> { new("azp", "machine-app"), new("sub", "machine-app") };
             var validator = new RecordingBearerTokenValidator
             {
-                Result = new BearerValidationResult(claims, true, "machine-app"),
+                Result = new BearerValidationResult(claims, true, "machine-app", MachineCredentialKind.ClientCredentials),
             };
             using var services = FunctionTestDoubles.CreateServices(validator);
             var (context, _) = FunctionTestDoubles.CreateRequest(services, Bearer("machine-token"));
@@ -165,6 +165,34 @@ public class BearerAuthenticationMiddlewareTests
             context.Items[FunctionContextItemKeys.CachedClaims].ShouldBeSameAs(claims);
             context.Items.ContainsKey(FunctionContextItemKeys.MachineOrganization).ShouldBeFalse();
             context.Items.ContainsKey(FunctionContextItemKeys.MachineProject).ShouldBeFalse();
+        });
+    }
+
+    // The kind decides whether the credentials must name the route's project (MachineCredentialScope), and only
+    // client credentials need not. A validator that names none is a fault of the validator: it is refused, never taken for
+    // client credentials, and leaves no identity behind.
+    [Fact]
+    public async Task Invoke_MachineResultWithoutAKind_IsRefused()
+    {
+        await WithValidationAsync(async () =>
+        {
+            var validator = new RecordingBearerTokenValidator
+            {
+                Result = new BearerValidationResult([new Claim("azp", "machine-app"), new Claim("sub", "machine-app")], true, "machine-app"),
+            };
+            using var services = FunctionTestDoubles.CreateServices(validator);
+            var (context, _) = FunctionTestDoubles.CreateRequest(services, Bearer("machine-token"));
+            var called = false;
+
+            var exception = await Should.ThrowAsync<InvalidOperationException>(() => _middleware.Invoke(context, _ =>
+            {
+                called = true;
+                return Task.CompletedTask;
+            }));
+
+            exception.Message.ShouldContain(nameof(BearerValidationResult.CredentialKind));
+            called.ShouldBeFalse();
+            context.Items.ShouldBeEmpty();
         });
     }
 
@@ -213,6 +241,7 @@ public class BearerAuthenticationMiddlewareTests
             claims.ShouldContain(claim => claim.Type == "sub" && claim.Value == "user-1");
             claims.ShouldContain(claim => claim.Type == "preferred_username" && claim.Value == "ada@example.com");
             context.Items[FunctionContextItemKeys.MachineIdentity].ShouldBe("machine-9");
+            context.Items[FunctionContextItemKeys.MachineCredentialKind].ShouldBe(MachineCredentialKind.ClientCredentials);
         });
     }
 

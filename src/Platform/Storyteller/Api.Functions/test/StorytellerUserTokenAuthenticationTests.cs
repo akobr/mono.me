@@ -424,7 +424,7 @@ public class StorytellerUserTokenAuthenticationTests
         {
             var machine = new RecordingMachineTokenValidator(ProviderIssuer)
             {
-                Result = new BearerValidationResult([new Claim("azp", "machine-client")], true, "machine-client"),
+                Result = new BearerValidationResult([new Claim("azp", "machine-client")], true, "machine-client", MachineCredentialKind.ClientCredentials),
             };
             var (context, _) = CreateRequest(new RecordingBearerTokenValidator(), ProviderToken($"[\"api://client-id\",\"{McpResource}\"]"), machine);
 

@@ -269,7 +269,7 @@ public class MachineTokenFallbackTests
 
     private static BearerValidationResult MachineResult()
     {
-        return new BearerValidationResult([new Claim("azp", "machine-client"), new Claim("scp", "Annotation.Read")], true, "machine-client");
+        return new BearerValidationResult([new Claim("azp", "machine-client"), new Claim("scp", "Annotation.Read")], true, "machine-client", MachineCredentialKind.ClientCredentials);
     }
 
     private static TestFunctionContext CreateContext(RecordingBearerTokenValidator user, RecordingMachineTokenValidator machine)

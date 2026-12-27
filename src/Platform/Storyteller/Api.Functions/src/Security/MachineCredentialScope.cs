@@ -7,9 +7,11 @@ namespace _42.Platform.Storyteller.Api.Security;
 
 // A machine acts only in the project its credentials were issued for (424-241). API keys and certificates name it
 // (MachineAuthenticationMiddleware), and so do the Storyteller tokens of federated machines (BearerAuthenticationMiddleware):
-// the organization and project of the route must be exactly those, compared ordinally before anything is read. An
-// identity provider's client-credentials token names no project; such a machine is found by its id in the route's project
-// only. Every other machine identity without them is refused: a new way of authenticating machines cannot forget them.
+// the organization and project of the route must be exactly those, compared ordinally before anything of the route's
+// project is read (checking the credentials read their own records and the policy of their own project). An identity
+// provider's client-credentials token names no project; such a machine is found by its id in the route's project only.
+// Every other machine identity without them is refused, and the bearer middleware takes no machine without its kind: a new
+// way of authenticating machines cannot forget them.
 internal static class MachineCredentialScope
 {
     // Throws SecurityTokenException (401, the answer of a machine that does not exist in the route's project).
