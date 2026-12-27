@@ -79,7 +79,7 @@ The **hash** goes to the API, the **secret itself** to the MCP server. Giving th
 
 **Sentry**: `local.settings.json` sets `Sentry:Dsn` to the project `2s-api`, so local runs and Aspire report their errors under the environment `development`; a user secret `Sentry:Dsn` set to an empty value turns it off; [error reporting](Storyteller/error-reporting.md) describes what an event carries.
 
-**Logs**: the console shows the API's own logs, and of the libraries (ASP.NET Core, the Azure SDK, `HttpClient`) only warnings and errors. To see more, set for example `Logging:LogLevel:Microsoft:AspNetCore` to `Information` as a user secret of the API ([telemetry](Storyteller/telemetry.md#locally)).
+**Logs**: the console shows what the API logs during a request, and of the libraries (the Azure SDK, `HttpClient`, ASP.NET Core) only warnings and errors. To see more, set for example `Logging:LogLevel:Azure` to `Information` as a user secret of the API ([telemetry](Storyteller/telemetry.md#locally)).
 
 ### The agreements
 
