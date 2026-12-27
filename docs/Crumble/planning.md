@@ -8,7 +8,7 @@ The core works: a crumb runs on Orleans through its generated executor, includin
 
 Time events run crumbs on their schedule, message events for the messages of a queue, and volume events for new blobs, all three in tests and in the Playground.
 
-Crumbs read and write the entities of a volume in Azure Blob Storage. The journal records each run there, with its input and output when this is on. The published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
+Crumbs read and write the entities of a volume in Azure Blob Storage. The journal records each run in an Azure table, and its input and output in blobs when this is on. The published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
 
 **The next thing to do is finish making the core correct** (milestone 2 below), because the release depends on it.
 
