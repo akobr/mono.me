@@ -1,5 +1,6 @@
 using System;
 using System.IO.Abstractions;
+using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.DbCreator.Configuration;
 using _42.Platform.Storyteller.DbCreator.DataSets;
 using _42.Platform.Storyteller.DbCreator.Logic;
@@ -30,6 +31,8 @@ public static class DbCreatorEntryPoint
         services.TryAddSingleton<DataSetProvisioner>();
         services.TryAddSingleton<DataSetKeyValueSeeder>();
         services.TryAddSingleton<DataSetSeeder>();
+
+        services.TryAddSingleton<IOrganizationOperator, CosmosOrganizationOperator>();
 
         services.TryAddSingleton<CoreDbStructureBuilder>();
         services.TryAddSingleton<GetBaseAnnotationsReview>();

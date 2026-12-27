@@ -39,6 +39,7 @@ public class OpenApiExportTests
         Definitions.RouteIds.Access.GetAccessPoints,
         Definitions.RouteIds.Access.GetAccessPoint,
         Definitions.RouteIds.Access.UpdateAccessPoint,
+        Definitions.RouteIds.Access.SetOrganizationType,
         Definitions.RouteIds.Access.GetProjects,
         Definitions.RouteIds.Access.SetProjectSettings,
         Definitions.RouteIds.Access.PatchProjectSettings,
@@ -1006,6 +1007,37 @@ public class OpenApiExportTests
         PropertyNames(schemas, "AccountCreate").ShouldContain("ProjectDescription");
     }
 
+    // The type of an organization (424-458): its change, for Owners and never through an actor, and the members of the
+    // models that carry it.
+    [Fact]
+    public async Task Document_OrganizationType_IsPublished()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+
+        var set = PathOperation(document, Definitions.RouteIds.Access.SetOrganizationType);
+        $"{set.Method.ToUpperInvariant()} {set.Path}".ShouldBe("PUT /v1/access/points/{key}/type");
+        set.Operation.GetProperty("responses").EnumerateObject().Select(response => response.Name).ShouldBe(["200", "400", "401", "403", "404", "409", "500"], ignoreOrder: true);
+        Reference(set.Operation, "200").ShouldBe("#/components/schemas/AccessPoint");
+        set.Operation.GetProperty("responses").GetProperty("403").GetProperty("description").GetString()!.ShouldContain($"(ErrorCode {ErrorCodes.ActorRestricted})", Case.Sensitive);
+
+        var conflict = set.Operation.GetProperty("responses").GetProperty("409").GetProperty("description").GetString()!;
+        conflict.ShouldContain($"({ErrorCodes.BusinessAccountRequired})", Case.Sensitive);
+        conflict.ShouldContain($"({ErrorCodes.OrganizationTypeChangeRefused})", Case.Sensitive);
+        conflict.ShouldContain($"({ErrorCodes.Conflict})", Case.Sensitive);
+
+        var create = Operation(document, Definitions.RouteIds.Access.CreateAccessPoint).GetProperty("responses").GetProperty("409").GetProperty("description").GetString()!;
+        create.ShouldContain($"({ErrorCodes.AccessPointExists})", Case.Sensitive);
+        create.ShouldContain($"({ErrorCodes.PersonalOrganizationExists})", Case.Sensitive);
+        create.ShouldContain($"({ErrorCodes.BusinessAccountRequired})", Case.Sensitive);
+
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        PropertyNames(schemas, "OrganizationTypeUpdate").ShouldBe(["Type"]);
+        PropertyNames(schemas, "AccessPoint").ShouldContain("Type");
+        PropertyNames(schemas, "AccessPointCreate").ShouldContain("OrganizationType");
+        PropertyNames(schemas, "AccountCreate").ShouldContain("OrganizationType");
+    }
+
     // The exhibition (424-267): what it is and the caller's join of it, under the Access tag, for users only. The join
     // takes an optional body, the versions of the agreements (424-279), and answers 400 for a body that is not them.
     // Both answer 404 without a body in a deployment without an exhibition, and the join 409 when the project kept
@@ -1137,7 +1169,7 @@ public class OpenApiExportTests
         accountRequired.ShouldNotContain("SignedUpAs", "null for an account that accepted nothing");
         schemas.GetProperty("Account").GetProperty("properties").GetProperty("Agreements").GetProperty("items").GetProperty("$ref").GetString()
             .ShouldBe("#/components/schemas/AgreementAcceptance");
-        PropertyNames(schemas, "AccountCreate").ShouldBe(["Organization", "Project", "ProjectDescription", "CustomerLicenseVersion", "DataProcessingVersion", "SignedUpAs", "AgeConfirmed"], ignoreOrder: true);
+        PropertyNames(schemas, "AccountCreate").ShouldBe(["Organization", "Project", "ProjectDescription", "OrganizationType", "CustomerLicenseVersion", "DataProcessingVersion", "SignedUpAs", "AgeConfirmed"], ignoreOrder: true);
     }
 
     // The settings of a project (424-266): three operations of one path under the Access tag, so the C# SDK keeps them
@@ -1271,6 +1303,7 @@ public class OpenApiExportTests
             (Definitions.RouteIds.Access.JoinExhibition, Reference("AgreementAcceptanceRequest"), false),
             (Definitions.RouteIds.Access.CreateAccessPoint, Reference("AccessPointCreate"), false),
             (Definitions.RouteIds.Access.UpdateAccessPoint, Reference("AccessPointUpdate"), false),
+            (Definitions.RouteIds.Access.SetOrganizationType, Reference("OrganizationTypeUpdate"), true),
             (Definitions.RouteIds.Access.GrantUserAccess, Reference("Permission"), false),
             (Definitions.RouteIds.Access.RevokeUserAccess, Reference("Permission"), false),
             (Definitions.RouteIds.Access.CreateMachineAccess, Reference("MachineAccessCreate"), false),

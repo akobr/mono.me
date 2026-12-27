@@ -77,6 +77,16 @@ public sealed class CommandLineTests : IDisposable
     }
 
     [Fact]
+    public void OrganizationType_TakesTheOrganizationTheTypeAndTheAccount()
+    {
+        var command = Parse<OrganizationTypeCommand>("organization", "type", "acme", "Personal", "--account", "user_01owner");
+
+        (command.Organization, command.Type, command.Account).ShouldBe(("acme", "Personal", "user_01owner"));
+        Parse<OrganizationTypeCommand>("organization", "type", "acme", "Commercial").Account.ShouldBeNull();
+        Parse<OrganizationCommand>("organization").ShouldNotBeNull();
+    }
+
+    [Fact]
     public void NoCommand_IsTheRoot()
     {
         Parse<InitDbCommand>().ShouldNotBeNull();
@@ -110,7 +120,7 @@ public sealed class CommandLineTests : IDisposable
         var application = Application();
         var commands = application.Commands.Prepend<CommandLineApplication>(application).ToList();
 
-        commands.Select(command => command.Name).ShouldBe(["2sInitDb", SeedCommand.Name, SetsCommand.Name], ignoreOrder: true);
+        commands.Select(command => command.Name).ShouldBe(["2sInitDb", SeedCommand.Name, SetsCommand.Name, OrganizationCommand.Name], ignoreOrder: true);
 
         foreach (var command in commands)
         {

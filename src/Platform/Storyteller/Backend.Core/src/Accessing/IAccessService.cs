@@ -39,6 +39,12 @@ public interface IAccessService
     Task<AccessPoint> UpdateAccessPointAsync(string key, AccessPointUpdate model, AccessCaller caller)
         => throw new NotSupportedException("This access service does not support updating access points.");
 
+    // Makes a personal organization a commercial one, for an Owner with a business account; the type it already has changes
+    // nothing. NotFoundException when the organization doesn't exist; ConflictException with OrganizationTypeChangeRefused
+    // for the way back, which is the operator's, and with BusinessAccountRequired for a private person.
+    Task<AccessPoint> SetOrganizationTypeAsync(string organization, string type, AccessCaller caller)
+        => throw new NotSupportedException("This access service does not support types of organizations.");
+
     // The caller's account needs Administrator on the access point (Owner to grant or revoke Owner); model.CreatedById
     // is not read.
     Task<bool> GrantPermissionAsync(Permission model, AccessCaller caller);

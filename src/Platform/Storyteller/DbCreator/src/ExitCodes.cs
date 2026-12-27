@@ -16,7 +16,8 @@ public static class ExitCodes
     // level a seed cannot write (Hsm, Byok, Hyok, or Standard without a vault), sets of one run with different project
     // settings, a set beyond the limits, a cycle, a bad name, a missing project in an organization whose Owner is not
     // the owner, a deleted organization, project or view (restorable, or purged with its name not free yet; also in a
-    // dry run), an invalid account id (DataSetException)
+    // dry run), an invalid account id (DataSetException); a type, an organization or an account that the command
+    // organization type refuses (StorytellerException)
     public const int ERROR_WRONG_INPUT = 2;
 
     // the database does not have the layout of the shared container organizations, see DatabaseLayoutException

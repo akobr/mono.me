@@ -101,10 +101,10 @@ public class AccessHttp
     [OpenApiOperation(Definitions.RouteIds.Access.CreateAccount, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
-    [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(Models.AccountCreate), Description = "Organization and project for the new account, the description of the project, the versions of the agreements the client showed (GET v1/access/agreements), whether the account signs up as a business or as a private person, and that the person is at least 18.")]
+    [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(Models.AccountCreate), Description = "Organization and project for the new account, the type of the organization, the description of the project, the versions of the agreements the client showed (GET v1/access/agreements), whether the account signs up as a business or as a private person, and that the person is at least 18.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(Account), Description = "Newly created account.")]
-    [OpenApiResponseWithoutBody(HttpStatusCode.BadRequest, Description = "The account already exists (no body), only one of the organization and the project is given, or a project description is given without them; or the deployment asks for the agreements, and SignedUpAs is not Business or Consumer, or AgeConfirmed is not true (SignUpIncomplete). The ErrorResponse of a body carries the code.")]
-    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The deployment asks for the agreements, and the versions the answer needs are not the current ones or one is missing (AgreementVersionsOutdated): both for a business, the CLA for a private person; the message names the current ones; or a concurrent request created the account (AccountExists).")]
+    [OpenApiResponseWithoutBody(HttpStatusCode.BadRequest, Description = "The account already exists (no body), only one of the organization and the project is given, or a project description or an organization type is given without them, or the type is neither Personal nor Commercial (InvalidOrganizationType); or the deployment asks for the agreements, and SignedUpAs is not Business or Consumer, or AgeConfirmed is not true (SignUpIncomplete). The ErrorResponse of a body carries the code.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The deployment asks for the agreements, and the versions the answer needs are not the current ones or one is missing (AgreementVersionsOutdated): both for a business, the CLA for a private person; the message names the current ones; or a private person asks for a commercial organization (BusinessAccountRequired); or a concurrent request created the account (AccountExists), or the project (AccessPointExists).")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
@@ -146,6 +146,11 @@ public class AccessHttp
             return new BadRequestObjectResult(new ErrorResponse("A project description needs an organization and a project."));
         }
 
+        if (accountModel.OrganizationType is not null && string.IsNullOrWhiteSpace(accountModel.Organization))
+        {
+            return new BadRequestObjectResult(new ErrorResponse("The type of an organization needs an organization and a project."));
+        }
+
         // Creating the account accepts the agreements: the answer and the age, then only the current versions, recorded
         // with it. A deployment that asks for none ignores all of them.
         var agreements = Agreements;
@@ -162,6 +167,7 @@ public class AccessHttp
             Organization = accountModel.Organization,
             Project = accountModel.Project,
             ProjectDescription = accountModel.ProjectDescription,
+            OrganizationType = accountModel.OrganizationType,
             Agreement = agreement,
         };
         account = await _accessService.CreateAccountAsync(internalAccountModel, request.GetAccessCaller());
@@ -210,13 +216,15 @@ public class AccessHttp
     }
 
     [Function(nameof(PostAccessPoints))]
-    [OpenApiOperation(Definitions.RouteIds.Access.CreateAccessPoint, Definitions.Tags.Access)]
+    [OpenApiOperation(Definitions.RouteIds.Access.CreateAccessPoint, Definitions.Tags.Access, Description = "Creates a project, and its organization when it is new; the caller owns both. A new organization is Personal or Commercial (OrganizationType): without a type, a private person gets a personal one and everybody else a commercial one. An account has one personal organization.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
-    [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(AccessPointCreate), Description = "An organization or project to create, and the description of the project.")]
+    [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(AccessPointCreate), Description = "An organization or project to create, the type of a new organization, and the description of the project.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(AccessPoint), Description = "The created access point (organization or project).")]
+    [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The body is missing or no access point, a name is not valid (InvalidName), or the type is neither Personal nor Commercial, or not the one an existing organization has (InvalidOrganizationType).")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenUserOnly)]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The project exists already (AccessPointExists); or the account has a personal organization already (PersonalOrganizationExists), the message names it; or a private person asks for a commercial organization (BusinessAccountRequired); or the organization or the account changed concurrently twice in a row (Conflict), try again.")]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
     public async Task<IActionResult> PostAccessPoints(
         [HttpTrigger(AuthorizationLevel.Anonymous, Definitions.Methods.Post, Route = Definitions.Routes.Access.V1.AccessPoints)]

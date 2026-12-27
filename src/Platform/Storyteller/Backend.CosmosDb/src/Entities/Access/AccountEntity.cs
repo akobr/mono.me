@@ -18,6 +18,10 @@ public record class AccountEntity
 
     public required Dictionary<string, AccountRole> AccessMap { get; init; } = new();
 
+    // The personal organization of the account. It counts only while that organization is personal and names this account
+    // (AccessPointEntity.PersonalAccountId), so a purge and a switch to commercial free it without writing here.
+    public string? PersonalOrganization { get; init; }
+
     // The agreements the account accepted, oldest first. Not required: an account stored before they were kept has none,
     // and reads as null instead of failing every point read. Every writer of an existing account copies the entity it
     // read, so the record stays.

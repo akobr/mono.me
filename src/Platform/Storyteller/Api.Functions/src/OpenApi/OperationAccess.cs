@@ -16,6 +16,7 @@ internal static class OperationAccess
         Definitions.RouteIds.Access.GetAccessPoints,
         Definitions.RouteIds.Access.GetAccessPoint,
         Definitions.RouteIds.Access.UpdateAccessPoint,
+        Definitions.RouteIds.Access.SetOrganizationType,
         Definitions.RouteIds.Access.GetProjects,
         Definitions.RouteIds.Access.SetProjectSettings,
         Definitions.RouteIds.Access.PatchProjectSettings,

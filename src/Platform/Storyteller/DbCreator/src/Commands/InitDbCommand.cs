@@ -10,8 +10,8 @@ using Console = Colorful.Console;
 
 namespace _42.Platform.Storyteller.DbCreator.Commands;
 
-[Command("2sInitDb", Description = "Initialize the database of the 2S platform: the containers, the access of the base owner and the data set core. The subcommands seed and list data sets.")]
-[Subcommand(typeof(SeedCommand), typeof(SetsCommand))]
+[Command("2sInitDb", Description = "Initialize the database of the 2S platform: the containers, the access of the base owner and the data set core. The subcommands seed and list data sets, and set the type of an organization.")]
+[Subcommand(typeof(SeedCommand), typeof(SetsCommand), typeof(OrganizationCommand))]
 public class InitDbCommand : IAsyncCommand
 {
     private readonly CoreDbStructureBuilder _coreOrgBuilder;

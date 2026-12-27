@@ -59,6 +59,15 @@ public static class ErrorCodes
     // only the operator of the platform changes a business into a private person.
     public const string BusinessToConsumerRefused = "BusinessToConsumerRefused";
 
+    // The type of an organization (OrganizationTypes). InvalidOrganizationType: a value that is no type, or not the type the
+    // organization has (400). BusinessAccountRequired: a commercial organization for an account that signed up as a private
+    // person (409). PersonalOrganizationExists: an account has one personal organization, and the message names it (409).
+    // OrganizationTypeChangeRefused: only the operator of the platform makes a commercial organization personal (409).
+    public const string InvalidOrganizationType = "InvalidOrganizationType";
+    public const string BusinessAccountRequired = "BusinessAccountRequired";
+    public const string PersonalOrganizationExists = "PersonalOrganizationExists";
+    public const string OrganizationTypeChangeRefused = "OrganizationTypeChangeRefused";
+
     public const string AccessPointExists = "AccessPointExists";
     public const string LastOwner = "LastOwner";
     public const string ElevatedRole = "ElevatedRole";
