@@ -16,6 +16,8 @@ public class ErrorResponseMappingTests
         { new NotFoundException("missing"), HttpStatusCode.NotFound, ErrorCodes.NotFound },
         { new ConflictException("duplicate"), HttpStatusCode.Conflict, ErrorCodes.Conflict },
         { new ConflictException("last owner", ErrorCodes.LastOwner), HttpStatusCode.Conflict, ErrorCodes.LastOwner },
+        { new SchemaConcurrencyException("web", "default", "exe", 3), HttpStatusCode.Conflict, ErrorCodes.Conflict },
+        { new TemplateConcurrencyException("web", "default", "exe", 3), HttpStatusCode.Conflict, ErrorCodes.Conflict },
         { new InvalidInputException("bad name", ErrorCodes.InvalidName), HttpStatusCode.BadRequest, ErrorCodes.InvalidName },
         { new InvalidInputException("title too long", ErrorCodes.InvalidAnnotation), HttpStatusCode.BadRequest, ErrorCodes.InvalidAnnotation },
         { new InvalidInputException("bad key", ErrorCodes.InvalidKey), HttpStatusCode.BadRequest, ErrorCodes.InvalidKey },

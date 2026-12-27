@@ -113,16 +113,6 @@ public class VersionRestoreHttpTests
     }
 
     [Fact]
-    public async Task Template_AConcurrentChange_IsAConflict()
-    {
-        var templates = Throwing<IConfigurationTemplateService>(new TemplateConcurrencyException(Project, View, Type, 3));
-
-        var result = await TemplateHttp(templates).RestoreTemplateVersion(Request(), Org, Project, View, Type, 3);
-
-        result.ShouldBeOfType<ConflictObjectResult>().Value.ShouldBeOfType<ErrorResponse>().ErrorCode.ShouldBe(ErrorCodes.Conflict);
-    }
-
-    [Fact]
     public async Task Template_AnUnknownTypeCode_IsABadRequestBeforeTheService()
     {
         var result = await TemplateHttp(Untouched<IConfigurationTemplateService>()).RestoreTemplateVersion(Request(), Org, Project, View, "xyz", 3);
@@ -170,13 +160,23 @@ public class VersionRestoreHttpTests
     }
 
     [Fact]
-    public async Task Schema_ViolationsAndConcurrentChanges_AreConflicts()
+    public async Task Schema_AViolation_ListsTheViolations()
     {
         var violation = await RestoreSchema(SchemaHttp(Throwing<IConfigurationSchemaService>(Violation())), "type", Request());
-        var concurrent = await RestoreSchema(SchemaHttp(Throwing<IConfigurationSchemaService>(new SchemaConcurrencyException(Project, View, "default.cfs.t.exe", 3))), "annotation", Request());
 
         violation.ShouldBeOfType<ConflictObjectResult>().Value.ShouldBeOfType<SchemaValidationErrorResponse>().Errors.ShouldHaveSingleItem().AnnotationKey.ShouldBe(Key);
-        concurrent.ShouldBeOfType<ConflictObjectResult>().Value.ShouldBeOfType<ErrorResponse>().ErrorCode.ShouldBe(ErrorCodes.Conflict);
+    }
+
+    [Theory]
+    [InlineData("type")]
+    [InlineData("annotation")]
+    [InlineData("descendant")]
+    public Task Schema_AConcurrentChange_IsALoggedConflict(string kind)
+    {
+        var race = new SchemaConcurrencyException(Project, View, Type, 3);
+        var http = SchemaHttp(Throwing<IConfigurationSchemaService>(race));
+
+        return LostRace.ShouldBeALoggedConflictAsync(race, body: null, request => RestoreSchema(http, kind, request));
     }
 
     [Fact]

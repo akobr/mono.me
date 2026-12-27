@@ -169,9 +169,5 @@ public partial class ConfigurationSchemaHttp
         {
             return ToConflictResult(ex);
         }
-        catch (SchemaConcurrencyException ex)
-        {
-            return ToConflictResult(ex);
-        }
     }
 }

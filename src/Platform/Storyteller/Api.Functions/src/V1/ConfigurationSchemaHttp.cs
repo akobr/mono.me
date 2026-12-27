@@ -136,10 +136,6 @@ public partial class ConfigurationSchemaHttp
         {
             return ToConflictResult(ex);
         }
-        catch (SchemaConcurrencyException ex)
-        {
-            return ToConflictResult(ex);
-        }
     }
 
     [Function(nameof(DeleteConfigurationSchema))]
@@ -172,15 +168,8 @@ public partial class ConfigurationSchemaHttp
             return badRequestResult;
         }
 
-        try
-        {
-            var deleted = await _schemaService.DeleteSchemaAsync(organization, project, view, annotationType);
-            return deleted ? new OkResult() : new NotFoundResult();
-        }
-        catch (SchemaConcurrencyException ex)
-        {
-            return ToConflictResult(ex);
-        }
+        var deleted = await _schemaService.DeleteSchemaAsync(organization, project, view, annotationType);
+        return deleted ? new OkResult() : new NotFoundResult();
     }
 
     [Function(nameof(GetAnnotationSchema))]
@@ -287,10 +276,6 @@ public partial class ConfigurationSchemaHttp
         {
             return ToConflictResult(ex);
         }
-        catch (SchemaConcurrencyException ex)
-        {
-            return ToConflictResult(ex);
-        }
     }
 
     [Function(nameof(DeleteAnnotationSchema))]
@@ -323,15 +308,8 @@ public partial class ConfigurationSchemaHttp
             return badRequestResult;
         }
 
-        try
-        {
-            var deleted = await _schemaService.DeleteAnnotationSchemaAsync(organization, project, view, key);
-            return deleted ? new OkResult() : new NotFoundResult();
-        }
-        catch (SchemaConcurrencyException ex)
-        {
-            return ToConflictResult(ex);
-        }
+        var deleted = await _schemaService.DeleteAnnotationSchemaAsync(organization, project, view, key);
+        return deleted ? new OkResult() : new NotFoundResult();
     }
 
     [Function(nameof(GetDescendantTypeSchema))]
@@ -454,10 +432,6 @@ public partial class ConfigurationSchemaHttp
         {
             return ToConflictResult(ex);
         }
-        catch (SchemaConcurrencyException ex)
-        {
-            return ToConflictResult(ex);
-        }
     }
 
     [Function(nameof(DeleteDescendantTypeSchema))]
@@ -497,15 +471,8 @@ public partial class ConfigurationSchemaHttp
             return badRequestResult;
         }
 
-        try
-        {
-            var deleted = await _schemaService.DeleteDescendantTypeSchemaAsync(organization, project, view, key, annotationType);
-            return deleted ? new OkResult() : new NotFoundResult();
-        }
-        catch (SchemaConcurrencyException ex)
-        {
-            return ToConflictResult(ex);
-        }
+        var deleted = await _schemaService.DeleteDescendantTypeSchemaAsync(organization, project, view, key, annotationType);
+        return deleted ? new OkResult() : new NotFoundResult();
     }
 
     [Function(nameof(GetCombinedConfigurationSchema))]
@@ -577,14 +544,6 @@ public partial class ConfigurationSchemaHttp
             .ToList();
 
         return new ConflictObjectResult(new SchemaValidationErrorResponse(ex.Message, errorDetails));
-    }
-
-    // A write, delete or restore that lost to concurrent changes on every retry: 409 with ErrorCode Conflict, as every
-    // other conflict of the API, so a client tells it from a failed compliance check by the code too (424-76). The
-    // body stays an ErrorResponse; the PUTs declare their 409 as SchemaValidationErrorResponse, which has the code too.
-    private static ConflictObjectResult ToConflictResult(SchemaConcurrencyException ex)
-    {
-        return new ConflictObjectResult(new ErrorResponse(ex.Message) { ErrorCode = ErrorCodes.Conflict });
     }
 
     private static bool IsForce(HttpRequestData request)

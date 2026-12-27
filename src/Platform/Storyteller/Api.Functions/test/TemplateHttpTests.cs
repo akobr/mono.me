@@ -125,6 +125,20 @@ public class TemplateHttpTests
         exception.Message.ShouldBe($"No Contributor access to '{Org}.{Project}'.");
     }
 
+    // 424-76: a write that lost to concurrent changes on every retry has the code of every other conflict.
+    [Theory]
+    [MemberData(nameof(WriteNames))]
+    public Task Write_LostToConcurrentChanges_IsALoggedConflict(string name)
+    {
+        var write = Write(name);
+        var race = new TemplateConcurrencyException(Project, View, Type, 3);
+        var templates = DispatchProxy.Create<IConfigurationTemplateService, VersionRestoreHttpTests.ThrowingProxy>();
+        ((VersionRestoreHttpTests.ThrowingProxy)(object)templates).Exception = race;
+        var http = Http(templates, new RoleAccess(AccountRole.Contributor));
+
+        return LostRace.ShouldBeALoggedConflictAsync(race, write.Body, request => write.Invoke(http, request));
+    }
+
     private static TemplateWrite Write(string name)
     {
         return Writes.Single(write => write.Name == name);
