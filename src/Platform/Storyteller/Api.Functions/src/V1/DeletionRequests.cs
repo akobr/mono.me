@@ -1,5 +1,4 @@
-using _42.Platform.Storyteller.Api.Exhibitions;
-
+using _42.Platform.Storyteller.Deleting;
 using Microsoft.Azure.Functions.Worker.Http;
 
 namespace _42.Platform.Storyteller.Api.V1;
@@ -15,8 +14,9 @@ internal static class DeletionRequests
         return key.Trim().ToLowerInvariant();
     }
 
-    // The exhibition's organization and project are never deleted or purged while the deployment offers them.
-    public static void EnsureNotProtected(ExhibitionDeletionProtection protection, string accessPointKey)
+    // The exhibition's organization and project are never deleted or purged while the deployment offers them
+    // (ExhibitionDeletionProtection).
+    public static void EnsureNotProtected(IDeletionProtection protection, string accessPointKey)
     {
         if (protection.IsProtected(accessPointKey, out var reason))
         {

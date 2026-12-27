@@ -39,7 +39,7 @@ public class DeletionBackoffTests
     [Fact]
     public void Timing_KeepsTheNameLongerThanEveryCacheOfIt()
     {
-        DeletionTiming.NameRelease.ShouldBeGreaterThan(TimeSpan.FromMinutes(5), "client and shared certificates are cached for 5 minutes");
+        DeletionTiming.NameRelease.ShouldBeGreaterThan(TimeSpan.FromMinutes(5), "shared certificates are cached for 5 minutes");
         DeletionTiming.NameRelease.ShouldBeGreaterThan(DeletionTiming.PreviewCacheDuration);
         DeletionTiming.SettlingTime.ShouldBeGreaterThan(DeletionTiming.StateCacheDuration);
         DeletionTiming.Lease.ShouldBeGreaterThan(DeletionTiming.Slice);

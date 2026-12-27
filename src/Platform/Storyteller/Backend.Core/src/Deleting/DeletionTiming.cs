@@ -25,7 +25,7 @@ public static class DeletionTiming
     public static readonly TimeSpan ReceiptTimeToLive = TimeSpan.FromDays(14);
 
     // The ttl of the stub a purge leaves of an access point: longer than the longest per-instance cache keyed by a
-    // target's name (the 5 minutes of client and shared certificates), so no cache of the old target serves a new one.
+    // target's name (the 5 minutes of shared certificates), so no cache of the old target serves a new one.
     public static readonly TimeSpan NameRelease = TimeSpan.FromMinutes(6);
 
     // How long an instance keeps the deletion state of a target for machines and background writers.
@@ -36,6 +36,10 @@ public static class DeletionTiming
 
     // When a protected target's job (the exhibition) is looked at again; it stays Pending meanwhile.
     public static readonly TimeSpan ProtectedRetry = TimeSpan.FromDays(1);
+
+    // The same while the deployment does not know yet what it protects (the exhibition's project comes with the first
+    // read of the API's own configuration, soon after each start).
+    public static readonly TimeSpan UndecidedProtectionRetry = TimeSpan.FromMinutes(5);
 
     public static int ReceiptTimeToLiveSeconds => (int)ReceiptTimeToLive.TotalSeconds;
 

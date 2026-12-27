@@ -88,7 +88,7 @@ public record class DeletionReport
 
     public int Machines { get; init; }
 
-    // mcert.*, scr.* and federated issuers.
+    // Shared certificates (scr.*), federated issuers and the retired certificate records of older deployments (mcert.*).
     public int Credentials { get; init; }
 
     // The removed items per partition kind: rst, sbt, template, schema, meta, kv, audit, usage, transfer, access,

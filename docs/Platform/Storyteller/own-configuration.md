@@ -33,7 +33,7 @@ The API takes only these top-level sections of the document; the provider leaves
 
 | Section | Settings | Consumed by |
 | --- | --- | --- |
-| `Exhibition` | `Organization`, `Project`, `Owner` ([the exhibition](access.md#exhibition)); outside Development only with [its pins](#the-pins-of-the-exhibition) | `ExhibitionHttp`, through `IOptionsMonitor`, once per invocation |
+| `Exhibition` | `Organization`, `Project`, `Owner` ([the exhibition](access.md#exhibition)); outside Development only with [its pins](#the-pins-of-the-exhibition) | `ExhibitionHttp`, through `IOptionsMonitor`, once per invocation, and `ExhibitionDeletionProtection`, on each question whether a target may be deleted or purged |
 | `Clients` | `Sform` and `AdminUi`, each with `SentryDsn`, `PostHogProjectToken` and `PostHogHost` ([the clients](#the-clients)) | `InternalClientsHttp`, through `IOptionsMonitor`, once per request |
 
 `OwnConfigurationEntryPoint.Sections` (`Api.Functions/src/OwnConfiguration/`) is the list. A section is added only when:
@@ -47,9 +47,9 @@ The API takes only these top-level sections of the document; the provider leaves
 
 Outside `Development` the API takes the section `Exhibition` only while both `Exhibition__Organization` and `Exhibition__Owner` are set as app settings (environment variables; `Exhibition:Organization` works too). They sit above the platform, so the platform can choose only the project: one of the operator's organization that the operator's account owns, which `ExhibitionHttp` checks at every offer and join. Without both pins the section is left out, the start logs why at Information, and the platform cannot reach the exhibition at all; the settings of the clients still come from it. In `Development` no pin is needed.
 
-With the pins and no `Exhibition__Project`, the exhibition is pinned and waits for its project: valid, and not offered (`404`) until the platform names a project. The pins are valid only while the own configuration is on: with `OwnConfiguration__Enabled` off nothing could name the project, so the start stops and names `Exhibition:Project` and `OwnConfiguration__Enabled`. Every start of such a deployment begins so, because the first read comes after the start. `Exhibition__Project` as an app setting wins over the platform's project, as every app setting wins.
+With the pins and no `Exhibition__Project`, the exhibition is pinned and waits for its project: valid, and not offered (`404`) until the platform names a project. Until then no project of the pinned organization can be deleted, nor the organization itself; afterwards the organization and the named project cannot ([Deleting it](access.md#deleting-it)). The pins are valid only while the own configuration is on: with `OwnConfiguration__Enabled` off nothing could name the project, so the start stops and names `Exhibition:Project` and `OwnConfiguration__Enabled`. Every start of such a deployment begins so, because the first read comes after the start. `Exhibition__Project` as an app setting wins over the platform's project, as every app setting wins.
 
-These never become sections: `Auth`, `MachineAuth`, `Kestrel`, `AllowedHosts`, `Sentry`, `AzureKeyVaults`, `KeyValues`, `ConditionalReads` and the retentions of the audit trails. Settings that are read while the services are registered (the provider of users, the vaults, Sentry) cannot follow the platform anyway.
+These never become sections: `Auth`, `MachineAuth`, `Kestrel`, `AllowedHosts`, `Sentry`, `AzureKeyVaults`, `KeyValues`, `ConditionalReads`, `Deletion` (the restore window of every tenant) and the retentions of the audit trails. Settings that are read while the services are registered (the provider of users, the vaults, Sentry) cannot follow the platform anyway.
 
 ### Turning it on
 
@@ -101,6 +101,8 @@ Writing the effective configuration of the API's key chooses the API's sections,
 
 The checks of the exhibition (its owner is the project's only Owner or Administrator) do not stop a writer who names their own project and account, nor one who names any other project whose only Owner they know (an account id shows in member lists and audit stamps), in any organization: every signed-in user is then offered that project with its description, and may join it as a `Reader`. The joined users stay `Readers` after the document is changed back. So keep the members of `42dotnet.main` to the operators of the deployment, and give the project no writing machine. The platform's history and audit of the configuration name every writer, and the access audit records every join ("Joined the exhibition."). That is why a deployment takes the exhibition only with [its pins](#the-pins-of-the-exhibition): the platform then chooses only a project of the operator's organization that the operator owns, and the rest of this paragraph applies to a local run only.
 
+**Never delete the project the API reads itself from**, nor its organization (`42dotnet.main` and `42dotnet` of the platform's own deployments): nothing refuses it, only the exhibition is protected. A [deleted](access.md#deletion) project refuses the API's machine with `401`, so a running instance keeps its last values, and every instance that starts later has none: the clients' configuration stays `503 ClientsConfigurationUnavailable`, and an exhibition whose project the platform names is not offered. Restore the project within its window; after the purge the machine and the configuration have to be made again.
+
 With `Clients` a writer can turn the telemetry of `sform` and the admin UI off, or send it to a Sentry project and a PostHog project of their own: the error reports and the usage data that [sform](../../42for.net/cli/sform.md#telemetry) and the [admin UI](../../../src/Platform/ui.admin/README.md#telemetry) describe, never a token or a secret. A deployed admin UI sends only to the origins its deployment allows in the content security policy. No setting of the section reaches the sign-in or the address of the API.
 
 ### Locally, with Aspire
@@ -112,7 +114,7 @@ The [Aspire host](../Aspire.Host/local-development.md) wires the API to itself w
 - a machine only when the AppHost's user secret `Parameters:storyteller-api-key` is set; otherwise the Debug API reads as `System`;
 - in a Release run of the host, which starts a Release API that needs the machine, only with that user secret: without it the own configuration stays off.
 
-Start `db-creator` once: until it has seeded `core`, the API's reads answer `404`, which it logs at every poll. Then set the exhibition in the platform and watch the API take it within a poll:
+Start `db-creator` once: until it has seeded `core`, the API's reads of itself fail, which it logs at every poll (`500` while the database does not exist, because every request first asks whether its target is [deleted](access.md#deletion); then `404` until the set is there). Then set the exhibition in the platform and watch the API take it within a poll:
 
 ```sh
 sform account set -p 42dotnet.main -v default

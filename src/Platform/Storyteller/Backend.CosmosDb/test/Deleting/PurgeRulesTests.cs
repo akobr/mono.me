@@ -128,6 +128,28 @@ public class PurgeRulesTests(Startup startup)
         (await ReadPointAsync(projectKey)).Deletion.Should().BeNull();
     }
 
+    // While the deployment does not know yet what it protects, the job is looked at again soon, and then purged.
+    [Fact]
+    public async Task TargetProtectedForNow_IsPurgedOnceItIsNot()
+    {
+        var (ownerId, _, projectKey) = await CreateOrganizationAsync();
+        var deletion = await CreateDeletions().DeleteAccessPointAsync(projectKey, AccessCaller.Account(ownerId), Cancellation);
+        PassTheWindow();
+        var undecided = new TestProtection(projectKey) { RetryDelay = DeletionTiming.UndecidedProtectionRetry };
+
+        (await RunAsync(CreateWorker(protection: undecided), [deletion.DeletionId])).Should().Be(1);
+
+        var held = await ReadJobAsync(deletion.DeletionId);
+        held.Status.Should().Be(DeletionStatus.Pending);
+        held.NextAttemptAt.Should().Be(Time.Now.AddMinutes(5));
+
+        Time.Advance(DeletionTiming.UndecidedProtectionRetry);
+        await RunAsync(CreateWorker(), [deletion.DeletionId]);
+
+        var purged = await ReadJobAsync(deletion.DeletionId);
+        purged.Status.Should().Be(DeletionStatus.Purged, purged.LastError);
+    }
+
     [Fact]
     public async Task ClientCredentialsWithoutTheirProvider_FailTheJob_UntilTheProviderIsConfigured()
     {

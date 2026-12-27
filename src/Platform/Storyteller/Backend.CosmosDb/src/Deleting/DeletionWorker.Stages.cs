@@ -115,8 +115,9 @@ public sealed partial class DeletionWorker
         }
     }
 
-    // What is left of the project's access without its machines: machine certificates, shared certificates and federated
-    // issuers, everything of {project}.access and {project}.federation but the access audit records.
+    // What is left of the project's access without its machines: shared certificates, federated issuers and the retired
+    // certificate records of older deployments (mcert.*), everything of {project}.access and {project}.federation but the
+    // access audit records.
     private async Task DeleteCredentialsAsync(PurgeContext context, string project, CancellationToken cancellationToken)
     {
         var repository = _repositoryProvider.GetOrganizationContainer(context.Organization);

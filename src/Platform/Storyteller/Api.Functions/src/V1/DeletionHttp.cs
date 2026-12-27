@@ -1,6 +1,5 @@
 using System.Net;
 using _42.Platform.Storyteller.Accessing;
-using _42.Platform.Storyteller.Api.Exhibitions;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.OpenApi;
 using _42.Platform.Storyteller.Api.Security;
@@ -10,7 +9,6 @@ using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Azure.WebJobs.Extensions.OpenApi.Core.Attributes;
 using Microsoft.Azure.WebJobs.Extensions.OpenApi.Core.Enums;
-using Microsoft.Extensions.Options;
 using Microsoft.OpenApi.Models;
 
 namespace _42.Platform.Storyteller.Api.V1;
@@ -26,13 +24,13 @@ public class DeletionHttp
 {
     private readonly IDeletionService _deletions;
     private readonly IAccessService _access;
-    private readonly ExhibitionDeletionProtection _protection;
+    private readonly IDeletionProtection _protection;
 
-    public DeletionHttp(IDeletionService deletions, IAccessService access, IOptions<ExhibitionOptions>? exhibitionOptions = null)
+    public DeletionHttp(IDeletionService deletions, IAccessService access, IDeletionProtection protection)
     {
         _deletions = deletions;
         _access = access;
-        _protection = new ExhibitionDeletionProtection(exhibitionOptions ?? Options.Create(new ExhibitionOptions()));
+        _protection = protection;
     }
 
     [Function(nameof(GetAccessPointDeletionPreview))]

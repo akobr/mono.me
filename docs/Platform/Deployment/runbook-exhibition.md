@@ -83,14 +83,16 @@ git merge-base --is-ancestor $bound $running; $LASTEXITCODE   # 0: production ta
 
 The applications read, and the Director writes, a view of their own: `stage`. The view `default` stays what its seed holds, as the docs promise every visitor.
 
-**Register the view first, by hand.** A seed registers a missing view with the description of the set, `Production`, which is wrong for the stage. `sform` has no command for views, so use the admin UI: open `https://app.2s.42for.net/fourth-wall/toons-and-tyrants/views`, **New view**, and enter:
+**Register the view first, by hand.** A seed registers a missing view with the description of the set, `Production`, which is wrong for the stage. In the admin UI, open `https://app.2s.42for.net/fourth-wall/toons-and-tyrants/views`, **New view**, and enter:
 
 | Field | Value |
 | --- | --- |
 | Name | `stage` |
 | Description | `The stage of the exhibition playground. The applications of Fourth Wall Software read it, and the scenarios change it and put it back.` |
 
-**Create view**. A view can't be deleted, so read the name twice.
+**Create view**. Or with `sform`: `sform story views create stage --description '<the description above>' -p fourth-wall.toons-and-tyrants`.
+
+Read the name twice: a view is never renamed. A wrong one can be deleted by an Administrator (`sform story views delete <name> -p fourth-wall.toons-and-tyrants`).
 
 **Then seed the set into it**, with the owner of the exhibition (`exhibitionOwner` of `parameters/prod.bicepparam`, your production account). From the repository root, on an up-to-date `main`:
 
@@ -752,18 +754,19 @@ An annotation that a scenario changed (`cnt.acme.rocket-skates`, `exe.acme.crm.r
 
 ## The way back
 
-The playground holds no data of its own. Removing it leaves the exhibition as it was before, except for the view `stage`, which stays: a view can't be deleted.
+The playground holds no data of its own but the view `stage`. Removing it, with the view, leaves the exhibition as it was before. **Never delete `stage` while the playground runs**: only the exhibition's organization and project are protected, and every application and the Director get `404 ViewDeleted` from then on, until the view is restored.
 
 1. **The public pages** first, if they link to the playground (step 12, reversed).
 2. **The deployments off:** `gh variable set PLATFORM_EXHIBITION_DEPLOY --repo akobr/mono.me --body false`.
 3. **The DNS record** `exhibition.2s` goes before the Static Web App does: a CNAME that points at a deleted app's host name can be taken over by whoever gets that name.
 4. **The resource group:** `az group delete -n prod-2sx-eusec-rg`. It takes the apps, the environment, the identities, the workspace, the Static Web App, the role assignments and the budget. `az deployment sub delete --name prod-2sx-main` removes the deployment's record.
 5. **The machines and the issuer:** `sform account machine delete <id> -p fourth-wall.toons-and-tyrants` for the five, `sform account machine issuer delete entra -p fourth-wall.toons-and-tyrants`, and the policy back to what it was (`sform account machine machine-auth -k api-key -p fourth-wall.toons-and-tyrants`).
-6. **The Entra applications:** `az ad app delete --id <2S Exhibition Deployment>`, and `az ad app delete --id <2S Platform Machine Federation>` only if no other machine uses it.
-7. **WorkOS:** remove the redirect URI, the sign-out URI and the CORS origin of step 8.
-8. **The API's CORS origin:** `additionalCorsOrigins = []` in `parameters/prod.bicepparam`, a pull request, and a run of `main.bicep` (the what-if shows the origin removed).
-9. **GitHub:** `gh api --method DELETE repos/akobr/mono.me/environments/prod.42.Platform.Exhibition`, and `gh variable delete PLATFORM_EXHIBITION_DEPLOY --repo akobr/mono.me`.
-10. **The parameter file** back to a first run: `appsExist = false`, `bindCustomDomain = false`, the five machine ids and `exhibitionDeploymentPrincipalId` empty. A new budget can't start in a past month, so a later first run sets `exhibitionBudgetStartDate` to its own month.
+6. **The view:** `sform story views delete stage -p fourth-wall.toons-and-tyrants` (restorable for 14 days, then purged with everything in it).
+7. **The Entra applications:** `az ad app delete --id <2S Exhibition Deployment>`, and `az ad app delete --id <2S Platform Machine Federation>` only if no other machine uses it.
+8. **WorkOS:** remove the redirect URI, the sign-out URI and the CORS origin of step 8.
+9. **The API's CORS origin:** `additionalCorsOrigins = []` in `parameters/prod.bicepparam`, a pull request, and a run of `main.bicep` (the what-if shows the origin removed).
+10. **GitHub:** `gh api --method DELETE repos/akobr/mono.me/environments/prod.42.Platform.Exhibition`, and `gh variable delete PLATFORM_EXHIBITION_DEPLOY --repo akobr/mono.me`.
+11. **The parameter file** back to a first run: `appsExist = false`, `bindCustomDomain = false`, the five machine ids and `exhibitionDeploymentPrincipalId` empty. A new budget can't start in a past month, so a later first run sets `exhibitionBudgetStartDate` to its own month.
 
 The five packages on GitHub stay; delete them there if wanted.
 

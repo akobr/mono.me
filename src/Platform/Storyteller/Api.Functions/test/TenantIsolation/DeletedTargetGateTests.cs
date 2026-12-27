@@ -29,8 +29,9 @@ public partial class DeletedTargetGateTests
     private const string OtherViewTo = "other";
 
     private const string PointLifecycle = "the lifecycle of an organization or a project calls nothing of the gate: the Owner of a deleted organization restores it (spec 424-390, 13 and 14)";
-    private const string CallerLevel = "names no target: a list of the caller's own, which leaves deleted targets out in its service (GET v1/access/account through IDeletionStateReader.GetDeletedKeysAsync, DeletedTargetGateTests.Account_...; the exhibition through the reader, ExhibitionHttpTests)";
+    private const string CallerLevel = "names no target: a list of the caller's own, which leaves deleted targets out in its service (GET v1/access/account through IDeletionStateReader.GetDeletedKeysAsync, DeletedTargetGateTests.Account_...; the exhibition through the reader, ExhibitionHttpTests; the accepted agreements, AgreementsHttpTests)";
     private const string Anonymous = "anonymous: no caller and no target";
+    private const string DeploymentLevel = "names no target and reads none: the current agreements of the deployment, from its settings";
     private const string ServiceGated = "the service decides the role and then refuses a deleted target with TargetDeletedException (Phase 1); the handler answers its 404 (ServiceFunction_ThatRefusesADeletedTarget_AnswersItsNotFound)";
     private const string ServiceGatedMachine = "the service refuses a machine of a deleted target with 401 (Phase 1: CertificateRenewalOutcome.Refused, the federated token exchange)";
     private const string AccountRegistration = "an account registers once, and its creation refuses a deleted organization's name in the access service (Phase 1)";
@@ -62,11 +63,15 @@ public partial class DeletedTargetGateTests
         [nameof(InvitationsHttp.DeclineInvitation)] = CallerLevel,
         [nameof(ExhibitionHttp.GetExhibition)] = CallerLevel,
         [nameof(ExhibitionHttp.JoinExhibition)] = CallerLevel,
+        [nameof(AgreementsHttp.GetAgreements)] = DeploymentLevel,
+        [nameof(AgreementsHttp.AcceptAgreements)] = CallerLevel,
         [nameof(AccessHttp.GetCertificateAuthority)] = Anonymous,
         [nameof(AuthConfigurationHttp.GetAuthConfiguration)] = Anonymous,
         [nameof(TokenExchangeHttp.PostUserToken)] = Anonymous,
         [nameof(AuthorizationServerHttp.GetAuthorizationServerMetadata)] = Anonymous,
         [nameof(AuthorizationServerHttp.GetJsonWebKeySet)] = Anonymous,
+        [nameof(HealthHttp.GetBuild)] = Anonymous,
+        [nameof(InternalClientsHttp.GetClientsConfiguration)] = Anonymous,
         [nameof(MembersHttp.GetMembers)] = ServiceGated,
         [nameof(MembersHttp.SetMemberRole)] = ServiceGated,
         [nameof(MembersHttp.RemoveMember)] = ServiceGated,

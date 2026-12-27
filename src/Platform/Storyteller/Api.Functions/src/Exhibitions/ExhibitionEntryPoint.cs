@@ -30,7 +30,8 @@ public static class ExhibitionEntryPoint
                 $"{Organization} and {Owner} without {Project} wait for the API's own configuration to name the project, but it is off (OwnConfiguration__Enabled): set {Project} too, or turn the own configuration on.")
             .ValidateOnStart();
 
-        // The exhibition's organization and project are protected from deletion while the deployment offers them.
+        // The exhibition's organization and project are protected from deletion while the deployment offers them; the pins
+        // alone protect every project of the organization, until the platform names the exhibition's.
         services.Replace(ServiceDescriptor.Singleton<IDeletionProtection, ExhibitionDeletionProtection>());
         return services;
     }

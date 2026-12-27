@@ -540,7 +540,7 @@ The [exhibition playground](../Exhibition/exhibition.md#the-stage) runs its appl
 ```
 
 - **`--public-pairs-only`** leaves out the one `Standard` pair of the set, `globex.lairforce.escrowPin` (`Skipped` with `PublicPairsOnly`), so the seed needs no vault. No machine of the playground has a secret scope, so the binding `@secret(…)` of LairForce CRM stays as stored for them with or without the pair. A set with a skipped pair is not recorded: a later run reads the set again and finds the rest `Unchanged`.
-- **Register the view first**, with a description of its own. The seed registers a missing view with the set's `ViewDescription`, which is `Production` and wrong for the stage, and a view cannot be deleted.
+- **Register the view first**, with a description of its own. The seed registers a missing view with the set's `ViewDescription`, which is `Production` and wrong for the stage.
 - **The steps** of production are in the [runbook of the playground](../Deployment/runbook-exhibition.md#1-the-view-stage-and-its-seed-s1-s73), and those of a local platform in [Running the Exhibition Playground Locally](../Exhibition/local-development.md#set-it-up-once).
 
 ## Adding a set

@@ -122,7 +122,7 @@ public class AgreementsHttp
         var current = await _accessService.GetAccountAsync(accountId) ?? throw new NotFoundException($"The account '{accountId}' doesn't exist.");
         var acceptance = AgreementSignUpCheck.Accept(options, current, body);
         var account = await _accessService.AcceptAgreementsAsync(accountId, acceptance, request.GetAccessCaller());
-        return new OkObjectResult(account);
+        return new OkObjectResult(await request.WithoutDeletedTargetsAsync(account));
     }
 
     private static Models.AgreementDocument Document(string version, string url, DateOnly? effectiveFrom)
