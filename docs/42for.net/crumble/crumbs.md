@@ -80,7 +80,7 @@ When more is needed, it is possible to enable **a journal** that will report and
 services.AddTableJournal(settings => settings.IsFullStoreEnabled = true);
 ```
 
-The inputs and outputs are stored completely, with all personal data and secrets that are in them. You are responsible for who can read them and for how long they are kept.
+Everything in the inputs and outputs that becomes JSON is stored, also personal data and secrets. You are responsible for who can read them and for how long they are kept.
 
 ## Syncronization of a crumb
 
