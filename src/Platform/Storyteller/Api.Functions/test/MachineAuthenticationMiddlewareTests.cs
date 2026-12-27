@@ -170,6 +170,33 @@ public class MachineAuthenticationMiddlewareTests
         context.Items[FunctionContextItemKeys.MachineProject].ShouldBe("proj1");
     }
 
+    // The two halves of a login are of one project, exactly: names that differ only by case are two projects, so a shared
+    // certificate of one is no certificate half for a machine of the other (it would also open the mTLS secrets).
+    [Theory]
+    [InlineData("Org1", "proj1")]
+    [InlineData("org1", "Proj1")]
+    public async Task SharedCertificate_OfAProjectThatDiffersByCase_IsUnauthorized(string organization, string project)
+    {
+        _policyStore.Policy = Enable(MachineCredentialKind.CertificateAndApiKey);
+        GiveMachineWithSharedCertificate(MachineCredentialKind.CertificateAndApiKey);
+        _certificateValidator.Result = _certificateValidator.Result! with { Organization = organization, Project = project };
+
+        await ShouldBeUnauthorizedAsync();
+    }
+
+    [Theory]
+    [InlineData("Org1", "proj1", MachineId)]
+    [InlineData("org1", "Proj1", MachineId)]
+    [InlineData("org1", "proj1", "3F2C6A8E-6C1D-4A59-9A47-0A2F4F4C1B2D")]
+    public async Task MachineCertificate_ThatDiffersFromTheKeyByCase_IsUnauthorized(string organization, string project, string machineId)
+    {
+        _policyStore.Policy = Enable(MachineCredentialKind.CertificateAndApiKey);
+        GiveMachine(MachineCredentialKind.CertificateAndApiKey);
+        _certificateValidator.Result = _certificateValidator.Result! with { Organization = organization, Project = project, MachineAccessId = machineId };
+
+        await ShouldBeUnauthorizedAsync();
+    }
+
     // The certificate names the project: the SAN's organization and project, as the validator read them.
     [Fact]
     public async Task Certificate_NamesTheProjectOfItsSan()
@@ -410,6 +437,16 @@ public class MachineAuthenticationMiddlewareTests
         var request = new CertificateRequest("CN=machine", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
         return Convert.ToBase64String(certificate.Export(X509ContentType.Cert));
+    }
+
+    // Both credentials are sent, the request is refused, and no identity is left behind.
+    private async Task ShouldBeUnauthorizedAsync()
+    {
+        var (called, context) = await InvokeAsync(sendApiKey: true, sendCertificate: true);
+
+        called.ShouldBeFalse();
+        _middleware.Response!.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        context.Items.ShouldBeEmpty();
     }
 
     // Both credential records of the machine, with the reader scopes unless others are given.
