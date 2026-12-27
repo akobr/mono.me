@@ -50,6 +50,7 @@ public partial class AccessApiClient
     // The messages of the documented failures of each operation, as the generated methods throw them.
     private static readonly IReadOnlyDictionary<int, string> SettingsGetMessages = new Dictionary<int, string>
     {
+        [400] = "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
         [403] = "The caller is authenticated, but its role on the project does not allow the operation (ErrorCode AccessDenied). A machine needs one of the scopes Annotation.Read or Configuration.Read (AccessDenied).",
         [404] = SettingsNotFoundMessage,
         [500] = SettingsServerErrorMessage,
