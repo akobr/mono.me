@@ -36,6 +36,7 @@ public sealed class TextSimilarityTests
     [InlineData("Restored v1 of a schema", "Restored v2 of the schema", "v1 a", "v2 the")]
     [InlineData("a  b", "a b", "  ", " ")]
     [InlineData("the same", "the same", "", "")]
+    [InlineData("- button \"Save\"\n- button \"Cancel\"", "- button \"Save\" [off]\n- button \"Cancel\" [off]", "", " [off]")]
     public void ReplacedWords_AreWhatTheOtherTextHasInTheirPlace(string left, string right, string older, string newer)
     {
         TextSimilarity.ReplacedWords(left, right).ShouldBe((older, newer));

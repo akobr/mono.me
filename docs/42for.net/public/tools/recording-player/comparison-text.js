@@ -39,6 +39,7 @@ function targetOf(input) {
 export function normalizerOf({ timeline, input }, { named = true } = {}) {
   const target = named ? targetOf(input) : text => text
   const [runId, address] = ['runId', 'target'].map(name => timeline?.run?.[name] ?? input?.run?.[name])
+  const underscored = String(runId ?? '').replaceAll('-', '_')
   return (text, names = null) => {
     let result = target(String(text))
     if (address) {
@@ -52,8 +53,9 @@ export function normalizerOf({ timeline, input }, { named = true } = {}) {
       })
     }
 
-    if (runId) {
-      result = result.replaceAll(runId, '<run>')
+    // In the three forms in which a test may write it.
+    for (const id of runId ? [runId, underscored, underscored.toUpperCase()] : []) {
+      result = result.replaceAll(id, '<run>')
     }
 
     return Patterns.reduce((text, { pattern, replacement }) => text.replace(pattern, replacement), result)
@@ -230,14 +232,17 @@ export function replaceAll(text, map) {
 // Whether a generated name is a whole one, and not only the first part that all names of its run have.
 const isWhole = name => name.split('-').length > 4
 
-// The generated names that both tests gave one placeholder, [older, newer] each.
+// The generated names that both tests gave one placeholder: { pairs, certain } with [older, newer] each. They are certain
+// when both tests gave the same placeholders to generated names: a test that makes one name more numbers those after it
+// anew, so <rst-1> is then not the same thing in both.
 export function knownNames(older, newer, normalize) {
   const targets = targetNamesOf(older.input)
-  const nameOf = (value, normalizeSide) => {
+  const [left, right] = [[older, normalize.older], [newer, normalize.newer]].map(([{ input }, normalizeSide]) => new Map(Object.entries(input?.placeholders ?? {}).filter(([name, value]) => {
     const names = []
-    return typeof value === 'string' && normalizeSide(value, names) && names.length === 1 && names[0] === value ? value : null
-  }
-  return Object.entries(older.input?.placeholders ?? {}).filter(([name]) => !targets.has(name)).map(([name, value]) => [nameOf(value, normalize.older), nameOf(newer.input?.placeholders?.[name], normalize.newer)]).filter(([from, to]) => from && to)
+    return !targets.has(name) && typeof value === 'string' && normalizeSide(value, names) && names.length === 1 && names[0] === value
+  })))
+  const pairs = [...left].filter(([name]) => right.has(name)).map(([name, value]) => [value, right.get(name)])
+  return { pairs, certain: pairs.length === left.size && pairs.length === right.size }
 }
 
 // The items in groups of one key, in the order of the first ones.
@@ -253,9 +258,10 @@ export function groupsOf(items, keyOf) {
 
 // The generated names of the older recording by those of the newer one, one to one, from pairs of texts that are equal
 // after the normalisation ([older names, newer names] each): every pair votes, and the most votes win. known are the
-// names that both tests gave one placeholder, [older, newer] each. A test may make a word part of such a name, as in
-// <name>-changed; the name with another word is another one, whatever the votes.
-export function mapNames(pairs, known = []) {
+// names that both tests gave one placeholder (knownNames), which have a vote too, or stand before all votes when they are
+// certain. A test may make a word part of such a name, as in <name>-changed; the name with another word is another one,
+// whatever the votes.
+export function mapNames(pairs, { pairs: known, certain } = { pairs: [], certain: false }) {
   const votes = new Map()
   for (const [older, newer] of [...pairs, ...known.map(([from, to]) => [[from], [to]])]) {
     older.forEach((from, index) => {
@@ -268,8 +274,8 @@ export function mapNames(pairs, known = []) {
 
   const map = new Map()
   const taken = new Set()
-  for (const [key] of [...votes].sort((left, right) => right[1] - left[1])) {
-    const [from, to] = key.split('\n')
+  const voted = [...votes].sort((left, right) => right[1] - left[1]).map(([key]) => key.split('\n'))
+  for (const [from, to] of [...(certain ? known : []), ...voted]) {
     if (!map.has(from) && !taken.has(to)) {
       map.set(from, to)
       taken.add(to)

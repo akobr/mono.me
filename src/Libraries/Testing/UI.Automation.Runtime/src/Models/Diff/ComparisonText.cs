@@ -15,13 +15,16 @@ internal sealed class ComparisonText
 
     private readonly TextMap target;
     private readonly string? address;
-    private readonly string? runId;
+
+    // The id of the run in the three forms in which a test may write it.
+    private readonly IReadOnlyList<string> runIds;
 
     // The timeline's facts of the run win over the input model's, which are the same run's.
     public ComparisonText(InputModelFile? input, string? runId, string? address, bool named)
     {
         target = new TextMap(named ? TargetValues(input) : []);
-        this.runId = runId ?? input?.Run.RunId;
+        var underscored = (runId ?? input?.Run.RunId)?.Replace('-', '_');
+        runIds = string.IsNullOrEmpty(underscored) ? [] : [(runId ?? input?.Run.RunId)!, underscored, underscored.ToUpperInvariant()];
         this.address = address ?? input?.Run.Target;
     }
 
@@ -51,9 +54,9 @@ internal sealed class ComparisonText
             });
         }
 
-        if (!string.IsNullOrEmpty(runId))
+        foreach (var id in runIds)
         {
-            result = result.Replace(runId, "<run>", StringComparison.Ordinal);
+            result = result.Replace(id, "<run>", StringComparison.Ordinal);
         }
 
         foreach (var (pattern, replacement) in Patterns)

@@ -4,8 +4,9 @@ namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
 
 // The generated names of the older recording by those of the newer one, one to one. Each pair of equal texts votes for
 // its names, and the most votes win; of two pairs with the same number of votes the first one wins. known are the names
-// that both tests gave one placeholder. A test may make a word part of such a name, as in <name>-changed; the name with
-// another word is another one, whatever the votes.
+// that both tests gave one placeholder (KnownOf), which have a vote too, or stand before all votes when they are certain.
+// A test may make a word part of such a name, as in <name>-changed; the name with another word is another one, whatever
+// the votes.
 internal sealed partial class GeneratedNames
 {
     // at-<date>-<time>-<4>, the first part that all names of a run have.
@@ -13,8 +14,9 @@ internal sealed partial class GeneratedNames
 
     private readonly Dictionary<string, string> map = new(StringComparer.Ordinal);
 
-    public GeneratedNames(IEnumerable<(IReadOnlyList<string> Older, IReadOnlyList<string> Newer)> pairs, IReadOnlyList<(string Older, string Newer)> known)
+    public GeneratedNames(IEnumerable<(IReadOnlyList<string> Older, IReadOnlyList<string> Newer)> pairs, KnownNames given)
     {
+        var known = given.Pairs;
         var votes = new List<(string From, string To)>();
         var counts = new Dictionary<(string From, string To), int>();
         foreach (var (older, newer) in pairs.Concat(known.Select(pair => ((IReadOnlyList<string>)[pair.Older], (IReadOnlyList<string>)[pair.Newer]))))
@@ -32,7 +34,7 @@ internal sealed partial class GeneratedNames
         }
 
         var taken = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (from, to) in votes.OrderByDescending(vote => counts[vote]))
+        foreach (var (from, to) in (given.AreCertain ? known : []).Concat(votes.OrderByDescending(vote => counts[vote])))
         {
             if (!map.ContainsKey(from) && !taken.Contains(to))
             {
@@ -44,24 +46,24 @@ internal sealed partial class GeneratedNames
         MapNamesWithAWord(known);
     }
 
-    // The generated names that both tests gave one placeholder.
-    public static IReadOnlyList<(string Older, string Newer)> KnownOf(InputModelFile older, ComparisonText olderText, InputModelFile newer, ComparisonText newerText)
+    // The generated names that both tests gave one placeholder. They are certain when both tests gave the same placeholders
+    // to generated names: a test that makes one name more numbers those after it anew, so <rst-1> is then not the same
+    // thing in both.
+    public static KnownNames KnownOf(InputModelFile older, ComparisonText olderText, InputModelFile newer, ComparisonText newerText)
     {
-        static bool IsName(string? value, ComparisonText text)
+        static bool IsName(string value, ComparisonText text)
         {
             var names = new List<string>();
-            return value is not null && text.Normalize(value, names).Length > 0 && names is [var name] && string.Equals(name, value, StringComparison.Ordinal);
+            return text.Normalize(value, names).Length > 0 && names is [var name] && string.Equals(name, value, StringComparison.Ordinal);
         }
 
         var target = ComparisonText.TargetNamesOf(older);
-        return
-        [
-            .. older.Placeholders
-                .Where(pair => !target.Contains(pair.Key))
-                .Select(pair => (Older: pair.Value, Newer: newer.Placeholders.GetValueOrDefault(pair.Key)))
-                .Where(pair => IsName(pair.Older, olderText) && IsName(pair.Newer, newerText))
-                .Select(pair => (pair.Older!, pair.Newer!)),
-        ];
+        List<KeyValuePair<string, string>> NamesOf(InputModelFile input, ComparisonText text) => [.. input.Placeholders.Where(pair => !target.Contains(pair.Key) && IsName(pair.Value, text))];
+
+        var left = NamesOf(older, olderText);
+        var right = NamesOf(newer, newerText).ToDictionary(StringComparer.Ordinal);
+        List<(string Older, string Newer)> pairs = [.. left.Where(pair => right.ContainsKey(pair.Key)).Select(pair => (pair.Value, right[pair.Key]))];
+        return new KnownNames(pairs, AreCertain: pairs.Count == left.Count && pairs.Count == right.Count);
     }
 
     // Whether the older names are the newer ones by the map; a name that neither side knows is no difference.

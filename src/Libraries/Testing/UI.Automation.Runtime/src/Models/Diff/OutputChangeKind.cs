@@ -15,7 +15,8 @@ public enum OutputChangeKind
     // An observation of another kind, such as an ARIA snapshot where a value was.
     AnotherKind,
 
-    // A command with another name and the same output.
+    // A command with another name and the same output, or an observation whose name has the wrong one of two generated
+    // names.
     Renamed,
 
     // Another address at the end of a step. The snapshots of two pages are not compared.

@@ -178,6 +178,14 @@ test('what a failed step did not reach is not removed', () => {
   assert.equal(counts.notReached, 1)
 })
 
+test('what was not reached after a new check that failed is not removed either', () => {
+  const [a, b, c] = ['one', 'two', 'three'].map(name => action('click', `button "${name}"`))
+  const newer = timelineOf([[a, { ...check('dialog', 'has no matches'), passed: false }]], { outcome: 'Failed' })
+  newer.steps[0].outcome = 'Failed'
+  const { rows: [row] } = compareRecordings(recordingOf(timelineOf([[a, b, c]])), recordingOf(newer))
+  assert.deepEqual(changesOf(row).sort(), ['added', 'kept', 'removed (not-reached)', 'removed (not-reached)'])
+})
+
 test('two recordings without steps are one row, the whole test', () => {
   const bare = events => ({ outcome: 'Passed', video: { durationMs: 5000 }, steps: [], events })
   const { rows, borrowed, notices } = compareRecordings(recordingOf(bare([action('click', 'a')])), recordingOf(bare([action('click', 'a'), action('click', 'something else')])))
@@ -192,6 +200,24 @@ test('a recording without a timeline is compared by its models, and its transcri
   assert.deepEqual(notices.map(({ code, side }) => `${code}:${side}`), ['no-timeline:older', 'no-input:older', 'no-input:newer'])
   assert.deepEqual([rows[0].status, rows[0].expected, rows[0].events], ['changed', false, []])
   assert.equal(counts.changed, 1)
+})
+
+test('a title of a timeline is no other one than that of an output model, which holds placeholders', () => {
+  const output = title => ({ steps: [{ index: 1, caseStep: 1, title, observations: { page: { kind: 'aria', aria: ['- text: a'] } } }] })
+  const timeline = timelineOf([[action('click', 'a')]])
+  timeline.steps[0].title = 'Open acme/billing'
+  const statusOf = (older, newer) => compareRecordings({ ...recordingOf(null), output: output(older) }, recordingOf(timeline, { output: output(newer) })).rows.map(({ status, title }) => [status, title])
+  assert.deepEqual(statusOf('Open <organization>/<project>', 'Open <organization>/<project>'), [['same', false]])
+  assert.deepEqual(statusOf('Open the members', 'Open <organization>/<project>'), [['changed', true]])
+})
+
+test('the steps that are only in an output model have no times, nor has the preparation before them', () => {
+  const output = { steps: [{ index: 1, caseStep: 1, title: 'Step 1', observations: {} }] }
+  const withoutSteps = { outcome: 'Passed', video: { durationMs: 5000 }, steps: [], events: [action('goto', 'home')] }
+  for (const timeline of [null, withoutSteps]) {
+    const { rows } = compareRecordings(recordingOf(timeline, { output }), recordingOf({ ...timelineOf([[action('click', 'a')]]), events: [action('goto', 'home')] }))
+    assert.deepEqual(rows.map(({ older }) => [older.index, older.startMs, older.endMs]), [[0, null, null], [1, null, null]])
+  }
 })
 
 test('two recordings with nothing to read have no rows and say so', () => {

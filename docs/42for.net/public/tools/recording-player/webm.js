@@ -34,6 +34,9 @@ const Codecs = { V_VP8: 'vp8', V_VP9: 'vp09.00.10.08', V_AV1: 'av01.0.08M.08' }
 
 const VideoTrack = 1
 
+// The id and the size of an element take at most so many bytes.
+const LongestHead = 12
+
 // A number whose first byte tells its length; an id keeps the bit that does so.
 function numberAt(bytes, at, { isId = false } = {}) {
   const first = bytes[at]
@@ -70,6 +73,7 @@ export function readWebm(buffer) {
   let scale = 1_000_000
   let duration = 0
   let clusterTime = 0
+  let clusterEnd = 0
   let isCut = false
   const tracks = []
   const blocks = []
@@ -103,12 +107,27 @@ export function readWebm(buffer) {
 
   // One walk over all elements: after a parent comes its first child, which also reads a parent of unknown size.
   for (let at = 0; at < bytes.length;) {
-    const id = numberAt(bytes, at, { isId: true })
-    const size = numberAt(bytes, at + id.length)
+    let id = null
+    let size = null
+    try {
+      id = numberAt(bytes, at, { isId: true })
+      size = numberAt(bytes, at + id.length)
+    } catch (error) {
+      // The file can also end inside the head of an element. Without a frame before it, it is no recording.
+      if (blocks.length === 0 || bytes.length - at >= LongestHead) {
+        throw error
+      }
+
+      isCut = Blocks.has(id?.value)
+      break
+    }
+
     const from = at + id.length + size.length
     if (Parents.has(id.value)) {
       if (id.value === Ids.TrackEntry) {
         tracks.push({ number: 0, type: 0, codec: '', width: 0, height: 0 })
+      } else if (id.value === Ids.Cluster) {
+        clusterEnd = size.isUnknown ? 0 : from + size.value
       }
 
       at = from
@@ -129,6 +148,9 @@ export function readWebm(buffer) {
     readers[id.value]?.(from, end)
     at = end
   }
+
+  // A file that ends exactly after a frame is told by its cluster, which says how long it is.
+  isCut ||= clusterEnd > bytes.length
 
   const video = tracks.find(track => track.type === VideoTrack)
   if (!video) {

@@ -160,6 +160,24 @@
       "name": "a normalised text stays as it is",
       "text": "open <organization>/<prj>/settings at <time>",
       "expected": "open <organization>/<prj>/settings at <time>"
+    },
+    {
+      "name": "the generated names of a command-line test",
+      "text": "cli-20261224-003420-knie-57bb-amet-nihil, rst.cli-20261224-003420-knie-rst-81f3-neque and cli_20261224_003420_knie.amet_a2f9",
+      "expected": "<name>, rst.<rst> and <kv>",
+      "names": ["cli-20261224-003420-knie-rst-81f3-neque", "cli-20261224-003420-knie-57bb-amet-nihil", "cli_20261224_003420_knie.amet_a2f9"]
+    },
+    {
+      "name": "the words of the test after the first part of the names of a run stay",
+      "text": "at-20261224-003420-knie-force-x.zip and at-20261224-003420-knie-other",
+      "expected": "<name>-force-x.zip and <name>-other",
+      "names": ["at-20261224-003420-knie", "at-20261224-003420-knie"]
+    },
+    {
+      "name": "the id of the run with underscores, also in upper case",
+      "run": { "runId": "20261224-003420-knie" },
+      "text": "UI_20261224_003420_KNIE_KEY of folder_20261224_003420_knie",
+      "expected": "UI_<run>_KEY of folder_<run>"
     }
   ]
 }

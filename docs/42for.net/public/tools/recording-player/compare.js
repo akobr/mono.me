@@ -196,16 +196,28 @@ export function createComparison({ onPick, onAlone, onMove }) {
     onMove()
   }
 
-  const moveStep = delta => go(Math.min(shown.rows.length - 1, Math.max(0, shown.chosen + delta)))
-
-  function moveChange(delta) {
+  // The next row in a direction, -1 for none. One that a video playing on its own does not have is passed over: the page
+  // follows that video, which would go on at once in the row after it. After its last one it stops, so those are not.
+  function nextRow(delta, isWanted = () => true) {
+    const side = shown.clock.isTimed ? duet.leading : null
+    const last = side ? shown.rows.findLastIndex(row => row[side]) : -1
+    const isPassed = index => index < last && !shown.rows[index][side]
     for (let index = shown.chosen + delta; index >= 0 && index < shown.rows.length; index += delta) {
-      if (isChange(shown.rows[index])) {
-        go(index)
-        return
+      if (isWanted(shown.rows[index]) && !isPassed(index)) {
+        return index
       }
     }
+
+    return -1
   }
+
+  // At either end the step on the screen starts again.
+  function moveStep(delta) {
+    const index = nextRow(delta)
+    go(index < 0 ? Math.max(0, shown.chosen) : index)
+  }
+
+  const moveChange = delta => go(nextRow(delta, isChange))
 
   // The marks over the pictures that stand still.
   function followPictures() {
@@ -437,8 +449,11 @@ export function createComparison({ onPick, onAlone, onMove }) {
 
   for (const side of Sides) {
     onClick(`open-${side}`, () => {
+      const { entry, recording } = shown[side]
       const row = shown.rows[shown.chosen]?.[side]
-      onAlone(shown[side].entry.key, !row || row.index === null ? null : stepKeyOf(row.index))
+      const step = !row || row.index === null ? null : stepKeyOf(row.index)
+      // A step of the output model is none of the recording by itself, which then opens at its start.
+      onAlone(entry.key, recording.rows.some(({ key }) => key === step) ? step : null)
     })
     byId(`choose-${side}`).addEventListener('change', () => {
       onPick({ newer: byId('choose-newer').value, older: byId('choose-older').value })

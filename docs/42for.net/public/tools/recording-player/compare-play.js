@@ -15,6 +15,11 @@ const LongestTickMs = 250
 
 const clamp = (value, least, most) => Math.min(most, Math.max(least, value))
 
+// The seconds to which a video goes for a time of its recording. A caption starts at the full millisecond nearest to the
+// start of its step, and a browser may still show the one before it there, so the video goes to the millisecond after it.
+// One that waits where its next step starts goes to the millisecond before, in the step that it ended.
+const secondsAt = (video, ms, isWaiting) => clamp((Math.round(ms) + (isWaiting ? -1 : 1)) / 1000, 0, Number.isFinite(video.duration) ? video.duration : Infinity)
+
 // videos are the two elements by their side. onPosition(position) is called on each tick and after each seek, onState()
 // when it starts or stops, onLength() when the length of a video is known, onError(side) for one that cannot be played.
 export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}, onState = () => {}, onLength = () => {}, onError = () => {} } = {}) {
@@ -73,7 +78,7 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
       return
     }
 
-    const time = clamp(target / 1000, 0, Number.isFinite(video.duration) ? video.duration : target / 1000)
+    const time = secondsAt(video, target, pace === 0)
     const drift = time - video.currentTime
     if (!playing || rate * pace < SlowestRate || time >= video.duration) {
       if (!video.paused) {
@@ -104,17 +109,17 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
 
   // Puts both videos where the position is.
   function place(exact = true) {
-    const times = clock.timesAt(position)
+    const [times, paces] = [clock.timesAt(position), clock.ratesAt(position)]
     if (together) {
-      const paces = clock.ratesAt(position)
       for (const side of Sides) {
         drive(side, times[side], paces[side], exact)
       }
     } else if (exact) {
       for (const side of Sides) {
         if (isReady(side)) {
-          placed[side] = Math.min(times[side], panes[side].durationMs || times[side])
-          videos[side].currentTime = placed[side] / 1000
+          const time = secondsAt(videos[side], times[side], paces[side] === 0)
+          placed[side] = time * 1000
+          videos[side].currentTime = time
         }
       }
     }
@@ -154,11 +159,18 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
       return playing || (!together && Sides.some(side => !videos[side].paused))
     },
 
-    // Another clock, such as that of other recordings: from its start, or from where the old one was.
+    // The side that plays on its own and takes the position with it, null for none.
+    get leading() {
+      return !together && !videos[used].paused ? used : null
+    },
+
+    // Another clock, such as that of other recordings: from its start, or from where the old one was. That is told by a
+    // side that moves there: one that waits, or whose length was not known, has the same time at other positions too.
     use(next, { keep = false } = {}) {
-      const times = clock.timesAt(position)
+      const [times, rates] = [clock.timesAt(position), clock.ratesAt(position)]
+      const by = [used, ...Sides].find(side => rates[side] > 0) ?? used
       clock = next
-      position = keep ? clock.positionOf(used, times[used]) : 0
+      position = keep ? clock.positionOf(by, times[by]) : 0
     },
 
     seek(to) {

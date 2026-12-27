@@ -55,6 +55,9 @@ const readSlowly = view => view.addInitScript(() => {
   }
 })
 
+// A browser without WebCodecs, which goes through the video instead.
+const seekOnly = view => view.addInitScript(() => delete globalThis.VideoDecoder)
+
 // How strongly a canvas marks the middle of a box, 0 for a hidden one.
 const markAt = (locator, { x, y, w, h }) => locator.evaluate((canvas, [left, top]) => (canvas.hidden
   ? 0
@@ -172,13 +175,32 @@ test.describe('the picture at the end of a step', () => {
   })
 
   test('is read by seeking where the browser cannot decode, also of a page that stood still for only a moment', async ({ page: view, testinySite, video }) => {
-    await view.addInitScript(() => delete globalThis.VideoDecoder)
+    await seekOnly(view)
     const [left] = await setsOf(video)
     const right = setOf(newer, { date: '2026-12-24', commit: '3e91e25', video: await video(newer, moving(scenes(0, Changed), 3300, 4900)) })
     const url = await testinySite({ cases, sets: [left, right] })
     await view.goto(`${url}${Link}`)
     await expect(view.locator('#compare-steps .status')).toHaveText(['Same', 'Same', 'Picture differs', 'Same'], { timeout: 20_000 })
     await expect(row(view, 2).locator('.marks')).toHaveText(/^picture (1\.9|2|2\.1) %$/)
+  })
+
+  test('is found by seeking just before a reload, by a clock that starts with the first picture of a label', async ({ page: view, testinySite, video }) => {
+    // The page goes white for a reload that the next step does not list. The only label is far from the ends of the
+    // steps, where a video that seeks is read more coarsely, and it is the clock of the video.
+    await seekOnly(view)
+    const reloaded = [
+      { title: 'Choose a machine', ms: 4000, events: [visible('table'), visible('heading "Machines"'), click('row "press"'), visible('dialog "press"')] },
+      { title: 'Reload', ms: 2000, events: [visible('table')] },
+    ]
+    const set = async (date, commit) => {
+      const timeline = timelineOf({ steps: reloaded })
+      const at = [{ fromMs: 0, boxes: [Menu, Table] }, { fromMs: 5100, boxes: [] }, { fromMs: 5600, boxes: [Menu, Table] }]
+      return setOf(timeline, { date, commit, video: await video(timeline, at, { offsetMs: 80 }) })
+    }
+    const url = await testinySite({ cases, sets: [await set('2026-12-08', '2b20650'), await set('2026-12-24', '3e91e25')] })
+    await view.goto(`${url}${Link}/step-1`)
+    await expect(found(view)).toHaveText('The picture differs at the end of 0 of 3 steps.', { timeout: 20_000 })
+    await expect(view.locator('#picture-text')).toHaveText('Nothing in the picture differs.')
   })
 })
 
@@ -254,6 +276,21 @@ test.describe('while they play', () => {
     }
   })
 
+  test('both videos are marked where a step begins that only one of them shows already', async ({ page: view, testinySite, video }) => {
+    const from = (offsetMs, ...boxes) => [{ fromMs: 0, boxes: [Menu] }, { fromMs: 1300 + offsetMs, boxes: [Menu, Table, ...boxes] }]
+    for (const offsetMs of [-300, 300]) {
+      const url = await testinySite({ cases, sets: [
+        setOf(older, { date: '2026-12-08', commit: '2b20650', video: await video(older, from(offsetMs), { offsetMs }) }),
+        setOf(newer, { date: '2026-12-24', commit: '3e91e25', video: await video(newer, from(-offsetMs, Changed), { offsetMs: -offsetMs }) }),
+      ] })
+      await view.goto(`${url}${Link}/step-2`)
+      await expect(found(view)).toContainText('3 of 4 steps')
+      for (const side of ['older', 'newer']) {
+        await expect.poll(() => markAt(view.locator(`#tint-${side}`), Changed), `${side}, ${offsetMs} ms`).toBeGreaterThan(0)
+      }
+    }
+  })
+
   test('nothing is marked in recordings that only ran at another pace', async ({ page: view, testinySite, video }) => {
     const url = await testinySite({ cases, sets: await setsOf(video) })
     await view.goto(`${url}${Link}`)
@@ -301,14 +338,35 @@ test.describe('the reading', () => {
     await expect(view.locator('#compare-reading')).toBeHidden()
   })
 
-  test('compares nothing after the end of a video that was cut', async ({ page: view, testinySite, video }) => {
-    const [left] = await setsOf(video)
-    const whole = await video(newer, scenes(300), { offsetMs: 300 })
-    const url = await testinySite({ cases, sets: [left, setOf(newer, { date: '2026-12-24', commit: '3e91e25', video: whole.subarray(0, whole.length / 2) })] })
-    await view.goto(`${url}${Link}/step-3`)
-    await expect(found(view)).toContainText('no settled picture')
-    await expect(view.locator('#picture-text')).toHaveText('The video ends before the step does in the newer recording.')
-    await expect(view.locator('#compare-marks .mark')).toHaveCount(0)
+  for (const [way, prepare] of [['decodes', () => {}], ['seeks', seekOnly]]) {
+    test(`compares nothing after the end of a video that was cut, in a browser that ${way}`, async ({ page: view, testinySite, video }) => {
+      await prepare(view)
+      const [left] = await setsOf(video)
+      const whole = await video(newer, scenes(300), { offsetMs: 300 })
+      const url = await testinySite({ cases, sets: [left, setOf(newer, { date: '2026-12-24', commit: '3e91e25', video: whole.subarray(0, whole.length / 2) })] })
+      await view.goto(`${url}${Link}/step-3`)
+      await expect(found(view)).toContainText('no settled picture', { timeout: 20_000 })
+      await expect(view.locator('#picture-text')).toHaveText('The video ends before the step does in the newer recording.')
+      await expect(view.locator('#compare-marks .mark')).toHaveCount(0)
+    })
+  }
+
+  test('leaves no wait behind when the viewer goes on while stills are drawn', async ({ page: view, testinySite, video }) => {
+    await view.clock.install()
+    const url = await testinySite({ cases, sets: await setsOf(video, Changed) })
+    await view.goto(`${url}${Link}`)
+    await expect(found(view)).toContainText('of 4 steps')
+    await view.evaluate(() => {
+      for (const row of [1, 2, 3]) {
+        document.querySelector(`#compare-steps [data-row="${row}"] button`).click()
+      }
+
+      location.hash = '#2SP/TC-12'
+    })
+    await expect(view.locator('#compare-steps')).toBeHidden()
+    // A wait for the video would end now, as an error that nobody handles.
+    await view.clock.fastForward(11_000)
+    await expect(view.locator('#compare-steps')).toBeHidden()
   })
 
   test('says why the pictures are not compared', async ({ page: view, testinySite, video }) => {
@@ -318,6 +376,16 @@ test.describe('the reading', () => {
     await expect(found(view)).toHaveText('The pictures are not compared: a video is missing.')
     await expect(view.getByLabel('It differs above')).toBeHidden()
     await expect(view.locator('#compare-picture')).toBeHidden()
+
+    // The video of a recording whose steps only its output model has shows them at times that nobody knows.
+    const bare = { ...newer, steps: [] }
+    const modelled = await testinySite({ cases, sets: [
+      setOf(older, { date: '2026-12-08', commit: '2b20650', video: await video(older, scenes(0)) }),
+      setOf(bare, { date: '2026-12-24', commit: '3e91e25', output: outputOf(newer, {}), video: await video(newer, scenes(0)) }),
+    ] })
+    await view.goto(`${modelled}${Link}`)
+    await expect(found(view)).toHaveText('The pictures are not compared: without the steps of a timeline it is not known where they are on a video.')
+    await expect(row(view, 0).locator('.marks')).toBeEmpty()
   })
 
   test('is left out for a terminal, whose logs stand side by side', async ({ page: view, testinySite, video }) => {

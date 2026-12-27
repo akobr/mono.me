@@ -24,7 +24,7 @@ internal static class OutputRows
         LineReader olderReader,
         LineReader newerReader,
         IEnumerable<(IReadOnlyList<string> Older, IReadOnlyList<string> Newer)> known,
-        IReadOnlyList<(string Older, string Newer)> given)
+        KnownNames given)
     {
         var left = ObservationsOf(older.Output);
         var right = ObservationsOf(newer.Output);
@@ -112,6 +112,14 @@ internal static class OutputRows
             if (Observations.IsCut(before) || Observations.IsCut(after))
             {
                 cut.Add(pair.Name);
+            }
+
+            // The names in the name of an observation, such as the address of a request, are to be the same things too.
+            var (oldName, newName) = (olderReader.Read(pair.Older), newerReader.Read(pair.Newer));
+            if (!pair.Renamed && oldName.Names.Count > 0)
+            {
+                equal.Add((oldName.Names, newName.Names));
+                values.Add(new ComparedValue(pair.Name, pair.Older, null, OutputChangeKind.Renamed, [oldName], [newName], [(0, 0)]));
             }
 
             var compared = new List<ComparedValue>();

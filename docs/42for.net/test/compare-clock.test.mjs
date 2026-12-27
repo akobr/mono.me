@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createClock } from '../public/tools/recording-player/compare-clock.js'
+import { compareRecordings } from '../public/tools/recording-player/recording-compare.js'
+import { open, outputOf, timelineOf } from './browser/support/recordings.mjs'
 
 const step = (startMs, endMs) => ({ startMs, endMs })
 const kept = (older, newer, change = 'kept') => ({ change, older: { startMs: older }, newer: { startMs: newer } })
@@ -75,6 +77,37 @@ test('without the times of one side both play from their starts, and the rows ar
   assert.equal(clock.rowAt(1500), 2)
   assert.deepEqual(clock.timesAt(3000), { older: 3000, newer: 2000 })
   assert.deepEqual(clock.ratesAt(3000), { older: 1, newer: 0 })
+})
+
+test('the rows of a comparison have no times on a side whose timeline does not tell them', () => {
+  const recordingOf = (...ms) => {
+    const timeline = timelineOf({ preparation: { ms: 1000, events: [open('machines')] }, steps: ms.map((ms, index) => ({ title: `Step ${index + 1}`, ms })) })
+    return { timeline, input: null, output: outputOf(timeline, {}), variant: null }
+  }
+  const [older, newer] = [recordingOf(1000, 1000, 1500), recordingOf(1000, 2000, 1500)]
+  const lengths = { older: 4500, newer: 5500 }
+  const without = recording => ({ ...recording, timeline: null })
+  const withoutSteps = recording => ({ ...recording, timeline: { ...recording.timeline, steps: [] } })
+  const [olderStarts, newerStarts, none] = [[0, 1000, 2000, 3000], [0, 1000, 2000, 4000], [null, null, null, null]]
+  const cases = {
+    'the older one has no timeline': [without(older), newer, newerStarts],
+    'the newer one has no timeline': [older, without(newer), olderStarts],
+    'neither has a timeline': [without(older), without(newer), none],
+    'the older timeline has no steps': [withoutSteps(older), newer, newerStarts],
+    'the newer timeline has no steps': [older, withoutSteps(newer), olderStarts],
+    'neither timeline has steps': [withoutSteps(older), withoutSteps(newer), none],
+  }
+  for (const [name, [left, right, starts]] of Object.entries(cases)) {
+    const { rows } = compareRecordings(left, right)
+    const clock = createClock(rows, lengths)
+    assert.equal(clock.isTimed, false, name)
+    assert.equal(clock.length, 5500, name)
+    assert.deepEqual(rows.map((_, index) => clock.startOf(index)), starts, name)
+    assert.deepEqual(clock.timesAt(2000), { older: 2000, newer: 2000 }, name)
+    assert.deepEqual(clock.timesAt(5000), { older: 4500, newer: 5000 }, name)
+  }
+
+  assert.equal(createClock(compareRecordings(older, newer).rows, lengths).isTimed, true)
 })
 
 test('without any times there is still a clock', () => {

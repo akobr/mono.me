@@ -60,11 +60,12 @@ const isStep = ({ key }) => key !== 'preparation'
 const isOutputStep = ({ index }) => index !== 0
 
 // Whether the steps of a recording are those of its output model, because it has no timeline or none with steps.
-const standsIn = ({ timeline, output }) => !timeline || (!stepsOf(timeline).some(isStep) && Boolean(output?.steps.some(isOutputStep)))
+export const standsIn = ({ timeline, output }) => !timeline || (!stepsOf(timeline).some(isStep) && Boolean(output?.steps.some(isOutputStep)))
 
 // The rows of a recording for the comparison: the preparation, then its steps. A step's end is where the next one starts.
-// Steps of the output model have no times, expected results or events. By their numbers, a step is called what the output
-// model calls it, where the names of the target are placeholders, because the other side may have nothing else.
+// Steps of the output model have no times, expected results or events, and then the preparation has no time either: where
+// it ends is not known. By their numbers, a step is called what the output model calls it (called), where the names of
+// the target are placeholders, because the other side may have nothing else.
 export function rowsOf(recording, normalize, { byNumber = false } = {}) {
   const { timeline, output } = recording
   const steps = timeline ? stepsOf(timeline) : []
@@ -76,19 +77,22 @@ export function rowsOf(recording, normalize, { byNumber = false } = {}) {
     steps.unshift({ key: 'preparation', caseStep: null, title: 'Preparation', expected: null, startMs: 0, endMs: 0, outcome: '', events: [] })
   }
 
+  const isUntimed = standsIn(recording)
   const titles = new Map(byNumber ? output?.steps.map(step => [step.index, normalize(step.title ?? '')]) : [])
+  const indexOf = ({ key }) => (key === 'preparation' ? 0 : Number(key.slice('step-'.length)))
   return numberSteps(steps.map((step, position) => ({
     key: step.key,
-    index: step.key === 'preparation' ? 0 : Number(step.key.slice('step-'.length)),
+    index: indexOf(step),
     caseStep: Number.isInteger(step.caseStep) ? step.caseStep : null,
     title: normalize(step.title),
+    called: titles.get(indexOf(step)) ?? null,
     expected: normalize(step.expected ?? ''),
-    startMs: step.startMs,
-    endMs: steps[position + 1]?.startMs ?? step.endMs,
+    startMs: isUntimed ? null : step.startMs,
+    endMs: isUntimed ? null : steps[position + 1]?.startMs ?? step.endMs,
     outcome: step.outcome,
     events: eventsOf(step.events, normalize),
     source: step,
-  })), ({ index, title }) => titles.get(index) ?? title)
+  })), ({ called, title }) => called ?? title)
 }
 
 // The share of the events that two steps have in common, 0 to 1, whatever their order.
@@ -423,6 +427,8 @@ export function compareRecordings(older, newer) {
   const replacedBy = new Map(pairing.replaced.map(([o, n]) => [`o${o}`, rows.newer[n].key]).concat(pairing.replaced.map(([o, n]) => [`n${n}`, `older-${rows.older[o].key}`])))
   const compared = mergeSteps(rows.older.length, rows.newer.length, pairing).map(([o, n]) => {
     const [left, right] = [rows.older[o] ?? null, rows.newer[n] ?? null]
+    // A title of the timeline is no other one than that of an output model, which holds placeholders.
+    const titles = [left, right].map(row => (byNumber ? row?.called : row?.title) ?? null)
     const replaces = (left && right ? null : replacedBy.get(right ? `n${n}` : `o${o}`)) ?? null
     return {
       key: right ? right.key : `older-${left.key}`,
@@ -430,7 +436,7 @@ export function compareRecordings(older, newer) {
       replaces,
       left,
       right,
-      title: Boolean(left && right) && left.title !== right.title,
+      title: !titles.includes(null) && titles[0] !== titles[1],
       expected: Boolean(left && right && !byNumber) && left.expected !== right.expected,
       outcome: Boolean(left?.outcome && right?.outcome) && left.outcome !== right.outcome,
       events: left && right && !byNumber ? diffEvents(left.events, right.events) : [],
@@ -499,9 +505,10 @@ function markNotReached(rows, sides) {
       row.status = 'not-reached'
     }
 
+    // The failed one may end with an event of its own, such as the new check that failed.
     const events = rows[last]?.events ?? []
-    for (let index = events.length - 1; index >= 0 && events[index].change === other; index--) {
-      events[index].why = 'not-reached'
+    for (const event of events.slice(events.findLastIndex(item => item.older && item.newer) + 1).filter(({ change }) => change === other)) {
+      event.why = 'not-reached'
     }
   }
 }

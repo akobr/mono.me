@@ -7,6 +7,9 @@ export const CellThreshold = 24
 
 const Columns = 160
 
+// The place in the label of an action that has no text, below it in the middle, and the greys it can have there.
+const LabelProbe = { y: 0.985, from: 0.44, to: 0.56, darkest: 90, brightest: 200, share: 0.85 }
+
 // Stretches are aligned by a coarser grid, 4 × 4 cells in one, with a threshold of its own.
 const Coarse = 4
 const CoarseThreshold = 16
@@ -65,6 +68,13 @@ export function areaOf(grid, { x, y, width, height }) {
   }
 
   return area
+}
+
+// Whether a picture shows the label that the recorder draws over it for an action.
+export function hasLabel(cells, { width, height }) {
+  const row = Math.floor(LabelProbe.y * height) * width
+  const probe = cells.subarray(row + Math.floor(LabelProbe.from * width), row + Math.ceil(LabelProbe.to * width))
+  return probe.filter(value => value > LabelProbe.darkest && value < LabelProbe.brightest).length >= LabelProbe.share * probe.length
 }
 
 // The cells that differ, 1 each, without those of the areas that are left out.

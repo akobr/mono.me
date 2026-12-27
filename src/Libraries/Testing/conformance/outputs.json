@@ -2023,6 +2023,373 @@
         }
       ],
       "count": 0
+    },
+    {
+      "name": "the wrong one of two generated names that nothing else tells",
+      "older": {
+        "input": {
+          "run": { "runId": "20261224-003420-knie", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<rst-1>": "at-20261224-003420-knie-rst-0a1b-quia", "<rst-2>": "at-20261224-003420-knie-rst-1c2d-amet" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"<rst-1>\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"<rst-1>\""] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<rst-1>": "at-20261226-101500-abcd-rst-3e4f-quia", "<rst-2>": "at-20261226-101500-abcd-rst-5a6b-amet" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"<rst-2>\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"<rst-2>\""] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            {
+              "observation": "page",
+              "path": "$.aria",
+              "removed": ["- heading \"<rst-1>\""],
+              "added": ["- heading \"<rst-2>\""],
+              "why": "name",
+              "alsoIn": [2]
+            }
+          ]
+        },
+        { "step": 2, "blocks": [], "again": [{ "from": 1 }] }
+      ],
+      "count": 1
+    },
+    {
+      "name": "another word after a generated name that nothing else tells",
+      "older": {
+        "input": {
+          "run": { "runId": "20261224-003420-knie", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<rst-1>": "at-20261224-003420-knie-rst-0a1b-quia", "<rst-2>": "at-20261224-003420-knie-rst-1c2d-amet" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"<rst-1>\""] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<rst-1>": "at-20261226-101500-abcd-rst-3e4f-quia", "<rst-2>": "at-20261226-101500-abcd-rst-5a6b-amet" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"<rst-1>-copy\""] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [{ "observation": "page", "path": "$.aria", "removed": ["- heading \"<rst-1>\""], "added": ["- heading \"<rst-1>-copy\""], "why": "name" }]
+        }
+      ],
+      "count": 1
+    },
+    {
+      "name": "a test that makes one name more first numbers the others anew",
+      "older": {
+        "input": {
+          "run": { "runId": "20261224-003420-knie", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<rst-1>": "at-20261224-003420-knie-rst-0a1b-quia" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"<rst-1>\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: <rst-1> saved"] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<rst-1>": "at-20261226-101500-abcd-rst-9f9f-sed", "<rst-2>": "at-20261226-101500-abcd-rst-3e4f-quia" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"<rst-2>\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: <rst-2> saved"] } }
+            }
+          ]
+        }
+      },
+      "rows": [],
+      "count": 0
+    },
+    {
+      "name": "the names of a command-line test",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "sform story kv get cli_20261224_003420_knie.amet_a2f9": {
+                  "kind": "command",
+                  "exitCode": 0,
+                  "stdout": ["'cli_20261224_003420_knie.amet_a2f9' is at version 1.", "rst.cli-20261224-003420-knie-57bb-amet-nihil"]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "sform story kv get cli_20261226_101500_abcd.vox_0b1c": {
+                  "kind": "command",
+                  "exitCode": 0,
+                  "stdout": ["'cli_20261226_101500_abcd.vox_0b1c' is at version 1.", "rst.cli-20261226-101500-abcd-0400-voluptatem-ut"]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [],
+      "count": 0
+    },
+    {
+      "name": "the words of the test after the first part of the names of a run",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: at-20261224-003420-knie-skip-a.zip", "- text: done"] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: at-20261226-101500-abcd-force-x.zip", "- text: done"] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            {
+              "observation": "page",
+              "path": "$.aria",
+              "removed": ["- text: at-20261224-003420-knie-skip-a.zip"],
+              "added": ["- text: at-20261226-101500-abcd-force-x.zip"]
+            }
+          ]
+        }
+      ],
+      "count": 1
+    },
+    {
+      "name": "a request for the wrong one of two generated names",
+      "older": {
+        "input": {
+          "run": { "runId": "20261224-003420-knie", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<rst-1>": "at-20261224-003420-knie-rst-0a1b-quia", "<rst-2>": "at-20261224-003420-knie-rst-1c2d-amet" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "DELETE v1/annotations/rst.<rst-1>": { "kind": "http", "status": 204 } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<rst-1>": "at-20261226-101500-abcd-rst-3e4f-quia", "<rst-2>": "at-20261226-101500-abcd-rst-5a6b-amet" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "DELETE v1/annotations/rst.<rst-2>": { "kind": "http", "status": 204 } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            {
+              "observation": "DELETE v1/annotations/rst.<rst-2>",
+              "previous": "DELETE v1/annotations/rst.<rst-1>",
+              "change": "renamed",
+              "removed": ["DELETE v1/annotations/rst.<rst-1>"],
+              "added": ["DELETE v1/annotations/rst.<rst-2>"],
+              "why": "name"
+            }
+          ]
+        }
+      ],
+      "count": 1
+    },
+    {
+      "name": "nearly the same change of more lines, which only adds a text",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- button \"Save\"", "- button \"Cancel\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- button \"Save\"", "- button \"Cancel\"", "- button \"Delete\""] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- button \"Save\" [disabled]", "- button \"Cancel\" [disabled]"] } }
+            },
+            {
+              "index": 2,
+              "caseStep": 2,
+              "title": "Step 2 of the test",
+              "observations": {
+                "page": { "kind": "aria", "aria": ["- button \"Save\" [disabled]", "- button \"Cancel\" [disabled]", "- button \"Delete\" [disabled]"] }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            {
+              "observation": "page",
+              "path": "$.aria",
+              "removed": ["- button \"Save\"", "- button \"Cancel\""],
+              "added": ["- button \"Save\" [disabled]", "- button \"Cancel\" [disabled]"],
+              "nearlyIn": [2]
+            }
+          ]
+        },
+        { "step": 2, "blocks": [], "again": [{ "from": 1, "near": true }] }
+      ],
+      "count": 1
+    },
+    {
+      "name": "a value next to its text moves nothing",
+      "older": {
+        "output": {
+          "steps": [{ "index": 1, "caseStep": 1, "title": "Step 1 of the test", "observations": { "answer": { "kind": "value", "value": ["a", "3", "b"] } } }]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "answer": { "kind": "value", "value": ["a", "3", "b", 3] } }
+            }
+          ]
+        }
+      },
+      "rows": [{ "step": 1, "blocks": [{ "observation": "answer", "path": "$.value", "removed": [], "added": ["3"] }] }],
+      "count": 1
     }
   ]
 }

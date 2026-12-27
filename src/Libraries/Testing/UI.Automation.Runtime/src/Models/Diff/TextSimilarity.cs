@@ -130,7 +130,7 @@ internal static class TextSimilarity
     }
 
     // What the one text has in place of the other's words: the runs of words, signs and white space that they do not
-    // share, joined with a space.
+    // share, each once, joined with a space.
     public static (string Older, string Newer) ReplacedWords(string left, string right)
     {
         var (a, b) = (PartsOf(left), PartsOf(right));
@@ -147,7 +147,9 @@ internal static class TextSimilarity
             (i, j) = (x + 1, y + 1);
         }
 
-        return (string.Join(' ', older), string.Join(' ', newer));
+        static string Join(IEnumerable<string> runs) => string.Join(' ', runs.Where(run => run.Length > 0).Distinct(StringComparer.Ordinal));
+
+        return (Join(older), Join(newer));
     }
 
     // How many texts two lists have in common, whatever their order, each as often as both have it.
