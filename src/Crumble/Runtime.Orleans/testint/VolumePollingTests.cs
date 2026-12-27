@@ -12,7 +12,7 @@ using Xunit;
 namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 
 /// <summary>
-/// The grain that polls a volume when silos join, stop, or do not have the volume actions. Each test has a cluster of its
+/// The grain that polls a volume when silos join, stop, or do not have the volume events. Each test has a cluster of its
 /// own and sends the ticks, and the blobs match no crumb.
 /// </summary>
 public sealed class VolumePollingTests : IAsyncDisposable
@@ -46,9 +46,9 @@ public sealed class VolumePollingTests : IAsyncDisposable
 
     /// <summary>The grain can be on a silo that only references the trigger. It has to activate there without a client.</summary>
     [Fact]
-    public async Task A_silo_without_volume_actions_takes_a_tick_and_does_nothing()
+    public async Task A_silo_without_volume_events_takes_a_tick_and_does_nothing()
     {
-        var cluster = await StartAsync(silos: 1, hasVolumeActions: false);
+        var cluster = await StartAsync(silos: 1, hasVolumeEvents: false);
 
         await Should.NotThrowAsync(TickAsync(cluster.Client));
 
@@ -107,7 +107,7 @@ public sealed class VolumePollingTests : IAsyncDisposable
         }
     }
 
-    private static IVolumeActionPoolingGrain GetPolling(IGrainFactory grains) => grains.GetGrain<IVolumeActionPoolingGrain>("VolumePooling:invoices");
+    private static IVolumeEventPoolingGrain GetPolling(IGrainFactory grains) => grains.GetGrain<IVolumeEventPoolingGrain>("VolumePooling:invoices");
 
     private static Task TickAsync(IGrainFactory grains)
     {
@@ -116,7 +116,7 @@ public sealed class VolumePollingTests : IAsyncDisposable
 
     /// <summary>The grain answers during a page, until its silo wants to deactivate it and waits for the end of the page.</summary>
     /// <returns>The question that waits, as the one of a silo that starts now does.</returns>
-    private static async Task<Task> AskUntilNoAnswerAsync(IVolumeActionPoolingGrain polling)
+    private static async Task<Task> AskUntilNoAnswerAsync(IVolumeEventPoolingGrain polling)
     {
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
         patience.CancelAfter(Rendezvous.Timeout);
@@ -144,7 +144,7 @@ public sealed class VolumePollingTests : IAsyncDisposable
         }
     }
 
-    private async Task<InProcessTestCluster> StartAsync(short silos, bool hasVolumeActions = true)
+    private async Task<InProcessTestCluster> StartAsync(short silos, bool hasVolumeEvents = true)
     {
         _volume.Clock.SetUtcNow(DateTimeOffset.UtcNow);
         var builder = new InProcessTestClusterBuilder(silos);
@@ -158,11 +158,11 @@ public sealed class VolumePollingTests : IAsyncDisposable
                 .AddCrumble()
                 .AddCrumbs();
 
-            if (hasVolumeActions)
+            if (hasVolumeEvents)
             {
                 silo.Services
                     .AddSingleton(_volume.Client)
-                    .AddVolumeActions(static settings => settings.PageSize = 2);
+                    .AddVolumeEvents(static settings => settings.PageSize = 2);
             }
         });
 

@@ -4,7 +4,7 @@ using Xunit;
 
 namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 
-/// <summary>Crumbs run from their schedule in a cluster that is set up with nothing but <c>AddTimeActions()</c>.</summary>
+/// <summary>Crumbs run from their schedule in a cluster that is set up with nothing but <c>AddTimeEvents()</c>.</summary>
 public class ScheduleTests
 {
     [Fact]

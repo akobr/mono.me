@@ -20,11 +20,11 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
     [Fact]
     public async Task The_scheduler_starts_with_a_reminder()
     {
-        var scheduler = Grains.GetGrain<ITimeActionsSchedulerGrain>("started");
+        var scheduler = Grains.GetGrain<ITimeEventsSchedulerGrain>("started");
 
         await scheduler.StartScheduling();
 
-        (await RemindersOf(scheduler)).ShouldBe([("TimeActionsScheduling", TimeSpan.FromMinutes(10))]);
+        (await RemindersOf(scheduler)).ShouldBe([("TimeEventsScheduling", TimeSpan.FromMinutes(10))]);
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
     {
         foreach (var volume in new[] { "invoices", "receipts" })
         {
-            (await RemindersOf(Grains.GetGrain<IVolumeActionPoolingGrain>($"VolumePooling:{volume}")))
+            (await RemindersOf(Grains.GetGrain<IVolumeEventPoolingGrain>($"VolumePooling:{volume}")))
                 .ShouldBe([("VolumePooling", TimeSpan.FromMinutes(10))]);
         }
     }
@@ -71,7 +71,7 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
     [InlineData("VolumePooling:")]
     public async Task A_polling_grain_refuses_a_key_without_its_prefix_or_its_source(string key)
     {
-        var failure = await Should.ThrowAsync<Exception>(() => Grains.GetGrain<IVolumeActionPoolingGrain>(key).StartPooling());
+        var failure = await Should.ThrowAsync<Exception>(() => Grains.GetGrain<IVolumeEventPoolingGrain>(key).StartPooling());
 
         failure.ToString().ShouldContain($"The grain key must be 'VolumePooling:' followed by the key of a volume, but is '{key}'.");
     }
@@ -79,7 +79,7 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
     [Fact]
     public async Task The_scheduler_keeps_its_state()
     {
-        var scheduler = Grains.GetGrain<ITimeActionsSchedulerGrain>("stateful");
+        var scheduler = Grains.GetGrain<ITimeEventsSchedulerGrain>("stateful");
 
         await TickInTwoActivations(scheduler);
 
@@ -94,8 +94,8 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
     public async Task The_polling_of_a_volume_goes_on_in_another_activation()
     {
         var volume = TriggerClusterFixture.Volume;
-        var polling = Grains.GetGrain<IVolumeActionPoolingGrain>("VolumePooling:invoices");
-        var started = StateStore.WrittenBy(polling).ShouldHaveSingleItem().ShouldBeOfType<VolumeActionPoolingState>();
+        var polling = Grains.GetGrain<IVolumeEventPoolingGrain>("VolumePooling:invoices");
+        var started = StateStore.WrittenBy(polling).ShouldHaveSingleItem().ShouldBeOfType<VolumeEventPoolingState>();
         volume.Clock.Advance(TimeSpan.FromMinutes(5));
         volume.Put("in/a.json", "in/b.json", "in/c.json", "out/d.json");
         volume.Clock.Advance(TimeSpan.FromMinutes(5));
@@ -123,12 +123,12 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
         await WaitFor(() => StateStore.WrittenBy(polling).Count() == 3 && paths.All(TriggeredCrumbs.Inputs.Contains));
 
         // what the second activation has from the storage
-        var state = StateStore.ReadBy(polling).ShouldHaveSingleItem().ShouldBeOfType<VolumeActionPoolingState>();
+        var state = StateStore.ReadBy(polling).ShouldHaveSingleItem().ShouldBeOfType<VolumeEventPoolingState>();
         state.SweptUntil.ShouldBe(started.SweptUntil);
         var sweep = state.Sweep.ShouldNotBeNull();
         sweep.Prefixes.ShouldBe(["in/"]);
         sweep.ContinuationToken.ShouldBe("in/c.json");
-        StateStore.WrittenBy(polling).Last().ShouldBe(new VolumeActionPoolingState(sweep.Until));
+        StateStore.WrittenBy(polling).Last().ShouldBe(new VolumeEventPoolingState(sweep.Until));
         TriggeredCrumbs.Inputs.OfType<string>().Where(static path => path.EndsWith(".json") && path != "in/1.json")
             .ShouldBe(paths, ignoreOrder: true);
     }

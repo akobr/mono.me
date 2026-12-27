@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="42.Crumble.Actions.Volume.AzureStorageBlobs.Orleans" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.AzureStorageBlobs.Orleans" />
     <InternalsVisibleTo Include="42.Crumble.Volume.AzureStorageBlobs.UnitTests" />
   </ItemGroup>
 

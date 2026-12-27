@@ -23,23 +23,23 @@ builder.Services
     .AddCrumble()
     .AddCrumbs()
     .AddBlobVolumes()
-    .AddTimeActions()
-    .AddMessageActions(static settings =>
+    .AddTimeEvents()
+    .AddMessageEvents(static settings =>
     {
         // short times, so that a message that keeps failing is in the poison queue after about a minute
         settings.PoolingMaxInterval = TimeSpan.FromSeconds(5);
         settings.VisibilityTimeout = TimeSpan.FromSeconds(35);
         settings.MaxDequeueCount = 3;
     })
-    .AddVolumeActions(static settings =>
+    .AddVolumeEvents(static settings =>
     {
         // the shortest interval of Orleans, to see something soon; the default is ten minutes
         settings.PoolingInterval = TimeSpan.FromMinutes(1);
         settings.SettlingTime = TimeSpan.FromSeconds(5);
     })
 
-    // the same for the time actions
-    .Configure<TimeActionsSettings>(static settings => settings.SchedulingInterval = TimeSpan.FromMinutes(1));
+    // the same for the time events
+    .Configure<TimeEventsSettings>(static settings => settings.SchedulingInterval = TimeSpan.FromMinutes(1));
 
 var app = builder.Build();
 
