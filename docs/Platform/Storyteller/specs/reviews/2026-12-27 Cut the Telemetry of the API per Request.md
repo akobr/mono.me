@@ -70,6 +70,8 @@ Three independent reviews (code, lost telemetry, documentation) found defects, w
 4. **The journeys workflow** prints the API's log when the start fails, and that log had lost the host's start. The step sets `Host` and `Microsoft` to Information.
 5. **The documentation**: the cap holds fewer requests when they are spread over the day; the local console never shows ASP.NET Core's request lines; the settings for the host's drain and stop were missing; the check of `KeyValueProtectionTimer` did not see a failed maintenance; the cap's day begins at 10:00 UTC; switching on the Cosmos DB logs also switches the Defender plans on again.
 
+After the pull request was opened, CodeRabbit had five comments, all on the documentation and all valid: where the sampling and the cap limit what an empty query proves, which metrics are exact, and how to check that the Cosmos DB logs are off.
+
 ## Checks
 
 - `Api.Functions/test`: 4,737 tests in Release (1 skipped, only for Debug) and in Debug, all passed.

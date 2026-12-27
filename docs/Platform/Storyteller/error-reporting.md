@@ -1,6 +1,6 @@
 # Error reporting of the API
 
-The Storyteller API (`Api.Functions`) reports its errors to Sentry, next to Application Insights. Application Insights keeps every request, the platform's own logs, and everybody's warnings and errors ([telemetry](telemetry.md)); Sentry gets the errors, grouped by route and release, with alerts. Production reports to the Sentry project `2s-api` (EU, `de.sentry.io`); the admin UI reports to `2s-admin-ui` in the same organization.
+The Storyteller API (`Api.Functions`) reports its errors to Sentry, next to Application Insights. Application Insights gets every request, the platform's own logs, and everybody's warnings and errors (the logs sampled under load, everything only until the daily cap: [telemetry](telemetry.md)); Sentry gets the errors, grouped by route and release, with alerts. Production reports to the Sentry project `2s-api` (EU, `de.sentry.io`); the admin UI reports to `2s-admin-ui` in the same organization.
 
 `sform` reports its failures to its own Sentry project, with stricter rules of its own: the command and the names of the options, the type and the stack of the failure, and the first line of its message without the values the user gave, the names of its configured target and credential, quoted text, paths, addresses, e-mail addresses, ids and secrets; no log entry reaches Sentry (`src/Platform/Cli/src/ErrorReporting/`, [Error reports of sform](../../42for.net/cli/sform.md#error-reports)).
 
