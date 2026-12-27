@@ -266,6 +266,28 @@ public class MachineHttpTests
         plans.AskedForNew.ShouldBeEmpty();
     }
 
+    // The save needed no plan because the project had the kind. When somebody turns it off meanwhile, the save must not bring
+    // it back past the plan.
+    [Fact]
+    public async Task PutMachineAuthentication_AKindOutsideThePlan_ThatIsTurnedOffMeanwhile_IsConflict()
+    {
+        var stored = new MachineAuthenticationPolicy
+        {
+            EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.Federated],
+            CredentialKind = MachineCredentialKind.ApiKey,
+        };
+        var without = stored with { EnabledCredentialKinds = [MachineCredentialKind.ApiKey] };
+        var store = new PolicyStore { Stored = stored };
+        store.BeforeSet = () => store.Stored = without;
+        var http = CreateHttp(Administrator(), store, plans: new FixedPlans().Without(PlatformFeatures.FederatedMachines));
+        var body = FunctionTestDoubles.ToJsonBody(stored with { CertificateLifetimeDays = 30 });
+
+        await Should.ThrowAsync<ConflictException>(() => http.PutMachineAuthentication(ContributorRequest(body), "org1.proj1"));
+
+        store.Stored.ShouldBeSameAs(without);
+        store.Caller.ShouldBeNull("nothing was stored");
+    }
+
     // Two reasons at once: the one that no plan changes is told.
     [Fact]
     public async Task PutMachineAuthentication_AKindNeitherOfferedNorInThePlan_IsNotOffered()
@@ -305,6 +327,32 @@ public class MachineHttpTests
         store.Stored.TurnedOffCredentialKinds.ShouldBeNull("that is only an answer");
         store.Expected.ShouldNotBeNull().Policy.ShouldBe(stored, "what is kept must still be stored at the write");
         store.Expected!.SecretDeliveryKinds.ShouldBeNull("nothing was decided by the machines that get secrets");
+    }
+
+    // The deployment offers the kind again between the read and the save: the client sends back what it read.
+    [Fact]
+    public async Task PutMachineAuthentication_KeepsAKindThatIsOfferedAgainSinceTheRead()
+    {
+        var store = new PolicyStore
+        {
+            Stored = new MachineAuthenticationPolicy
+            {
+                EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials],
+                CredentialKind = MachineCredentialKind.ApiKey,
+            },
+        };
+        var availability = new SwitchableAvailability();
+        availability.TurnOff(MachineCredentialKind.ClientCredentials);
+        var http = new AccessHttp(Administrator(), FunctionTestDoubles.ApiJsonOptions, NullLogger<AccessHttp>.Instance, policyStore: store, availability: availability);
+        var read = (await http.GetMachineAuthentication(ContributorRequest(), "org1.proj1")).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<MachineAuthenticationPolicy>();
+
+        availability.TurnEverythingOn();
+        var body = FunctionTestDoubles.ToJsonBody(read with { CertificateLifetimeDays = 30 });
+        var saved = (await http.PutMachineAuthentication(ContributorRequest(body), "org1.proj1")).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<MachineAuthenticationPolicy>();
+
+        saved.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials]);
+        store.Stored!.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials]);
+        store.Stored.CertificateLifetimeDays.ShouldBe(30);
     }
 
     // In the first seconds of an instance the platform may not have said yet what is off. The body doesn't name the kind

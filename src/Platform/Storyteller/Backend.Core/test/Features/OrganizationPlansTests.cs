@@ -133,6 +133,24 @@ public class OrganizationPlansTests
         _source.Organizations[Org]!.Record!.EndedAt[PlatformFeatures.FederatedMachines].ShouldBe(Start.AddSeconds(30));
     }
 
+    // The free plan that follows has what the plan didn't: a new machine waits until that is recorded too.
+    [Fact]
+    public async Task AnEndOfThePlanWithinTheMinute_IsRecordedBeforeANewMachine()
+    {
+        const string WithFederated = "\"FederatedMachines\": \"Included\", \"Certificates\": \"Included\", \"Byok\": \"Included\", \"ExternalStores\"";
+        Definitions.ShouldContain(WithFederated);
+        _source.DefinitionsText = Definitions.Replace(WithFederated, "\"ExternalStores\"", StringComparison.Ordinal);
+        _source.Organizations[Org] = new OrganizationPlanFacts(OrganizationTypes.Personal) { ETag = "0" };
+        _source.Subscriptions[Org] = new PlanDocument(Read(SubscriptionText("PersonalPlus", Start.AddSeconds(30))), Start);
+        var plans = Plans();
+
+        (await plans.GetAsync(Org, Cancellation)).Includes(PlatformFeatures.FederatedMachines).ShouldBeFalse();
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await plans.EnsureIncludedAsync(Org, MachineCredentialKind.Federated, Cancellation);
+
+        _source.Organizations[Org]!.Record!.Features.ShouldContain(PlatformFeatures.FederatedMachines);
+    }
+
     // Somebody who just bought a plan doesn't wait for the cache.
     [Fact]
     public async Task ANewThing_ReadsThePlanAgainBeforeItIsRefused()
@@ -401,6 +419,8 @@ public class OrganizationPlansTests
     {
         private int _version;
 
+        public string DefinitionsText { get; set; } = Definitions;
+
         public Dictionary<string, PlanDocument> Subscriptions { get; } = [];
 
         public Dictionary<string, OrganizationPlanFacts?> Organizations { get; } = new() { [Org] = new OrganizationPlanFacts(OrganizationTypes.Commercial) { ETag = "0" } };
@@ -431,7 +451,7 @@ public class OrganizationPlansTests
             DefinitionReads++;
             OnDefinitionsRead?.Invoke();
             await ReadAsync(DocumentFailure, cancellationToken);
-            return new PlanDocument(Read(Definitions), Start);
+            return new PlanDocument(Read(DefinitionsText), Start);
         }
 
         public async Task<PlanDocument?> ReadSubscriptionAsync(string organization, CancellationToken cancellationToken = default)

@@ -240,7 +240,11 @@ public partial class ConfigurationHttp
             {
                 var recorded = dependencies.ToList();
                 entityTag = ConfigurationEntityTags.ForDependencies(effectiveTag, runtime, recorded);
-                manifest = new DependencyManifest(entityTag, effectiveTag, runtime, recorded);
+
+                // A level that was turned on or off during the resolve is not in the tag, so nothing may answer 304 for it.
+                manifest = request.GetDisabledProtections().SequenceEqual(turnedOff)
+                    ? new DependencyManifest(entityTag, effectiveTag, runtime, recorded)
+                    : null;
             }
         }
 
