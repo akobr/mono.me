@@ -24,7 +24,7 @@ const olderSet = (files = {}) => setOf(older, olderPages, { date: '2026-12-08', 
 const newerSet = (files = {}) => setOf(newer, newerPages, { date: '2026-12-24', commit: '3e91e25', ...files })
 const cases = [{ id: 12, title: 'Machines are listed' }]
 const colors = timeline => [{ fromMs: 0, color: '#ffffff' }, ...timeline.steps.map(({ startMs }, index) => ({ fromMs: startMs, color: ['#ccddff', '#ddffcc', '#ffddcc', '#eeccff'][index] }))]
-const withVideos = async video => [olderSet({ video: await video(older, colors(older)) }), newerSet({ video: await video(newer, colors(newer)) })]
+const withVideos = async (video, { left = {}, right = {} } = {}) => [olderSet({ video: await video(older, colors(older)), ...left }), newerSet({ video: await video(newer, colors(newer)), ...right })]
 
 const rows = view => view.locator('#compare-steps > li')
 const current = view => view.locator('#compare-steps > li.current .name')
@@ -227,6 +227,72 @@ test.describe('the way through it', () => {
     await expect.poll(() => timeOf(right)).toBeCloseTo(before, -1)
   })
 
+  test('both videos play together when it is not known where the steps of one are', async ({ page: view, testinySite, video }) => {
+    const times = () => view.evaluate(() => ['older', 'newer'].map(side => document.getElementById(`video-${side}`).currentTime * 1000))
+    for (const files of [{ left: { timeline: null } }, { right: { timeline: null } }, { right: { timeline: { ...newer, steps: [] } } }]) {
+      const url = await testinySite({ cases, sets: await withVideos(video, files) })
+      await view.goto(`${url}${Link}/preparation`)
+      await expect(view.locator('#compare-position'), 'as long as the longer one').toHaveAttribute('max', '5500')
+      await view.locator('#compare-play').click()
+      await expect.poll(async () => Math.min(...await times())).toBeGreaterThan(400)
+      const [left, right] = await times()
+      expect(Math.abs(left - right), JSON.stringify([left, right])).toBeLessThan(250)
+    }
+  })
+
+  test('the page stays at its step when the length of a video becomes known', async ({ page: view, testinySite, video }) => {
+    const url = await testinySite({ cases, sets: await withVideos(video, { right: { timeline: null } }) })
+    for (const [step, name, ms] of [['/step-2', 'Choose the kind', 2000], ['', 'Open the machines', 1000]]) {
+      await view.goto('about:blank')
+      await view.goto(`${url}${Link}${step}`)
+      await expect(view.locator('#compare-position')).toHaveAttribute('max', '5500')
+      await expect.poll(() => timeOf(view.locator('#video-older'))).toBeCloseTo(ms, -1)
+      await expect.poll(() => timeOf(view.locator('#video-newer'))).toBeCloseTo(ms, -1)
+      await expect(current(view)).toHaveText(name)
+    }
+  })
+
+  test('a step that starts between two milliseconds shows its own caption, together and apart', async ({ page: view, testinySite, video }) => {
+    // Each step starts a little before the full millisecond at which its caption does, and the one before it ends.
+    const sets = await Promise.all([[older, '2026-12-08', '2b20650', 999.6], [newer, '2026-12-24', '3e91e25', 1475.694]].map(async ([{ run }, date, commit, ms]) => {
+      const timeline = timelineOf({ preparation: { ms, events: [] }, steps: [Open], startedAt: run.startedAt, commit: run.commit })
+      const set = setOf(timeline, {}, { date, commit, video: await video(timeline, colors(timeline)) })
+      const start = `00:0${(Math.round(ms) / 1000).toFixed(3)}`
+      set.files[`${set.base}.vtt`] = Buffer.from(`WEBVTT\n\n00:00.000 --> ${start}\nPreparation\n\n${start} --> 00:03.000\nStep 1\n`)
+      return set
+    }))
+    const captionsAre = async text => {
+      for (const side of ['older', 'newer']) {
+        await expect.poll(() => view.locator(`#video-${side}`).evaluate(node => [...[...node.textTracks].find(track => track.kind === 'captions')?.activeCues ?? []].map(cue => cue.text)), side).toEqual([text])
+      }
+    }
+    const url = await testinySite({ cases, sets })
+    await view.goto(`${url}${Link}/step-1`)
+    await captionsAre('Step 1')
+
+    await view.getByLabel('Play together').uncheck()
+    await view.keyboard.press('p')
+    await captionsAre('Preparation')
+    await view.keyboard.press('n')
+    await captionsAre('Step 1')
+    await expect(current(view)).toHaveText('Open the machines')
+  })
+
+  test('a video that waits shows the caption of the step that it ended', async ({ page: view, testinySite, video }) => {
+    const [left, right] = await withVideos(video)
+    left.files[`${left.base}.vtt`] = Buffer.from('WEBVTT\n\n00:01.000 --> 00:02.000\nOpen the machines\n\n00:02.000 --> 00:03.500\nCreate a machine\n')
+    const url = await testinySite({ cases, sets: [left, right] })
+    const captions = () => view.locator('#video-older').evaluate(node => [...[...node.textTracks].find(track => track.kind === 'captions')?.activeCues ?? []].map(cue => cue.text))
+    await view.goto(`${url}${Link}/step-2`)
+    await expect(view.locator('#missing-older')).toBeVisible()
+    await expect.poll(captions).toEqual(['Open the machines'])
+    await view.keyboard.press('n')
+    await expect.poll(captions).toEqual(['Create a machine'])
+    await view.getByLabel('Play together').uncheck()
+    await view.keyboard.press('p')
+    await expect.poll(captions).toEqual(['Open the machines'])
+  })
+
   test('the playing ends with the longer recording and starts again', async ({ page: view, testinySite, video }) => {
     const url = await testinySite({ cases, sets: await withVideos(video) })
     await view.goto(`${url}${Link}/step-4`)
@@ -252,6 +318,52 @@ test.describe('the way through it', () => {
     await view.locator('#video-older').evaluate(node => node.play())
     await expect(current(view)).toHaveText('Create a machine')
     expect(await view.locator('#video-newer').evaluate(node => node.paused)).toBe(true)
+  })
+
+  test('the keys pass over a step that the video playing on its own does not have', async ({ page: view, testinySite, video }) => {
+    const url = await testinySite({ cases, sets: await withVideos(video) })
+    await view.goto(`${url}${Link}/step-3`)
+    const left = view.locator('#video-older')
+    await expect.poll(() => timeOf(left)).toBeCloseTo(2000, -1)
+    await view.getByLabel('Speed').last().selectOption('0.25')
+    await view.getByLabel('Play together').uncheck()
+    await left.evaluate(node => node.play())
+    await expect.poll(() => timeOf(left)).toBeGreaterThan(2020)
+
+    const goes = async (key, name, step) => {
+      await view.keyboard.press(key)
+      await expect(current(view), key).toHaveText(name)
+      expect(hash(view)).toBe(`${Link}/${step}`)
+    }
+    await goes('p', 'Open the machines', 'step-1')
+    await goes('p', 'Preparation', 'preparation')
+    await goes('n', 'Open the machines', 'step-1')
+    await goes('n', 'Create a machine', 'step-3')
+    await goes('k', 'Open the machines', 'step-1')
+    await goes('j', 'Create a machine', 'step-3')
+    expect(await left.evaluate(node => node.paused), 'it plays all the time').toBe(false)
+
+    await left.evaluate(node => node.pause())
+    await goes('p', 'Choose the kind', 'step-2')
+  })
+
+  test('the keys reach a last step that the video playing on its own does not have', async ({ page: view, testinySite, video }) => {
+    const longer = timelineOf({ steps: [Open, create('press-1', 'It is in the list.'), remove('No machines'), { ...Kind, title: 'Read the audit' }] })
+    const url = await testinySite({ cases, sets: [olderSet({ video: await video(older, colors(older)) }), setOf(longer, {}, { date: '2026-12-24', commit: '3e91e25', video: await video(longer, colors(longer)) })] })
+    const left = view.locator('#video-older')
+    await view.goto(`${url}${Link}/step-3`)
+    await expect.poll(() => timeOf(left)).toBeGreaterThan(3000)
+    await view.getByLabel('Speed').last().selectOption('0.25')
+    await view.getByLabel('Play together').uncheck()
+    for (const key of ['n', 'j']) {
+      await rows(view).nth(3).click()
+      await left.evaluate(node => node.play())
+      await expect(current(view)).toHaveText('Delete the machine')
+      await view.keyboard.press(key)
+      await expect(current(view), key).toHaveText('Read the audit')
+      await expect.poll(() => left.evaluate(node => node.paused), 'it is at its end').toBe(true)
+      expect(hash(view)).toBe(`${Link}/step-4`)
+    }
   })
 
   test('a video on its own stays where the viewer moved it, and the page follows it', async ({ page: view, testinySite, video }) => {
@@ -374,6 +486,15 @@ test.describe('the ways to it', () => {
     await expect(current(view)).toHaveText('Create a machine')
   })
 
+  test('a step that a recording by itself does not have is no step of a link', async ({ page: view, testinySite }) => {
+    const url = await testinySite({ cases, sets: [olderSet({ timeline: null }), newerSet()] })
+    await view.goto(`${url}${Link}/step-3`)
+    await view.getByRole('button', { name: 'Open the older recording alone' }).click()
+    await expect(view.locator('#notice')).toContainText('No timeline or chapters')
+    await expect(view.locator('#notice')).not.toContainText('The link names')
+    expect(hash(view)).toBe('#2SP/TC-12/20261208-2b20650')
+  })
+
   test('from the player, with another pair chosen', async ({ page: view, testinySite }) => {
     const oldest = setOf(timelineOf({ steps: [Open], startedAt: '2026-12-01T10:00:00Z', commit: 'a'.repeat(40) }), {}, { date: '2026-12-01', commit: 'aaaaaaa' })
     const url = await testinySite({ cases, sets: [oldest, olderSet(), newerSet()] })
@@ -486,6 +607,17 @@ test.describe('what cannot be compared', () => {
     await expect(view.locator('#player')).toBeVisible()
     await expect(view.locator('#notice')).toContainText('nothing older to compare')
     await expect(view.locator('#compare-older')).toBeHidden()
+  })
+
+  test('a case with one recording shows it at the step of the link', async ({ page: view, testinySite }) => {
+    const url = await testinySite({ cases, sets: [newerSet()] })
+    await view.goto(`${url}#2SP/TC-12/compare/step-3`)
+    await expect(view.locator('#notice')).toContainText('nothing older to compare')
+    await expect(view.locator('#steps .step.current .name')).toHaveText('Create a machine')
+    expect(hash(view)).toBe('#2SP/TC-12/20261224-3e91e25/step-3')
+
+    await view.goto(`${url}#2SP/TC-12/compare/older-step-3`)
+    await expect(view.locator('#notice')).toContainText('The link names older-step-3, which this recording does not have.')
   })
 
   test('nothing older for a set of the list shows it alone, and Back goes to the list', async ({ page: view, store, storeSite }) => {

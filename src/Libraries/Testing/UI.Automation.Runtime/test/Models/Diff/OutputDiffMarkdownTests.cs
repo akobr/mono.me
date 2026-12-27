@@ -59,7 +59,7 @@ public sealed class OutputDiffMarkdownTests
         text.ShouldContain("\n\n<details><summary><code>A&amp;BTests.Run</code> (two-words) · case SCH-TYP-06 · phone · 2 changes</summary>\n");
         text.ShouldContain("Compared with `case-489-20261214-1a2b3c4-annotation`; the base is not known to be on this branch's history.\n");
         text.ShouldContain("**`Open <org>`** · `url` · added\n");
-        text.ShouldContain("**Step 1 #2** · `sform get rst.a` → `sform get <rst>` · renamed, with the same output\n\n</details>");
+        text.ShouldContain("**`Step 1 #2`** · `sform get rst.a` → `sform get <rst>` · renamed, with the same output\n\n</details>");
         text.ShouldContain("+ url: /orgs/<org>\n");
     }
 
@@ -73,7 +73,7 @@ public sealed class OutputDiffMarkdownTests
         var text = Render(change, others);
 
         text.ShouldContain("**Step 1**, also in steps 3 to 7, nearly so in steps 9 and 10 · `page` · `$.value`\n");
-        text.ShouldContain("**Step 2**, also in step 4, nearly so in steps 5 and 7 to 9, Step 3 #2 and `Open <org>` · `page` · `$.value`\n");
+        text.ShouldContain("**Step 2**, also in step 4, nearly so in steps 5 and 7 to 9, `Step 3 #2` and `Open <org>` · `page` · `$.value`\n");
     }
 
     [Fact]
@@ -112,12 +112,14 @@ public sealed class OutputDiffMarkdownTests
             Lines(1, "page", ["kind: value"], ["kind: aria"]) with { Kind = OutputChangeKind.AnotherKind, Path = null },
             Lines(2, "gone", ["kind: value"], []) with { Kind = OutputChangeKind.Removed, Path = null },
             Lines(3, "sform get <rst>", ["a"], ["b"]) with { PreviousObservation = "sform get rst.a" },
-            Lines(4, "keys", ["at-1-rst-57bb-amet"], ["at-2-rst-0400-amet"]) with { Why = OutputChangeReason.Name });
+            Lines(4, "keys", ["at-1-rst-57bb-amet"], ["at-2-rst-0400-amet"]) with { Why = OutputChangeReason.Name },
+            Lines(5, "GET rst.<rst-2>", ["GET rst.<rst-1>"], ["GET rst.<rst-2>"]) with { Kind = OutputChangeKind.Renamed, Path = null, PreviousObservation = "GET rst.<rst-1>", Why = OutputChangeReason.Name });
 
         text.ShouldContain("**Step 1** · `page` · another kind\n");
         text.ShouldContain("**Step 2** · `gone` · removed\n");
         text.ShouldContain("**Step 3** · `sform get rst.a` → `sform get <rst>` · `$.value`\n");
         text.ShouldContain("**Step 4** · `keys` · `$.value` · other generated names\n");
+        text.ShouldContain("**Step 5** · `GET rst.<rst-1>` → `GET rst.<rst-2>` · other generated names\n");
     }
 
     // What does not count is a line at the end of a test that has something else, and nothing of one that has not.
@@ -207,6 +209,21 @@ public sealed class OutputDiffMarkdownTests
         var whole = OutputDiffMarkdown.Render(Report([.. Enumerable.Range(1, 200).Select(number => Entry($"T{number:000}Tests.Run", null, $"{number}", [change]))]));
         whole.Length.ShouldBeLessThanOrEqualTo(OutputDiffMarkdown.MaxCharacters);
         whole.ShouldContain(" more tests changed.\n");
+    }
+
+    // The order of the names does not decide which changes can be read.
+    [Fact]
+    public void Render_KeepsTheTestsThatFit_NextToOneThatDoesNot()
+    {
+        var small = Lines(1, "v", ["a"], ["b"]);
+        var large = Lines(1, "v", [new string('a', 2000)], [new string('b', 2000)]);
+
+        var text = OutputDiffMarkdown.Render(Report(Entry("ATests.Run", null, "1", [large]), Entry("BTests.Run", null, "2", [small]), Entry("CTests.Run", null, "3", [small])), 1000);
+
+        text.Length.ShouldBeLessThanOrEqualTo(1000);
+        text.ShouldContain("<code>BTests.Run</code> · case 2 · 1 change</summary>");
+        text.ShouldContain("<code>CTests.Run</code> · case 3 · 1 change</summary>");
+        text.ShouldEndWith("</details>\n\n- `ATests.Run` · case `1` · 1 change\n");
     }
 
     // Compared, new and not compared are apart, and only a run whose every output is the same says that none changed: the

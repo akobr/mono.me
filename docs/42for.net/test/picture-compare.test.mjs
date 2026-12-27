@@ -143,6 +143,22 @@ describe('the stills of the steps', () => {
     assert.deepEqual(shares(compared({ older: quick, olderFrames: videoOf(quick, at) })), [0, 0, 0])
   })
 
+  it('leave out a label that fades out, too', () => {
+    // Something small begins to turn while the label of the newer one fades, so the page stands still for the last time
+    // in the first moment of that.
+    const gone = Newer.steps[0].events[0].startMs + LabelMs
+    const newerFrames = videoOf(Newer, scenes())
+    newerFrames.cells = newerFrames.cells.map((cells, index) => {
+      const ms = newerFrames.times[index] - gone
+      const isTurning = ms >= 80 && newerFrames.times[index] < Last
+      const boxes = [...(isTurning ? [[0.4 + 0.025 * (index % 4), 0.6, 0.025, 0.04, 0]] : []), ...(ms >= 0 && ms < 160 ? [[0, 0.94, 1, 0.06, 208 + ms / 4]] : [])]
+      return boxes.length > 0 ? paint(cells, ...boxes) : cells
+    })
+    const result = compared({ newerFrames })
+    assert.ok(result.stills.get(1).newer < gone + 80, `${result.stills.get(1).newer}`)
+    assert.deepEqual(shares(result), [0, 0, 0])
+  })
+
   it('leave out the corner of the notifications in a step that ends with one', () => {
     const withToast = paint(List, [0.75, 0.85, 0.25, 0.1, 60])
     const newerFrames = videoOf(Newer, scenes(withToast))
@@ -213,6 +229,7 @@ describe('what differs while they play', () => {
     }
 
     assert.equal(result.cellsAt(changes, 'newer', 1200), null)
+    assert.notEqual(result.cellsAt(changes, 'newer', changes[0].newer[0] - 24), null, 'one picture before it')
     assert.equal(result.cellsAt(changes, 'newer', 5000).reduce((sum, value) => sum + value), 320)
     assert.deepEqual(result.changesAbove(0.03), [], 'nothing differs by more than 3 %')
   })
@@ -239,13 +256,21 @@ describe('what differs while they play', () => {
 describe('recordings whose pictures are not compared', () => {
   const recording = { video: {}, timeline: Older, log: null }
 
-  it('are those without a video or a timeline, and those of a terminal', () => {
+  it('are those without a video or the steps of a timeline, and those of a terminal', () => {
     assert.equal(objectionToPictures({ older: recording, newer: recording }), null)
     assert.match(objectionToPictures({ older: recording, newer: { ...recording, video: null } }), /video is missing/)
-    assert.match(objectionToPictures({ older: { ...recording, timeline: null }, newer: recording }), /without a timeline/)
+    assert.match(objectionToPictures({ older: { ...recording, timeline: null }, newer: recording }), /without the steps of a timeline/)
     assert.match(objectionToPictures({ older: { ...recording, log: '$ sform' }, newer: recording }), /terminal.*Its logs are below\.$/)
     const terminal = timelineOf({ preparation: { ms: 0, events: [] }, steps: [{ title: 'Run', events: [{ ...click('the terminal'), name: 'run' }] }] })
     assert.match(objectionToPictures({ older: { ...recording, timeline: terminal }, newer: recording }), /terminal.*always differ\.$/, 'without a log there is none below')
+  })
+
+  it('are those whose steps only the output model has, not those that have none', () => {
+    const bare = { ...recording, timeline: timelineOf({ steps: [] }) }
+    const modelled = { ...bare, output: outputOf(Newer, {}) }
+    assert.match(objectionToPictures({ older: recording, newer: modelled }), /without the steps of a timeline/)
+    assert.match(objectionToPictures({ older: modelled, newer: recording }), /without the steps of a timeline/)
+    assert.equal(objectionToPictures({ older: bare, newer: bare }), null)
   })
 
   it('are not those of a page that is only looked at', () => {

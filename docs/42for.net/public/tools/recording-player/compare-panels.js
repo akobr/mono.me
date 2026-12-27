@@ -296,7 +296,7 @@ const listOf = names => (names.length > 1 ? `${names.slice(0, -1).join(', ')} an
 
 function blockNode(block, nameOf) {
   const facts = [
-    Wholes[block.change],
+    block.why === 'name' ? null : Wholes[block.change],
     block.previous ? `was ${block.previous}` : null,
     block.toast ? 'a notification, which does not count' : null,
     block.why === 'order' ? `${Reasons.order}, which does not count` : block.why ? Reasons[block.why] : null,

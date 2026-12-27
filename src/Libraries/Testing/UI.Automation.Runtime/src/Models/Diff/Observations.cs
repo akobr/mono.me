@@ -102,7 +102,7 @@ internal static partial class Observations
     // The values of two observations of one kind that are to compare, with their paths and the lines of both, objects
     // property by property in the newer one's order, the older one's own after them. An array is its elements, one line
     // each, so one that is put in does not move the others; a stream that is missing is an empty one. A text that reads
-    // like another kind of value on the other side is quoted: "3" is not 3.
+    // like another kind of value of either side is quoted: "3" is not 3.
     public static IEnumerable<(string Path, IReadOnlyList<string> Older, IReadOnlyList<string> Newer)> ValuesOf(JsonNode? older, JsonNode? newer)
     {
         return ValuesOf(Root, (true, older), (true, newer));
@@ -208,14 +208,14 @@ internal static partial class Observations
             _ => [value.Node],
         };
 
-        static IReadOnlyList<string> Read(IReadOnlyList<JsonNode?> items, IReadOnlyList<JsonNode?> others)
+        var (left, right) = (ItemsOf(older), ItemsOf(newer));
+        var values = left.Concat(right).Where(item => !JsonStrings.TryGetString(item, out _)).Select(JsonText.LineOf).ToHashSet(StringComparer.Ordinal);
+        IReadOnlyList<string> Read(IReadOnlyList<JsonNode?> items)
         {
-            var values = others.Where(item => !JsonStrings.TryGetString(item, out _)).Select(JsonText.LineOf).ToHashSet(StringComparer.Ordinal);
             return [.. items.Select(item => JsonStrings.TryGetString(item, out var text) && values.Contains(text) ? JsonText.JsonOf(item) : JsonText.LineOf(item))];
         }
 
-        var (left, right) = (ItemsOf(older), ItemsOf(newer));
-        var (before, after) = (Read(left, right), Read(right, left));
+        var (before, after) = (Read(left), Read(right));
 
         // A list of one value is not the value.
         if (left.Count == 1 && right.Count == 1 && (older.Node is JsonArray) != (newer.Node is JsonArray) && string.Equals(before[0], after[0], StringComparison.Ordinal))

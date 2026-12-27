@@ -126,7 +126,7 @@ function pairObservations(older, newer, read) {
 
 // The values of two observations of one kind that are to compare: { path, older, newer } with the lines of both. An
 // array is its elements, one line each, so one that is put in does not move the others; a stream that is missing is an
-// empty one. A text that reads like another kind of value on the other side is quoted: "3" is not 3.
+// empty one. A text that reads like another kind of value of either side is quoted: "3" is not 3.
 function valuesOf(older, newer, path = '$') {
   const has = (value, name) => Object.hasOwn(value, name)
   if (isObject(older) && isObject(newer)) {
@@ -135,11 +135,8 @@ function valuesOf(older, newer, path = '$') {
   }
 
   const itemsOf = value => (value === undefined ? [] : Array.isArray(value) ? value : [value])
-  const linesOf = (value, other) => {
-    const others = new Set(itemsOf(other).filter(item => typeof item !== 'string').map(lineOf))
-    return itemsOf(value).map(item => (typeof item === 'string' && others.has(item) ? JSON.stringify(item) : lineOf(item)))
-  }
-  const lines = [linesOf(older, newer), linesOf(newer, older)]
+  const others = new Set([older, newer].flatMap(itemsOf).filter(item => typeof item !== 'string').map(lineOf))
+  const lines = [older, newer].map(value => itemsOf(value).map(item => (typeof item === 'string' && others.has(item) ? JSON.stringify(item) : lineOf(item))))
   const isListOfOne = (list, value) => Array.isArray(list) && list.length === 1 && value !== undefined && !Array.isArray(value) && lines[0][0] === lines[1][0]
   return [{ path, older: isListOfOne(older, newer) ? [lineOf(older)] : lines[0], newer: isListOfOne(newer, older) ? [lineOf(newer)] : lines[1] }]
 }
@@ -233,12 +230,13 @@ function blocksOf({ older, newer, pairs }, names) {
 }
 
 // Whether two changes are nearly the same: their lines are alike, and so are the words that they replace and those that
-// come in their place. The lines alone are not enough, because in a long line another word is a small part.
+// come in their place, each once, in however many lines. The lines alone are not enough, because in a long line another
+// word is a small part.
 function isNearly(left, right) {
   const { threshold, changeThreshold } = Rules.blocks
   const editOf = ({ texts: [removed, added] }) => {
     const runs = replacedWords(removed, added)
-    return [0, 1].map(side => runs.map(run => run[side]).join(' '))
+    return [0, 1].map(side => [...new Set(runs.map(run => run[side]).filter(Boolean))].join(' '))
   }
   if (!left.texts.every((text, side) => isAlike(text, right.texts[side], threshold))) {
     return false
@@ -257,7 +255,8 @@ function isNearly(left, right) {
 //   blocks  the changes that this step is the first one to have: { observation, previous (its other name in the older
 //           recording), path, change, why, toast, counts, at, removed, added, before, after (lines around it), alsoIn,
 //           nearlyIn (later steps with the same or nearly the same change) }; change is lines, added or removed (the
-//           whole observation), kind (it became another kind) or renamed (only its name is another one)
+//           whole observation), kind (it became another kind) or renamed (its name is another one, or has the wrong one
+//           of two generated names)
 //   again   the changes that an earlier step has already: { from, near, block }
 //   cut     the observations with lines that the recording left out, so a difference in them is not seen
 export function compareOutputs(older, newer, steps, { normalize, named, kept = [] }) {
@@ -296,6 +295,13 @@ export function compareOutputs(older, newer, steps, { normalize, named, kept = [
           row.cut.push(name)
         }
 
+        // The names in the name of an observation, such as the address of a request, are to be the same things too.
+        const [oldName, newName] = [read.older(from), read.newer(to)]
+        if (!renamed && oldName.names.length > 0) {
+          votes.push([oldName.names, newName.names])
+          row.values.push({ ...value, previous: from, change: 'renamed', older: [oldName], newer: [newName], pairs: [[0, 0]] })
+        }
+
         const values = []
         let differs = false
         for (const { path, older: removed, newer: added } of valuesOf(x, y)) {
@@ -318,7 +324,7 @@ export function compareOutputs(older, newer, steps, { normalize, named, kept = [
     return row
   })
 
-  const names = mapNames(votes, named ? knownNames(older, newer, normalize) : [])
+  const names = mapNames(votes, named ? knownNames(older, newer, normalize) : undefined)
   const roots = []
   const rows = new Map()
   for (const row of compared) {

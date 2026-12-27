@@ -63,10 +63,31 @@ describe('reading a WebM', () => {
     assert.deepEqual([webm.isCut, webm.durationMs], [true, 1000])
   })
 
+  it('knows a file as cut also where that was right after a frame, or in the head of what comes next', () => {
+    // The last frame, a group of 12 bytes, is missing in part or as a whole.
+    const bytes = recorded({ isEndless: false })
+    for (let missing = 1; missing <= 12; missing++) {
+      const webm = readWebm(bytes.subarray(0, bytes.length - missing))
+      assert.deepEqual([webm.isCut, webm.durationMs, webm.frames.length], [true, 1000, 3], `${missing} bytes`)
+    }
+
+    // Without a size of the cluster only the head of the next frame tells it.
+    const endless = recorded()
+    const next = endless.lastIndexOf(Buffer.from([0xa3, 0x40]))
+    for (const more of [1, 2]) {
+      const webm = readWebm(endless.subarray(0, next + more))
+      assert.deepEqual([webm.isCut, webm.durationMs, webm.frames.length], [true, 0, 1], `${more} bytes more`)
+    }
+  })
+
   it('misses nothing when only the index after the frames was cut', () => {
     const cues = element(0x1c53bb6b, [Buffer.alloc(20)])
-    const webm = readWebm(Buffer.concat([recorded(), cues.subarray(0, 12)]))
-    assert.deepEqual([webm.isCut, webm.durationMs, webm.frames.length], [false, 2000, 4])
+    for (const isEndless of [true, false]) {
+      for (const length of [2, 5, 12]) {
+        const webm = readWebm(Buffer.concat([recorded({ isEndless }), cues.subarray(0, length)]))
+        assert.deepEqual([webm.isCut, webm.durationMs, webm.frames.length], [false, 2000, 4], `${length} bytes`)
+      }
+    }
   })
 
   it('names no codec that a browser would not know', () => {

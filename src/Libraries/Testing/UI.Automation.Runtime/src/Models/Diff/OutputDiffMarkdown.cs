@@ -80,37 +80,34 @@ public static class OutputDiffMarkdown
             return text.ToString();
         }
 
+        // A test that does not fit is one line, which the tests after it leave room for.
         text.Append('\n');
-        var index = 0;
-        for (; index < changed.Count; index++)
+        var lines = new List<string>();
+        foreach (var entry in changed)
         {
-            var block = Block(changed[index]);
-            if (text.Length + block.Length + LastLineRoom > maxCharacters)
+            var block = Block(entry);
+            if (text.Length + block.Length + lines.Sum(line => line.Length) + LastLineRoom > maxCharacters)
             {
-                break;
+                lines.Add($"- {Code(entry.Test)}{Place(entry, html: false)} · {ChangeCount(entry)}\n");
             }
-
-            text.Append(block);
+            else
+            {
+                text.Append(block);
+            }
         }
 
         // A block ends with a blank line, so the list and the last line need none before them.
-        var listed = false;
-        for (; index < changed.Count; index++)
+        var listed = 0;
+        foreach (var line in lines.TakeWhile(line => text.Length + line.Length + LastLineRoom <= maxCharacters))
         {
-            var line = $"- {Code(changed[index].Test)}{Place(changed[index], html: false)} · {ChangeCount(changed[index])}\n";
-            if (text.Length + line.Length + LastLineRoom > maxCharacters)
-            {
-                break;
-            }
-
             text.Append(line);
-            listed = true;
+            listed++;
         }
 
-        if (index < changed.Count)
+        if (listed < lines.Count)
         {
-            var rest = changed.Count - index;
-            text.Append(CultureInfo.InvariantCulture, $"{(listed ? "\n" : string.Empty)}… and {rest} more {(rest == 1 ? "test" : "tests")} changed.\n");
+            var rest = lines.Count - listed;
+            text.Append(CultureInfo.InvariantCulture, $"{(listed > 0 ? "\n" : string.Empty)}… and {rest} more {(rest == 1 ? "test" : "tests")} changed.\n");
         }
 
         return text.ToString();
@@ -381,7 +378,7 @@ public static class OutputDiffMarkdown
             OutputChangeKind.Added => "added",
             OutputChangeKind.Removed => "removed",
             OutputChangeKind.AnotherKind => "another kind",
-            OutputChangeKind.Renamed => "renamed, with the same output",
+            OutputChangeKind.Renamed when change.Why != OutputChangeReason.Name => "renamed, with the same output",
             OutputChangeKind.StepAdded => $"step added{title}",
             OutputChangeKind.StepRemoved => $"step removed{title}",
             OutputChangeKind.StepMoved => $"step moved, it was {Name(change.PreviousStep!)}{title}",
@@ -422,7 +419,7 @@ public static class OutputDiffMarkdown
         return $"Cut by the recording, {BehindTheCut}: {Enumerate(names)}.";
     }
 
-    // "step 3", "steps 3 to 7 and 9", "steps 3 and 5, Step 2 #2 and `Open <org>`": the numbers of the case first, three and
+    // "step 3", "steps 3 to 7 and 9", "steps 3 and 5, `Step 2 #2` and `Open <org>`": the numbers of the case first, three and
     // more in a row as a range, then the steps without one of their own.
     private static string Steps(IReadOnlyList<OutputChangeStep> steps)
     {
@@ -459,11 +456,11 @@ public static class OutputDiffMarkdown
         return items.Count < 2 ? string.Concat(items) : $"{string.Join(", ", items.SkipLast(1))} and {items[^1]}";
     }
 
-    // The label of a step: as it is when the library writes it, "Step 2 #2" or "Preparation", else a test's title in a code
-    // span.
+    // The label of a step: as it is when it is only words and numbers, "Step 2" or "Preparation", else in a code span, such
+    // as a test's title, or `Step 2 #2`, whose #2 is a link to an issue in a pull request.
     private static string Name(OutputChangeStep step)
     {
-        return step.Label.Length > 0 && step.Label.All(character => char.IsAsciiLetterOrDigit(character) || character is ' ' or '#') ? step.Label : Code(step.Label);
+        return step.Label.Length > 0 && step.Label.All(character => char.IsAsciiLetterOrDigit(character) || character is ' ') ? step.Label : Code(step.Label);
     }
 
     private static int LongestRun(string text)

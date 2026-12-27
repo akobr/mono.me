@@ -4,15 +4,16 @@
 // checks it.
 import { frameAt } from './frames.js'
 import { stepKeyOf } from './recording-set.js'
-import { alignPictures, areaOf, differingCells, runsOf, shareOf } from './picture-diff.js'
+import { alignPictures, areaOf, differingCells, hasLabel, runsOf, shareOf } from './picture-diff.js'
+import { standsIn } from './recording-compare.js'
 
 const Sides = ['older', 'newer']
 
 // Where the recorder draws the label of an action: the last 48 of the 800 rows.
 const LabelArea = { x: 0, y: 0.94, width: 1, height: 0.06 }
 
-// The place in the label that has no text, below it in the middle, and the greys it can have there.
-const LabelProbe = { y: 0.985, from: 0.44, to: 0.56, darkest: 90, brightest: 200, share: 0.85 }
+// A label fades out within this time, in which its place differs from the page although it is no label any more.
+const FadeMs = 200
 
 // A label belongs to an action that began at most this long before or after it.
 const LabelSlackMs = 900
@@ -58,13 +59,6 @@ function remember(ask) {
 
     return known.get(cells)
   }
-}
-
-// Whether a picture shows the label of an action.
-function hasLabel(cells, { width, height }) {
-  const row = Math.floor(LabelProbe.y * height) * width
-  const probe = cells.subarray(row + Math.floor(LabelProbe.from * width), row + Math.ceil(LabelProbe.to * width))
-  return countWhere(probe, value => value > LabelProbe.darkest && value < LabelProbe.brightest) >= LabelProbe.share * probe.length
 }
 
 const eventsOf = timeline => [...timeline.events ?? [], ...(timeline.steps ?? []).flatMap(step => step.events ?? [])]
@@ -123,7 +117,9 @@ function createSide({ frames, timeline, rows, toasts }) {
   const at = step => rows.findIndex(row => row.key === stepKeyOf(step))
   const side = {
     frames,
-    isLabelled: index => isLabelled(cells[index]),
+
+    // Whether a frame shows a label, or what is left of one that fades out.
+    isLabelled: index => isLabelled(cells[index]) || isLabelled(cells[frameAt(frames, times[index] - FadeMs)]),
     has: step => at(step) >= 0,
     hasToast: step => toasts.has(step),
 
@@ -186,7 +182,7 @@ const leftOutOf = (sides, indexes, hasToast) => [
   hasToast ? sides.newer.areas.corner : null,
 ].filter(Boolean)
 
-// Why the pictures of two recordings, { video, timeline, log } each, are not compared, or null.
+// Why the pictures of two recordings, { video, timeline, output, log } each, are not compared, or null.
 export function objectionToPictures({ older, newer }) {
   const both = [older, newer]
   const isTerminal = ({ log, timeline }) => {
@@ -197,8 +193,8 @@ export function objectionToPictures({ older, newer }) {
     return 'a video is missing.'
   }
 
-  if (both.some(recording => !recording.timeline)) {
-    return 'without a timeline it is not known where the steps are on a video.'
+  if (both.some(standsIn)) {
+    return 'without the steps of a timeline it is not known where they are on a video.'
   }
 
   if (both.some(isTerminal)) {
@@ -279,9 +275,11 @@ export function comparePictures(rows, { older, newer }) {
         })))
     },
 
-    // The cells that differ in the picture of a side at a time of its video, null where none of the changes is.
+    // The cells that differ in the picture of a side at a time of its video, null where none of the changes is. A change
+    // of the next picture counts too: a step starts by the clock of the timeline, and its change by that of the video.
     cellsAt(changes, side, ms) {
-      const change = changes.find(({ [side]: [from, to] }) => ms >= from && ms < to)
+      const at = early => changes.find(({ [side]: [from, to] }) => ms >= from - early && ms < to)
+      const change = at(0) ?? at(FrameMs)
       if (!change) {
         return null
       }

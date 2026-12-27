@@ -1,7 +1,7 @@
 // The pictures of a recording's video. readFrames gives every frame as the cells of picture-diff.js: decoded one after
 // the other with WebCodecs, or read from a hidden <video> that seeks, where the browser or the file does not allow that.
 // openPictures gives single pictures in their full size.
-import { cellsOfPixels, cellsOfPlane, gridOf, isSamePicture } from './picture-diff.js'
+import { cellsOfPixels, cellsOfPlane, gridOf, hasLabel, isSamePicture } from './picture-diff.js'
 import { readWebm } from './webm.js'
 
 // How far apart the pictures are that a seeking video gives: each seek decodes from the key frame before. Near the end of
@@ -153,6 +153,8 @@ async function openVideo(file, signal) {
     video,
     close,
     async seek(ms) {
+      // A closed video has no event any more: a wait that starts then would only end by its timeout.
+      signal?.throwIfAborted()
       const seeked = once(video, 'seeked', 10_000, signal)
       video.currentTime = Math.min(ms / 1000, video.duration)
       await seeked
@@ -176,11 +178,13 @@ export function seekTimesOf(durationMs, ends = []) {
   return [...times].sort((left, right) => left - right)
 }
 
-async function seekFrames(file, { signal, onProgress, ends }) {
+// Reads the file by going to its times; track is what readWebm knows of it, null when it cannot read it.
+async function seekFrames(file, track, { signal, onProgress, ends }) {
   const { video, seek, close } = await openVideo(file, signal)
   try {
     const { videoWidth: width, videoHeight: height } = video
-    const durationMs = video.duration * 1000
+    // The video of a file that was cut still has the length of its header, and shows its last picture until there.
+    const durationMs = track?.isCut ? track.durationMs : video.duration * 1000
     if (!Number.isFinite(durationMs) || !(width > 0)) {
       throw new Error('The video has no length or no size.')
     }
@@ -189,14 +193,27 @@ async function seekFrames(file, { signal, onProgress, ends }) {
     const collected = collect(grid)
     const canvas = Object.assign(document.createElement('canvas'), { width, height })
     const context = canvas.getContext('2d', { willReadFrequently: true, alpha: false })
-    for (const ms of seekTimesOf(durationMs, ends)) {
+    const read = async ms => {
       await seek(ms)
       context.drawImage(video, 0, 0, width, height)
-      collected.add(ms, cellsOfPixels(context.getImageData(0, 0, width, height).data, { width, height }, grid))
+      return cellsOfPixels(context.getImageData(0, 0, width, height).data, { width, height }, grid)
+    }
+    let before = null
+    for (const ms of seekTimesOf(durationMs, ends)) {
+      const picture = await read(ms)
+      // The start of each label tells the clock of the video, so its first frame is looked for.
+      if (before && hasLabel(picture, grid) && !hasLabel(before.picture, grid)) {
+        for (let between = before.ms + Near.stepMs; between < ms; between += Near.stepMs) {
+          collected.add(between, await read(between))
+        }
+      }
+
+      collected.add(ms, picture)
+      before = { ms, picture }
       onProgress?.(ms / durationMs)
     }
 
-    return collected.result(durationMs)
+    return { ...collected.result(durationMs), isCut: Boolean(track?.isCut) }
   } finally {
     close()
   }
@@ -213,8 +230,9 @@ async function canDecode({ codec, width, height }) {
 // Every frame of the video: { grid, times (ms), cells, durationMs, size, isCut }, isCut for a file whose end is missing.
 // ends are the times near which a video that seeks gives all of them, the ends of the recording's steps.
 export async function readFrames(file, { signal, onProgress, ends = [] } = {}) {
+  let track = null
   try {
-    const track = readWebm(await file.arrayBuffer())
+    track = readWebm(await file.arrayBuffer())
     signal?.throwIfAborted()
     if (await canDecode(track)) {
       return await decodeFrames(track, { signal, onProgress })
@@ -224,7 +242,7 @@ export async function readFrames(file, { signal, onProgress, ends = [] } = {}) {
     signal?.throwIfAborted()
   }
 
-  return seekFrames(file, { signal, onProgress, ends })
+  return seekFrames(file, track, { signal, onProgress, ends })
 }
 
 // The index of the frame on the screen at a time, the first one before any.

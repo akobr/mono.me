@@ -142,15 +142,23 @@ export function createPictureView({ settings, onChange }) {
 
   const timeOf = side => byId(`video-${side}`).currentTime * 1000
 
-  // Whether a change is marked over the videos. Together only those of the row on the screen are: one video can already be
-  // in the next row, at a picture that the other one does not show yet. Where that row starts, both can still be in a
-  // change of the row before. On their own each video can be in another row.
-  const isOnScreen = change => !settings.together || change.index === shown.row
-    || (change.index < shown.row && Sides.every(side => timeOf(side) >= change[side][0] && timeOf(side) < change[side][1]))
+  // The changes that are marked over the videos. Together only those of the row on the screen are: one video can already be
+  // in the next row, at a picture that the other one does not show yet. Where the row starts, a video can still be in a
+  // change of a row before, which is marked too while the other one shows a change of that row or of this one. On their
+  // own each video can be in another row.
+  function changesOnScreen() {
+    if (!settings.together) {
+      return shown.changes
+    }
+
+    const reached = shown.changes.filter(change => change.index <= shown.row)
+    const isInOne = side => reached.some(({ [side]: [from, to] }) => timeOf(side) >= from && timeOf(side) < to)
+    return Sides.every(isInOne) ? reached : reached.filter(change => change.index === shown.row)
+  }
 
   // Marks what differs over the video of a side at its time.
   function follow(side, ms) {
-    const cells = shown && settings.highlight ? shown.found.cellsAt(shown.changes.filter(isOnScreen), side, ms) : null
+    const cells = shown && settings.highlight ? shown.found.cellsAt(changesOnScreen(), side, ms) : null
     paint(byId(`tint-${side}`), shown?.found.grid, cells)
   }
 

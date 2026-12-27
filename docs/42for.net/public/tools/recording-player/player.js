@@ -228,7 +228,7 @@ async function compare(library, { newer = null, older = null }, { signal = begin
 
   say('')
   if (compared.problem) {
-    await tellProblem(library, compared, { signal, keepAddress })
+    await tellProblem(library, compared, { signal, step, keepAddress })
     return
   }
 
@@ -252,9 +252,9 @@ function refuse(text) {
   comparison.keep()
 }
 
-// Two recordings that cannot be compared: one alone is shown by itself, and the rest is said where the viewer is. Only a
-// link that led here is replaced by the address of what is shown.
-async function tellProblem(library, { problem, key }, { signal, keepAddress }) {
+// Two recordings that cannot be compared: one alone is shown by itself, at the step of the link, and the rest is said
+// where the viewer is. Only a link that led here is replaced by the address of what is shown.
+async function tellProblem(library, { problem, key }, { signal, step, keepAddress }) {
   if (problem === 'alone') {
     const notice = 'This case has nothing older to compare this recording with.'
     const entry = library.entries.find(item => item.key === key)
@@ -263,7 +263,7 @@ async function tellProblem(library, { problem, key }, { signal, keepAddress }) {
       return
     }
 
-    await play(library, entry, { signal, notice })
+    await play(library, entry, { signal, step, notice })
     if (!signal.aborted) {
       setAddress(currentLink(), { replace: keepAddress })
     }

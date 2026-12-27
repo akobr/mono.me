@@ -54,7 +54,7 @@ public static class OutputModelDiff
         var steps = StepPairs.Of(older, newer, olderText, newerText, byNumber: note is not null);
 
         // Events are compared only between two timelines whose steps are known to be the same ones.
-        var known = note is null ? steps.Where(row => row is { Older: not null, Newer: not null }).SelectMany(KnownNames) : [];
+        var known = note is null ? steps.Where(row => row is { Older: not null, Newer: not null }).SelectMany(NamesOfEvents) : [];
         var outputs = OutputRows.Of(
             older,
             newer,
@@ -62,7 +62,7 @@ public static class OutputModelDiff
             new LineReader(older.Input, olderText, newer.Input, newerText, named),
             new LineReader(newer.Input, newerText, older.Input, olderText, named),
             known,
-            named ? GeneratedNames.KnownOf(older.Input!, olderText, newer.Input!, newerText) : []);
+            named ? GeneratedNames.KnownOf(older.Input!, olderText, newer.Input!, newerText) : KnownNames.None);
         return (steps, outputs, note);
     }
 
@@ -88,7 +88,7 @@ public static class OutputModelDiff
     }
 
     // The generated names of the events that a step has in both recordings.
-    private static IEnumerable<(IReadOnlyList<string> Older, IReadOnlyList<string> Newer)> KnownNames(StepRow row)
+    private static IEnumerable<(IReadOnlyList<string> Older, IReadOnlyList<string> Newer)> NamesOfEvents(StepRow row)
     {
         var (older, newer) = (row.Older!.Events, row.Newer!.Events);
         return TextSimilarity.LongestCommon([.. older.Select(item => item.Key)], [.. newer.Select(item => item.Key)])
