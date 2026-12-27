@@ -208,7 +208,7 @@ public partial class CosmosDeletionService
 
         if (project is not null)
         {
-            parameters.AddRange(DottedSiblings.Parameters(siblings));
+            parameters.AddRange(DottedSiblings.Parameters(project, siblings));
         }
 
         return new DataCounts(
@@ -261,6 +261,7 @@ public partial class CosmosDeletionService
             new QueryDefinition(
                 $"SELECT DISTINCT VALUE c.ViewName FROM c WHERE c.Organization = {OrganizationContainer.OrganizationParameter} "
                 + $"AND STARTSWITH(c.PartitionKey, @prefix) AND IS_DEFINED(c.ViewName){DottedSiblings.Conditions(siblings.Count)}"),
+            project,
             siblings)
             .WithParameter("@prefix", $"{project}."));
         names.UnionWith((await QueryOrganizationAsync<string>(repository, discovered, repository.QueryOptions(), cancellationToken))

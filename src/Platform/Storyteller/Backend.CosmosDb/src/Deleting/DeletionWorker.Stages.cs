@@ -117,11 +117,12 @@ public sealed partial class DeletionWorker
 
     // What is left of the project's access without its machines: shared certificates, federated issuers and the retired
     // certificate records of older deployments (mcert.*), everything of {project}.access and {project}.federation but the
-    // access audit records.
+    // access audit records. None of them names a project; what does is a key/value pair of another one (the partition
+    // "web.kv.federation" of a legacy project "web.kv" is also that of the view "federation" of "web").
     private async Task DeleteCredentialsAsync(PurgeContext context, string project, CancellationToken cancellationToken)
     {
         var repository = _repositoryProvider.GetOrganizationContainer(context.Organization);
-        var query = new QueryDefinition($"SELECT c.id, c.PartitionKey FROM c WHERE {NotAccessAudit}")
+        var query = new QueryDefinition($"SELECT c.id, c.PartitionKey FROM c WHERE NOT IS_DEFINED(c.ProjectName) AND {NotAccessAudit}")
             .WithParameter("@auditPrefix", AccessAuditEntity.IdPrefix);
 
         foreach (var partition in new[] { $"{project}.access", $"{project}.federation" })
@@ -169,6 +170,7 @@ public sealed partial class DeletionWorker
                     new QueryDefinition(
                         $"SELECT c.id, c.PartitionKey FROM c WHERE c.Organization = {OrganizationContainer.OrganizationParameter} "
                         + $"AND STARTSWITH(c.PartitionKey, @projectPrefix) AND {NotAccessAudit}{DottedSiblings.Conditions(siblings.Count)}"),
+                    project,
                     siblings)
                     .WithParameter("@projectPrefix", $"{project}.")
                     .WithParameter("@auditPrefix", AccessAuditEntity.IdPrefix));
@@ -189,9 +191,9 @@ public sealed partial class DeletionWorker
     }
 
     // A view's data (decision 12): its items in every partition of the project (by ViewName, never by an id prefix: a view
-    // named "kv" or "aca" collides with type prefixes), its whole key/value partition, its registration and seed records,
-    // and its key/value audit events. The project's usage counters stay. Partitions of a sibling project whose name starts
-    // with "{project}." are not the view's.
+    // named "kv" or "aca" collides with type prefixes), the pairs of its key/value partition, its registration and seed
+    // records, and its key/value audit events. The project's usage counters stay. Items of a sibling project whose name
+    // starts with "{project}." are not the view's.
     private async Task DeleteViewDataAsync(PurgeContext context, OrganizationContainer repository, CancellationToken cancellationToken)
     {
         var project = context.Project;
@@ -203,18 +205,21 @@ public sealed partial class DeletionWorker
             new QueryDefinition(
                 $"SELECT c.id, c.PartitionKey FROM c WHERE c.Organization = {OrganizationContainer.OrganizationParameter} "
                 + $"AND STARTSWITH(c.PartitionKey, @projectPrefix) AND c.ViewName = @view AND {NotAccessAudit}{DottedSiblings.Conditions(siblings.Count)}"),
+            project,
             siblings)
             .WithParameter("@projectPrefix", $"{project}.")
             .WithParameter("@view", view)
             .WithParameter("@auditPrefix", AccessAuditEntity.IdPrefix));
         await DeleteFoundItemsAsync(context, repository, shared, repository.QueryOptions(maxItemCount: PageSize), Count, cancellationToken);
 
-        var everything = new QueryDefinition($"SELECT c.id, c.PartitionKey FROM c WHERE {NotAccessAudit}")
-            .WithParameter("@auditPrefix", AccessAuditEntity.IdPrefix);
+        // Every pair names its project: the partition "web.kv.meta" of the view "meta" is also that of the registrations of a
+        // legacy project "web.kv".
+        var pairs = new QueryDefinition("SELECT c.id, c.PartitionKey FROM c WHERE c.ProjectName = @project")
+            .WithParameter("@project", project);
         await DeleteFoundItemsAsync(
             context,
             repository,
-            everything,
+            pairs,
             repository.QueryOptions(PartitionKeys.GetKeyValues(project, view), PageSize),
             Count,
             cancellationToken);

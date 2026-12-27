@@ -343,6 +343,7 @@ public partial class CosmosDeletionService
             new QueryDefinition(
                 $"SELECT TOP 1 VALUE c.id FROM c WHERE c.Organization = {OrganizationContainer.OrganizationParameter} "
                 + $"AND STARTSWITH(c.PartitionKey, @prefix) AND c.ViewName = @view{DottedSiblings.Conditions(siblings.Count)}"),
+            target.Project,
             siblings)
             .WithParameter("@prefix", $"{target.Project}.")
             .WithParameter("@view", target.View));
