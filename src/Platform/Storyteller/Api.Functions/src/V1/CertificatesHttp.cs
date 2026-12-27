@@ -49,6 +49,7 @@ public class CertificatesHttp
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(CertificateRenewalResult), Description = "The renewal result with the new certificate or an already-renewed message.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.BadRequest, Description = "Not in renewal window.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = "Machine identity mismatch, missing certificate, or a machine of a deleted project or organization.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The plan of the organization doesn't include certificates any more, and the time of its existing machines is over (ErrorCode FeatureNotInPlan).")]
     [OpenApiResponseWithoutBody(HttpStatusCode.NotFound, Description = "Machine access not found.")]
     [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The machine was changed concurrently, so nothing was renewed and the presented certificate is still the current one (Conflict); retry.")]
     public async Task<IActionResult> PostRenewCertificate(
@@ -171,6 +172,7 @@ public class CertificatesHttp
     [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "An invalid label, or the project does not enable CertificateAndApiKey, which shared certificates belong to (MachineAccessNotSupported).")]
     [OpenApiResponseWithBody(HttpStatusCode.Unauthorized, Definitions.ContentTypes.Json, typeof(ErrorResponse), CustomHeaderType = typeof(StepUpChallengeHeaders), Description = Definitions.Descriptions.ResponseUnauthorizedStepUpUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenUserOnly)]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseConflictSharedCertificate)]
     public async Task<IActionResult> PostSharedCertificate(
         [HttpTrigger(AuthorizationLevel.Anonymous, Definitions.Methods.Post, Route = Definitions.Routes.Access.V1.SharedCertificates)]
         HttpRequestData request,
