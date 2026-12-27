@@ -296,7 +296,7 @@ When a reload throws in step 5, the document did not bind. Usually that is an `I
 
 - restores the previous document as a new snapshot and notifies again, so the options are rebuilt from valid data;
 - records the error, and the status stays degraded. The error names the exception types only, because a binder's message may quote the value that did not convert;
-- keeps the rejected `ETag`. Later polls send it, so an unchanged document answers `304` and is not applied and rolled back every interval. A new document on the server is tried again;
+- keeps the rejected `ETag`. Later polls send it, so an unchanged document answers `304` and is not applied and rolled back every interval. A new document on the server is tried again. It raises a reload also when its values are the restored ones, as after a repair with the previous version, because a listener may have kept what it read of the rejected document;
 - writes no cache entry for the rejected document.
 
 A rotated secret that does not bind, the same document with a secret resolved again on a `304`, is rolled back the same way. The provider keeps the rejected values instead of a tag: a `304` whose references resolve to the same values applies nothing, and the status stays degraded. A value that rotates again, or a new document, is applied.
