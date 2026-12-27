@@ -699,7 +699,7 @@ The path of a blob is in the row also without the full store mode, so keep perso
 
 ### Reading a run, and starting it again
 
-`TablesJournalReader` finds a run by its id, or lists the runs of a day. `AddTableJournal()` registers it. A host that only reads calls `AddTableJournalReader()` instead, which creates and records nothing. It needs the `TableServiceClient`, and the `BlobServiceClient` to read inputs and outputs, but not `IsFullStoreEnabled`.
+`TablesJournalReader` finds a run by its id, or lists the runs of a day. `AddTableJournal()` registers it. A host that only reads calls `AddTableJournalReader()` instead, which creates and records nothing. It needs the `TableServiceClient`, and the `BlobServiceClient` to read inputs and outputs, but not `IsFullStoreEnabled`. When the journal has other `SerializerOptions` than the default, such as a converter, the reader needs the same: `AddTableJournalReader(settings => settings.SerializerOptions.Converters.Add(…))`. With different ones, reading is an `InvalidOperationException`, or gives another value without an error.
 
 ```csharp
 var run = await journal.FindRunAsync(id) ?? throw new KeyNotFoundException($"The run {id} is not in the journal.");
