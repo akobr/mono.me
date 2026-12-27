@@ -148,7 +148,8 @@ namespace _42.Monorepo.Cli.Commands.Release
             var previousVersion = isFirstRelease
                 ? exactVersions.PackageVersion
                 : lastRelease?.Version ?? new SemVersion(0, 1);
-            var newVersion = new VersionTemplate(previousVersion);
+            var definedVersion = await item.TryGetDefinedVersionAsync();
+            VersionTemplate newVersion;
 
             var majorChangeTypeSet = new HashSet<string>(_options.Changes.Major);
             var minorChangeTypeSet = new HashSet<string>(_options.Changes.Minor);
@@ -189,18 +190,15 @@ namespace _42.Monorepo.Cli.Commands.Release
 
                 if (hasMajorChange)
                 {
-                    var newMajor = previousVersion.Major + 1;
-                    newVersion = new($"{newMajor}.0");
+                    newVersion = VersionTemplate.CreateLike(definedVersion, previousVersion.GetNextMajor());
                 }
                 else if (hasMinorChange)
                 {
-                    var newMinor = previousVersion.Minor + 1;
-                    newVersion = new(new SemVersion(previousVersion.Major, newMinor));
+                    newVersion = VersionTemplate.CreateLike(definedVersion, previousVersion.GetNextMinor());
                 }
                 else if (hasPatchChange)
                 {
-                    var newPatch = previousVersion.Patch + 1;
-                    newVersion = new(new SemVersion(previousVersion.Major, previousVersion.Minor, newPatch, [previousVersion.Prerelease]));
+                    newVersion = VersionTemplate.CreateLike(definedVersion, previousVersion.GetNextPatch());
                 }
                 else
                 {
@@ -210,7 +208,9 @@ namespace _42.Monorepo.Cli.Commands.Release
                         return ExitCodes.WARNING_ABORTED;
                     }
 
-                    newVersion = Console.AskForVersionTemplate("Please provide the version", newVersion.Template);
+                    // The previous version is already released, so it cannot be offered again.
+                    newVersion = VersionTemplate.CreateLike(definedVersion, previousVersion.GetNextPatch());
+                    newVersion = Console.AskForVersionTemplate("Please provide the version", newVersion);
                     Console.WriteLine();
                 }
             }
@@ -373,7 +373,7 @@ namespace _42.Monorepo.Cli.Commands.Release
 
         private void ChangeVersion(ReleasePreview preview, IItem item)
         {
-            var newVersion = Console.AskForVersionTemplate("Please provide new version", preview.VersionDefinition.Template);
+            var newVersion = Console.AskForVersionTemplate("Please provide new version", preview.VersionDefinition);
             var hierarchicalName = item.Record.GetHierarchicalName();
 
             preview.VersionDefinition = newVersion;

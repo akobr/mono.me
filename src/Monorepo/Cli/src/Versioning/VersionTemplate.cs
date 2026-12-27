@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using _42.Monorepo.Cli.Extensions;
 using Semver;
 
@@ -12,12 +13,6 @@ namespace _42.Monorepo.Cli.Versioning
             Version = VersionText.Parse(template);
         }
 
-        public VersionTemplate(SemVersion version)
-        {
-            Template = version.ToTemplate();
-            Version = version.With();
-        }
-
         public VersionTemplate(string template, SemVersion version)
         {
             Template = template;
@@ -27,6 +22,16 @@ namespace _42.Monorepo.Cli.Versioning
         public string Template { get; }
 
         public SemVersion Version { get; }
+
+        public bool HasPatch => Template.TakeWhile(c => c is not ('-' or '+')).Count(c => c == '.') > 1;
+
+        /// <summary>
+        /// Creates the template of a calculated version with as many parts as the template that it replaces.
+        /// </summary>
+        public static VersionTemplate CreateLike(IVersionTemplate? replaced, SemVersion version)
+        {
+            return new VersionTemplate(version.ToTemplate(replaced?.HasPatch ?? false), version);
+        }
 
         public override string ToString()
         {

@@ -11,7 +11,6 @@ using _42.Monorepo.Cli.Versioning;
 using LibGit2Sharp;
 using McMaster.Extensions.CommandLineUtils;
 using Microsoft.Extensions.Options;
-using Semver;
 
 namespace _42.Monorepo.Cli.Commands.Update
 {
@@ -45,7 +44,7 @@ namespace _42.Monorepo.Cli.Commands.Update
             var currentVersion = await Context.Item.TryGetDefinedVersionAsync() ?? new VersionTemplate(Constants.DEFAULT_INITIAL_VERSION);
             var versionFileFullPath = await Context.Item.TryGetVersionFilePathAsync() ?? _fileSystem.Path.Combine(Context.Repository.Record.Path, Constants.VERSION_FILE_NAME);
             var versionFileRepoPath = versionFileFullPath.GetRelativePath(Context.Repository.Record.Path);
-            var newVersion = new VersionTemplate(currentVersion.Template);
+            var newVersion = new VersionTemplate(currentVersion.Template, currentVersion.Version);
 
             var lastChangeInVersion = repo.Commits
                 .QueryBy(versionFileRepoPath, new CommitFilter { SortBy = CommitSortStrategies.Topological })
@@ -77,18 +76,15 @@ namespace _42.Monorepo.Cli.Commands.Update
 
                 if (hasMajorChange)
                 {
-                    var newMajor = currentVersion.Version.Major + 1;
-                    newVersion = new($"{newMajor}.0");
+                    newVersion = VersionTemplate.CreateLike(currentVersion, currentVersion.Version.GetNextMajor());
                 }
                 else if (hasMinorChange)
                 {
-                    var newMinor = currentVersion.Version.Minor + 1;
-                    newVersion = new(new SemVersion(currentVersion.Version.Major, newMinor));
+                    newVersion = VersionTemplate.CreateLike(currentVersion, currentVersion.Version.GetNextMinor());
                 }
                 else if (hasPatchChange)
                 {
-                    var newPatch = currentVersion.Version.Patch + 1;
-                    newVersion = new(new SemVersion(currentVersion.Version.Major, currentVersion.Version.Minor, newPatch, [currentVersion.Version.Prerelease]));
+                    newVersion = VersionTemplate.CreateLike(currentVersion, currentVersion.Version.GetNextPatch());
                 }
 
                 if (someChanges)
@@ -143,7 +139,7 @@ namespace _42.Monorepo.Cli.Commands.Update
 
             if (Console.Confirm($"Do you want to update '{versionFileRepoPath}' version file"))
             {
-                newVersion = Console.AskForVersionTemplate("What is the final version", newVersion.Template);
+                newVersion = Console.AskForVersionTemplate("What is the final version", newVersion);
                 ReleaseHelper.UpdateVersionFile(newVersion.Template, versionFileFullPath, _fileSystem);
             }
 
