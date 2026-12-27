@@ -188,7 +188,11 @@ describe('the credential kinds that the deployment turns off', () => {
 })
 
 describe('a machine that asks for a secret', () => {
-  const url = 'http://api.test/api/v1/acme/billing/default/key-values/db.password'
+  const view = 'http://api.test/api/v1/acme/billing/default/key-values'
+
+  // what the API asks for besides the Secrets scopes; the mock checks only those
+  const readScopes: MachineScope[] = ['ConfigurationRead', 'ConfigurationTransfer']
+  const allScopes: MachineScope[] = [...readScopes, 'ConfigurationWrite', 'KeyValueManage', 'SecretsRead', 'SecretsWrite']
 
   function addMachine(kind: MachineCredentialKind | undefined, ...scopes: MachineScope[]) {
     change((db) => db.machines![key]!.push({ Id: 'mach-caller', CredentialKind: kind, Scopes: scopes }))
@@ -202,18 +206,34 @@ describe('a machine that asks for a secret', () => {
     })
 
   const headers = { Authorization: 'ApiKey mach-caller', 'Content-Type': 'application/json' }
-  const read = async () => {
-    const response = await fetch(`${url}?reveal=true`, { headers })
-    return { status: response.status, body: (await response.json()) as { ErrorCode?: string; Message?: string } }
+  interface Answer {
+    ErrorCode?: string
+    Message?: string
+    Items?: { Key: string; Outcome?: string; ErrorCode?: string; Value?: string }[]
   }
-  const write = async () => {
-    const response = await fetch(url, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ Protection: 'Standard', Value: 'new' }),
-    })
-    return { status: response.status, body: (await response.json()) as { ErrorCode?: string; Message?: string } }
+  const call = async (path: string, method?: string, body?: object) => {
+    const response = await fetch(`${view}/${path}`, { method, headers, body: body && JSON.stringify(body) })
+    const text = await response.text()
+    return { status: response.status, body: (text ? JSON.parse(text) : {}) as Answer }
   }
+  const document = (...items: object[]) => ({ Format: '2s.key-values.v1', Items: items })
+
+  // every explicit request for a secret that a machine can make; the delete comes last, as it takes the key away
+  const secretReads: [string, string, object?][] = [
+    ['db.password?reveal=true', 'GET'],
+    ['db.password/versions/1?reveal=true', 'GET'],
+    ['db.password/versions/2/diff', 'GET'],
+    ['db.password/versions/2/diff/1', 'GET'],
+    ['export', 'POST', { IncludeSecrets: true }],
+  ]
+  const secretWrites: [string, string, object?][] = [
+    ['db.password', 'PUT', { Protection: 'Standard', Value: 'new' }],
+    ['import', 'POST', document({ Key: 'db.password', Protection: 'Standard', Value: 'newer' })],
+    ['import?dryRun=true', 'POST', document({ Key: 'db.password', Protection: 'Public', Value: 'open' })],
+    ['import?dryRun=true&mode=Replace&keyPrefix=db.password', 'POST', document()],
+    ['protect', 'POST', { Keys: ['db.password'], Protection: 'Standard' }],
+    ['db.password', 'DELETE'],
+  ]
 
   it.each<['Certificate' | 'Federated' | 'both', MachineCredentialKind, string | undefined, string | undefined]>([
     ['Federated', 'Federated', undefined, undefined],
@@ -236,26 +256,95 @@ describe('a machine that asks for a secret', () => {
       'MtlsRequired',
       'This project gives its secrets only to machines that present a certificate (mTLS) and to federated machines.',
     ],
-  ])('with %s ticked, a machine of the kind %s gets %s for reads and writes', async (box, kind, code, message) => {
+  ])('with %s ticked, a machine of the kind %s gets %s for every read and write', async (box, kind, code, message) => {
     await getKeyValuePolicy(org, project)
     setDelivery(box === 'both' ? ['Certificate', 'Federated'] : [box])
-    addMachine(kind, 'ConfigurationRead', 'ConfigurationWrite', 'SecretsRead', 'SecretsWrite')
+    addMachine(kind, ...allScopes)
 
-    for (const answer of [await read(), await write()]) {
-      expect(answer.status).toBe(code ? 403 : 200)
-      expect(answer.body.ErrorCode).toBe(code)
-      expect(answer.body.Message).toBe(message)
+    for (const [path, method, body] of [...secretReads, ...secretWrites]) {
+      const answer = await call(path, method, body)
+      const done = method === 'DELETE' ? 204 : 200
+      expect(answer.status, `${method} ${path}`).toBe(code ? 403 : done)
+      expect(answer.body.ErrorCode, `${method} ${path}`).toBe(code)
+      expect(answer.body.Message, `${method} ${path}`).toBe(message)
     }
+  })
+
+  it('refuses a machine that is left out the reveal of a public pair too, and nothing else without a secret', async () => {
+    await getKeyValuePolicy(org, project)
+    setDelivery(['Federated'])
+    addMachine('ApiKey', ...allScopes)
+    // before the key is looked up, so also of a key or a version that does not exist
+    for (const path of ['db.host', 'db.host/versions/1', 'db.missing', 'db.host/versions/9']) {
+      const answer = await call(`${path}?reveal=true`)
+      expect(answer, path).toMatchObject({ status: 403, body: { ErrorCode: 'FederationRequired' } })
+    }
+
+    for (const path of ['db.host', 'db.host/versions/2/diff', 'db.password', 'db.password/versions/1']) {
+      expect((await call(path)).status, path).toBe(200)
+    }
+    // a value that nobody can compare on the server is no refusal
+    expect((await call('worker.key/versions/1/diff')).body.ErrorCode).toBe('NotSupportedForProtection')
+    // a secret without a value stays as it is, so nothing is written
+    const items = [
+      { Key: 'db.host', Protection: 'Public', Value: 'new' },
+      { Key: 'db.password', Protection: 'Standard' },
+    ]
+    expect((await call('import', 'POST', document(...items))).status).toBe(200)
+    const exported = await call('export', 'POST', {})
+    expect(exported.status).toBe(200)
+    expect(exported.body.Items?.find((item) => item.Key === 'db.password')).not.toHaveProperty('Value')
+    expect((await call('db.host', 'DELETE')).status).toBe(204)
+  })
+
+  it('refuses a public value over a secret, also over a deleted one, and the restore of it per key', async () => {
+    await getKeyValuePolicy(org, project)
+    addMachine('ApiKey', ...allScopes)
+    const open = { Protection: 'Public', Value: 'open' }
+    const refused = { status: 403, body: { ErrorCode: 'FederationRequired' } }
+    const replace = async () => [
+      await call('db.password', 'PUT', open),
+      await call('import', 'POST', document({ Key: 'db.password', ...open })),
+    ]
+    setDelivery(['Federated'])
+    expect(await replace()).toMatchObject([refused, refused])
+
+    setDelivery([])
+    expect((await call('db.password', 'DELETE')).status).toBe(204)
+    setDelivery(['Federated'])
+    expect(await replace()).toMatchObject([refused, refused])
+
+    // the restore answers per key, and does not name the setting
+    const restore = () => call('restore', 'POST', { Keys: ['db.password'] })
+    expect(await restore()).toMatchObject({
+      status: 200,
+      body: { Items: [{ Key: 'db.password', Outcome: 'Forbidden', ErrorCode: 'AccessDenied' }] },
+    })
+    setDelivery([])
+    expect((await restore()).body.Items).toMatchObject([{ Key: 'db.password', Outcome: 'Done' }])
   })
 
   it('needs its Secrets scope too, and never affects a person', async () => {
     await getKeyValuePolicy(org, project)
     setDelivery([])
-    addMachine('ApiKey', 'ConfigurationRead', 'SecretsRead')
-    expect((await read()).status).toBe(200)
-    expect((await write()).body.ErrorCode).toBe('AccessDenied')
+    addMachine('ApiKey', ...allScopes.filter((scope) => scope !== 'SecretsWrite'))
+    expect((await call('db.password?reveal=true')).status).toBe(200)
+    for (const [path, method, body] of secretWrites) {
+      expect((await call(path, method, body)).body.ErrorCode, `${method} ${path}`).toBe('AccessDenied')
+    }
 
     setDelivery(['Certificate'])
-    expect((await fetch(`${url}?reveal=true`)).status).toBe(200)
+    expect((await fetch(`${view}/db.password?reveal=true`)).status).toBe(200)
+  })
+
+  it('without the scope to read secrets is refused for the scope, and still reveals a public pair', async () => {
+    await getKeyValuePolicy(org, project)
+    setDelivery(['Federated'])
+    addMachine('ApiKey', ...readScopes)
+    for (const [path, method, body] of secretReads) {
+      expect((await call(path, method, body)).body.ErrorCode, `${method} ${path}`).toBe('AccessDenied')
+    }
+    expect((await call('db.host?reveal=true')).status).toBe(200)
+    expect((await call('db.missing?reveal=true')).status).toBe(404)
   })
 })

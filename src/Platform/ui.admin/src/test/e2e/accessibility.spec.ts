@@ -319,6 +319,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
       page,
     }) => {
       await openApp(page, '/acme/billing/settings#secrets')
+      // axe checks the colors in the question only then (see openCopyDialog)
+      await page.addStyleTag({ content: 'body { min-height: 100vh }' })
       await page.getByRole('checkbox', { name: 'Federated', exact: true }).click()
       await page.getByRole('button', { name: 'Save machine policy' }).click()
       await expect(page.getByTestId('secret-delivery-question')).toBeVisible()

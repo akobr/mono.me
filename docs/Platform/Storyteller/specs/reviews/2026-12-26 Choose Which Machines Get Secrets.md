@@ -93,6 +93,8 @@ Four readers looked for defects in the backend, the .NET clients, the admin UI, 
 - A save without an answer leaves the picks of another project alone that is shown meanwhile. The form and its notice stay when only a later read of the machine policy failed.
 - After a save without an answer, the page reads what is stored, and claims neither that it was saved nor that it was not.
 - A Reader no longer reads that machines get secrets when their kind is not offered.
+- The mock refused a machine only when it read or set the current value of a secret. It now follows the API for a version, a diff, an export, a delete, a protect, an import and a restore too, for a deleted secret, and for a reveal of any key.
+- The accessibility test of the question did not check the colors in it, because axe took the dialog for hidden. It does now, and finds nothing wrong.
 
 **Not changed, on purpose**
 
@@ -118,7 +120,7 @@ Not verified:
 ## Rollout and follow-ups
 
 - **Deploy the API before the admin UI and the MCP server.** A rollback of the API loses the ticked boxes within a day; the runbook says what to note before it ("Rolling back the API").
-- **Testiny.** New cases are missing for the question with three answers, for a box that can't be ticked and for the hint.
+- **Testiny.** The cases for the question with three answers, for a box that can't be ticked and for the hint exist (542 to 547 of `2SP`), but no test automates them yet.
 - **The MCP tool `set_key_value_policy`** takes `secretDeliveryKinds` in place of `requireMtlsForSecretDelivery`. An assistant reads the parameters when it connects. A script that calls the tool with the old name has to change.
 - **The branch `feat/424-274`** (public security pages, in review) describes the new rule already, so it waits for this change and its deployment.
 - **424-461** (certificates in production) assumed that the strict rule is the default. It is not any more.

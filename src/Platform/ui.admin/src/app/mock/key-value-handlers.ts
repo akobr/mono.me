@@ -81,16 +81,18 @@ const stepUpWithheld = (db: MockDb, projectKey: string) => hasSecretRights(db, p
 
 /**
  * The 403 of a machine that may not read or write the secrets of the project (424-480). The UI signs people in, whom the
- * setting never affects; a test calls as a machine of the project with `Authorization: ApiKey <machine id>`.
+ * setting never affects; a test calls as a machine of the project with `Authorization: ApiKey <machine id>`. Only the
+ * Secrets scopes and the setting are checked. With `secret` false only the setting counts: like the API, it refuses a
+ * reveal before the key is looked up, so also the reveal of a public pair.
  */
-function machineRefusal(db: MockDb, projectKey: string, request: Request, scope: 'SecretsRead' | 'SecretsWrite'): Response | undefined {
+function machineRefusal(db: MockDb, projectKey: string, request: Request, scope: 'SecretsRead' | 'SecretsWrite', secret = true): Response | undefined {
   const id = /^ApiKey (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
   const machine = db.machines?.[projectKey]?.find((entry) => entry.Id === id)
   if (!machine) {
     return undefined
   }
   if (!machine.Scopes?.includes(scope)) {
-    return errorResponse(403, `The machine ${id} has no scope for the secrets.`, 'AccessDenied')
+    return secret ? errorResponse(403, `The machine ${id} has no scope for the secrets.`, 'AccessDenied') : undefined
   }
   const withheld = withheldDelivery(storedDelivery(policyOf(db, projectKey)), machine.CredentialKind)
   return withheld && errorResponse(403, withheld.message, withheld.code)
@@ -580,6 +582,10 @@ const viewHandlers: HttpHandler[] = [
       const url = new URL(request.url)
       const reveal = url.searchParams.get('reveal') === 'true'
       const includeDeleted = url.searchParams.get('includeDeleted') === 'true'
+      const leftOut = reveal ? machineRefusal(db, projectKey, request, 'SecretsRead', false) : undefined
+      if (leftOut) {
+        return leftOut
+      }
       const stored = storeOf(db, scopeOf(params)).pairs[normalizeKey(params.key)]
       if (!stored || (stored.Deleted && !includeDeleted)) {
         return notFound(params.view, params.key)
@@ -626,7 +632,8 @@ const viewHandlers: HttpHandler[] = [
           return errorResponse(412, `The key '${params.key}' is at version ${actual}, not ${write.ExpectedVersion}. Reload and retry.`, 'KeyValueVersionMismatch')
         }
       }
-      const refused = isSecret(protection) || isSecret(active?.Versions.at(-1)?.Protection) ? machineRefusal(db, projectKey, request, 'SecretsWrite') : undefined
+      // like the API, a secret that is deleted counts too
+      const refused = isSecret(protection) || isSecret(existing?.Versions.at(-1)?.Protection) ? machineRefusal(db, projectKey, request, 'SecretsWrite') : undefined
       if (refused) {
         return refused
       }
@@ -663,6 +670,10 @@ const viewHandlers: HttpHandler[] = [
         return notFound(params.view, params.key)
       }
       const current = latest(stored)
+      const refused = isSecret(current.Protection) ? machineRefusal(db, projectKey, request, 'SecretsWrite') : undefined
+      if (refused) {
+        return refused
+      }
       if (isSecret(current.Protection) && !hasSecretRights(db, projectKey)) {
         return errorResponse(403, `The key '${stored.Key}' is a secret; the caller has no rights to secrets.`, 'AccessDenied')
       }
@@ -700,7 +711,8 @@ const viewHandlers: HttpHandler[] = [
         if (!stored || !stored.Deleted) {
           return { Key: key, Outcome: stored ? 'Unchanged' : 'NotFound' }
         }
-        if (isSecret(latest(stored).Protection) && !hasSecretRights(db, projectKey)) {
+        // like the API, a machine that the setting leaves out gets no reason of its own here
+        if (isSecret(latest(stored).Protection) && (machineRefusal(db, projectKey, request, 'SecretsWrite') || !hasSecretRights(db, projectKey))) {
           return { Key: key, Outcome: 'Forbidden', ErrorCode: 'AccessDenied', Message: 'A secret; no secret rights.' }
         }
         if (isSecret(latest(stored).Protection) && stepUpWithheld(db, projectKey)) {
@@ -761,6 +773,10 @@ const viewHandlers: HttpHandler[] = [
       if (!target) {
         return errorResponse(400, 'The target Protection is required.', 'ProtectionRequired')
       }
+      const refused = machineRefusal(db, projectKey, request, 'SecretsWrite')
+      if (refused) {
+        return refused
+      }
       const policy = policyOf(db, projectKey)
       if (!(policy.AllowedProtections ?? []).includes(target)) {
         return errorResponse(409, `The protection level '${target}' is not allowed in this project.`, 'ProtectionNotAllowed')
@@ -809,13 +825,21 @@ const viewHandlers: HttpHandler[] = [
       if (denied) {
         return denied
       }
+      const reveal = new URL(request.url).searchParams.get('reveal') === 'true'
+      const leftOut = reveal ? machineRefusal(db, projectKey, request, 'SecretsRead', false) : undefined
+      if (leftOut) {
+        return leftOut
+      }
       const stored = storeOf(db, scopeOf(params)).pairs[normalizeKey(params.key)]
       const version = stored?.Versions.find((entry) => entry.Version === Number(params.version))
       if (!stored || !version) {
         return errorResponse(404, `The version ${params.version} of the key '${params.key}' does not exist.`, 'KeyValueNotFound')
       }
-      const reveal = new URL(request.url).searchParams.get('reveal') === 'true'
       if (reveal && isSecret(version.Protection)) {
+        const refused = machineRefusal(db, projectKey, request, 'SecretsRead')
+        if (refused) {
+          return refused
+        }
         if (!hasSecretRights(db, projectKey)) {
           return errorResponse(403, `The key '${stored.Key}' is a secret; the caller has no rights to secrets.`, 'AccessDenied')
         }
@@ -830,7 +854,7 @@ const viewHandlers: HttpHandler[] = [
 
   http.get(
     `${api}/:org/:project/:view/key-values/:key/versions/:version/diff{/:from}?`,
-    withDb<KeyParams & { version: string; from?: string }>((db, { params }) => {
+    withDb<KeyParams & { version: string; from?: string }>((db, { params, request }) => {
       const projectKey = projectKeyOf(params)
       const denied = requireRole(db, projectKey, 'Reader')
       if (denied) {
@@ -839,6 +863,7 @@ const viewHandlers: HttpHandler[] = [
       const stored = storeOf(db, scopeOf(params)).pairs[normalizeKey(params.key)]
       const to = Number(params.version)
       const from = params.from === undefined ? to - 1 : Number(params.from)
+      const refused = machineRefusal(db, projectKey, request, 'SecretsRead')
       const text = (version: number): string | undefined => {
         if (version === 0) {
           return ''
@@ -849,6 +874,9 @@ const viewHandlers: HttpHandler[] = [
         }
         if (entry.Protection === 'Hyok') {
           throw new Error('hyok')
+        }
+        if (isSecret(entry.Protection) && refused) {
+          throw new Error('machine')
         }
         if (isSecret(entry.Protection) && !hasSecretRights(db, projectKey)) {
           throw new Error('forbidden')
@@ -875,6 +903,9 @@ const viewHandlers: HttpHandler[] = [
         return HttpResponse.json(diffTexts(before, after))
       } catch (error) {
         const reason = (error as Error).message
+        if (reason === 'machine' && refused) {
+          return refused
+        }
         return reason === 'hyok'
           ? errorResponse(400, 'A client-encrypted value cannot be compared on the server.', 'NotSupportedForProtection')
           : reason === 'step-up'
@@ -894,6 +925,10 @@ const viewHandlers: HttpHandler[] = [
       }
       const text = await request.text()
       const body = (text ? JSON.parse(text) : {}) as KeyValueExportRequest
+      const refused = body.IncludeSecrets ? machineRefusal(db, projectKey, request, 'SecretsRead') : undefined
+      if (refused) {
+        return refused
+      }
       if (body.IncludeSecrets && !hasSecretRights(db, projectKey)) {
         return errorResponse(403, 'Secret values need secret rights.', 'AccessDenied')
       }
@@ -932,25 +967,30 @@ const viewHandlers: HttpHandler[] = [
       const scope = scopeOf(params)
       const store = storeOf(db, scope)
       const items = document.Items ?? []
-      const secretsNeeded = items.some((item) => isSecret(item.Protection) && item.Value != null) && !hasSecretRights(db, projectKey)
-      if (secretsNeeded) {
-        return errorResponse(403, 'The document carries secret values; the caller has no rights to secrets.', 'AccessDenied')
-      }
-      // A secret value to write, a value of another level over an active secret, or (Replace) a secret to delete: a
+      const secretValues = items.some((item) => isSecret(item.Protection) && item.Value != null)
+      // A secret value to write, a public value over a secret (a deleted one too), or (Replace) a secret to delete: a
       // write of secrets, as the API's plan finds it.
       const secretReplaces = items.some((item) => {
         const stored = store.pairs[normalizeKey(item.Key ?? '')]
-        return item.Value != null && !isSecret(item.Protection) && !!stored && !stored.Deleted && isSecret(latest(stored).Protection)
+        return item.Value != null && !isSecret(item.Protection) && !!stored && isSecret(latest(stored).Protection)
       })
-      if (secretReplaces && !hasSecretRights(db, projectKey)) {
-        return errorResponse(403, 'The import writes or deletes secrets; the caller has no rights to secrets.', 'AccessDenied')
-      }
       const secretDeletes =
         mode === 'Replace' &&
         Object.values(store.pairs).some(
           (stored) => !stored.Deleted && stored.Key.toLowerCase().startsWith(prefix) && isSecret(latest(stored).Protection) && !items.some((item) => normalizeKey(item.Key ?? '') === normalizeKey(stored.Key)),
         )
-      if ((items.some((item) => isSecret(item.Protection) && item.Value != null) || secretReplaces || secretDeletes) && stepUpWithheld(db, projectKey)) {
+      const writesSecrets = secretValues || secretReplaces || secretDeletes
+      const refused = writesSecrets ? machineRefusal(db, projectKey, request, 'SecretsWrite') : undefined
+      if (refused) {
+        return refused
+      }
+      if (secretValues && !hasSecretRights(db, projectKey)) {
+        return errorResponse(403, 'The document carries secret values; the caller has no rights to secrets.', 'AccessDenied')
+      }
+      if (secretReplaces && !hasSecretRights(db, projectKey)) {
+        return errorResponse(403, 'The import writes or deletes secrets; the caller has no rights to secrets.', 'AccessDenied')
+      }
+      if (writesSecrets && stepUpWithheld(db, projectKey)) {
         return stepUpResponse()
       }
 
