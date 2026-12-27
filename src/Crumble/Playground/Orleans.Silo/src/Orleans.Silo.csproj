@@ -31,9 +31,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Aspire.ServiceDefaults\src\Aspire.ServiceDefaults.csproj" />
     <ProjectReference Include="..\..\Examples\src\Examples.csproj" />
-    <ProjectReference Include="..\..\..\Actions.Message.AzureStorageQueue.Orleans\src\Actions.Message.AzureStorageQueue.Orleans.csproj" />
-    <ProjectReference Include="..\..\..\Actions.Time.Orleans\src\Actions.Time.Orleans.csproj" />
-    <ProjectReference Include="..\..\..\Actions.Volume.AzureStorageBlobs.Orleans\src\Actions.Volume.AzureStorageBlobs.Orleans.csproj" />
+    <ProjectReference Include="..\..\..\Events.Message.AzureStorageQueue.Orleans\src\Events.Message.AzureStorageQueue.Orleans.csproj" />
+    <ProjectReference Include="..\..\..\Events.Time.Orleans\src\Events.Time.Orleans.csproj" />
+    <ProjectReference Include="..\..\..\Events.Volume.AzureStorageBlobs.Orleans\src\Events.Volume.AzureStorageBlobs.Orleans.csproj" />
     <ProjectReference Include="..\..\..\Volume.AzureStorageBlobs\src\Volume.AzureStorageBlobs.csproj" />
   </ItemGroup>
 

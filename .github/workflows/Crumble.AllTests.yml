@@ -115,15 +115,15 @@ jobs:
 
       - name: Time trigger unit tests
         if: ${{ !cancelled() }}
-        run: dotnet test --project src/Crumble/Actions.Time.Orleans/test --report-trx --results-directory TestResults/time
+        run: dotnet test --project src/Crumble/Events.Time.Orleans/test --report-trx --results-directory TestResults/time
 
       - name: Message trigger unit tests
         if: ${{ !cancelled() }}
-        run: dotnet test --project src/Crumble/Actions.Message.AzureStorageQueue.Orleans/test --report-trx --results-directory TestResults/message
+        run: dotnet test --project src/Crumble/Events.Message.AzureStorageQueue.Orleans/test --report-trx --results-directory TestResults/message
 
       - name: Volume trigger unit tests
         if: ${{ !cancelled() }}
-        run: dotnet test --project src/Crumble/Actions.Volume.AzureStorageBlobs.Orleans/test --report-trx --results-directory TestResults/volume
+        run: dotnet test --project src/Crumble/Events.Volume.AzureStorageBlobs.Orleans/test --report-trx --results-directory TestResults/volume
 
       - name: Blob volume unit tests
         if: ${{ !cancelled() }}
@@ -187,7 +187,7 @@ jobs:
           global-json-file: global.json
 
       - name: Message trigger integration tests
-        run: dotnet test --project src/Crumble/Actions.Message.AzureStorageQueue.Orleans/testint --report-trx --results-directory TestResults/queues
+        run: dotnet test --project src/Crumble/Events.Message.AzureStorageQueue.Orleans/testint --report-trx --results-directory TestResults/queues
 
       - name: Test results
         if: failure()
@@ -217,7 +217,7 @@ jobs:
           global-json-file: global.json
 
       - name: Volume trigger integration tests
-        run: dotnet test --project src/Crumble/Actions.Volume.AzureStorageBlobs.Orleans/testint --report-trx --results-directory TestResults/volumes
+        run: dotnet test --project src/Crumble/Events.Volume.AzureStorageBlobs.Orleans/testint --report-trx --results-directory TestResults/volumes
 
       - name: Blob volume integration tests
         if: ${{ !cancelled() }}

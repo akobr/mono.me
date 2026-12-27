@@ -14,11 +14,11 @@ var storage = builder
 var queues = storage.AddQueues("queues");
 var blobs = storage.AddBlobs("blobs");
 
-// the queues of the message actions in the examples: the trigger creates only poison queues
+// the queues of the message events in the examples: the trigger creates only poison queues
 var messages = storage.AddQueue("messages");
 var failingMessages = storage.AddQueue("failing-messages");
 
-// the volume of the volume action in the examples, which names none; the trigger creates no container
+// the volume of the volume event in the examples, which names none; the trigger creates no container
 var files = storage.AddBlobContainer("files", blobContainerName: "default");
 
 var orleans = builder

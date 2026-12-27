@@ -61,7 +61,7 @@ internal sealed class SchedulerCluster : IObserver<ReminderEvents.ReminderEvent>
                 .AddSingleton(Log)
                 .AddCrumble()
                 .AddCrumbs()
-                .AddTimeActions();
+                .AddTimeEvents();
             Configure(silo.Services);
         });
 
