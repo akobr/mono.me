@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
+using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.Annotating;
 using _42.Platform.Storyteller.Configuring;
 using _42.Platform.Storyteller.Entities.Access;
@@ -124,13 +125,19 @@ public class OrganizationPlanSourceTests(Startup startup)
     [Fact]
     public async Task TheRecord_SurvivesAWriteOfTheAccessService()
     {
-        await CreateOrganizationAsync(new AccessPointEntity { Key = _organization, AccessMap = new() { ["ada"] = AccountRole.Owner, ["bob"] = AccountRole.Reader } });
+        var access = Context.Services.GetRequiredService<IAccessService>();
+        var member = $"{_organization}-member";
+        await access.CreateAccountAsync(
+            new AccountCreate { IdentityId = member, UserName = $"{member}@example.com", Name = member },
+            AccessCaller.Account(member));
+        await CreateOrganizationAsync(new AccessPointEntity { Key = _organization, AccessMap = new() { ["ada"] = AccountRole.Owner, [member] = AccountRole.Reader } });
         var facts = (await Source.ReadOrganizationAsync(_organization, Cancellation))!;
         facts.Type.Should().Be(OrganizationTypes.Commercial, "an organization from before the types is commercial");
         await Source.TrySaveRecordAsync(_organization, facts, new OrganizationPlanRecord { Plan = "CommercialFree" }, Cancellation);
 
-        await Context.Services.GetRequiredService<IAccessService>().SetMemberRoleAsync(_organization, "bob", AccountRole.Contributor, AccessCaller.Account("ada"));
+        await access.SetMemberRoleAsync(_organization, member, AccountRole.Contributor, AccessCaller.Account("ada"));
 
+        (await access.GetAccessPointAsync(_organization))!.AccessMap[member].Should().Be(AccountRole.Contributor);
         (await Source.ReadOrganizationAsync(_organization, Cancellation))!.Record!.Plan.Should().Be("CommercialFree");
     }
 
@@ -147,7 +154,8 @@ public class OrganizationPlanSourceTests(Startup startup)
         (plan.State, plan.Name, plan.Includes(PlatformFeatures.FederatedMachines)).Should().Be((PlanState.Current, "CommercialStarter", true));
         (await Source.ReadOrganizationAsync(_organization, Cancellation))!.Record!.Features.Should().Equal(PlatformFeatures.FederatedMachines);
 
-        await Configurations.CreateOrUpdateConfigurationAsync(Key(Subscription), JObject.Parse("{}"), AuditActor.System);
+        // A write merges into the stored document, so the member is removed by name.
+        await Configurations.CreateOrUpdateConfigurationAsync(Key(Subscription), JObject.Parse("""{ "$remove": ["Subscription"] }"""), AuditActor.System);
         var ended = (await Plans().GetAsync(_organization, Cancellation)).Find(PlatformFeatures.FederatedMachines)!;
 
         ended.IsIncluded.Should().BeFalse();

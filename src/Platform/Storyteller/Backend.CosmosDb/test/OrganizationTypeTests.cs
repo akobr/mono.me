@@ -145,10 +145,15 @@ public class OrganizationTypeTests(Startup startup)
         var other = NewAccountId();
         var first = NewOrganizationName();
         await CreateAccountAsync(id, AgreementSignUps.Consumer, first);
-        await Repositories.GetCore().Container.DeleteItemAsync<AccessPointEntity>(
-            $"{AccessPointEntity.IdPrefix}{first}",
-            new PartitionKey(AccessPointEntity.Partition),
-            cancellationToken: TestContext.Current.CancellationToken);
+
+        foreach (var key in new[] { $"{first}.base", first })
+        {
+            await Repositories.GetCore().Container.DeleteItemAsync<AccessPointEntity>(
+                $"{AccessPointEntity.IdPrefix}{key}",
+                new PartitionKey(AccessPointEntity.Partition),
+                cancellationToken: TestContext.Current.CancellationToken);
+        }
+
         await CreateAccountAsync(other, AgreementSignUps.Consumer);
         await Access.CreateAccessPointAsync(NewPoint(other, first), AccessCaller.Account(other));
 
