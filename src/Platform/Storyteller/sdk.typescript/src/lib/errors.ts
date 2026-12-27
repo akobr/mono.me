@@ -182,6 +182,30 @@ const deletedTargetCodes: ReadonlySet<string> = new Set([organizationDeletedCode
 export const isDeletedTarget = (error: unknown): error is StorytellerError =>
   (isNotFound(error) || isConflict(error)) && error.errorCode !== undefined && deletedTargetCodes.has(error.errorCode)
 
+/** The ErrorCode of the 409 of a feature that this deployment turned off. */
+export const featureNotOfferedCode = 'FeatureNotOffered'
+
+/**
+ * True for the 409 of a machine credential kind or a secret level that this deployment doesn't offer now, for anybody:
+ * creating or resetting a machine, enabling the kind or the level, and also a read of a secret of that level, whose
+ * value is kept. Neither a plan nor the settings of the project change it. getOrganizationFeatures lists such a
+ * feature with the State NotOffered.
+ */
+export const isFeatureNotOffered = (error: unknown): error is StorytellerError =>
+  isConflict(error) && error.errorCode === featureNotOfferedCode
+
+/** The ErrorCode of the 409 of a feature that the plan of the organization doesn't include, and of the 403 below. */
+export const featureNotInPlanCode = 'FeatureNotInPlan'
+
+/**
+ * True for the 409 of something new (a machine, a secret, an enabled kind or level) that the plan of the organization
+ * and its add-ons don't include, and for the 403 of a machine whose credential kind left the plan, once the time its
+ * organization had is over (FeatureState.WorksUntil of getOrganizationFeatures). What exists stays readable for users;
+ * another plan or an add-on helps, trying again doesn't.
+ */
+export const isFeatureNotInPlan = (error: unknown): error is StorytellerError =>
+  (isConflict(error) || isForbidden(error)) && error.errorCode === featureNotInPlanCode
+
 /**
  * True for a failure worth trying again later, as the .NET configuration provider classifies it: a network failure or
  * a timeout (status 0), 408, 424, 429, a 5xx other than 501 and 505, and a 2xx that was not the answer the SDK

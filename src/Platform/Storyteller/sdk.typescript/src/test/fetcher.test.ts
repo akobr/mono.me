@@ -4,10 +4,14 @@ import { configureStoryteller, getStorytellerConfig, runRequest, storytellerFetc
 import {
   agreementVersionsOutdatedCode,
   businessToConsumerRefusedCode,
+  featureNotInPlanCode,
+  featureNotOfferedCode,
   hasErrorCode,
   isAborted,
   isAgreementVersionsOutdated,
   isBusinessToConsumerRefused,
+  isFeatureNotInPlan,
+  isFeatureNotOffered,
   isForbidden,
   isPreconditionFailed,
   isSignUpIncomplete,
@@ -635,6 +639,25 @@ describe('agreement errors', () => {
     expect(isBusinessToConsumerRefused(new Error('BusinessToConsumerRefused'))).toBe(false)
     expect(isAgreementVersionsOutdated(errorOf(409, { ErrorCode: 'BusinessToConsumerRefused' }))).toBe(false)
     expect(businessToConsumerRefusedCode).toBe('BusinessToConsumerRefused')
+  })
+
+  it('tells a feature the deployment turned off by the status 409 and the code', () => {
+    expect(isFeatureNotOffered(errorOf(409, { ErrorCode: 'FeatureNotOffered' }))).toBe(true)
+    expect(isFeatureNotOffered(errorOf(403, { ErrorCode: 'FeatureNotOffered' }))).toBe(false)
+    expect(isFeatureNotOffered(errorOf(409, { ErrorCode: 'FeatureNotInPlan' }))).toBe(false)
+    expect(isFeatureNotOffered(errorOf(409, undefined))).toBe(false)
+    expect(isFeatureNotOffered(new Error('FeatureNotOffered'))).toBe(false)
+    expect(featureNotOfferedCode).toBe('FeatureNotOffered')
+  })
+
+  it('tells a feature the plan does not include by the 409 of something new and the 403 of a machine', () => {
+    expect(isFeatureNotInPlan(errorOf(409, { ErrorCode: 'FeatureNotInPlan' }))).toBe(true)
+    expect(isFeatureNotInPlan(errorOf(403, { ErrorCode: 'FeatureNotInPlan' }))).toBe(true)
+    expect(isFeatureNotInPlan(errorOf(401, { ErrorCode: 'FeatureNotInPlan' }))).toBe(false)
+    expect(isFeatureNotInPlan(errorOf(409, { ErrorCode: 'FeatureNotOffered' }))).toBe(false)
+    expect(isFeatureNotInPlan(errorOf(403, { ErrorCode: 'AccessDenied' }))).toBe(false)
+    expect(isFeatureNotInPlan(new Error('FeatureNotInPlan'))).toBe(false)
+    expect(featureNotInPlanCode).toBe('FeatureNotInPlan')
   })
 })
 

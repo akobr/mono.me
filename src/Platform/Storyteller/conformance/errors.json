@@ -34,6 +34,12 @@
       "error": { "status": 403, "errorCode": "FederationRequired", "transient": false }
     },
     {
+      "name": "403 FeatureNotInPlan is definitive and keeps its code",
+      "read": "resolved",
+      "response": { "status": 403, "json": { "Message": "The plan of the organization 'acme' doesn't include federated machines (FederatedMachines) any more, and its existing machines worked until 2027-03-01 00:00 UTC.", "ErrorCode": "FeatureNotInPlan" } },
+      "error": { "status": 403, "errorCode": "FeatureNotInPlan", "transient": false }
+    },
+    {
       "name": "404 without a body is definitive",
       "read": "resolved",
       "response": { "status": 404 },
@@ -80,6 +86,12 @@
       "read": "resolved",
       "response": { "status": 409 },
       "error": { "status": 409, "errorCode": null, "transient": false }
+    },
+    {
+      "name": "409 FeatureNotOffered is definitive and keeps its code",
+      "read": "resolved",
+      "response": { "status": 409, "json": { "Message": "This deployment doesn't offer the protection level 'Hsm' now. The stored values are kept, but none can be read or written.", "ErrorCode": "FeatureNotOffered" } },
+      "error": { "status": 409, "errorCode": "FeatureNotOffered", "transient": false }
     },
     {
       "name": "412 is definitive",
