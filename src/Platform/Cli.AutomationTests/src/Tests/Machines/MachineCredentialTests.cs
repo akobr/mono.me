@@ -101,6 +101,7 @@ public sealed class MachineCredentialTests : MachineAccessTest
     [TestCase(306)]
     [UserRole(Role.Editor)]
     [Covers("account machine create", "-k", "--credential-kind=ClientCredentials")]
+    [ClientCredentialsKind]
     public async Task Machine_ClientCredentials_SignsIn()
     {
         var key = await CreateAnnotationAsync();
@@ -128,13 +129,15 @@ public sealed class MachineCredentialTests : MachineAccessTest
     // parse code.
     // In a disposable project with the kind ApiKey only, account machine create -k ApiKey creates an ApiKey machine;
     // -k Certificate ends with 2 and the server's "The credential kind Certificate is not enabled in the project
-    // <org>.<project>."; -k Password ends with -1 before any call: "Unknown credential kind 'Password'. Use ApiKey,
-    // Certificate, CertificateAndApiKey, ClientCredentials, or Federated."
+    // <org>.<project>." (a deployment that turned the kind off says that it doesn't offer it); -k Password ends with -1
+    // before any call: "Unknown credential kind 'Password'. Use ApiKey, Certificate, CertificateAndApiKey,
+    // ClientCredentials, or Federated."
     [Test]
     [TestCase(307)]
     [UserRole(Role.Owner)]
     [DisposableProject]
     [Covers("account machine create", "-k", "--credential-kind=ApiKey")]
+    [CertificateKinds]
     public async Task Machine_DisabledOrUnknownKind_Fails()
     {
         await CreateDisposableProjectAsync();

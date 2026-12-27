@@ -1,5 +1,4 @@
 using Microsoft.Playwright;
-using TUnit.Core;
 using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.Automation.Pages;
@@ -9,7 +8,9 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 // user cannot give is disabled), the checkboxes of "Runtime scopes" and "Management scopes" named by their scope
 // strings (Annotation.Read, …; management scopes below Administrator and secrets scopes below ContributorWithSecrets
 // are disabled, with a help text), "Annotation key" (an input menu of the default view's catalog, "Any annotation"),
-// "Credential kind" (the policy's kinds by their API names, disabled with fewer than two), for CertificateAndApiKey
+// "Credential kind" (the policy's kinds by their API names, disabled with fewer than two; one that no new machine can
+// have, because of the deployment or the plan of the organization, is a disabled option that says why, 424-458; with no
+// other kind an alert says so and Create is disabled), for CertificateAndApiKey
 // "Use a shared certificate of the project", "Certificate lifetime (days)" for a machine with its own certificate, and
 // for Federated the rules (FederationRuleGroup) or, without a trusted issuer, the alert "No trusted issuers". Every
 // open starts again from Runtime reader and the policy's default kind. Checking X.Write checks X.Read, unchecking
@@ -18,9 +19,6 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 // refusal is an alert in the dialog.
 public sealed partial class MachineCreateDialog(App app, AppRoutes routes)
 {
-    // The refusal of a deployment that does not support Federated machines (501 MachineAccessNotConfigured).
-    public const string FederationNotConfigured = "Federated machine access is not configured for this deployment.";
-
     public ILocator Root => app.Page.GetByRole(AriaRole.Dialog, new() { Name = "New machine access", Exact = true });
 
     // The dialog's description, its accessible description.
@@ -114,7 +112,8 @@ public sealed partial class MachineCreateDialog(App app, AppRoutes routes)
     }
 
     // Picks the credential kind (its API name) unless it is picked already. The select shows once the policy loaded;
-    // it is disabled when the policy enables one kind only, which must then be the kind.
+    // it is disabled when the policy enables one kind only, which must then be the kind. Skips the test when the kind is
+    // enabled, but the deployment or the plan of the organization gives it to no new machine.
     public async Task PickCredentialKindAsync(string kind)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(kind);
@@ -131,7 +130,11 @@ public sealed partial class MachineCreateDialog(App app, AppRoutes routes)
         }
 
         await CredentialKind.ClickAsync();
-        await CredentialKindOption(kind).ClickAsync();
+        var option = CredentialKindOption(kind);
+        await Expect(option).ToBeVisibleAsync();
+        var reason = option.Locator("[data-slot='itemDescription']");
+        FeatureLimits.SkipWhenLimited($"a machine of the credential kind {kind}", await reason.CountAsync() > 0 ? await reason.InnerTextAsync() : null);
+        await option.ClickAsync();
         await Expect(CredentialKind).ToHaveTextAsync(kind);
     }
 
@@ -146,15 +149,14 @@ public sealed partial class MachineCreateDialog(App app, AppRoutes routes)
         return secret;
     }
 
-    // Clicks Create of a Federated machine and returns its setup dialog "Federated machine created" once it showed. A
-    // deployment without Federated machine access refuses it (FederationNotConfigured): the test is skipped then.
+    // Clicks Create of a Federated machine and returns its setup dialog "Federated machine created" once it showed. The
+    // test is skipped when the API refuses the machine because the deployment or the plan of the organization has no
+    // Federated machines.
     public async Task<FederatedSetupDialog> CreateFederatedAsync()
     {
         await CreateButton.ClickAsync();
         var setup = new FederatedSetupDialog(app, FederatedSetupDialog.CreatedTitle);
-        var notConfigured = Failure(FederationNotConfigured);
-        await Expect(setup.Root.Or(notConfigured)).ToBeVisibleAsync();
-        Skip.When(await notConfigured.IsVisibleAsync(), FederationNotConfigured);
+        await FeatureLimits.ExpectDoneAsync(setup.Root, NuxtLocators.Refusal(Root), "The Federated machine");
         await Expect(Root).ToBeHiddenAsync();
         return setup;
     }
@@ -162,7 +164,7 @@ public sealed partial class MachineCreateDialog(App app, AppRoutes routes)
     // The setup of a test that acts on a Federated machine: opens New machine, picks Federated, keeps the preset
     // scopes and the trusted issuer that Rule 1 preselects (the project has exactly this one) with the prefilled
     // audience, types the subject, creates the machine and closes its setup with Done. Returns the machine's id once
-    // its row is listed. Skipped on a deployment without Federated machine access. created gets the id as soon as the
+    // its row is listed. Skipped where no new machine can be Federated. created gets the id as soon as the
     // machine exists, before the steps that may still fail, so that the test's cleanup deletes it.
     public async Task<string> CreateFederatedMachineAsync(MachinesPage machines, string issuer, string subject, Action<string>? created = null)
     {

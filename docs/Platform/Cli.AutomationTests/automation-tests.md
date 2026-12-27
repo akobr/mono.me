@@ -406,12 +406,26 @@ In the guide: [06, Categories](../../Libraries/Testing/UI.Automation/guide/06-se
 | `[Terminal]` | Mode T: skipped where no pseudo terminal is supported |
 | `[DisposableProject]` | Mode P: creates its own project (`CreateDisposableProjectAsync`), or for an organization's deletion its own organization (`CreateDisposableOrganizationAsync`); both need a pseudo terminal. The test deletes it and asks for its purge when it ends; what a cleanup cannot delete (`StepUpRequired` after a long run) stays in `Target:Organization`, named `cli-<runId>-prj-…` or `cli-<runId>-org-…` (the run id starts with its date), until [the maintenance purge](#the-maintenance-purge) removes it. Skip mode P with `--treenode-filter "/**[Category!=DisposableProject]"` |
 | `[Maintenance]` | The housekeeping of `Maintenance/`, no case of the catalogue: skipped unless the run sets `Maintenance:Purge` ([the maintenance purge](#the-maintenance-purge)) |
-| `[CertificateKinds]` | Needs the credential kind `Certificate` or `CertificateAndApiKey` (a machine of that kind, its renewal, a shared certificate, the certificate of the authority, or a policy that enables them): 12 cases of Account, Machines, Shared Certificates and Key/Values. `account ca` (case 312) also needs a target that has issued a certificate before ([the rules of the target](test-cases.md)). A deployment that turns these kinds off (`MachineAuth:DisabledCredentialKinds`, e.g. one without mTLS) refuses them, so leave them out there with `--treenode-filter "/**[Category!=CertificateKinds]"` |
+| `[CertificateKinds]` | Needs the credential kind `Certificate` or `CertificateAndApiKey` (a machine of that kind, its renewal, a shared certificate, the certificate of the authority, or a policy that enables them), or expects that the deployment offers it (case 307: a project that doesn't enable `Certificate` refuses it): 13 cases of Account, Machines, Shared Certificates and Key/Values. `account ca` (case 312) also needs a target that has issued a certificate before ([the rules of the target](test-cases.md)). A deployment that turns these kinds off (`MachineAuth:DisabledCredentialKinds`, e.g. one without mTLS) refuses them, so leave them out there with `--treenode-filter "/**[Category!=CertificateKinds]"` |
+| `[ClientCredentialsKind]` | Needs the credential kind `ClientCredentials`: the cases 306 (such a machine signs in) and 330 (a policy with each kind in turn, also `[CertificateKinds]`). A deployment that turns the kind off refuses them. Production turns off this kind and both certificate kinds (`disabledCredentialKinds` in `src/Platform/Deployment/parameters/prod.bicepparam`), so a run against it leaves out both categories ([below](#a-deployment-without-some-credential-kinds)) |
 | `[RequiresFeature("<Feature>")]` | Mode X: skipped unless `Target:Features` lists it |
 | `[RequiresMachine("<name>")]` | Skipped unless `Machines:<name>` is configured with a credential |
 | `[Covers("<command path>", "<item>", …)]` | What the test exercises: the command path as typed after sform, and the options (each form), fixed values (`--protection=public`) and arguments (`arg0`) of that command whose effect it checks; repeat it per command, or put it on the class for all its tests. `Variant = "<$name>"` names the only variant of the method that runs the command ([A test with variants](#a-test-with-variants)). The rules of [the command coverage](#command-coverage) |
 
-Categories (`CliCategories`): `MachineOnly`, `FreshSignIn`, `Terminal`, `DisposableProject`, `CertificateKinds`, `Requires-<Feature>`, `Machine-<name>`, `SelfTest`, `Coverage`, `Maintenance`, plus the library's `Elementary`, `Serial`, `Area-<section>`.
+Categories (`CliCategories`): `MachineOnly`, `FreshSignIn`, `Terminal`, `DisposableProject`, `CertificateKinds`, `ClientCredentialsKind`, `Requires-<Feature>`, `Machine-<name>`, `SelfTest`, `Coverage`, `Maintenance`, plus the library's `Elementary`, `Serial`, `Area-<section>`.
+
+#### A deployment without some credential kinds
+
+A case that needs a credential kind that the deployment turned off (`MachineAuth:DisabledCredentialKinds`, or the platform's section `Availability`) fails with the API's message, `This deployment doesn't offer …`. The suite doesn't ask the deployment what it offers, so the run leaves the cases out by their categories. TUnit joins conditions with `&` (and) and `|` (or), each in its own parentheses:
+
+```bash
+# production: no certificates and no client credentials
+dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/**[(Category!=CertificateKinds)&(Category!=ClientCredentialsKind)]"
+# what this filter leaves out, listed without a target
+dotnet run --project src/Platform/Cli.AutomationTests/src -- --list-tests --treenode-filter "/**[(Category=CertificateKinds)|(Category=ClientCredentialsKind)]"
+```
+
+The gate set (`Elementary`) has none of these cases, so its filter needs no addition. A new test takes `ApiKey` or `Federated`, which production offers, unless its case is about another kind; then it gets the attribute of that kind. A test that sform refuses before any call needs none, also when the message names the kinds (case 331).
 
 ### Data and secrets
 

@@ -12,7 +12,8 @@ name: Platform.UI.Admin.AutomationTests-checks
 # case, the recording selector, and its source graph over the real sources; each journey of
 # src/Platform/Journeys.AutomationTests narrates the steps of its case file, JourneyNarrationTests), and the page objects
 # checked against a stand-in page in a headless Chromium (category ChromiumChecks: the credentials that the admin UI shows
-# once are secrets of the test before a failed check can print them, OneTimeSecretDialogTests).
+# once are secrets of the test before a failed check can print them, OneTimeSecretDialogTests; and a test that needs a
+# credential kind or a secret level that the project can't have is skipped with the reason, FeatureLimitsTests).
 # The guide quotes the code of the three suites, of their shared projects (Automation.Shared, UI.Admin.Automation,
 # Cli.Automation) and of the UI.Automation libraries and a case file of the CLI suite, and it links the libraries'
 # pages, the suites' pages and the recording player's page, so those paths run the checks too. A test compares the paths

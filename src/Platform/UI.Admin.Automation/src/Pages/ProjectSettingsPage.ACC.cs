@@ -31,7 +31,8 @@ public sealed partial class ProjectSettingsPage
     public ConfirmDialog LeaveDialog => new(app, $"Leave {routes.Organization}.{routes.Project}?");
 
     // Opens the settings, checks the kind (its API name) in "Enabled credential kinds" and saves the machine policy;
-    // returns once the toast "Machine policy saved" showed. The policy is project-wide: only in a disposable project.
+    // returns once the toast "Machine policy saved" showed, or skips the test when the deployment or the plan of the
+    // organization keeps the kind from the project. The policy is project-wide: only in a disposable project.
     public async Task SaveMachinePolicyWithKindAsync(string kind)
     {
         await OpenAsync();

@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
-using TUnit.Core;
 using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.Automation.Pages;
@@ -13,6 +12,8 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 // carry is a warning "<Level> is still in use" with a link "<count> in <view>" per view, anything else an error alert
 // with the API's message (and its hint). A save in another card of the section refetches the policy, which resets what
 // was not saved.
+// A level that the deployment doesn't offer, or that the plan of the organization doesn't include, has a disabled switch
+// with the reason under the level (424-458). A test that allows it is skipped with the reason (FeatureLimits).
 // "Only these machines get secrets" (424-480): no box is ticked in a new project, and every machine with a Secrets scope
 // gets secrets. A box is disabled until the project enables a credential kind of its machines, so a test first enables
 // one in Machine authentication, in a disposable project. "Federated machines" fits every target; a deployment may offer
@@ -67,7 +68,7 @@ public sealed partial class AllowedLevelsCard(App app, AppRoutes routes)
 
     // The text of the card's error alert (a refused save other than a level in use): the API's message and its hint.
     // The alert has a description only, unlike the warning of a level in use, which has a title too.
-    public ILocator ErrorText => Root.Locator("[data-slot='wrapper']:not(:has([data-slot='title'])) > [data-slot='description']");
+    public ILocator ErrorText => settings.SecretsPolicyRefusal;
 
     // The text after the title of the warning of a level in use, before its links.
     public ILocator InUseIntro => Root.GetByText("Move these keys to another level first:", new() { Exact = true });
@@ -135,33 +136,24 @@ public sealed partial class AllowedLevelsCard(App app, AppRoutes routes)
         await settings.SaveSecretsPolicyAsync();
     }
 
+    // Saves a change that the API refuses, and returns once the card shows why (ErrorText), which the test checks. The
+    // test is skipped when the reason is that the deployment or the plan keeps the level from the project.
+    public async Task SaveRefusedAsync()
+    {
+        await SaveButton.ClickAsync();
+        await Expect(ErrorText).ToBeVisibleAsync();
+        FeatureLimits.SkipWhenRefused(await ErrorText.InnerTextAsync());
+    }
+
     // Allows a level that the deployment may not offer (HSM needs an HSM provider): turns "Allow <level>" on, saves,
-    // and returns once the toast "Secrets policy saved" showed. When the card shows the API's ProtectionNotConfigured
-    // instead ("The protection level '<Level>' is not configured in this deployment."), the test is skipped with that
-    // text; any other alert fails it.
+    // and returns once the toast "Secrets policy saved" showed. The test is skipped with the reason when the deployment
+    // or the plan of the organization keeps the level from the project; any other refusal fails it.
     public async Task AllowLevelOrSkipAsync(string level)
     {
         await settings.AllowLevelAsync(level);
-        var saved = app.Toast("Secrets policy saved");
-        await SaveButton.ClickAsync();
-        await Expect(saved.Or(ErrorText)).ToBeVisibleAsync();
-        if (!await ErrorText.IsVisibleAsync())
-        {
-            return;
-        }
-
-        var refusal = (await ErrorText.InnerTextAsync()).Trim();
-        if (NotConfigured().IsMatch(refusal))
-        {
-            Skip.Test(refusal);
-        }
-
-        throw new InvalidOperationException($"Allowing {level} in the project {routes.Organization}/{routes.Project} was refused: {refusal}");
+        await SaveAsync();
     }
 
     [GeneratedRegex("^Needs: ")]
     private static partial Regex Needs();
-
-    [GeneratedRegex("^The protection level '[A-Za-z]+' is not configured in this deployment\\.")]
-    private static partial Regex NotConfigured();
 }
