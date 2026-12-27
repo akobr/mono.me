@@ -88,6 +88,67 @@ public class VersionCommandTests
     }
 
     [Fact]
+    public async Task Release_WithTheOfferedVersionTypedAgain_KeepsItsPatch()
+    {
+        using var git = CreateReleased("1.0", "v.1.0.3", "fix: a");
+        var console = new ScriptedConsole(
+            [
+                ("Please pick what to do next", "change version"),
+                ("Please provide new version", "2.0"),
+                ("Please pick what to do next", "change version"),
+                ("Please provide new version", "1.0"),
+                .. _releaseIt,
+            ]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "1.0", "v.1.0.4");
+    }
+
+    /// <summary>
+    /// On a public branch the current version has no suffix of the commit, so it can be the same as the typed one.
+    /// </summary>
+    [Theory]
+    [InlineData("1.0", "1.0.2", "1.0.2")]
+    [InlineData("1.0.0", "1.0.0", "1.0")]
+    public async Task Release_WithTheCurrentVersionTyped_WritesItAsTyped(string versionFile, string currentVersion, string answer)
+    {
+        using var git = new GitSandbox(null);
+        git.Write("version.json", $$"""{ "version": "{{versionFile}}", "publicReleaseRefSpec": [ "^refs/heads/main$" ] }""");
+        git.Commit("feat: a");
+        git.Commit("feat: b");
+        var console = new ScriptedConsole([("What should be the first version", answer), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain($"The current version is {currentVersion}\n");
+        ShouldBeReleased(git, answer, $"v.{currentVersion}");
+    }
+
+    [Fact]
+    public async Task Release_WithTheSameTextInTheVersionFile_LeavesTheFileAlone()
+    {
+        const string VERSION_FILE = """
+            {
+              // the main version
+              "version": "1.0"
+            }
+            """;
+        using var git = new GitSandbox(null);
+        git.Write("version.json", VERSION_FILE);
+        git.Commit("feat: a");
+        git.Repository.ApplyTag("v.1.0.3");
+        git.Commit("fix: a");
+        var console = new ScriptedConsole(_releaseIt);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        git.Read("version.json").ShouldBe(VERSION_FILE);
+        git.Repository.Head.FriendlyName.ShouldBe("release/v.1.0.4");
+        console.Output.ShouldNotContain("Version.json file needs to be updated");
+    }
+
+    [Fact]
     public async Task Release_OfAWorksteadThatInheritsItsVersion_TakesTheOneOfTheParent()
     {
         using var git = new GitSandbox("1.0.0");
@@ -125,6 +186,21 @@ public class VersionCommandTests
     }
 
     [Theory]
+    [InlineData("fix: a", "1.0.1")]
+    [InlineData("feat: a", "1.1.0")]
+    public async Task UpdateVersion_InTheRoot_CountsTheChangesOfAllSources(string change, string expected)
+    {
+        using var git = new GitSandbox("1.0.0");
+        git.Commit(change);
+        var console = new ScriptedConsole(("Do you want to update 'version.json'", "y"), ("What is the final version", ENTER));
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "update", "version")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain($"New version should be {expected}\n");
+        ReadVersion(git).ShouldBe(expected);
+    }
+
+    [Theory]
     [InlineData("y", "2.0.0")]
     [InlineData("n", "1.0")]
     public async Task UpdateVersion_TakesTheVersionOfTheCommandLine(string answer, string expected)
@@ -142,10 +218,26 @@ public class VersionCommandTests
     public async Task UpdateVersion_WithoutAVersionFile_HasNothingToDo()
     {
         using var git = new GitSandbox(null);
+        var console = new ScriptedConsole();
 
-        (await MrepoTool.RunAsync(git, SHOP, new ScriptedConsole(), "update", "version", "2.0")).ShouldBe(ExitCodes.WARNING_NO_WORK_NEEDED);
+        (await MrepoTool.RunAsync(git, SHOP, console, "update", "version", "2.0")).ShouldBe(ExitCodes.WARNING_NO_WORK_NEEDED);
 
+        console.Output.ShouldContain("There is no version file in the current location");
         git.Exists("version.json").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(ROOT)]
+    [InlineData(SHOP)]
+    public async Task NewVersion_WithoutAVersionFileInTheRoot_AsksForItFirst(string folder)
+    {
+        using var git = new GitSandbox(null);
+        var console = new ScriptedConsole();
+
+        (await MrepoTool.RunAsync(git, folder, console, "new", "version", "2.0")).ShouldBe(ExitCodes.WARNING_NO_WORK_NEEDED);
+
+        console.Output.ShouldContain("There is no version file in the mono-repository yet.");
+        git.Exists($"{folder}/version.json").ShouldBeFalse();
     }
 
     [Theory]

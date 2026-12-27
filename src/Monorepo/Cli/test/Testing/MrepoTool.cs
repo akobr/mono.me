@@ -20,11 +20,24 @@ internal static class MrepoTool
     public static async Task<int> RunAsync(GitSandbox git, string folder, ScriptedConsole console, params string[] arguments)
     {
         // The tool keeps the root of the repository for its whole process, and a test has a repository of its own.
-        typeof(MonorepoDirectoryFunctions)
+        var rootDirectory = typeof(MonorepoDirectoryFunctions)
             .GetField("_monorepoRootDirectory", BindingFlags.NonPublic | BindingFlags.Static)
-            .ShouldNotBeNull()
-            .SetValue(null, git.Path);
+            .ShouldNotBeNull();
+        var originalRootDirectory = rootDirectory.GetValue(null);
+        rootDirectory.SetValue(null, git.Path);
 
+        try
+        {
+            return await RunInRepositoryAsync(git, folder, console, arguments);
+        }
+        finally
+        {
+            rootDirectory.SetValue(null, originalRootDirectory);
+        }
+    }
+
+    private static async Task<int> RunInRepositoryAsync(GitSandbox git, string folder, ScriptedConsole console, string[] arguments)
+    {
         var configuration = new ConfigurationBuilder()
             .AddJsonFile(Path.Combine(git.Path, Constants.MONOREPO_CONFIG_JSON))
             .Build();
