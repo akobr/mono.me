@@ -83,6 +83,15 @@ param logDailyCapGb = '0.15'
 param functionInstanceMemoryMB = 512
 param functionMaximumInstanceCount = 10
 
+// The machine credential kinds the hosted platform doesn't offer (424-458). The list replaces the default of main.bicep, so
+// both certificate kinds stay named until 424-461 turns mTLS on. ClientCredentials needs AuthKit's M2M applications,
+// which this deployment never had: federated machines take their place.
+param disabledCredentialKinds = [
+  'Certificate'
+  'CertificateAndApiKey'
+  'ClientCredentials'
+]
+
 // The month of the first run; if that is a later month, set its first day before the run, then never change it.
 param budgetStartDate = '2026-11-01'
 
