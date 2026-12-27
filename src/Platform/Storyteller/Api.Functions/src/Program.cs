@@ -13,6 +13,7 @@ using _42.Platform.Storyteller.Api.Json;
 using _42.Platform.Storyteller.Api.OpenApi;
 using _42.Platform.Storyteller.Api.OwnConfiguration;
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.Api.Telemetry;
 using _42.Platform.Storyteller.Annotating;
 using _42.Platform.Storyteller.Binding;
 using _42.Platform.Storyteller.Binding.Language;
@@ -89,8 +90,9 @@ var host = new HostBuilder()
             new SerialOpenApiTriggerFunction(
                 new OpenApiTriggerFunction(sp.GetRequiredService<IOpenApiHttpTriggerContext>())));
 
-        services.AddApplicationInsightsTelemetryWorkerService();
-        services.ConfigureFunctionsApplicationInsights();
+        // Application Insights: the worker's log levels (Logging:LogLevel overrides them) and its sampling
+        // (docs/Platform/Storyteller/telemetry.md); the host's are in host.json.
+        services.AddTelemetry(context.Configuration);
 
         // This is required to make the default JSON serializer in Azure Functions to use the same settings as the one in ASP.NET Core
         // Needed if you want to use IActionResult
@@ -108,19 +110,6 @@ var host = new HostBuilder()
             options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
             options.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
             options.JsonSerializerOptions.AllowTrailingCommas = true;
-        });
-
-        services.Configure<LoggerFilterOptions>(options =>
-        {
-            // The Application Insights SDK adds a default logging filter that instructs ILogger to capture only Warning and more severe logs. Application Insights requires an explicit override.
-            // Log levels can also be configured using appsettings.json. For more information, see https://learn.microsoft.com/en-us/azure/azure-monitor/app/worker-service#ilogger-logs
-            var toRemove = options.Rules.FirstOrDefault(
-                rule => rule.ProviderName == "Microsoft.Extensions.Logging.ApplicationInsights.ApplicationInsightsLoggerProvider");
-
-            if (toRemove is not null)
-            {
-                options.Rules.Remove(toRemove);
-            }
         });
 
         if (context.HostingEnvironment.IsDevelopment())
