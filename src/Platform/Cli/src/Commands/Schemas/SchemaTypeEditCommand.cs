@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
 using _42.Platform.Cli.Configuration;
@@ -14,17 +15,20 @@ public class SchemaTypeEditCommand : SchemaApiCommand
 {
     private readonly IEditorService _editorService;
     private readonly EditorOptions _editorOptions;
+    private readonly IFileSystem _fileSystem;
 
     public SchemaTypeEditCommand(
         IExtendedConsole console,
         ICommandContext context,
         ISchemasApiClient schemasApi,
         IEditorService editorService,
-        IOptions<EditorOptions> editorOptions)
+        IOptions<EditorOptions> editorOptions,
+        IFileSystem fileSystem)
         : base(console, context, schemasApi)
     {
         _editorService = editorService;
         _editorOptions = editorOptions.Value;
+        _fileSystem = fileSystem;
     }
 
     [Argument(0, Description = "An annotation type code (rst, unt, sbt, usg, cnt, exe, uxe).")]
@@ -45,6 +49,7 @@ public class SchemaTypeEditCommand : SchemaApiCommand
             Context,
             _editorService,
             _editorOptions,
+            _fileSystem,
             SchemaLayer.Type,
             annotationType,
             null,

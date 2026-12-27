@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using System.Linq;
+using System.Net.Http;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
@@ -23,7 +26,8 @@ namespace _42.Platform.Cli.UnitTests.Commands;
 
 // How the schema commands report a refusal of the API (424-69): the server's message and code of an ErrorResponse,
 // the configurations of a failed compliance check, and the text of the exception when there is no message. A lost
-// concurrency race (424-76) prints the server's message and its code on every layer, also on the save of edit.
+// concurrency race (424-76) prints the server's message and its code on every layer, also on the save of edit. A save of
+// edit that fails keeps the edited document in a file.
 public class SchemaOperationsTests
 {
     // the OpenAPI descriptions the SDK puts in the message of the exception, which the output must not show
@@ -42,7 +46,7 @@ public class SchemaOperationsTests
     private const string NotCompliant = "One or more existing configurations are not compliant with the provided schema.";
 
     // the message of SchemaConcurrencyException, which the API sends with ErrorCode Conflict
-    private const string ConcurrentChange = "Failed to update schema 'exe' in project 'proj1' and view 'default' after multiple retries (3) due to concurrent modifications.";
+    private const string ConcurrentChange = "Failed to change the schema for exe in project 'proj1' and view 'default' after multiple retries (3) due to concurrent modifications.";
     private const string ConflictCode = "Conflict";
 
     private static readonly string[] NonCompliantLines =
@@ -57,6 +61,7 @@ public class SchemaOperationsTests
     private readonly AnnotationCommandFixture _fixture = new();
     private readonly Mock<ISchemasApiClient> _api = new(MockBehavior.Strict);
     private readonly Mock<IEditorService> _editor = new(MockBehavior.Strict);
+    private readonly MockFileSystem _fileSystem = new();
 
     private IReadOnlyList<string> Lines => _fixture.Console.Lines;
 
@@ -114,7 +119,7 @@ public class SchemaOperationsTests
         var exitCode = await Edit(layer);
 
         exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
-        Lines.ShouldBe([$"! {InvalidSchema}"]);
+        Lines.ShouldBe([$"! {InvalidSchema}", KeptEditLine(layer)]);
         ShouldNotDumpTheException();
     }
 
@@ -131,7 +136,7 @@ public class SchemaOperationsTests
         var exitCode = await Edit(SchemaLayer.Descendant, "exe.s.r.c", "rst");
 
         exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
-        Lines.ShouldBe([$"! {CannotDescend}", "Error code: InvalidKey"]);
+        Lines.ShouldBe([$"! {CannotDescend}", "Error code: InvalidKey", KeptEditLine(SchemaLayer.Descendant, "exe.s.r.c", "rst")]);
         ShouldNotDumpTheException();
     }
 
@@ -209,7 +214,7 @@ public class SchemaOperationsTests
         var exitCode = await Edit(layer);
 
         exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
-        Lines.ShouldBe(NonCompliantLines);
+        Lines.ShouldBe([.. NonCompliantLines, KeptEditLine(layer)]);
     }
 
     // A lost concurrency race (424-76): the server sends an ErrorResponse with ErrorCode Conflict, but the SDK reads
@@ -270,10 +275,73 @@ public class SchemaOperationsTests
         var exitCode = await Edit(layer);
 
         exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
-        Lines.ShouldBe(LostRaceLines);
+        Lines.ShouldBe([.. LostRaceLines, KeptEditLine(layer)]);
         ShouldNotDumpTheException(WriteConflict);
         calls.ShouldBe(["get", "edit", "put"]);
         JToken.DeepEquals(sent, EditedSchema()).ShouldBeTrue();
+    }
+
+    // The command of the kept edit repeats --force, else the compliance check that the user skipped would refuse it.
+    [Fact]
+    public async Task Edit_ConcurrentChangeOnAForcedSave_KeepsTheEditWithForce()
+    {
+        SetupGet(SchemaLayer.Type).ReturnsAsync(StoredSchema());
+        SetupEditor();
+        SetupSet(SchemaLayer.Type, force: true).ThrowsAsync(LostRace(WriteConflict, ConflictCode));
+
+        var exitCode = await Edit(SchemaLayer.Type, force: true);
+
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        Lines.ShouldBe([.. LostRaceLines, $"{KeptEditLine(SchemaLayer.Type)} -f"]);
+    }
+
+    // A 401 and a network error are reported by the top level, after the edit is kept.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Edit_SaveThatNeverReachedTheSchema_KeepsTheEditAndThrows(bool unauthorized)
+    {
+        Exception failure = unauthorized ? AnnotationCommandFixture.Error(401) : new HttpRequestException("No such host is known.");
+        SetupGet(SchemaLayer.Type).ReturnsAsync(StoredSchema());
+        SetupEditor();
+        SetupSet(SchemaLayer.Type).ThrowsAsync(failure);
+
+        (await Should.ThrowAsync<Exception>(() => Edit(SchemaLayer.Type))).ShouldBeSameAs(failure);
+
+        Lines.ShouldBe([KeptEditLine(SchemaLayer.Type)]);
+    }
+
+    [Fact]
+    public async Task Edit_Saved_KeepsNoFile()
+    {
+        SetupGet(SchemaLayer.Type).ReturnsAsync(StoredSchema());
+        SetupEditor();
+        SetupSet(SchemaLayer.Type).ReturnsAsync(new ConfigurationSchema { Version = 2, Content = EditedSchema() });
+
+        var exitCode = await Edit(SchemaLayer.Type);
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        Lines.ShouldBe(["! Schema for 'exe' has been saved (version 2)."]);
+        _fileSystem.AllFiles.ShouldBeEmpty();
+    }
+
+    // The failure of the save stays the outcome when the edit cannot be kept either.
+    [Fact]
+    public async Task Edit_FailedSaveWhoseEditCannotBeKept_SaysSo()
+    {
+        var files = new Mock<IFileSystem>();
+        files.Setup(fileSystem => fileSystem.Path).Returns(_fileSystem.Path);
+        files
+            .Setup(fileSystem => fileSystem.File.WriteAllText(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Encoding>()))
+            .Throws(new UnauthorizedAccessException("Access is denied."));
+        SetupGet(SchemaLayer.Type).ReturnsAsync(StoredSchema());
+        SetupEditor();
+        SetupSet(SchemaLayer.Type).ThrowsAsync(LostRace(WriteConflict, ConflictCode));
+
+        var exitCode = await Edit(SchemaLayer.Type, fileSystem: files.Object);
+
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        Lines.ShouldBe([.. LostRaceLines, "! Your edit could not be kept in a file: Access is denied."]);
     }
 
     // D2 of the CLI test cases (SCH-DEF-02, SCH-DEF-03): a Reader, or a machine without Schema.Write.
@@ -640,6 +708,24 @@ public class SchemaOperationsTests
         };
     }
 
+    // The one file that holds the edited document, and the line that names it with the command that saves it.
+    private string KeptEditLine(SchemaLayer layer, string? key = null, string? type = null)
+    {
+        var path = _fileSystem.AllFiles.ShouldHaveSingleItem();
+        JToken.DeepEquals(JObject.Parse(_fileSystem.File.ReadAllText(path)), EditedSchema()).ShouldBeTrue();
+        var target = Target(layer);
+        key ??= target.Key;
+        type ??= target.Type;
+        var command = layer switch
+        {
+            SchemaLayer.Type => $"type set {type}",
+            SchemaLayer.Annotation => $"annotation set {key}",
+            _ => $"descendant set {key} {type}",
+        };
+
+        return $"Your edit is in {path}. To save it over the current schema: sform story schema {command} -i \"{path}\" -p org1.proj1 -v default";
+    }
+
     private void ShouldNotDumpTheException(string description = BadRequest)
     {
         Lines.ShouldNotContain(line => line.Contains("Error occurred:"));
@@ -704,15 +790,15 @@ public class SchemaOperationsTests
         return app.Parse(args).SelectedCommand.ShouldBeOfType<CommandLineApplication<TRestore>>().Model;
     }
 
-    private ISetup<ISchemasApiClient, Task<ConfigurationSchema>> SetupSet(SchemaLayer layer)
+    private ISetup<ISchemasApiClient, Task<ConfigurationSchema>> SetupSet(SchemaLayer layer, bool force = false)
     {
         var (type, key) = Target(layer);
 
         return layer switch
         {
-            SchemaLayer.Type => _api.Setup(api => api.SetConfigurationSchemaAsync("org1", "proj1", "default", type!, false, It.IsAny<object>())),
-            SchemaLayer.Annotation => _api.Setup(api => api.SetAnnotationSchemaAsync("org1", "proj1", "default", key!, false, It.IsAny<object>())),
-            _ => _api.Setup(api => api.SetDescendantTypeSchemaAsync("org1", "proj1", "default", key!, type!, false, It.IsAny<object>())),
+            SchemaLayer.Type => _api.Setup(api => api.SetConfigurationSchemaAsync("org1", "proj1", "default", type!, force, It.IsAny<object>())),
+            SchemaLayer.Annotation => _api.Setup(api => api.SetAnnotationSchemaAsync("org1", "proj1", "default", key!, force, It.IsAny<object>())),
+            _ => _api.Setup(api => api.SetDescendantTypeSchemaAsync("org1", "proj1", "default", key!, type!, force, It.IsAny<object>())),
         };
     }
 
@@ -771,7 +857,7 @@ public class SchemaOperationsTests
             false);
     }
 
-    private Task<int> Edit(SchemaLayer layer, string? key = null, string? type = null)
+    private Task<int> Edit(SchemaLayer layer, string? key = null, string? type = null, bool force = false, IFileSystem? fileSystem = null)
     {
         var target = Target(layer);
 
@@ -781,9 +867,10 @@ public class SchemaOperationsTests
             _fixture.Context.Object,
             _editor.Object,
             new EditorOptions(),
+            fileSystem ?? _fileSystem,
             layer,
             type ?? target.Type,
             key ?? target.Key,
-            false);
+            force);
     }
 }

@@ -278,7 +278,7 @@ public class RedirectedInputTests
         _editor
             .Setup(editor => editor.EditJsonAsync(It.IsAny<IExtendedConsole>(), It.IsAny<EditorOptions>(), It.IsAny<JObject>(), It.IsAny<string>(), false, false))
             .ReturnsAsync(new JsonEditResult(null, ExitCodes.WARNING_NO_WORK_NEEDED));
-        var command = new SchemaTypeEditCommand(_console.Object, _context.Object, _schemas.Object, _editor.Object, Options.Create(new EditorOptions()))
+        var command = new SchemaTypeEditCommand(_console.Object, _context.Object, _schemas.Object, _editor.Object, Options.Create(new EditorOptions()), _fileSystem)
         {
             AnnotationType = "unt",
             Yes = true,
@@ -304,7 +304,7 @@ public class RedirectedInputTests
     [Fact]
     public async Task SchemaTypeEdit_WithoutYes_NamesItBeforeAnyCall()
     {
-        var command = new SchemaTypeEditCommand(_console.Object, _context.Object, _schemas.Object, _editor.Object, Options.Create(new EditorOptions()))
+        var command = new SchemaTypeEditCommand(_console.Object, _context.Object, _schemas.Object, _editor.Object, Options.Create(new EditorOptions()), _fileSystem)
         {
             AnnotationType = "unt",
         };
@@ -316,7 +316,7 @@ public class RedirectedInputTests
     [Fact]
     public async Task SchemaAnnotationEdit_WithoutYes_NamesItBeforeAnyCall()
     {
-        var command = new SchemaAnnotationEditCommand(_console.Object, _context.Object, _schemas.Object, _editor.Object, Options.Create(new EditorOptions()))
+        var command = new SchemaAnnotationEditCommand(_console.Object, _context.Object, _schemas.Object, _editor.Object, Options.Create(new EditorOptions()), _fileSystem)
         {
             AnnotationKey = "rst.billing",
         };
@@ -328,7 +328,7 @@ public class RedirectedInputTests
     [Fact]
     public async Task SchemaDescendantEdit_WithoutYes_NamesItBeforeAnyCall()
     {
-        var command = new SchemaDescendantEditCommand(_console.Object, _context.Object, _schemas.Object, _editor.Object, Options.Create(new EditorOptions()))
+        var command = new SchemaDescendantEditCommand(_console.Object, _context.Object, _schemas.Object, _editor.Object, Options.Create(new EditorOptions()), _fileSystem)
         {
             AnnotationKey = "rst.billing",
             AnnotationType = "unt",
