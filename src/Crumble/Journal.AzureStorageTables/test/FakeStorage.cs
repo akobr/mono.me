@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Azure.Core.Pipeline;
 using Azure.Data.Tables;
@@ -42,14 +43,17 @@ internal sealed class FakeStorage : HttpMessageHandler
     /// <summary>The rows as they were sent.</summary>
     public IEnumerable<JsonElement> Rows => Requests.Where(static request => request.IsRow).Select(static request => JsonElement.Parse(request.Body));
 
-    public static HttpResponseMessage Failure(HttpStatusCode status, string code)
+    /// <summary>Gets the answer of the service that was asked: blobs answer in XML, and tables in JSON.</summary>
+    public static HttpResponseMessage Failure(StorageRequest request, HttpStatusCode status, string code)
     {
         var response = new HttpResponseMessage(status)
         {
-            Content = JsonContent.Create(new Dictionary<string, object>
-            {
-                ["odata.error"] = new { code, message = new { lang = "en-US", value = code } },
-            }),
+            Content = request.IsBlobService
+                ? new StringContent($"<Error><Code>{code}</Code><Message>{code}</Message></Error>", Encoding.UTF8, "application/xml")
+                : JsonContent.Create(new Dictionary<string, object>
+                {
+                    ["odata.error"] = new { code, message = new { lang = "en-US", value = code } },
+                }),
         };
         response.Headers.Add("x-ms-error-code", code);
         return response;

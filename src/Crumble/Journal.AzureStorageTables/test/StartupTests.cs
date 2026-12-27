@@ -74,7 +74,7 @@ public class StartupTests
     public async Task A_storage_that_refuses_first_is_tried_again()
     {
         var isAllowed = false;
-        _storage.OnRequest = (_, _) => Task.FromResult(isAllowed ? null : FakeStorage.Failure(HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch"));
+        _storage.OnRequest = (request, _) => Task.FromResult(isAllowed ? null : FakeStorage.Failure(request, HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch"));
         using var host = CreateHost(static services => services.AddTableJournal(static settings => settings.IsFullStoreEnabled = true));
 
         await host.StartAsync(Cancellation);
@@ -95,7 +95,7 @@ public class StartupTests
     [Fact]
     public async Task A_storage_that_never_works_is_not_tried_for_ever()
     {
-        _storage.OnRequest = static (_, _) => Task.FromResult<HttpResponseMessage?>(FakeStorage.Failure(HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch"));
+        _storage.OnRequest = static (request, _) => Task.FromResult<HttpResponseMessage?>(FakeStorage.Failure(request, HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch"));
         using var host = CreateHost(static services => services.AddTableJournal());
         await host.StartAsync(Cancellation);
 
@@ -142,7 +142,7 @@ public class StartupTests
             // of its earlier try.
             if (!isStarted || (request.IsNewTable && !isRepeatedByTheClient))
             {
-                return FakeStorage.Failure(HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch");
+                return FakeStorage.Failure(request, HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch");
             }
 
             if (request.IsNewTable)
@@ -173,7 +173,7 @@ public class StartupTests
     [Fact]
     public async Task A_host_that_is_only_disposed_does_not_try_again()
     {
-        _storage.OnRequest = static (_, _) => Task.FromResult<HttpResponseMessage?>(FakeStorage.Failure(HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch"));
+        _storage.OnRequest = static (request, _) => Task.FromResult<HttpResponseMessage?>(FakeStorage.Failure(request, HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch"));
         var host = CreateHost(static services => services.AddTableJournal(), static () => throw new InvalidOperationException("another service"));
         await Should.ThrowAsync<InvalidOperationException>(host.StartAsync(Cancellation));
 

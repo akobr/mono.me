@@ -6,7 +6,9 @@ internal sealed record StorageRequest(Uri Uri, string Body, bool IsOnlyForNew)
 
     public bool IsNewContainer => Uri.Query.Contains("restype=container", StringComparison.Ordinal);
 
-    public bool IsUpload => Uri.Host.Contains(".blob.", StringComparison.Ordinal) && !IsNewContainer;
+    public bool IsBlobService => Uri.Host.Contains(".blob.", StringComparison.Ordinal);
+
+    public bool IsUpload => IsBlobService && !IsNewContainer;
 
     public bool IsRow => Uri.AbsolutePath.StartsWith("/Crumbs", StringComparison.Ordinal);
 }

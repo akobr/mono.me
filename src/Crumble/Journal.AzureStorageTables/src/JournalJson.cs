@@ -21,24 +21,41 @@ internal static class JournalJson
     };
 
     /// <summary>
-    /// Gets the options of the application with the check for derived objects. It is added last, because a modifier of one
-    /// resolver does not see the types that a resolver before it knows.
+    /// Gets the options of the application without what loses a part of a value when it is written and hides it when it is
+    /// read. The changes come last, because a modifier of one resolver does not see the types that a resolver before it knows.
     /// </summary>
-    public static JsonSerializerOptions CreateWriteOptions(JsonSerializerOptions options) => new(options)
+    public static JsonSerializerOptions CreateReadOptions(JsonSerializerOptions options) => new(options)
     {
-        TypeInfoResolver = (options.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver()).WithAddedModifier(RefuseDerivedObjects),
+        // a member that is left out comes back with the default of the model, which can be another value
+        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+
+        // a key is data, such as the number of an order
+        DictionaryKeyPolicy = null,
+
+        TypeInfoResolver = (options.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver()).WithAddedModifier(WriteNullsAndZeros),
     };
+
+    /// <summary>Gets the options to store a value: the ones to read it, with the check for derived objects.</summary>
+    public static JsonSerializerOptions CreateWriteOptions(JsonSerializerOptions options)
+    {
+        var complete = CreateReadOptions(options);
+        complete.TypeInfoResolver = complete.TypeInfoResolver!.WithAddedModifier(RefuseDerivedObjects);
+        return complete;
+    }
 
     /// <summary>
     /// Whether a value that was read has everything of the JSON <paramref name="stored"/>. It can have more: a model can have
     /// got new members since.
     /// </summary>
+    /// <param name="stored">The JSON that was read.</param>
+    /// <param name="value">The value of it.</param>
+    /// <param name="options">The ones of <see cref="CreateReadOptions"/>.</param>
     public static bool IsComplete<TValue>(JsonElement stored, [DisallowNull] TValue value, JsonSerializerOptions options)
     {
         var read = Write(value);
 
         // Some sets have another order in each process, such as an immutable one of texts. That is no loss, but a stack that
-        // is turned around is. It is so at each reading, and a set has the same order again.
+        // is turned around is. It is so at each reading, and a set has the same order again, if its items have Equals().
         return IsContained(stored, read, isOrdered: true)
             || (IsContained(stored, read, isOrdered: false) && JsonElement.DeepEquals(read, Write(read.Deserialize<TValue>(options)!)));
 
@@ -74,10 +91,28 @@ internal static class JournalJson
     {
         return stored.GetArrayLength() == read.GetArrayLength()
             && (stored.EnumerateArray().Zip(read.EnumerateArray()).All(pair => IsContained(pair.First, pair.Second, isOrdered))
-                || (!isOrdered && Sort(stored).SequenceEqual(Sort(read), StringComparer.Ordinal)));
+                || (!isOrdered && Sort(stored).Zip(Sort(read)).All(static pair => IsContained(pair.First, pair.Second, isOrdered: false))));
 
-        static IEnumerable<string> Sort(JsonElement items) =>
-            items.EnumerateArray().Select(static item => item.GetRawText()).Order(StringComparer.Ordinal);
+        static IEnumerable<JsonElement> Sort(JsonElement items) =>
+            items.EnumerateArray().OrderBy(static item => item.GetRawText(), StringComparer.Ordinal);
+    }
+
+    /// <summary>Writes a <see langword="null"/> or a zero also when an attribute of its property leaves it out.</summary>
+    private static void WriteNullsAndZeros(JsonTypeInfo declared)
+    {
+        foreach (var property in declared.Properties)
+        {
+            var isLeftOut = property.AttributeProvider?
+                .GetCustomAttributes(typeof(JsonIgnoreAttribute), inherit: true)
+                .Any(static attribute => attribute is JsonIgnoreAttribute { Condition: JsonIgnoreCondition.WhenWritingNull or JsonIgnoreCondition.WhenWritingDefault });
+
+            if (isLeftOut == true && property.ShouldSerialize is { } shouldSerialize)
+            {
+                // the application can have a condition of its own there, for example to keep a secret out
+                var zero = property.PropertyType.IsValueType ? Activator.CreateInstance(property.PropertyType) : null;
+                property.ShouldSerialize = (owner, value) => Equals(value, zero) || shouldSerialize(owner, value);
+            }
+        }
     }
 
     /// <summary>
@@ -86,9 +121,19 @@ internal static class JournalJson
     /// </summary>
     private static void RefuseDerivedObjects(JsonTypeInfo declared)
     {
-        // with polymorphism options the serializer knows the derived types, or refuses the object itself
-        if (declared.Kind != JsonTypeInfoKind.Object || declared.Type.IsSealed || declared.PolymorphismOptions is not null)
+        if (declared.Kind != JsonTypeInfoKind.Object || declared.Type.IsSealed)
         {
+            return;
+        }
+
+        if (declared.PolymorphismOptions is { } polymorphism)
+        {
+            declared.PolymorphismOptions = GetRecognized(declared.Type, polymorphism);
+        }
+
+        if (declared.PolymorphismOptions is not null)
+        {
+            // the serializer itself refuses a type that is not listed
             return;
         }
 
@@ -99,10 +144,31 @@ internal static class JournalJson
             {
                 throw new NotSupportedException(
                     $"An object of the type {value.GetType()} is declared as {declared.Type}, so its JSON would miss what the type adds. "
-                    + $"Put the attributes [JsonPolymorphic] and [JsonDerivedType] on {declared.Type}, or add a converter to {nameof(TableJournalSettings)}.{nameof(TableJournalSettings.SerializerOptions)}.");
+                    + $"Put [JsonDerivedType(typeof({value.GetType().Name}), \"a name\")] on {declared.Type}, or add a converter to {nameof(TableJournalSettings)}.{nameof(TableJournalSettings.SerializerOptions)}.");
             }
 
             onSerializing?.Invoke(value);
         };
+    }
+
+    /// <summary>Keeps only the derived types whose name is in the JSON. Without it nobody can tell which type an object had.</summary>
+    /// <returns>The options without a fallback to the base type, or <see langword="null"/> when no derived type is left.</returns>
+    private static JsonPolymorphismOptions? GetRecognized(Type declared, JsonPolymorphismOptions options)
+    {
+        var recognized = new JsonPolymorphismOptions
+        {
+            TypeDiscriminatorPropertyName = options.TypeDiscriminatorPropertyName,
+            UnknownDerivedTypeHandling = JsonUnknownDerivedTypeHandling.FailSerialization,
+        };
+
+        foreach (var derived in options.DerivedTypes)
+        {
+            if (derived.TypeDiscriminator is not null || derived.DerivedType == declared)
+            {
+                recognized.DerivedTypes.Add(derived);
+            }
+        }
+
+        return recognized.DerivedTypes.Count > 0 ? recognized : null;
     }
 }
