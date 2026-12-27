@@ -4,12 +4,14 @@ DbCreator (`src/Platform/Storyteller/DbCreator`, the tool `2sInitDb`) creates th
 
 A seed goes through the services of the API, as the `System` actor: the access model creates the organization and the project (with their [access audit](access-audit.md) records by `System`), the settings service stores the project settings, the view registry registers the view, the [view importer](export-import.md#import-without-a-job) writes the documents, a bulk writer writes the lines of `annotations.jsonl` in transactional batches, and the [key/value import](key-values.md#import-and-export) writes the pairs. So seeded annotations have audit entries and relation arrays like any other, and a seed is idempotent: what exists stays, what is missing is created, and a set seeded already is not read again.
 
-Use it for local development (the Aspire host seeds the set `showcase`), demos, the [exhibition](access.md#exhibition) of a deployment (the set `exhibit`), tests, and performance checks with many annotations.
+Use it for local development (the Aspire host seeds the set `showcase`), demos, the [exhibition](access.md#exhibition) of a deployment (the set `exhibit`), the definitions of its [plans](plans.md) (the set `plans`), tests, and performance checks with many annotations.
+
+The tool also has the one change of an organization that only the operator makes: its [type](#organization-type).
 
 The code is in:
 
 - `src/Platform/Storyteller/DbCreator/src/`:
-  - `Commands/`: the root command `InitDbCommand` and its subcommands `SeedCommand` and `SetsCommand`, and `DataSetOutput`, which prints the results;
+  - `Commands/`: the root command `InitDbCommand` and its subcommands `SeedCommand`, `SetsCommand` and `OrganizationCommand` with `OrganizationTypeCommand`, and `DataSetOutput`, which prints the results;
   - `DataSets/`: the manifest (`DataSetManifest`), `annotations.jsonl` (`DataSetAnnotationLinesReader`), `key-values.json` (`DataSetKeyValues`, and `DataSetKeyValueSeeder`, which writes the pairs), `project-settings.json` (`DataSetProjectSettings`, `DataSetProjectSettingsResult`), the files and the hash (`DataSetFolder`), the catalog (`DataSetCatalog`), the target and the owner (`DataSetTarget`, `DataSetOwner`, `DataSetProvisioner`), the seed record (`DataSetSeedRecord`, `CosmosDataSetSeedRecordStore`) and the seeder (`DataSetSeeder`);
   - `Logic/CoreDbStructureBuilder.cs`: the layout check, the containers, the access of the base owner and the set `core`;
   - `DbCreatorEntryPoint.cs` (`AddDbCreator`), `Startup.cs` (the Standard vault, `AddKeyVaultKeyProtection`) and `ExitCodes.cs`;
@@ -31,6 +33,7 @@ The design and its decisions are in [the spec](specs/2026-11-12%20Data%20Sets%20
 | `2sInitDb` | The build of the database, as before: the layout check, the database and the containers `core` and `organizations` (with the settings of `organizations`), the access of the base owner to `42dotnet` and `42dotnet.main` (and the AuthKit staging accounts with `stagingSeed:enabled`), then the built-in set `core` into `42dotnet` / `main` / `default`, a line about the seed, and the review of the base annotations |
 | `2sInitDb seed [<set>…]` | Seeds data sets into one target, created when missing (see [seed](#seed)) |
 | `2sInitDb sets` | Lists the data sets with what they hold; reads the files only (see [sets](#sets)) |
+| `2sInitDb organization type <organization> <type>` | Makes an organization `Personal` or `Commercial`; creates and seeds nothing (see [organization type](#organization-type)) |
 
 The root command keeps what it did before. Only the core annotations changed: they are the set `core` now, seeded through the services. So they get audit entries by `System`, the creates maintain their relation arrays, and a second run finds the set seeded already and writes nothing. Before, every run upserted the items as raw entities and reset what it touched, the relation arrays, the configuration of `cnt.42.system` and even a soft delete. A soft-deleted core annotation now stays deleted.
 
@@ -248,7 +251,7 @@ The seed makes the target exist through `IAccessService` and `IViewService`, as 
 1. It reads the access points of the organization (`apt.{organization}`) and the project (`apt.{organization}.{project}`) in `core`.
 2. A project that is missing in an organization that exists, and whose Owner is not the owner, is refused (exit `2`) before anything is written. A seed never takes over an organization. An existing project whose Administrator or Owner is not the owner is refused the same way, so a typo in the target never writes into a project of someone else.
 3. The owner's account is created when it is missing, first, so that creating the project mirrors the membership into it. This also happens when the project exists.
-4. A missing project is created with `CreateAccessPointAsync`, with the organization when that is missing too: the owner is their Owner, and the project gets the `ProjectDescription` of the first named set that has one, then of the dependencies. An existing project that the owner administers is used as it is: its access is not changed. The owner's role is also what the API asks of a change of the project settings (Administrator), which a set with `project-settings.json` gives a project that has none (see [Seeding a set](#seeding-a-set)).
+4. A missing project is created with `CreateAccessPointAsync`, with the organization when that is missing too: the owner is their Owner, and the project gets the `ProjectDescription` of the first named set that has one, then of the dependencies. A new organization is commercial, unless the owner signed up as a private person: then it is [personal](access.md#the-type-of-an-organization), and an owner who has a personal organization already is refused (exit `2`). An existing project that the owner administers is used as it is: its access is not changed. The owner's role is also what the API asks of a change of the project settings (Administrator), which a set with `project-settings.json` gives a project that has none (see [Seeding a set](#seeding-a-set)).
 5. A view other than `default` is registered when it is missing (`CreateViewAsync`, with the `ViewDescription` and the `System` actor).
 
 What another writer created in the meantime is used as it is. A dry run reads, reports what it would create, and writes nothing. Sets define no users: the owner is the only member a seed adds.
@@ -438,6 +441,32 @@ A time zone or date format the file leaves out is shown with its default, such a
 
 Lists the built-in sets and those of the `--path` folders: the name, the version and where it comes from (`built-in` or `--path`), the description, the default target (with a hint when the manifest names no organization or project), the dependencies (one that is not in the catalog is marked), the project settings of `project-settings.json` (`Project settings: 7 types, time zone America/Phoenix, date format yyyy-mm-dd`), the documents per kind with those that cannot be read and the ignored files, the lines, generators and annotations of `annotations.jsonl` with those that cannot be read, the pairs of `key-values.json` per level (`key-values.json: 20 pairs: 19 Public, 1 Standard (Standard pairs seed with a Standard vault only)`), and the folder. It reads the files only and never touches the database, so it lists `Standard` pairs without a vault. A set beyond the [limits](#a-set), a `key-values.json` that a seed refuses, or a `project-settings.json` that breaks a rule, ends the listing as wrong input (exit `2`), as it ends a seed.
 
+### organization type
+
+```
+2sInitDb organization type <organization> <type> [--account <account-id>]
+```
+
+Sets the [type of an organization](access.md#the-type-of-an-organization), `Personal` or `Commercial`. An Owner can only make a personal organization commercial, with the API. The way back is this command:
+
+```sh
+2sInitDb organization type acme Personal --account user_01…
+```
+
+| Argument or option | Default | Meaning |
+| --- | --- | --- |
+| `<organization>` | | The organization. It must exist |
+| `<type>` | | `Personal` or `Commercial`, written so |
+| `--account <account-id>` | The only Owner of the organization | Only for `Personal`: the Owner whom the organization belongs to. Needed when it has several Owners |
+
+- **An account has one personal organization.** When the account has another one, the command changes nothing and names it.
+- **It needs the database only**, with the connection of the other commands. It never creates a database, a container or an organization, and seeds nothing.
+- **What follows** is the same as for the switch in the API: a [plan](plans.md) of the other type doesn't count any more, and the 60 days of the machines start.
+- **The [access audit](access-audit.md)** gets the record `OrganizationTypeChanged` by `System`, with "By the operator of the platform.".
+- **The answer.** `The organization 'acme' is Personal now, it was Commercial (of the account user_01…).`, or that it is of the type already and nothing was changed. Both exit `0`. A wrong type or account, an organization that doesn't exist, or another personal organization of the account exits `2` with the reason.
+
+`2sInitDb organization` alone shows the help.
+
 ### Exit codes
 
 | Code | Meaning |
@@ -445,7 +474,7 @@ Lists the built-in sets and those of the `--path` folders: the name, the version
 | `0` | Success, also for a set seeded already, and with warnings or skipped documents |
 | `-1` (`255` on Linux and macOS) | The command line cannot be parsed: an unknown command, option or argument, a missing value, a single value given twice |
 | `1` | The tool crashed, for example when the database cannot be reached or the bulk writer runs out of retries; the log file has the details |
-| `2` | Wrong input: an unknown set, an invalid manifest, an invalid `project-settings.json`, sets of one run with different project settings, a set beyond the limits (its files, a document or a line of more than 2 MB, or more than 200,000 annotations), a `key-values.json` that cannot be seeded (it does not parse, more than 10,000 pairs, an item that breaks a rule of the import, a level `Hsm`, `Byok` or `Hyok`, an item without a value), `Standard` pairs without a Standard vault (unless `--public-pairs-only`), a cycle, a name found twice, a missing or invalid name of the target, a missing project in an organization whose Owner is not the owner, an existing project whose Administrator or Owner is not the owner, a deleted organization, project or view (also in a dry run), an invalid account id, a `--path` folder that does not exist or holds no set. For the root command, an invalid `baseAccount:id`. All before anything of the target is written; an invalid name of a new organization and the ownership of the organization and the project are known only after the database and its containers are ensured |
+| `2` | Wrong input: an unknown set, an invalid manifest, an invalid `project-settings.json`, sets of one run with different project settings, a set beyond the limits (its files, a document or a line of more than 2 MB, or more than 200,000 annotations), a `key-values.json` that cannot be seeded (it does not parse, more than 10,000 pairs, an item that breaks a rule of the import, a level `Hsm`, `Byok` or `Hyok`, an item without a value), `Standard` pairs without a Standard vault (unless `--public-pairs-only`), a cycle, a name found twice, a missing or invalid name of the target, a missing project in an organization whose Owner is not the owner, an existing project whose Administrator or Owner is not the owner, a deleted organization, project or view (also in a dry run), an invalid account id, a `--path` folder that does not exist or holds no set. For the root command, an invalid `baseAccount:id`. For `organization type`, a type, an account or an organization that can't be used, or a concurrent change. All before anything of the target is written; an invalid name of a new organization and the ownership of the organization and the project are known only after the database and its containers are ensured |
 | `3` | The database has the containers of the earlier layout (one per organization); nothing was written |
 | `4` | A document, an annotation, a pair or the project settings of a set failed (also in a dry run that would fail), or a set was not seeded because a set it depends on failed |
 | `40` | The seed was stopped (Ctrl+C, or the host shut down). The set that was running is not recorded, so a run again seeds what is missing |
@@ -459,6 +488,7 @@ Lists the built-in sets and those of the `--path` folders: the name, the version
 | `showcase` | `fabrikam` / `invoicing-suite` / `default` | The scope of the admin UI's showcase mock: about 240 annotations, 150 configurations, two descendant-type schemas, a template, 10 pairs (8 `Public`, 2 `Standard`) and the project settings |
 | `exhibit` | `fourth-wall` / `toons-and-tyrants` / `default` | The demo of Acme Corp and Globex: 30 annotations, 11 schemas, 3 templates gated per company with JSON-e, 30 configurations with every binding form, 20 pairs (19 `Public`, 1 `Standard`) and the project settings (the type names Company, Department, Solution, …); see its `README.md`. Also the content of a deployment's [exhibition](access.md#exhibition) |
 | `exhibit-tse` | `fourth-wall` / `toons-and-tyrants` / `tse` | The view `tse` of the exhibit ("Top Secret Experimentation and testing environments."): 6 of its annotations (the Solutions CAD and Social, LooneyCAD, ScorpioSlack and the two Companies), their 5 schemas, the template `usg`, 6 configurations and 13 `Public` pairs, with differences from `default` to compare; seeded after `exhibit` |
+| `plans` | `42dotnet` / `main` / `default` | The five [plans](plans.md#the-five-plans) of the organizations: the configuration of `rst.storyteller`. For the operator of a deployment that turns the plans on |
 
 The data of the [playground](playground.md) is a set too, outside the catalog: `src/Platform/Storyteller/Playground/data` with the `set.json` of the set `playground`.
 
@@ -527,6 +557,19 @@ The view `tse` of the exhibit, "Top Secret Experimentation and testing environme
 - **No project settings.** The project's settings are the exhibit's; the set has no `project-settings.json`. `README.md` is an ignored file.
 - **As the exhibition.** Seed it with the same `--organization`, `--project` and `--owner` as `exhibit`; a Reader of the exhibition reads both views.
 
+### plans
+
+The definitions of the [plans](plans.md) that an organization can have, as the member `Plans` of the configuration of `rst.storyteller`: `PersonalFree`, `PersonalPlus`, `CommercialFree`, `CommercialStarter` and `CommercialBusiness`. The API reads them while its setting `Plans:Enabled` is `true`.
+
+```sh
+2sInitDb seed plans
+```
+
+- **It is not part of `core`**, which every database gets. A local platform without it works as before: plans are off by default.
+- **It depends on `core`**, which creates `rst.storyteller` and is seeded first when it is missing.
+- **It never changes definitions that exist.** A seed keeps a stored configuration (`Skipped` with `DocumentExists`), so when `rst.storyteller` has one already, whatever is in it, merge the file with `sform story config set` ([The five plans](plans.md#the-five-plans)). Change the definitions of a deployment with `sform` too, not with a new version of the set.
+- **It holds no organization's plan.** The operator [assigns](plans.md#assigning-a-plan) those, in the configurations of `usg.<organization>.storyteller`.
+
 ### The playground
 
 `2sInitDb seed --path src/Platform/Storyteller/Playground/data` seeds the set `playground` into `42dotnet` / `main` / `default`: the 5 annotation files and 5 configurations of the folder. The files name no responsibility, subject, context or execution, so the import creates those with defaults and the warning `AncestorCreated`. `sform story import` of the same folder counts `set.json` as an ignored file. See [playground.md](playground.md#prepare-the-data).
@@ -549,7 +592,7 @@ A built-in set:
 
 1. Create `src/Platform/Storyteller/DbCreator/src/data-sets/<name>/` with a `set.json`: the name, a version, a description, the default target and a `ProjectDescription`. The project file copies every file of `data-sets/` to the output and into the tool package; it needs no change.
 2. Add the documents with the names of an export, or `annotations.jsonl`, and the pairs in `key-values.json`. An unpacked export of a view (`sform story export -x`) and an export of its values store with the secret values (`sform story kv export --include-secrets -o key-values.json`) are a good start; replace every real secret by a demo value or a reference (see [key-values.json](#key-valuesjson)). `sform project settings -e project-settings.json` exports the settings of its project into the set.
-3. Pick a target of its own: not `42dotnet`, which every run of `2sInitDb` seeds, and not the organizations of the automation tests (`ui-tests`, `cli-tests`).
+3. Pick a target of its own: not `42dotnet`, which every run of `2sInitDb` seeds (`plans` belongs there, because the API reads it from there), and not the organizations of the automation tests (`ui-tests`, `cli-tests`).
 4. Check it with `2sInitDb sets` and `2sInitDb seed <name> --dry-run`, which exits `4` when a document would fail.
 5. The unit tests read every built-in set (`BuiltInSetsTests.EveryBuiltInSet_ReadsWithoutFailures`, its project settings included, and `ProjectSettings_AreInTheFileShape` for the sets that have them) and parse every binding of every set of the repository (`EverySetOfTheRepository_HasBindingsThatParse`) without a change. Add a test of its shape to `BuiltInSetsTests` of `DbCreator/test`, and a seed into an organization of its own to `BuiltInSetsTests` of `DbCreator/testint`.
 
@@ -581,7 +624,7 @@ Copy the vault's URI as the dashboard shows it, with `localhost`: Lowkey Vault p
 
 **The tool.** DbCreator packs as the dotnet tool `2sInitDb` (package `42.Platform.Storyteller.DbCreator`): `dotnet pack src/Platform/Storyteller/DbCreator/src` writes it to `.artifacts/`, the local feed of `nuget.config`. The package carries `app.config.json` and the built-in sets.
 
-**Production.** The [deployment cookbook](../Deployment/cookbook-azure-production.md#162-the-database-dbcreator-once-per-schema-change) runs the root command once per schema change, which seeds `core`. The set `exhibit` is seeded there once, as the [exhibition](access.md#exhibition) of the deployment ([runbook](../Deployment/runbook-azure-production.md#turning-the-exhibition-on)). The other sets are for development, demos and tests.
+**Production.** The [deployment cookbook](../Deployment/cookbook-azure-production.md#162-the-database-dbcreator-once-per-schema-change) runs the root command once per schema change, which seeds `core`. The set `exhibit` is seeded there once, as the [exhibition](access.md#exhibition) of the deployment ([runbook](../Deployment/runbook-azure-production.md#turning-the-exhibition-on)). The set `plans` comes before the [plans are turned on](../Deployment/runbook-azure-production.md#turning-the-plans-on). The other sets are for development, demos and tests.
 
 ## Tests
 

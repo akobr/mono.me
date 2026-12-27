@@ -4,15 +4,15 @@ Organizations and projects are **access points**. An organization has the key `{
 
 Every change of members, access points, machines, the policies of a project, trusted issuers and shared certificates is recorded in the [access audit](access-audit.md), in the same transaction as the change.
 
-An organization role does not grant access to the organization's projects, with one exception: an `Owner` of the organization may delete, restore and purge its projects without a role in them (see [Deletion](#deletion)). Each project has its own members, and can have a [description](#projects) and [settings](#project-settings).
+An organization role does not grant access to the organization's projects, with one exception: an `Owner` of the organization may delete, restore and purge its projects without a role in them (see [Deletion](#deletion)). Each project has its own members, and can have a [description](#projects) and [settings](#project-settings). An organization is [personal or commercial](#the-type-of-an-organization), which decides the [plans](plans.md) it can have.
 
 ## Names
 
-New organizations, projects, and views follow one rule: 2 to 63 characters from `a-z`, `0-9`, and `-`, starting with a letter or a digit (`^[a-z0-9][a-z0-9-]{1,62}\z`). Names become route segments, the first level of the partition key of the shared container `organizations`, and parts of keys, where `.` separates the segments, so upper case and dots are not allowed. Some words are reserved because the API or the admin UI uses them in addresses:
+New organizations, projects, and views follow one rule: 2 to 63 characters from `a-z`, `0-9`, and `-`, starting with a letter or a digit (`^[a-z0-9][a-z0-9-]{1,62}\z`). Names become route segments, the first level of the partition key of the shared container `organizations`, and parts of keys, where `.` separates the segments, so upper case and dots are not allowed. Some words are reserved because the API or the admin UI uses them in addresses. The organization `42` is reserved because the operator keeps the [plan of an organization](plans.md#the-plan-of-an-organization) under its name, in `usg.<organization>.storyteller`, and `usg.42.storyteller` is the platform itself:
 
 | Kind | Reserved |
 | --- | --- |
-| Organization | `access`, `auth`, `login`, `callback`, `onboarding`, `invitations`, `account`, `orgs`, `unsupported` |
+| Organization | `access`, `auth`, `login`, `callback`, `onboarding`, `invitations`, `account`, `orgs`, `unsupported`, `42` |
 | Project and view | `access`, `views`, `members`, `invitations`, `machines`, `certificates`, `settings`, `key-values`, `audit`, `usage` |
 
 A violation answers `400` with `ErrorCode` `InvalidName`. Existing documents are not migrated.
@@ -47,13 +47,15 @@ A project can have a description, like a view. An organization has none.
 | --- | --- | --- | --- |
 | GET | `v1/access/points` | An account | `AccessPoint[]`: the organizations and projects where the caller is `Administrator` or `Owner` |
 | GET | `v1/access/points/{key}` | Administrator | `AccessPoint` of the organization or project |
-| POST | `v1/access/points` | Owner of the organization when it exists | `{ "Organization", "Project", "ProjectDescription" }` → `AccessPoint` of the new project |
+| POST | `v1/access/points` | Owner of the organization when it exists | `{ "Organization", "Project", "ProjectDescription", "OrganizationType" }` → `AccessPoint` of the new project |
 | PUT | `v1/access/points/{key}` | Administrator, users only | `{ "Description" }` → `AccessPoint` of the project |
+| PUT | `v1/access/points/{key}/type` | Owner of the organization with a business account, not through an actor | `{ "Type": "Commercial" }` → `AccessPoint` of the organization (see [The type of an organization](#the-type-of-an-organization)) |
+| GET | `v1/access/points/{key}/features` | Any role on the organization or the project, users only | `OrganizationFeatures`: the type, the plan and [what the organization can use](plans.md#reading-the-features) |
 | GET | `v1/access/projects` | An account, users only | `ProjectSummary[]`: the caller's projects, ordered by key |
 | GET | `v1/access/exhibition` | A user, also without an account | `Exhibition`: the names and the description of the deployment's [exhibition](#exhibition) project; `404` when it is not offered |
 | GET | `v1/access/points/{key}/audit` | Administrator, users only | `AccessAuditResponse`: the [access audit](access-audit.md#reading-the-trail) of the organization or project, newest first |
 
-Every route needs the scope `User.Impersonation`. An `AccessPoint` has `Key`, `AccessMap` (the members and their roles), `MachineAuthentication` and `Description`, and a project also its [`Settings`](#project-settings). POST creates the project, and the organization when it does not exist yet; the caller becomes the `Owner` of what it creates. In an existing organization it needs `Owner` of the organization (`403`), and an existing project answers `409 AccessPointExists`. The access points, the owner's account and their access audit records are written in one transactional batch, so a failure leaves nothing half created; a project or organization created concurrently answers `409` (`AccessPointExists`, or `Conflict` after one retry).
+Every route needs the scope `User.Impersonation`. An `AccessPoint` has `Key`, `AccessMap` (the members and their roles), `MachineAuthentication` and `Description`, a project also its [`Settings`](#project-settings), and an organization its [`Type`](#the-type-of-an-organization). POST creates the project, and the organization when it does not exist yet; the caller becomes the `Owner` of what it creates. In an existing organization it needs `Owner` of the organization (`403`), and an existing project answers `409 AccessPointExists`. The access points, the owner's account and their access audit records are written in one transactional batch, so a failure leaves nothing half created; a project or organization created concurrently answers `409` (`AccessPointExists`, or `Conflict` after one retry).
 
 An access point carries the members and the machine authentication policy, so reading one needs `Administrator`, and `GET v1/access/points` lists only the access points the caller administers. Every member reads the descriptions of their projects with `GET v1/access/projects` instead, as every member reads the descriptions of views. A `ProjectSummary` has `Key` (`{organization}.{project}`), `Role` (the caller's role), `Description` and `Settings` (the [project settings](#project-settings), the defaults at `Version` 0 when none were set), and nothing of the members or the policies. The list holds every project where the account has a role above `None`; organizations are not listed, and a key whose project does not exist is left out. Both lists leave out deleted organizations and projects and the projects of a deleted organization. Without an account, `GET v1/access/points` and `GET v1/access/projects` answer `404`. Deleting, restoring and purging an organization or a project, and the reads of its deletion, are in [Deletion](#deletion).
 
@@ -65,6 +67,33 @@ An access point carries the members and the machine authentication policy, so re
 * PUT changes only the description and keeps the members, the policies and the settings. It replaces the document guarded by its ETag, in a batch with its access audit record when the description changes; a concurrent change of the project (a member, a policy) makes it read the project again and retry once, and a second failure answers `409 Conflict`.
 
 The description is stored on the project's access point document (`apt.{organization}.{project}` in the `access` partition of `core`). `GET v1/access/projects` reads only the keys, the descriptions and the settings of the caller's projects, in one query.
+
+## The type of an organization
+
+An organization is **personal** or **commercial**, and each [plan](plans.md) is for one of the two. A project has no type of its own: the one of its organization counts. An organization that was created before there were types is commercial.
+
+**Creating one.** `OrganizationType` of `POST v1/access/points` and [`POST v1/access/account`](#accounts) names the type, `Personal` or `Commercial`. Leave it out, and the account decides:
+
+| The account signed up as | Without a type | With `Personal` | With `Commercial` |
+| --- | --- | --- | --- |
+| A private person (`SignedUpAs` `Consumer`, see [Agreements](#agreements)) | personal | personal | `409 BusinessAccountRequired` |
+| A business, or it accepted no agreement | commercial | personal | commercial |
+
+Any other value answers `400 InvalidOrganizationType`; upper and lower case count. A project that is added to an existing organization needs no type. When the request names one, it must be the type the organization has, or the answer is `400 InvalidOrganizationType` too: adding a project never changes the type.
+
+**One personal organization per account.** A second one answers `409 PersonalOrganizationExists`, and the message names the first. Only the account that created it counts: its other members and Owners can still have one of their own. The account is free for another one as soon as its organization is commercial or gone. Two requests at the same time can't both succeed, because each replaces the account with its ETag in the batch that creates the organization.
+
+**Making it commercial.** `PUT v1/access/points/{organization}/type` with `{ "Type": "Commercial" }`:
+
+- It needs an Owner of the organization with a business account. A private person accepts the [agreements](#agreements) as a business first, or gets `409 BusinessAccountRequired`.
+- Only the person does it. A client that acts for them, such as an AI assistant, gets `403 ActorRestricted`, whatever its restrictions.
+- It ends a personal plan. The organization has the free commercial plan until the operator assigns another one. Its add-ons go on, its secrets too, and the machines of a kind that isn't in the new plan work for [60 more days](plans.md#the-60-days).
+- The type it has already changes nothing and answers `200`.
+- `Personal` for a commercial organization answers `409 OrganizationTypeChangeRefused`: there is no way back in the API.
+
+**The operator** changes the type both ways, with [`2sInitDb organization type`](data-sets.md#organization-type).
+
+Every change is in the [access audit](access-audit.md) as `OrganizationTypeChanged`, and the record of a new organization names its type. The rules are in `OrganizationTypeRules` (`Backend.Core/src/Accessing/`), and the route in `Api.Functions/src/V1/OrganizationsHttp.cs`.
 
 ## Deletion
 
@@ -342,6 +371,8 @@ Scopes describe machines, roles describe people. A user is authorized by the rol
 | Write key/value secrets: set, delete, restore, protect, import with secrets | `ContributorWithSecrets` on the project; machines `Secrets.Write`, with the same limit. A restore answers no `403` for a secret: it reports the key as `Forbidden` |
 | Change the key/value policy of a project (levels, the machines that get secrets, customer key, recipients, rotation) | `Administrator` on the project, users only: machine credentials get `403` |
 | Set the [description of a project](#projects) | `Administrator` on the project, users only: machine credentials get `403` |
+| Make a personal organization [commercial](#the-type-of-an-organization) | `Owner` of the organization with a business account, users only and never through an [actor](#actors) |
+| Read the type, the plan and the [features of an organization](plans.md#reading-the-features) | any role on the organization or on one of its projects, asked by the key of that one; users only: machine credentials get `403` |
 | Read the [settings of a project](#project-settings) | `Reader` on the project; machines `Annotation.Read` or `Configuration.Read`, also a machine restricted to an annotation |
 | Change the settings of a project (`PUT` and `PATCH`) | `Administrator` on the project, users only: machine credentials get `403` before any other check |
 | List the machines of a project and read one | `Contributor` on the project, whatever the scopes of the machines, users only: machine credentials get `403` |
@@ -564,12 +595,12 @@ The steps of production are in the runbook, [Turning the exhibition on](../Deplo
 | Method | Route | Needs | Result |
 | --- | --- | --- | --- |
 | GET | `v1/access/account` | A user | The caller's `Account`: `Id`, `UserName`, `Name`, `AccessMap`, `Agreements` and `SignedUpAs`; `404` without a body when it doesn't exist |
-| POST | `v1/access/account` | A user without an account | `AccountCreate`: `Organization`, `Project`, `ProjectDescription`, `CustomerLicenseVersion`, `DataProcessingVersion`, `SignedUpAs`, `AgeConfirmed`; the new `Account` |
+| POST | `v1/access/account` | A user without an account | `AccountCreate`: `Organization`, `Project`, `ProjectDescription`, `OrganizationType`, `CustomerLicenseVersion`, `DataProcessingVersion`, `SignedUpAs`, `AgeConfirmed`; the new `Account` |
 | POST | `v1/access/account/agreements` | A user with an account, not through an actor | `AgreementAcceptanceRequest`; the `Account` with its acceptance (see [Agreements](#agreements)) |
 
 `AccessMap` holds the caller's roles by the key of the organization or project. `Agreements` is the record of the [agreements](#agreements) the account accepted, oldest first, and empty when it accepted none. `SignedUpAs` is `Business` or `Consumer`, the capacity of the latest acceptance, and `null` without one.
 
-`POST v1/access/account` creates the caller's account. With `Organization` and `Project` it also creates them and makes the caller their owner. Without both (`{}`, or both `null`), it creates an account with no memberships, for a user who joins through invitations. Giving only one of them is rejected with `400`. `ProjectDescription` is the [description](#projects) of the new project; the account and the organization get none, and a description that is not blank without `Organization` and `Project` is rejected with `400` (`A project description needs an organization and a project.`). The body is required: an empty body or `null` is rejected with `400` too (`The account is missing.`). In a deployment that asks for the [agreements](#agreements), the creation accepts them. `SignedUpAs` must be `Business` or `Consumer` and `AgeConfirmed` must be `true`, or the route answers `400 SignUpIncomplete`. Then the versions must be the current ones that the answer needs, or the route answers `409 AgreementVersionsOutdated` (see [The check](#the-check)). Either way it creates nothing. The account is created with the acceptance, path `Organization`, with or without an organization. A deployment that asks for none ignores the four members. Two concurrent creates of the same caller answer `409 AccountExists` to the later one.
+`POST v1/access/account` creates the caller's account. With `Organization` and `Project` it also creates them and makes the caller their owner. Without both (`{}`, or both `null`), it creates an account with no memberships, for a user who joins through invitations. Giving only one of them is rejected with `400`. `ProjectDescription` is the [description](#projects) of the new project; the account and the organization get none, and a description that is not blank without `Organization` and `Project` is rejected with `400` (`A project description needs an organization and a project.`). So is an `OrganizationType` without them (`The type of an organization needs an organization and a project.`); with them it is the [type of the new organization](#the-type-of-an-organization). The body is required: an empty body or `null` is rejected with `400` too (`The account is missing.`). In a deployment that asks for the [agreements](#agreements), the creation accepts them. `SignedUpAs` must be `Business` or `Consumer` and `AgeConfirmed` must be `true`, or the route answers `400 SignUpIncomplete`. Then the versions must be the current ones that the answer needs, or the route answers `409 AgreementVersionsOutdated` (see [The check](#the-check)). Either way it creates nothing. The account is created with the acceptance, path `Organization`, with or without an organization. A deployment that asks for none ignores the four members. Two concurrent creates of the same caller answer `409 AccountExists` to the later one.
 
 An account also comes from two other calls, which create it without memberships when the caller has none: the acceptance of an [invitation](#invitations), and the join of the [exhibition](#exhibition), which then makes it a `Reader` of the exhibition project. `POST v1/access/account` answers `400` without a body to a caller who has an account. So a user whose account comes from an invitation or from the exhibition creates an organization with [`POST v1/access/points`](#projects).
 
@@ -710,6 +741,7 @@ The `404` of the two [exhibition](#exhibition) routes has no body, and so no `Er
 | Status | `ErrorCode` | When |
 | --- | --- | --- |
 | `400` | `InvalidName` | A new organization, project, or view name breaks the [name rules](#names), or a route names an organization or project that breaks them or a view that is not one segment of a key ([Names in routes](#names)), checked before the credentials. |
+| `400` | `InvalidOrganizationType` | The [type of an organization](#the-type-of-an-organization) is neither `Personal` nor `Commercial`, or it is another one than the organization has, sent with a new project. |
 | `400` | `InvalidSettings` | [Project settings](#project-settings) that break a rule of the catalog, or a settings body that is empty or not JSON. `Details` list every problem with its `Path`, `Rule` and `Message`. |
 | `400` | `InvalidPrecondition` | A settings write with a malformed `If-Match`, or with an `If-None-Match`. |
 | `400` | `PatchInvalid` | A merge patch of the project settings that is empty, not JSON, or not a JSON object. |
@@ -717,7 +749,7 @@ The `404` of the two [exhibition](#exhibition) routes has no body, and so no `Er
 | `400` | `ConfirmationRequired` | A delete, restore or purge of an organization, a project or a view without `confirm`, or with a `confirm` that is not the target's name ([Deletion](#deletion)). |
 | `401` | `StepUpRequired` | The operation needs a [recent sign-in](authentication.md#recent-sign-in-step-up) and the user's is older than `Auth:StepUp:MaxAge`: a grant, a revoke, a role change, the removal of another member, a new invitation, machine credentials, secret values, the delete, restore and purge of an organization, a project or a view. `Details.MaxAge` and the `WWW-Authenticate` header name the window in seconds; sign in again and repeat the request. |
 | `403` | `AccessDenied` | The caller's role on the access point is too low (a delete, restore or purge needs the `Owner` of the organization or the project, or a view's `Administrator`), a machine lacks a scope of the operation, or a machine calls an operation for users only (such as registering, describing, discovering or deleting views, a permanent delete, setting the description of a project, changing its settings, listing projects, the deletion of an organization or a project and its reads, reading or joining the exhibition, or reading or accepting the agreements). |
-| `403` | `ActorRestricted` | The token acts for the person through an [actor](#actors) whose restrictions forbid the operation (under `NoSecretReveal`: reading secret values, or giving out what reads them), or, through any actor, forbid it always: accepting the [agreements](#agreements), which only the person does, and a delete, restore or purge of an organization, a project or a view. |
+| `403` | `ActorRestricted` | The token acts for the person through an [actor](#actors) whose restrictions forbid the operation (under `NoSecretReveal`: reading secret values, or giving out what reads them), or, through any actor, forbid it always: accepting the [agreements](#agreements) or changes the [type of an organization](#the-type-of-an-organization), which only the person does, and a delete, restore or purge of an organization, a project or a view. |
 | `403` | `ActorReadOnly` | The token acts for the person through an [actor](#actors) with a client app that may only read (`ReadOnly`), and the operation changes something; before the role checks. A delete, restore or purge of an organization, a project or a view answers `ActorRestricted` instead. |
 | `403` | `EmailMismatch`, `EmailNotVerified` | Accepting or declining with another or an unverified email, or through an actor. |
 | `404` | `NotFound` | The access point, account, invitation, view or deletion does not exist, or the deployment asks for no [agreements](#agreements) to accept; a restore of a purged target. |
@@ -735,8 +767,12 @@ The `404` of the two [exhibition](#exhibition) routes has no body, and so no `Er
 | `409` | `AccountExists` | A concurrent request of the same caller created the account. |
 | `409` | `AgreementVersionsOutdated` | The versions of the [agreements](#agreements) that a request creating an account (or accepting them) names are not the current ones that its capacity needs, or it names none; the message names the current versions. Nothing is created or recorded. |
 | `409` | `BusinessToConsumerRefused` | An acceptance of the [agreements](#agreements) as a private person for an account that is a business customer, or that accepted nothing yet. Only the operator of the platform changes a business into a private person. |
-| `409` | `Conflict` | The membership, the invitation, or the project whose description or settings are set changed concurrently twice; repeat the request. The join of the [exhibition](#exhibition) answers it only after it tried again three times. A delete, restore or purge answers it after three attempts on access points that kept changing. |
+| `409` | `BusinessAccountRequired` | A [commercial organization](#the-type-of-an-organization) for an account that signed up as a private person. It accepts the [agreements](#agreements) as a business first. |
+| `409` | `PersonalOrganizationExists` | The account has a [personal organization](#the-type-of-an-organization) already; the message names it. |
+| `409` | `OrganizationTypeChangeRefused` | `Personal` for a commercial organization. Only the operator of the platform changes it back. |
+| `409` | `FeatureNotOffered`, `FeatureNotInPlan` | The deployment doesn't offer the machine kind or the secret level, or the plan of the organization doesn't include it: [The two codes](plans.md#the-two-codes). |
+| `409` | `Conflict` | The membership, the invitation, the organization whose type is set, or the project whose description or settings are set changed concurrently twice; repeat the request. The join of the [exhibition](#exhibition) answers it only after it tried again three times. A delete, restore or purge answers it after three attempts on access points that kept changing. |
 | `412` | `SettingsPreconditionFailed` | The `If-Match` of a settings write names another version; `Details.Version` is the current one. |
 | `503` | `AccessAuditUnavailable` | The identity provider replaced the client secret of a machine, but the [access audit](access-audit.md) record of the reset could not be stored; the new secret is withheld, reset the machine again. |
-| `413` | `BodyTooLarge` | The body is larger than its route reads: 64 KiB for a view, 16 KiB for the project settings, 8 KiB for an account, an acceptance of the agreements, a new project, a project update, a member role or an invitation. |
+| `413` | `BodyTooLarge` | The body is larger than its route reads: 64 KiB for a view, 16 KiB for the project settings, 8 KiB for an account, an acceptance of the agreements, a new project, a project update, the type of an organization, a member role or an invitation. |
 | `415` | `InvalidContentType` | A `PATCH` of the project settings with a media type other than `application/merge-patch+json` or `application/json` (a `PATCH` without a `Content-Type` is read as a merge patch); `Accept-Patch` names the patch format. A `PUT` of the project settings with `application/merge-patch+json` or `application/json-patch+json`. |

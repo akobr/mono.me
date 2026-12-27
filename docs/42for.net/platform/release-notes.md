@@ -38,3 +38,9 @@ The app shows its version in the lower left corner, at the bottom of the sidebar
 - Members and invitations, machines with API keys, certificates and federated tokens, trusted issuers and shared certificates.
 - Project settings: names, colors and icons of the annotation types, a default time zone and a date format.
 - The access audit of an organization, for its Owners and Administrators.
+
+**Added since**
+
+- An organization is personal or commercial. You choose when you create it. An account has one personal organization, and its Owner can make it a commercial one later.
+- The page of an organization shows its type and, where not every organization can use everything, its plan and what it can use.
+- A kind of machine or a protection level that you can't use is disabled and says why: the platform doesn't offer it, or the plan of the organization doesn't include it.
