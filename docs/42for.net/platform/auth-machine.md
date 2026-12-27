@@ -250,8 +250,6 @@ The admin UI offers ready-made sets for the common jobs:
 - [The GitHub Action](/cli/github-action): exports a configuration to a job, with its secrets masked in the log.
 - [The configuration provider for .NET](documentation/configuration): the same variables for the address and the sign-in. Instead of `STORYTELLER_PROJECT` it needs `STORYTELLER_KEY`, the full key of the configuration your service reads. The other .NET [libraries](documentation/) read the same variables for the sign-in; the [TypeScript SDK](documentation/typescript-sdk) takes the values in code.
 
-The .NET libraries aren't on nuget.org yet, and the TypeScript SDK on npm is from 2024. Until we publish new ones, you build them from our [repository](https://github.com/akobr/mono.me).
-
 ## Stop a machine
 
 Lost a key, or not sure where it went? **Delete the machine.** That is the fastest way for every kind, and it doesn't ask for a recent sign-in.

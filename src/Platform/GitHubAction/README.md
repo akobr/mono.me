@@ -29,7 +29,7 @@ steps:
   - run: dotnet run --project src/Billing   # AddEnvironmentVariables("APP_")
 ```
 
-The action is released into a repository of its own, listed on GitHub Marketplace, with a tag `vX.Y.Z` per release and a major tag `vX` that moves with them (see [Releasing](#releasing)). Once the first release is out, use it from there as `<owner>/<name>@v1`; the owner and the name of that repository are not decided yet. Until then, and for changes that are not released, pin a commit of the monorepo, `akobr/mono.me/src/Platform/GitHubAction@<commit>`, as the examples here do. A workflow of the monorepo uses `./src/Platform/GitHubAction` after `actions/checkout`. No `sform` on NuGet has `story config export` yet, so every example installs the `sform` that the workflow packed in an earlier step (`cli-version` and `cli-source`), see [Until sform is published](#until-sform-is-published).
+The action is released into a repository of its own, listed on GitHub Marketplace, with a tag `vX.Y.Z` per release and a major tag `vX` that moves with them (see [Releasing](#releasing)). Once the first release is out, use it from there as `<owner>/<name>@v1`; the owner and the name of that repository are not decided yet. Until then, and for changes that are not released, pin a commit of the monorepo, `akobr/mono.me/src/Platform/GitHubAction@<commit>`, as the examples here do. A workflow of the monorepo uses `./src/Platform/GitHubAction` after `actions/checkout`. `cli-version` names the exact version of `sform` that it installs from [nuget.org](https://www.nuget.org/packages/42.Platform.Cli).
 
 ## Inputs
 
@@ -96,8 +96,7 @@ A **certificate machine** works only where your deployment offers that kind; the
     key: exe.northwind.invoicing.production
     export-env: true
     env-prefix: APP_
-    cli-version: ${{ steps.sform.outputs.version }}   # packed first, see Until sform is published
-    cli-source: ${{ runner.temp }}/sform
+    cli-version: <version>   # the version of sform to install
   env:
     STORYTELLER_ENDPOINT: https://storyteller.example.com/api
     STORYTELLER_CLIENT_CERTIFICATE: ${{ runner.temp }}/storyteller.pfx

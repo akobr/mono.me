@@ -118,19 +118,15 @@ Hosting the platform yourself? The `2sInitDb` tool (`42.Platform.Storyteller.DbC
 
 ## Getting the bits
 
-::: warning The current libraries aren't published yet
-The .NET libraries aren't on [nuget.org](https://www.nuget.org/) yet, and the TypeScript SDK on npm is from 2024. Until we publish new ones, build them from the [source](https://github.com/akobr/mono.me). It is the first point of the [road map](../road-map#what-is-next).
-:::
-
 `sform` is a dotnet tool:
 
 ```bash
 dotnet tool install 42.Platform.Cli --global --prerelease
 ```
 
-For the .NET libraries, clone the repository with its whole history, so without `--depth`: the version of the packages is computed from it. You need the .NET 10 SDK, 10.0.401 or newer. Then run `dotnet pack` for each project that [our release packs](https://github.com/akobr/mono.me/blob/main/.github/workflows/Platform.Storyteller.Sdk-release.yml). The packages land in the folder `.artifacts` of the repository. Add that folder as a source once, with `dotnet nuget add source <folder>`, and `dotnet add package` with `--prerelease` finds them.
+The .NET libraries are on [nuget.org](https://www.nuget.org/), and the TypeScript SDK is on [npm](https://www.npmjs.com/package/@42for.net/2splatform.sdk). Add them with `dotnet add package` and `npm install`; the page of each one shows the command.
 
-Once they are out, new versions arrive as prereleases first: `--prerelease`, as in the commands of this guide, gets the newest.
+New versions arrive as prereleases first: `--prerelease`, as in the commands of this guide, gets the newest.
 
 Every .NET package targets .NET 10. The packages are released together, so keep their versions together too: let `Hosting` bring `Configuration`, rather than updating one of them on its own.
 

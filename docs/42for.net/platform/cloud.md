@@ -92,7 +92,7 @@ The hosted platform is in early access. This is what you get today.
 - **It sleeps when nobody uses it.** The first request after some idle minutes takes about 5 seconds. The next ones are fast; [Scalability](scalability) has the measured numbers.
 - **The capacity is shared.** No organization has a share of its own reserved yet, so a very busy one can slow the others down.
 
-Your services don't have to stop when we do. The [.NET configuration provider](documentation/configuration) keeps the last good configuration in memory, and with a cache directory your service even starts without us. If the service receives secrets, that works only once you also set up the encryption of that cache; its page shows how. The provider isn't on nuget.org yet, so for now you build it from our [public repository](https://github.com/akobr/mono.me).
+Your services don't have to stop when we do. The [.NET configuration provider](documentation/configuration) keeps the last good configuration in memory, and with a cache directory your service even starts without us. If the service receives secrets, that works only once you also set up the encryption of that cache; its page shows how.
 
 ### Backups and recovery
 
