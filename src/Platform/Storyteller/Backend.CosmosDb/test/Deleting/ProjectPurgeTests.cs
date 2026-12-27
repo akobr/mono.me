@@ -126,6 +126,49 @@ public class ProjectPurgeTests(Startup startup)
         (await create.Should().ThrowAsync<ConflictException>()).Which.ErrorCode.Should().Be(ErrorCodes.AccessPointExists);
     }
 
+    // Legacy projects named like a partition kind: "web.kv" and "web.rst" next to "web" share prefixes with its key/value
+    // pairs ("web.kv.default") and its responsibilities ("web.rst.crm"), and even whole partitions ("web.kv.meta" holds the
+    // pairs of the view "meta" of "web" and the views of "web.kv"). Whichever is purged takes its own items only.
+    [Theory]
+    [InlineData("web")]
+    [InlineData("web.kv")]
+    [InlineData("web.rst")]
+    public async Task Purge_AmongLegacyProjectsNamedLikeAPartition_RemovesTheItemsOfItsProjectOnly(string purged)
+    {
+        var (ownerId, organization, _) = await CreateOrganizationAsync("web");
+        await CreateLegacyProjectAsync(organization, "web.kv", ownerId);
+        await CreateLegacyProjectAsync(organization, "web.rst", ownerId);
+        var itemsOf = new Dictionary<string, List<StoredItem>>(StringComparer.Ordinal);
+
+        foreach (var project in new[] { "web", "web.kv", "web.rst" })
+        {
+            var before = await ListItemsAsync(organization);
+            await SeedProjectAsync(organization, project, ownerId);
+
+            if (project == "web")
+            {
+                await SeedAsync(organization, "web.kv.meta", "kv.k1", ("ViewName", "meta"), ("ProjectName", "web"));
+                await SeedAsync(organization, "web.kv.federation", "kv.k1", ("ViewName", "federation"), ("ProjectName", "web"));
+                await SeedAsync(organization, "web.rst.meta", "default.rst.meta", ("ViewName", "default"), ("ProjectName", "web"));
+            }
+
+            itemsOf[project] = (await ListItemsAsync(organization)).Except(before).Where(item => !item.IsAccessAudit).ToList();
+        }
+
+        itemsOf.Values.Should().OnlyContain(items => items.Count >= 25);
+        var deletion = await CreateDeletions().DeleteAccessPointAsync($"{organization}.{purged}", AccessCaller.Account(ownerId), Cancellation);
+        PassTheWindow();
+
+        (await RunAsync(CreateWorker(), [deletion.DeletionId])).Should().Be(1);
+
+        var job = await ReadJobAsync(deletion.DeletionId);
+        job.Status.Should().Be(DeletionStatus.Purged, job.LastError);
+        job.Report.Machines.Should().Be(2);
+        job.Report.Credentials.Should().Be(3);
+        (await ListItemsAsync(organization)).Where(item => !item.IsAccessAudit).Should().BeEquivalentTo(
+            itemsOf.Where(entry => entry.Key != purged).SelectMany(entry => entry.Value));
+    }
+
     [Fact]
     public async Task PurgeRequest_PurgesOnceTheSettlingTimeHasPassed_AsTheOwnersPurgeAtOnce()
     {

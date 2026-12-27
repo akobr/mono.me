@@ -10,9 +10,12 @@ using Microsoft.Azure.Cosmos;
 namespace _42.Platform.Storyteller.Deleting;
 
 // Projects of an organization whose names start with "{project}." (legacy dotted names, such as "web.v2" next to "web"):
-// their partitions start with the project's prefix "{project}." too, so a query of the project's partitions by that
-// prefix leaves them out. The purge, the preview, the lookup of a view and the discovery of views share this filter, so
-// what is counted or found of a project is what its purge removes.
+// their partitions start with the project's prefix "{project}." too, so a query by that prefix needs the owner of each
+// item. The partition alone does not tell it: "web.kv.default" holds the key/value pairs of "web", also next to a project
+// "web.kv", whose own prefix it has. The items of annotations, configurations, schemas, templates, key/values, usage and
+// transfers name their project; the others (registrations and seed records of views, machines, shared certificates and
+// issuers) don't, and belong to the project unless their partition is a sibling's. The purge, the preview, the lookup of a
+// view and the discovery of views share this filter, so what is counted or found of a project is what its purge removes.
 internal static class DottedSiblings
 {
     // The names of the sibling projects, by their points in core "access" (stubs too, as the purge's). The pacer, when
@@ -63,21 +66,25 @@ internal static class DottedSiblings
             .ToList();
     }
 
-    // " AND NOT STARTSWITH(c.PartitionKey, @siblingN)" for each sibling; Parameters (or Apply) binds them.
+    // The condition (with its " AND ") of the project's own items among those of its prefix "{project}."; Parameters (or
+    // Apply) binds the project and the siblings.
     public static string Conditions(int count)
     {
-        return string.Concat(Enumerable.Range(0, count).Select(index => $" AND NOT STARTSWITH(c.PartitionKey, @sibling{index})"));
+        var siblings = string.Concat(Enumerable.Range(0, count).Select(index => $" AND NOT STARTSWITH(c.PartitionKey, @sibling{index})"));
+        return $" AND (c.ProjectName = @ownerProject OR (NOT IS_DEFINED(c.ProjectName){siblings}))";
     }
 
     // @siblingN is the prefix of the sibling's partitions, "{sibling}.".
-    public static IEnumerable<(string Name, object? Value)> Parameters(IReadOnlyList<string> siblings)
+    public static IEnumerable<(string Name, object? Value)> Parameters(string project, IReadOnlyList<string> siblings)
     {
-        return siblings.Select((sibling, index) => ($"@sibling{index}", (object?)$"{sibling}."));
+        return siblings
+            .Select((sibling, index) => ($"@sibling{index}", (object?)$"{sibling}."))
+            .Prepend(("@ownerProject", project));
     }
 
-    public static QueryDefinition Apply(QueryDefinition query, IReadOnlyList<string> siblings)
+    public static QueryDefinition Apply(QueryDefinition query, string project, IReadOnlyList<string> siblings)
     {
-        foreach (var (name, value) in Parameters(siblings))
+        foreach (var (name, value) in Parameters(project, siblings))
         {
             query = query.WithParameter(name, value);
         }

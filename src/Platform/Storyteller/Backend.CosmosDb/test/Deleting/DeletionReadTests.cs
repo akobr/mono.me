@@ -276,6 +276,34 @@ public class DeletionReadTests(Startup startup)
         discovered.Select(entry => entry.Name).Should().BeEquivalentTo(new[] { "default", "first" });
     }
 
+    // A legacy project "web.rst", whose prefix the responsibilities of "web" have ("web.rst.billing"): each of the two sees
+    // its own data in the preview, the lookup of a view and the discovery, whichever name is the longer one.
+    [Theory]
+    [InlineData("web", "first", "beta")]
+    [InlineData("web.rst", "beta", "first")]
+    public async Task Preview_ViewLookupAndDiscovery_NextToALegacyProjectNamedLikeAPartition_CountTheirOwnData(string project, string view, string viewOfTheOther)
+    {
+        var (ownerId, organization, _) = await CreateOrganizationAsync("web");
+        await Core.UpsertItemAsync(
+            new AccessPointEntity { Key = $"{organization}.web.rst", AccessMap = new() { [ownerId] = AccountRole.Owner } },
+            new Microsoft.Azure.Cosmos.PartitionKey(AccessPointEntity.Partition),
+            cancellationToken: TestContext.Current.CancellationToken);
+        await CreateResponsibilityAsync(organization, "web", "first");
+        await CreateResponsibilityAsync(organization, "web.rst", "beta");
+        var service = CreateService();
+
+        var preview = await service.PreviewAccessPointAsync($"{organization}.{project}", TestContext.Current.CancellationToken);
+        var previewOfView = await service.PreviewViewAsync(organization, project, view, TestContext.Current.CancellationToken);
+        var previewOfTheOthersView = () => service.PreviewViewAsync(organization, project, viewOfTheOther, TestContext.Current.CancellationToken);
+        var discovered = await Views.GetViewsAsync(organization, project, discover: true);
+
+        preview.Annotations.Should().Be(1);
+        preview.Views.Should().Be(2);
+        previewOfView.Annotations.Should().Be(1);
+        await previewOfTheOthersView.Should().ThrowAsync<NotFoundException>();
+        discovered.Select(entry => entry.Name).Should().BeEquivalentTo(new[] { "default", view });
+    }
+
     // An organization's name never holds a dot: "a.b" with "c" would read the points of "a" with "b.c" and share their
     // copy in the cache, so a dotted organization reads as missing and is never cached.
     [Fact]

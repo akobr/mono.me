@@ -80,4 +80,34 @@ public class ViewPurgeTests(Startup startup)
         (await Views.GetViewsAsync(organization, "web", discover: true)).Select(view => view.Name).Should().NotContain(Staging);
         await Views.CreateViewAsync(organization, "web", new ViewCreate { Name = Staging }, AuditActor.Account(ownerId));
     }
+
+    // Next to the legacy projects "web.kv" and "web.rst", whose prefixes the view's own partitions have: a view named
+    // "meta" shares its key/value partition "web.kv.meta" with the views and seed records of "web.kv".
+    [Theory]
+    [InlineData(Staging)]
+    [InlineData("meta")]
+    public async Task Purge_NextToLegacyProjectsNamedLikeAPartition_RemovesTheViewOfItsProjectOnly(string view)
+    {
+        var (ownerId, organization, _) = await CreateOrganizationAsync("web");
+        await CreateLegacyProjectAsync(organization, "web.kv", ownerId);
+        await CreateLegacyProjectAsync(organization, "web.rst", ownerId);
+        await SeedProjectAsync(organization, "web.kv", ownerId);
+        await SeedProjectAsync(organization, "web.rst", ownerId);
+        await SeedAsync(organization, "web.rst.crm", $"{view}.rst.crm", ("ViewName", view), ("ProjectName", "web"), ("AnnotationType", "Responsibility"));
+        await SeedAsync(organization, $"web.kv.{view}", "kv.k1", ("ViewName", view), ("ProjectName", "web"));
+        await SeedAsync(organization, "web.rst.crm", "default.rst.crm", ("ViewName", "default"), ("ProjectName", "web"), ("AnnotationType", "Responsibility"));
+        var before = await ListItemsAsync(organization);
+
+        var deletion = await CreateDeletions().DeleteViewAsync(organization, "web", view, AccessCaller.Account(ownerId), Cancellation);
+        PassTheWindow();
+        (await RunAsync(CreateWorker(), [deletion.DeletionId])).Should().Be(1);
+
+        var job = await ReadJobAsync(deletion.DeletionId);
+        job.Status.Should().Be(DeletionStatus.Purged, job.LastError);
+        before.Except(await ListItemsAsync(organization)).Select(item => (item.PartitionKey, item.Id)).Should().BeEquivalentTo(new[]
+        {
+            ("web.rst.crm", $"{view}.rst.crm"),
+            ($"web.kv.{view}", "kv.k1"),
+        });
+    }
 }

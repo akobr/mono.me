@@ -223,6 +223,7 @@ public class CosmosViewService : IViewService
             new QueryDefinition(
                 $"SELECT DISTINCT VALUE c.ViewName FROM c WHERE c.Organization = {OrganizationContainer.OrganizationParameter} "
                 + $"AND STARTSWITH(c.PartitionKey, @prefix) AND IS_DEFINED(c.ViewName){DottedSiblings.Conditions(siblings.Count)}"),
+            project,
             siblings)
             .WithParameter("@prefix", $"{project}."));
         using var iterator = repository.Container.GetItemQueryIterator<string>(query, requestOptions: repository.QueryOptions());

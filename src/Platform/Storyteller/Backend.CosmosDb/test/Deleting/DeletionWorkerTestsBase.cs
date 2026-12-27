@@ -122,32 +122,42 @@ public abstract class DeletionWorkerTestsBase(Startup startup)
         Time.Advance(TimeSpan.FromDays(15));
     }
 
+    // A legacy project with a dot in its name (new names have none), such as "web.kv" next to "web".
+    protected async Task CreateLegacyProjectAsync(string organization, string project, string ownerId)
+    {
+        await Core.UpsertItemAsync(
+            new AccessPointEntity { Key = $"{organization}.{project}", AccessMap = new() { [ownerId] = AccountRole.Owner } },
+            new PartitionKey(AccessPointEntity.Partition),
+            cancellationToken: Cancellation);
+    }
+
     // A project's data in every partition kind, in the views default and staging (registered) and a view named "aca",
     // whose ids start like access audit records; with two machines (one of an API key, one of client credentials), a
-    // machine certificate, a shared certificate, a federated issuer and an access audit record of the federation.
+    // machine certificate, a shared certificate, a federated issuer and an access audit record of the federation. Items
+    // name their project as the stored ones do: all but those of meta, access and federation.
     protected async Task SeedProjectAsync(string organization, string project, string ownerId, IContainerRepositoryProvider? storage = null)
     {
         await Views.CreateViewAsync(organization, project, new ViewCreate { Name = Staging }, AuditActor.Account(ownerId));
 
-        await SeedAsync(organization, $"{project}.rst.crm", "default.rst.crm", ("ViewName", "default"), ("AnnotationType", "Responsibility"));
-        await SeedAsync(organization, $"{project}.rst.crm", "staging.rst.crm", ("ViewName", Staging), ("AnnotationType", "Responsibility"));
-        await SeedAsync(organization, $"{project}.rst.crm", "aca.rst.crm", ("ViewName", "aca"), ("AnnotationType", "Responsibility"));
-        await SeedAsync(organization, $"{project}.sbt.web", "default.sbt.web", ("ViewName", "default"));
-        await SeedAsync(organization, $"{project}.template", "default.gen.rst", ("ViewName", "default"));
-        await SeedAsync(organization, $"{project}.template", "staging.gen.rst", ("ViewName", Staging));
-        await SeedAsync(organization, $"{project}.schema", "default.cfs.t.rst", ("ViewName", "default"));
+        await SeedAsync(organization, $"{project}.rst.crm", "default.rst.crm", ("ViewName", "default"), ("AnnotationType", "Responsibility"), ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.rst.crm", "staging.rst.crm", ("ViewName", Staging), ("AnnotationType", "Responsibility"), ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.rst.crm", "aca.rst.crm", ("ViewName", "aca"), ("AnnotationType", "Responsibility"), ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.sbt.web", "default.sbt.web", ("ViewName", "default"), ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.template", "default.gen.rst", ("ViewName", "default"), ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.template", "staging.gen.rst", ("ViewName", Staging), ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.schema", "default.cfs.t.rst", ("ViewName", "default"), ("ProjectName", project));
         await SeedAsync(organization, $"{project}.meta", "seed.staging.core", ("View", Staging), ("Set", "core"));
         await SeedAsync(organization, $"{project}.meta", "seed.default.core", ("View", "default"), ("Set", "core"));
         await SeedAsync(organization, $"{project}.kv.default", "kv.k1", ("ViewName", "default"), ("ProjectName", project));
         await SeedAsync(organization, $"{project}.kv.default", "kvv.k1.1", ("ViewName", "default"), ("ProjectName", project));
         await SeedAsync(organization, $"{project}.kv.staging", "kv.k1", ("ViewName", Staging), ("ProjectName", project));
         await SeedAsync(organization, $"{project}.kv.staging", "kvv.k1.1", ("ViewName", Staging), ("ProjectName", project));
-        await SeedAsync(organization, $"{project}.audit", "kva.1", ("View", "default"));
-        await SeedAsync(organization, $"{project}.audit", "kva.2", ("View", Staging));
-        await SeedAsync(organization, $"{project}.audit", "kva.3");
-        await SeedAsync(organization, $"{project}.usage", "kvu.2026-12-01");
-        await SeedAsync(organization, $"{project}.transfer", "staging.exp.1", ("ViewName", Staging));
-        await SeedAsync(organization, $"{project}.transfer", "default.exp.2", ("ViewName", "default"));
+        await SeedAsync(organization, $"{project}.audit", "kva.1", ("View", "default"), ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.audit", "kva.2", ("View", Staging), ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.audit", "kva.3", ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.usage", "kvu.2026-12-01", ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.transfer", "staging.exp.1", ("ViewName", Staging), ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.transfer", "default.exp.2", ("ViewName", "default"), ("ProjectName", project));
         await SeedAsync(organization, $"{project}.access", "mcert.ABCDEF");
         await SeedAsync(organization, $"{project}.access", "scr.abcdef");
         await SeedAsync(organization, $"{project}.federation", "issuer-1", ("Issuer", "https://issuer.example"));
@@ -370,18 +380,26 @@ public abstract class DeletionWorkerTestsBase(Startup startup)
     {
         public ConcurrentQueue<string> Calls { get; } = new();
 
-        public Task<MachineAccess> CreateMachineAccessAsync(MachineAccessCreate model)
+        // What happens while the provider creates a registration: it exists, and the caller has no answer yet.
+        public Func<Task>? DuringCreate { get; set; }
+
+        public async Task<MachineAccess> CreateMachineAccessAsync(MachineAccessCreate model)
         {
             var suffix = Guid.NewGuid().ToString("N");
             Calls.Enqueue($"create:conn_app_{suffix}");
 
-            return Task.FromResult(new MachineAccess
+            if (DuringCreate is { } duringCreate)
+            {
+                await duringCreate();
+            }
+
+            return new MachineAccess
             {
                 Id = $"client_{suffix}",
                 ObjectId = $"conn_app_{suffix}",
                 AccessKey = $"secret-{suffix}",
                 Scopes = model.Scopes ?? [],
-            });
+            };
         }
 
         public Task<string?> ResetMachineAccessAsync(string objectId, string organization, string project) => throw new NotSupportedException();
@@ -398,10 +416,13 @@ public abstract class DeletionWorkerTestsBase(Startup startup)
     {
         public ConcurrentQueue<(KeyValueScope Scope, KeyValuePolicy? Policy)> Calls { get; } = new();
 
+        // The refusal of the vault, until it is taken away.
+        public Exception? Failure { get; set; }
+
         public Task<int> DeleteProjectKeysAsync(KeyValueScope scope, KeyValuePolicy? policy, CancellationToken cancellationToken = default)
         {
             Calls.Enqueue((scope, policy));
-            return Task.FromResult(1);
+            return Failure is { } failure ? Task.FromException<int>(failure) : Task.FromResult(1);
         }
     }
 
