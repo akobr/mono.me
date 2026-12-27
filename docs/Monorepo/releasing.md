@@ -7,8 +7,10 @@
 A version can be updated anytime. For example, if you want to work on a beta version `0.9-beta`, set it by the CLI tool:
 
 ```bash
-mrepo update version
+mrepo update version 0.9-beta
 ```
+
+Without a version, the tool offers the next one by the git history.
 
 ### 1b. Coding and testing
 
