@@ -68,7 +68,7 @@ As planned. The silo and the web client ran on the local machine with Azurite an
 
 The fixture of the integration tests no longer creates the table. `ClusterTests` runs a silo with message events and two crumbs, and starts a run again with the example of the documentation.
 
-**The rules were broken one at a time, to see a test fail.** 28 such changes were made in the code of the journal, for example no merge at the end, no second guard, no cancelled upload, no check for lost parts. Two of them only made the tests hang, and two were not noticed. The tests were changed, and now each of the 28 fails a test within seconds.
+**The rules were broken one at a time, to see a test fail.** 29 such changes were made in the code of the journal, for example no merge at the end, no second guard, no cancelled upload, no check for lost parts. Two of them only made the tests hang, and two were not noticed. The tests were changed, and now each of the 29 fails a test within seconds.
 
 ### 10. Documentation
 
@@ -101,6 +101,19 @@ What was wrong and is fixed, besides the documentation and missing tests:
 - A dictionary with local times as keys is refused on a host in another time zone.
 - The path of a blob is in the row also without the full store mode.
 - The log has only a timeout when the SDK was repeating a failed request.
+
+### Review of PR #294 by CodeRabbit
+
+Each finding was checked against the code first.
+
+| Finding | Verdict |
+|---|---|
+| The zero of a struct with a constructor of its own was taken from this constructor, so a real zero was still left out | **Right, fixed**, with a test |
+| A container that already exists can have public access, and the journal does not change that | **Right, documented** |
+| A host with only the reader needs a `BlobServiceClient` to read inputs and outputs | **Right, documented.** Before, only the XML comment said it |
+| An input with a property that never returns costs the record, although the text said that nothing does | **Right, documented.** The plan accepts it: nothing limits the time of the serializer |
+| `crumbs.md` says that inputs and outputs are stored completely, but a few types cannot be | **Right, the text is changed** |
+| A list that the setter of its own type sorts is read in the new order, without an error | True and accepted. Such a type can never hold the other order, so nobody could start the crumb with it. The documentation says so |
 
 ## Not checked
 
