@@ -8,10 +8,13 @@ namespace _42.Platform.Storyteller.Api.V1;
 // The authorization rules shared by the key/value endpoints (spec section 24).
 internal static class KeyValueAuthorization
 {
+    // What a machine is told that calls an Administrator operation; the functions name it in [UserOnly] too.
+    public const string AdministratorNeeded = "Only a user with the Administrator role may call this operation; machines cannot.";
+
     // Administrators only, and never a machine: the policy, purges, permanent deletes, the audit trail and usage.
     public static async Task CheckAdministratorAsync(HttpRequestData request, IAccessService access, string organization, string project)
     {
-        request.EnsureUser("Only a user with the Administrator role may call this operation; machines cannot.");
+        request.EnsureUser(AdministratorNeeded);
         await request.CheckUserAccessToProjectAsync(access, organization, project, AccountRole.Administrator);
     }
 

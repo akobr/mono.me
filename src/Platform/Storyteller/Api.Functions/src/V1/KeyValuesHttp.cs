@@ -43,6 +43,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(GetKeyValues))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.GetKeyValues, Definitions.Tags.KeyValues, Description = "The pairs of the view, ordered by key, up to 1000 per page. Values of public pairs only with includeValues; secret values are never listed.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -83,6 +84,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(GetKeyValue))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.GetKeyValue, Definitions.Tags.KeyValues, Description = "The current version of a pair. A secret's value only with reveal=true and secret rights. " + Definitions.Descriptions.NoStore)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -146,6 +148,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(SetKeyValue))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.SetKeyValue, Definitions.Tags.KeyValues, Description = "Creates or updates a pair as a new version. Protection is required on create and kept on update when missing. A secret level, or a change to or from a secret level, needs secret rights. The response never carries a secret value.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -196,6 +199,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(DeleteKeyValue))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.DeleteKeyValue, Definitions.Tags.KeyValues, Description = "Soft-deletes a pair (restorable for the deleted retention, 90 days by default), or removes it with every version when permanent=true (Administrator).")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -247,6 +251,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(RestoreKeyValues))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.RestoreKeyValues, Definitions.Tags.KeyValues, Description = "Restores soft-deleted keys (a list of at most 100, or a prefix of at most 1000) to their latest version, without a new version. Secrets need secret rights; each key gets its own outcome.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -286,6 +291,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(PurgeKeyValues))]
+    [UserOnly(KeyValueAuthorization.AdministratorNeeded)]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.PurgeKeyValues, Definitions.Tags.KeyValues, Description = "Removes soft-deleted keys with every version, before their retention ends. Administrator only.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -325,6 +331,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(ProtectKeyValues))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.ProtectKeyValues, Definitions.Tags.KeyValues, Description = "Moves keys between the server-side levels Standard, Hsm and Byok as a new version each; older versions keep their level until they expire. Public and Hyok need a new value from the client (NotAllowed). Needs secret rights.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -374,6 +381,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(GetKeyValueVersions))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.GetKeyValueVersions, Definitions.Tags.KeyValues, Description = "Every stored version of a key, oldest first, with its level, author, creation time and expiry.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -403,6 +411,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(GetKeyValueVersion))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.GetKeyValueVersion, Definitions.Tags.KeyValues, Description = "One version of a key. A secret's value only with reveal=true and secret rights. " + Definitions.Descriptions.NoStore)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -460,6 +469,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(GetKeyValueVersionDiff))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.GetKeyValueVersionDiff, Definitions.Tags.KeyValues, Description = "The text diff between a version and the one before it (version 0 is the empty text). Secret versions need secret rights; client-encrypted values cannot be compared (400 NotSupportedForProtection).")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -490,6 +500,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(GetKeyValueVersionDiffCustom))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.GetKeyValueVersionDiffCustom, Definitions.Tags.KeyValues, Description = "The text diff between two versions of a key.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -522,6 +533,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(ExportKeyValues))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.ExportKeyValues, Definitions.Tags.KeyValues, Description = "The pairs of the view as a 2s.key-values.v1 document. Secret values only with IncludeSecrets and secret rights; otherwise secrets are listed without a value. A POST, so that nothing secret travels in a URL. " + Definitions.Descriptions.NoStore)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -568,6 +580,7 @@ public class KeyValuesHttp
     }
 
     [Function(nameof(ImportKeyValues))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.ImportKeyValues, Definitions.Tags.KeyValues, Description = "Writes a 2s.key-values.v1 document: Merge (default) writes the listed keys, Replace also soft-deletes the other active keys (under keyPrefix, when given). Items with a secret need secret rights; a secret item without a value leaves the stored secret unchanged. dryRun reports the actions without writing.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

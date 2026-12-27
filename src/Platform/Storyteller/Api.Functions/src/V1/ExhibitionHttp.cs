@@ -72,6 +72,7 @@ public class ExhibitionHttp
     private AgreementsOptions Agreements => _agreementsOptions?.CurrentValue ?? new AgreementsOptions();
 
     [Function(nameof(GetExhibition))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetExhibition, Definitions.Tags.Access, Description = "The exhibition: the demo project of the deployment, which the caller may join as a Reader. Its view is default. Works before the account exists.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -93,6 +94,7 @@ public class ExhibitionHttp
     }
 
     [Function(nameof(JoinExhibition))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.JoinExhibition, Definitions.Tags.Access, Description = "Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed, whether the account signs up as a business or as a private person, and that the person is at least 18; it counts only when the join creates the account, which accepts them.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

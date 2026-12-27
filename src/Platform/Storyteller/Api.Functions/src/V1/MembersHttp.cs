@@ -28,6 +28,7 @@ public class MembersHttp
     }
 
     [Function(nameof(GetMembers))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetMembers, Definitions.Tags.Access, Description = "Members of the organization or project, with their names. Needs Administrator.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -48,6 +49,7 @@ public class MembersHttp
     }
 
     [Function(nameof(SetMemberRole))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.SetMemberRole, Definitions.Tags.Access, Description = "Sets the exact role of a member, up or down. Needs Administrator; Owner to set or change Owner.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -90,6 +92,7 @@ public class MembersHttp
     }
 
     [Function(nameof(RemoveMember))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.RemoveMember, Definitions.Tags.Access, Description = "Removes a member. Needs Administrator (Owner to remove an Owner); any member may remove themselves.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

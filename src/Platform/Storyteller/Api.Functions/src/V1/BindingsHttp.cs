@@ -27,6 +27,7 @@ public class BindingsHttp
     }
 
     [Function(nameof(GetBindingCatalog))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Bindings.GetBindingCatalog, Definitions.Tags.Configurations, Description = "The binding functions and sources registered on the server, with descriptions and examples. Values are never resolved.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

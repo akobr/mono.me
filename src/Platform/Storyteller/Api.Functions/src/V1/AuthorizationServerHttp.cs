@@ -2,6 +2,7 @@ using System.Net;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
 using _42.Platform.Storyteller.Api.Models;
+using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1.Models;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
@@ -41,6 +42,7 @@ public class AuthorizationServerHttp
     }
 
     [Function(nameof(GetAuthorizationServerMetadata))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Access.GetAuthorizationServerMetadata, Definitions.Tags.Access, Description = "Anonymous. RFC 8414 metadata of the Storyteller issuer (MachineAuth:Federation:Issuer): the token endpoint of the user token exchange, how actors authenticate there, and the JWKS of the signing keys. URLs start with MachineAuth:Federation:PublicBaseUrl, else with the request's scheme and host.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(AuthorizationServerMetadata), Description = "The metadata (Cache-Control: public, max-age=300 with MachineAuth:Federation:PublicBaseUrl; no-store without it, because its URLs then come from the request's host).")]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
@@ -71,6 +73,7 @@ public class AuthorizationServerHttp
     }
 
     [Function(nameof(GetJsonWebKeySet))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Access.GetJsonWebKeySet, Definitions.Tags.Access, Description = "Anonymous. The RFC 7517 JWK Set of the public keys Storyteller tokens are signed with: the keys the API accepts, today the one stored key. Empty while no key is stored.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(PublicJsonWebKeySet), Description = "The public keys (Cache-Control: public, max-age=300; no-cache while there is none).")]
     [OpenApiResponseWithoutBody(HttpStatusCode.ServiceUnavailable, Description = "The signing key could not be read right now; Retry-After says when to try again.")]

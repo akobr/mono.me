@@ -325,13 +325,14 @@ public static class HttpRequestDataExtensions
     }
 
     // The guard of a route for users only: a machine is refused in every build (403, whatever its credentials carry),
-    // with the route's own message when it has one. Then the token must act for a user (User.Impersonation, 401),
-    // which Debug builds (DEV_AUTH) skip.
-    public static void EnsureUser(this HttpRequestData @this, string? machineMessage = null)
+    // with the route's own message when it has one. Of a function marked [UserOnly] MachineAllowListMiddleware refuses it
+    // before, so this is the second line; of a mode of a function that machines may call it is the only one. Then the
+    // token must act for a user (User.Impersonation, 401), which Debug builds (DEV_AUTH) skip.
+    public static void EnsureUser(this HttpRequestData @this, string machineMessage = UserOnlyAttribute.DefaultMachineMessage)
     {
         if (@this.IsApplicationIdentity())
         {
-            throw new AccessDeniedException(machineMessage ?? "Only users may call this operation; machines cannot.");
+            throw new AccessDeniedException(machineMessage);
         }
 
 #if !DEV_AUTH

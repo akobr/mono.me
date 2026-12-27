@@ -18,6 +18,7 @@ namespace _42.Platform.Storyteller.Api.V1;
 public partial class ConfigurationSchemaHttp
 {
     [Function(nameof(RestoreSchemaVersion))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.RestoreSchemaVersion, Definitions.Tags.Schemas, Description = "Stores the content of a version of the type schema as its new version, also after the schema was deleted. The version must be a usable schema, and the stored configurations of the type in the view must comply with it unless force is true. The new version records RestoredFrom.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -54,6 +55,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(RestoreAnnotationSchemaVersion))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.RestoreAnnotationSchemaVersion, Definitions.Tags.Schemas, Description = "Stores the content of a version of the annotation's schema as its new version, also after the schema was deleted. The version must be a usable schema, and the annotation's stored configuration must comply with it unless force is true. The new version records RestoredFrom. A deleted annotation answers 409 (restore it first), a missing or purged one 404.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -90,6 +92,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(RestoreDescendantTypeSchemaVersion))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.RestoreDescendantTypeSchemaVersion, Definitions.Tags.Schemas, Description = "Stores the content of a version of the descendant-type schema as its new version, also after the schema was deleted. The type must be able to descend from the key, the version must be a usable schema, and the stored configurations of the type under the key must comply with it unless force is true. The new version records RestoredFrom. A deleted annotation answers 409 (restore it first), a missing or purged one 404.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

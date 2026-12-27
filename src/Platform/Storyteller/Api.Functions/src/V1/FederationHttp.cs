@@ -84,6 +84,7 @@ public class FederationHttp
     }
 
     [Function(nameof(GetFederatedIssuers))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetFederatedIssuers, Definitions.Tags.Access, Description = "The trusted issuers of the project: the OIDC issuers whose tokens its Federated machines exchange for Storyteller tokens. Contributor.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -106,6 +107,7 @@ public class FederationHttp
     }
 
     [Function(nameof(GetFederatedIssuer))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetFederatedIssuer, Definitions.Tags.Access, Description = "A trusted issuer of the project. Contributor.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -134,6 +136,7 @@ public class FederationHttp
     }
 
     [Function(nameof(PutFederatedIssuer))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.SetFederatedIssuer, Definitions.Tags.Access, Description = "Creates or replaces a trusted issuer of the project. The route name wins over the body; the Issuer of an existing trusted issuer cannot change. Administrator.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -225,6 +228,7 @@ public class FederationHttp
     }
 
     [Function(nameof(DeleteFederatedIssuer))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.DeleteFederatedIssuer, Definitions.Tags.Access, Description = "Deletes a trusted issuer even while federation rules reference it: the kill switch. Those rules stop matching within a minute; Storyteller tokens already issued stay valid until they expire. Administrator.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -253,6 +257,7 @@ public class FederationHttp
     }
 
     [Function(nameof(PutMachineFederationRules))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.SetMachineFederationRules, Definitions.Tags.Access, Description = "Replaces the federation rules of a Federated machine; they apply to new token exchanges. Contributor; ContributorWithSecrets for a machine with a Secrets scope, Administrator for one with a management scope.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -330,6 +335,7 @@ public class FederationHttp
     }
 
     [Function(nameof(PostMachineToken))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Access.ExchangeMachineToken, Definitions.Tags.Access, Description = "Anonymous. The RFC 8693 token exchange of Federated machines: client_id names the machine, subject_token is a token of a trusted issuer of the project, and the response is a short-lived Storyteller token for Authorization: Bearer. Send no Authorization header. Every refused subject token gets the same invalid_request description; the reason is only logged.")]
     [OpenApiParameter(Definitions.Parameters.Organization, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Organization)]
     [OpenApiParameter(Definitions.Parameters.Project, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Project)]

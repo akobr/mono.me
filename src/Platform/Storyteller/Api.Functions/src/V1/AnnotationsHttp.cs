@@ -61,6 +61,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(GetAnnotations))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetAnnotations, Definitions.Tags.Annotations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -114,6 +115,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(GetAnnotation))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetAnnotation, Definitions.Tags.Annotations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -193,6 +195,7 @@ public partial class AnnotationsHttp
     };
 
     [Function(nameof(GetDescendants))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetDescendants, Definitions.Tags.Annotations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -312,6 +315,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(SetAnnotation))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.SetAnnotation, Definitions.Tags.Annotations, Description = "Creates the annotation (with its missing ancestors), updates it when it is active, or re-creates it when it is deleted (a deleted ancestor is re-created too). The body replaces the editable content: what it does not hold is cleared (PatchAnnotation changes single members). The body must carry the type-specific members (SubjectKey, ResponsibilityKey, UnitType, ...); the server-owned members (Created, Modified, Deletion, the relation arrays) are ignored. If-Match writes only the version of an earlier read and never re-creates; If-None-Match: * only creates.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -426,6 +430,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(PatchAnnotation))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.PatchAnnotation, Definitions.Tags.Annotations, Description = "Changes members of the annotation, whatever its status, merged on the server against its current state, so a concurrent change of another member is kept. The body is a JSON Merge Patch (RFC 7396, application/merge-patch+json): a member left out keeps its value, null clears it, Values merge name by name (null removes a name), arrays are replaced whole; member names match case-insensitively, the members a write ignores (keys, names, relation arrays, stamps) are ignored. Or a JSON Patch (RFC 6902, application/json-patch+json) over the editable document {IsDisabled, ValidFrom, ExpiresAt, TimeZone, Title, Description, DocumentationLink, Labels, Values, UnitType, UnitDefinition}, in which Labels and Values are always present (add /Labels/- appends a label, add /Values/plan sets a value) and a test operation is a precondition. With application/json, an object is a merge patch and an array a JSON Patch. Labels keep their first occurrence, a unit keeps UnitType and UnitDefinition, and the result is validated as a full write. A patch never creates or re-creates a key; If-Match writes only the version of an earlier read. A client whose model leaves null members out (the generated AnnotationMergePatch of the .NET SDK) can set members but not clear one: a null member is not sent, so it keeps its value. To clear, send the JSON with its nulls (PatchAnnotationVersionedAsync, patchAnnotationVersioned).")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -536,6 +541,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(SetAnnotations))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.SetAnnotations, Definitions.Tags.Annotations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -629,6 +635,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(SetAnnotationsSimple))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.SetAnnotationsSimple, Definitions.Tags.Annotations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -673,6 +680,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(DeleteAnnotation))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.DeleteAnnotation, Definitions.Tags.Annotations, Description = "Deletes the annotation and all its descendants. They can be restored until an Administrator deletes them permanently or the retention runs out; a repeated delete returns the existing deletion.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -717,6 +725,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(GetResponsibilities))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetResponsibilities, Definitions.Tags.Annotations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -772,6 +781,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(GetSubjects))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetSubjects, Definitions.Tags.Annotations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -827,6 +837,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(GetUsages))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetUsages, Definitions.Tags.Annotations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -886,6 +897,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(GetContexts))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetContexts, Definitions.Tags.Annotations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -945,6 +957,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(GetExecutions))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetExecutions, Definitions.Tags.Annotations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -1007,6 +1020,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(GetUnits))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetUnits, Definitions.Tags.Annotations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -1062,6 +1076,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(GetUnitsOfExecution))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetUnitsOfExecution, Definitions.Tags.Annotations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

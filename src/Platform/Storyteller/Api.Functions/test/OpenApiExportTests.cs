@@ -13,6 +13,7 @@ using _42.Platform.Storyteller.Clients;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker.Extensions.OpenApi;
 using Microsoft.Azure.WebJobs.Extensions.OpenApi.Core.Abstractions;
+using Microsoft.Azure.WebJobs.Extensions.OpenApi.Core.Attributes;
 using Microsoft.Azure.WebJobs.Extensions.OpenApi.Core.Configurations;
 using Microsoft.OpenApi;
 
@@ -637,12 +638,16 @@ public class OpenApiExportTests
         }
     }
 
-    // OperationAccess, from which the document filter writes the requirements, and the tables of these tests are two
-    // entries of one fact, so a route added to one and not the other fails here.
+    // The marks of the functions, which decide at runtime who may call one (FunctionCallers) and from which the document
+    // filter writes the requirements, and the tables of these tests are two entries of one fact: a function that is
+    // marked one way and listed the other fails here, so opening one to machines takes two edits. The configuration of
+    // the platform's own clients is the one HTTP function outside the document.
     [Fact]
-    public async Task OperationAccess_MatchesTheTablesOfTheTests()
+    public async Task MarksOfTheFunctions_MatchTheTablesOfTheTests()
     {
-        OperationAccess.UserOnly.ShouldBe(UserOnlyOperations, ignoreOrder: true);
+        OperationsMarked<UserOnlyAttribute>().ShouldBe(UserOnlyOperations, ignoreOrder: true);
+        OperationsMarked<MachineAllowedAttribute>().ShouldBe([.. MachineOperations().Keys, .. AnonymousOperations, $"no operation: {nameof(InternalClientsHttp.GetClientsConfiguration)}"], ignoreOrder: true);
+        OperationAccess.Machines.ShouldBe([.. MachineOperations().Keys, .. AnonymousOperations], ignoreOrder: true);
 
         var json = await RenderAsync();
         using var document = JsonDocument.Parse(json);
@@ -1519,6 +1524,16 @@ public class OpenApiExportTests
     private static List<string> NamedScopes(string description)
     {
         return MachineScopes.ToScopeStrings(MachineScopes.All).Where(scope => description.Contains(scope, StringComparison.Ordinal)).ToList();
+    }
+
+    // The operation ids of the HTTP functions with a mark.
+    private static List<string> OperationsMarked<TMark>()
+        where TMark : Attribute
+    {
+        return ApiFunctions.All
+            .Where(function => function.Value.IsDefined(typeof(TMark), inherit: false))
+            .Select(function => function.Value.GetCustomAttribute<OpenApiOperationAttribute>()?.OperationId ?? $"no operation: {function.Key}")
+            .ToList();
     }
 
     // The operations machines call, by the table of spec 7.5: the 403 each documents and the machine scopes it names,

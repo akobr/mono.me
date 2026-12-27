@@ -34,6 +34,7 @@ public class KeyValuePolicyHttp
     }
 
     [Function(nameof(GetKeyValuePolicy))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.GetKeyValuePolicy, Definitions.Tags.KeyValues, Description = Definitions.Descriptions.GetKeyValuePolicy)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -57,6 +58,7 @@ public class KeyValuePolicyHttp
     }
 
     [Function(nameof(SetKeyValuePolicy))]
+    [UserOnly(KeyValueAuthorization.AdministratorNeeded)]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.SetKeyValuePolicy, Definitions.Tags.KeyValues, Description = Definitions.Descriptions.SetKeyValuePolicy)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -98,6 +100,7 @@ public class KeyValuePolicyHttp
     }
 
     [Function(nameof(GetByokSetup))]
+    [UserOnly(KeyValueAuthorization.AdministratorNeeded)]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.GetByokSetup, Definitions.Tags.KeyValues, Description = "What a customer needs to bring their own key: the platform's application id, the admin-consent URL for the customer's tenant, and the role to grant on the key. Administrator only.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -119,6 +122,7 @@ public class KeyValuePolicyHttp
     }
 
     [Function(nameof(VerifyByok))]
+    [UserOnly(KeyValueAuthorization.AdministratorNeeded)]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.VerifyByok, Definitions.Tags.KeyValues, Description = "Checks the customer key set in the policy: enabled, RSA of at least 2048 bits, wrapKey and unwrapKey allowed, and a wrap/unwrap round trip. Records VerifiedAt and the current key version. Administrator only.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -145,6 +149,7 @@ public class KeyValuePolicyHttp
     }
 
     [Function(nameof(RotateKeyValueKey))]
+    [UserOnly(KeyValueAuthorization.AdministratorNeeded)]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.RotateKeyValueKey, Definitions.Tags.KeyValues, Description = "Rotates the project's Standard or Hsm key-encryption key now and starts the re-wrap of the stored envelopes; the progress is in the policy's Rewrap. The customer rotates a Byok key in their own vault. Administrator only.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -184,6 +189,7 @@ public class KeyValuePolicyHttp
     }
 
     [Function(nameof(GetRecipients))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.GetRecipients, Definitions.Tags.KeyValues, Description = "The recipients of client-encrypted (Hyok) values: ids and RSA public keys the clients encrypt for.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -206,6 +212,7 @@ public class KeyValuePolicyHttp
     }
 
     [Function(nameof(AddRecipient))]
+    [UserOnly(KeyValueAuthorization.AdministratorNeeded)]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.AddRecipient, Definitions.Tags.KeyValues, Description = "Registers a recipient: a name and an RSA public key of at least 3072 bits as PEM or JWK; the id (the JWE kid) is generated when missing. At most 20 per project. Existing values are not re-encrypted for it. Administrator only.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -246,6 +253,7 @@ public class KeyValuePolicyHttp
     }
 
     [Function(nameof(UpdateRecipient))]
+    [UserOnly(KeyValueAuthorization.AdministratorNeeded)]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.UpdateRecipient, Definitions.Tags.KeyValues, Description = "Renames, enables or disables a recipient. The last enabled recipient cannot be disabled while Hyok is allowed. Administrator only.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -289,6 +297,7 @@ public class KeyValuePolicyHttp
     }
 
     [Function(nameof(RemoveRecipient))]
+    [UserOnly(KeyValueAuthorization.AdministratorNeeded)]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.RemoveRecipient, Definitions.Tags.KeyValues, Description = "Removes a recipient. Values already encrypted for it stay readable by the holder of its private key until they are encrypted again. Administrator only.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

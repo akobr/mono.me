@@ -2,6 +2,7 @@ using System.Net;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
 using _42.Platform.Storyteller.Api.Models;
+using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1.Models;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
@@ -52,6 +53,7 @@ public class TokenExchangeHttp
     }
 
     [Function(nameof(PostUserToken))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Access.ExchangeUserToken, Definitions.Tags.Access, Description = "Anonymous. The RFC 8693 exchange of user tokens by actors (Auth:TokenExchange:Actors), such as the MCP server: subject_token is the person's token for the actor, client_id names the actor, and actor_token, client_assertion or (Development only) client_secret proves it. The response is a short-lived Storyteller user token for Authorization: Bearer that names the person and the actor (act), with the actor's restrictions. The exchange never creates accounts. Send no Authorization header. Each refusal has one fixed error_description; the reason is only logged.")]
     [OpenApiRequestBody(Definitions.ContentTypes.FormUrlEncoded, typeof(UserTokenRequest), Required = true, Description = "The token request form, at most 64 KiB. audience and resource may repeat; every other parameter appears once, and an empty value counts as absent.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(UserTokenResponse), Description = "The Storyteller user token and the actor's restrictions (Cache-Control: no-store).")]

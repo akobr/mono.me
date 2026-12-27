@@ -42,6 +42,7 @@ public class CertificatesHttp
     // No [OpenApiSecurity]: an attribute cannot write {mtls, apiKey}, so MachineSecurityRequirementDocumentFilter writes
     // both requirements of the renewal (OperationAccess.CertificateRenewal).
     [Function(nameof(PostRenewCertificate))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Access.RenewMachineCertificate, Definitions.Tags.Access)]
     [OpenApiParameter(Definitions.Parameters.Organization, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Organization)]
     [OpenApiParameter(Definitions.Parameters.Project, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Project)]
@@ -138,6 +139,7 @@ public class CertificatesHttp
     }
 
     [Function(nameof(GetSharedCertificates))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetSharedCertificates, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiParameter(Definitions.Parameters.Organization, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Organization)]
@@ -163,6 +165,7 @@ public class CertificatesHttp
     }
 
     [Function(nameof(PostSharedCertificate))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.IssueSharedCertificate, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiParameter(Definitions.Parameters.Organization, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Organization)]
@@ -228,6 +231,7 @@ public class CertificatesHttp
     }
 
     [Function(nameof(DeleteSharedCertificate))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.RevokeSharedCertificate, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiParameter(Definitions.Parameters.Organization, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Organization)]

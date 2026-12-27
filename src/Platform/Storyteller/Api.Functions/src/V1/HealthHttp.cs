@@ -23,6 +23,7 @@ public class HealthHttp
 
     // Anonymous and without a guard: it reads nothing of a tenant. Never cached, as a cached answer would hide a deployment.
     [Function(nameof(GetBuild))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Health.GetBuild, Definitions.Tags.Health, Description = "Anonymous. The build of the running API: its commit, when its package was built, and its Sentry release while errors are reported to Sentry. Never cached (Cache-Control: no-store).")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(BuildInfo), Description = "The build: Commit (40 lower-case hex characters), BuiltAt (from the package's build.json, absent without it) and Release (absent while errors are not reported to Sentry).")]
     [OpenApiResponseWithoutBody(HttpStatusCode.NotFound, Description = "The build is not known.")]

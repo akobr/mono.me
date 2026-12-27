@@ -25,6 +25,10 @@ namespace _42.Platform.Storyteller.Api.V1;
 
 public class AccessHttp
 {
+    // What a machine is told, by [UserOnly] and by the handler.
+    private const string DescribingAProjectNeedsUser = "Describing a project needs a user with the Administrator role.";
+    private const string ListingProjectsNeedsUser = "Listing projects needs a user.";
+
     private readonly IAccessService _accessService;
     private readonly ICertificateAuthorityProvider? _caProvider;
     private readonly IMachineAuthenticationPolicyStore? _policyStore;
@@ -70,6 +74,7 @@ public class AccessHttp
     private AgreementsOptions Agreements => _agreementsOptions?.CurrentValue ?? new AgreementsOptions();
 
     [Function(nameof(GetAccount))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetAccount, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -101,6 +106,7 @@ public class AccessHttp
     }
 
     [Function(nameof(PostAccount))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.CreateAccount, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -179,6 +185,7 @@ public class AccessHttp
     }
 
     [Function(nameof(GetAccessPoints))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetAccessPoints, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -198,6 +205,7 @@ public class AccessHttp
     }
 
     [Function(nameof(GetAccessPoint))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetAccessPoint, Definitions.Tags.Access, Description = "An organization or a project, with its members and policies, and for a project its description and settings (the defaults, Version 0, when none were set). Needs a user with the Administrator role.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -219,6 +227,7 @@ public class AccessHttp
     }
 
     [Function(nameof(PostAccessPoints))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.CreateAccessPoint, Definitions.Tags.Access, Description = "Creates a project, and its organization when it is new; the caller owns both. A new organization is Personal or Commercial (OrganizationType): without a type, a private person gets a personal one and everybody else a commercial one. An account has one personal organization.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -255,6 +264,7 @@ public class AccessHttp
     }
 
     [Function(nameof(PutAccessPoint))]
+    [UserOnly(DescribingAProjectNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Access.UpdateAccessPoint, Definitions.Tags.Access, Description = "Sets the description of a project, trimmed; a blank one clears it. Needs a user with the Administrator role.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -272,7 +282,7 @@ public class AccessHttp
         HttpRequestData request,
         string key)
     {
-        request.EnsureUser("Describing a project needs a user with the Administrator role.");
+        request.EnsureUser(DescribingAProjectNeedsUser);
         var pointKey = key.Trim().ToLowerInvariant();
         await request.CheckUserAccessToAsync(_accessService, pointKey, AccountRole.Administrator);
 
@@ -295,6 +305,7 @@ public class AccessHttp
     }
 
     [Function(nameof(GetProjects))]
+    [UserOnly(ListingProjectsNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Access.GetProjects, Definitions.Tags.Access, Description = "Every project where the caller has a role, with the role, the description and the settings (the defaults, Version 0, when none were set), ordered by key. The members and the policies of a project are not included.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -307,13 +318,14 @@ public class AccessHttp
         [HttpTrigger(AuthorizationLevel.Anonymous, Definitions.Methods.Get, Route = Definitions.Routes.Access.V1.Projects)]
         HttpRequestData request)
     {
-        request.EnsureUser("Listing projects needs a user.");
+        request.EnsureUser(ListingProjectsNeedsUser);
         var accountId = request.GetIdentityUniqueId();
         var projects = await _accessService.GetProjectsAsync(accountId);
         return new OkObjectResult(projects);
     }
 
     [Function(nameof(PostGrantPermission))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GrantUserAccess, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -351,6 +363,7 @@ public class AccessHttp
     }
 
     [Function(nameof(PostRevokePermission))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.RevokeUserAccess, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -387,6 +400,7 @@ public class AccessHttp
     }
 
     [Function(nameof(GetMachines))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetMachineAccesses, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -411,6 +425,7 @@ public class AccessHttp
     }
 
     [Function(nameof(GetMachine))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetMachineAccess, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -443,6 +458,7 @@ public class AccessHttp
     }
 
     [Function(nameof(PostMachines))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.CreateMachineAccess, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -525,6 +541,7 @@ public class AccessHttp
     }
 
     [Function(nameof(PutMachine))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.ResetMachineAccess, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -580,6 +597,7 @@ public class AccessHttp
     }
 
     [Function(nameof(DeleteMachine))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.DeleteMachineAccess, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -618,6 +636,7 @@ public class AccessHttp
     }
 
     [Function(nameof(GetCertificateAuthority))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Access.GetCertificateAuthority, Definitions.Tags.Access)]
     [OpenApiResponseWithBody(HttpStatusCode.OK, "application/x-pem-file", typeof(string), Description = "The CA public certificate in PEM format.")]
     [OpenApiResponseWithBody(HttpStatusCode.NotFound, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The deployment has no certificate authority: it turns client certificates off, or it hasn't issued one yet.")]
@@ -651,6 +670,7 @@ public class AccessHttp
     }
 
     [Function(nameof(GetMachineAuthentication))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetMachineAuthentication, Definitions.Tags.Access, Description = "The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Without a stored policy the deployment defaults apply. Every property is filled, except when the deployment turned off every kind of the project: EnabledCredentialKinds is then empty and CredentialKind is missing.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -681,6 +701,7 @@ public class AccessHttp
     }
 
     [Function(nameof(PutMachineAuthentication))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.SetMachineAuthentication, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
