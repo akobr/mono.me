@@ -73,6 +73,11 @@ public class DataSetProvisionerTests
             .ThrowsAsync(new InvalidInputException("The project name 'x' is not valid.", ErrorCodes.InvalidName));
 
         (await Should.ThrowAsync<DataSetException>(() => Provision())).Message.ShouldBe("The project name 'x' is not valid.");
+
+        _access.Setup(access => access.CreateAccessPointAsync(It.IsAny<AccessPointCreate>(), It.IsAny<AccessCaller>()))
+            .ThrowsAsync(new ConflictException("The account 'user_01owner' has a personal organization already.", ErrorCodes.PersonalOrganizationExists));
+
+        (await Should.ThrowAsync<DataSetException>(() => Provision())).Message.ShouldBe("The account 'user_01owner' has a personal organization already.");
     }
 
     [Fact]

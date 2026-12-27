@@ -32,6 +32,8 @@ public static class CertificateEntryPoint
             .Bind(configuration.GetSection(MachineAuthenticationOptions.SectionName))
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MachineAuthenticationOptions>, MachineAuthenticationOptionsValidator>());
+        services.AddSingleton<IValidateOptions<MachineAuthenticationOptions>>(new EnumListValidator<MachineAuthenticationOptions, MachineCredentialKind>(
+            configuration.GetSection($"{MachineAuthenticationOptions.SectionName}:{nameof(MachineAuthenticationOptions.DisabledCredentialKinds)}")));
 
         services.TryAddDeploymentAvailability();
         services.TryAddOrganizationPlans();

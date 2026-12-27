@@ -142,8 +142,8 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
                     TotalFailures = _totalFailures,
                     IsDegraded = snapshot.Origin != StorytellerConfigurationOrigin.Platform
                         || _consecutiveFailures > 0
-                        || snapshot.Rejection is not null
-                        || snapshot.RejectedData is not null,
+                        || snapshot.IsRolledBack,
+                    IsRolledBack = snapshot.IsRolledBack,
                 };
             }
         }

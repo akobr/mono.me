@@ -25,6 +25,7 @@ public sealed class DeferredStartupTests : IDisposable
         var status = engine.Status;
         status.Origin.ShouldBe(StorytellerConfigurationOrigin.Empty);
         status.IsDegraded.ShouldBeTrue();
+        status.IsRolledBack.ShouldBeFalse("no document has come yet");
         status.LastError.ShouldBeNull();
         status.ConsecutiveFailures.ShouldBe(0);
         status.LastAppliedAt.ShouldBeNull();

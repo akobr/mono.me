@@ -129,6 +129,7 @@ public sealed class DataSetProvisioner
             }
             catch (ConflictException exception)
             {
+                // another rule of the access model, such as one personal organization per account
                 throw new DataSetException(exception.Message, exception);
             }
             catch (AccessDeniedException exception)

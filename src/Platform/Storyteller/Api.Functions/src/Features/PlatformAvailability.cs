@@ -16,6 +16,9 @@ namespace _42.Platform.Storyteller.Api.Features;
 // A new instance serves requests before it has read its own configuration (a deferred start). A request that needs what
 // the platform could have turned off waits for that first read, for at most FirstReadTimeout after the start; then the
 // app settings alone decide until the read succeeds. Everything else never waits, above all what that read itself needs.
+//
+// The provider takes a document back as a whole when another section of it is wrong (Clients, Exhibition). What it says
+// here still counts: a mistake there must not turn a feature on again.
 public sealed class PlatformAvailability : IDeploymentAvailability, IHostedService, IDisposable
 {
     public static readonly TimeSpan FirstReadTimeout = TimeSpan.FromSeconds(10);
@@ -58,6 +61,7 @@ public sealed class PlatformAvailability : IDeploymentAvailability, IHostedServi
         _lockedKinds = GetLockedKinds(_machineOptions, ownKind);
         _started = timeProvider.GetTimestamp();
         _current = Read();
+        _isFirstReadOver = !IsAwaitingFirstRead();
         _reload = ChangeToken.OnChange(configuration.GetReloadToken, Refresh);
     }
 
@@ -128,14 +132,27 @@ public sealed class PlatformAvailability : IDeploymentAvailability, IHostedServi
             await Task.Delay(FirstReadCheckInterval, _timeProvider, cancellationToken);
         }
 
+        // The status of the source changes a moment before its values do. The reload that follows ends the wait (Refresh),
+        // and a document that changes nothing has none.
+        if (!Volatile.Read(ref _isFirstReadOver))
+        {
+            await Task.Delay(FirstReadCheckInterval, _timeProvider, cancellationToken);
+        }
+
         EndFirstRead(isRead: true);
         return _current;
     }
 
-    // The own configuration is on and holds no document yet (Empty), as for the settings of the clients.
+    // The own configuration is on and has got no document yet, not even one that was taken back.
     private bool IsAwaitingFirstRead()
     {
-        return _refreshers.Refreshers.Any(refresher => refresher.Status.Origin == StorytellerConfigurationOrigin.Empty);
+        return _refreshers.Refreshers.Any(refresher => refresher.Status is { Origin: StorytellerConfigurationOrigin.Empty, IsRolledBack: false });
+    }
+
+    // The values are the ones from before the document that was taken back, which was read a moment ago, when it came.
+    private bool IsRolledBack()
+    {
+        return _refreshers.Refreshers.Any(refresher => refresher.Status.IsRolledBack);
     }
 
     private void EndFirstRead(bool isRead)
@@ -147,7 +164,6 @@ public sealed class PlatformAvailability : IDeploymentAvailability, IHostedServi
                 return;
             }
 
-            // Read here too: the status of the source may change a moment before its reload token fires.
             Refresh();
             Volatile.Write(ref _isFirstReadOver, true);
         }
@@ -164,9 +180,19 @@ public sealed class PlatformAvailability : IDeploymentAvailability, IHostedServi
     {
         lock (_sync)
         {
+            if (IsRolledBack())
+            {
+                return;
+            }
+
             var previous = _current;
             var next = Read();
             _current = next;
+
+            if (!IsAwaitingFirstRead())
+            {
+                Volatile.Write(ref _isFirstReadOver, true);
+            }
 
             if (!Describe(previous).Equals(Describe(next), StringComparison.Ordinal))
             {

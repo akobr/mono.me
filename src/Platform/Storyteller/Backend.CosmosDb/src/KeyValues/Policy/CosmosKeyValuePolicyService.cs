@@ -93,6 +93,17 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
                 await EnsureActiveAsync(organization, project, cancellationToken);
             }
 
+            // Every level before the first change: enabling one can create its key.
+            foreach (var level in enabled)
+            {
+                await _availability.EnsureOfferedAsync(level, cancellationToken);
+            }
+
+            foreach (var level in enabled)
+            {
+                await _plans.EnsureIncludedAsync(organization, level, cancellationToken);
+            }
+
             foreach (var level in enabled)
             {
                 policy = await EnableAsync(policy, scope, level, cancellationToken);
@@ -452,9 +463,6 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
 
     private async Task<KeyValuePolicy> EnableAsync(KeyValuePolicy policy, KeyValueScope scope, KeyValueProtection level, CancellationToken cancellationToken)
     {
-        await _availability.EnsureOfferedAsync(level, cancellationToken);
-        await _plans.EnsureIncludedAsync(scope.Organization, level, cancellationToken);
-
         switch (level)
         {
             case KeyValueProtection.Standard:

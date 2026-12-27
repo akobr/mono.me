@@ -94,7 +94,7 @@ public sealed class KeyValuePlanTests : BaseTestsClass
     }
 
     [Fact]
-    public async Task AnImport_FailsForItsNewSecretsOnly_AndAsksOncePerLevel()
+    public async Task AnImport_NamesItsNewSecretsOnly_AndAsksOncePerLevel()
     {
         var project = await CreateProjectWithSecretAsync("import");
         await _keyValues.SetAsync(Org, project, View, "other.key", new KeyValueWrite { Protection = KeyValueProtection.Standard, Value = "standard" }, Admin);
@@ -114,9 +114,9 @@ public sealed class KeyValuePlanTests : BaseTestsClass
         foreach (var isDryRun in new[] { true, false })
         {
             _plans.Asked.Clear();
-            var result = await _keyValues.ImportAsync(Org, project, View, document, new KeyValueImportOptions { DryRun = isDryRun }, Admin);
+            var import = () => _keyValues.ImportAsync(Org, project, View, document, new KeyValueImportOptions { DryRun = isDryRun }, Admin);
 
-            result.Items.Where(item => item.ErrorCode is not null).Select(item => (item.Key, item.ErrorCode)).Should().BeEquivalentTo(
+            (await import.Should().ThrowAsync<KeyValueImportInvalidException>()).Which.Items.Select(item => (item.Key, item.ErrorCode)).Should().BeEquivalentTo(
             [
                 ("other.key", ErrorCodes.FeatureNotInPlan),
                 ("new.key", ErrorCodes.FeatureNotInPlan),
@@ -124,6 +124,8 @@ public sealed class KeyValuePlanTests : BaseTestsClass
             ]);
             _plans.Asked.Count(feature => feature == PlatformFeatures.Hsm).Should().Be(1);
         }
+
+        (await _keyValues.GetAsync(Org, project, View, "plain", Reveal, Admin)).Should().BeNull("an import with a refused item writes nothing");
     }
 
     // A level that a project enabled stays in its list, which the clients send with every change.

@@ -32,6 +32,11 @@ public sealed record StorytellerConfigurationStatus
     // The origin is Cache or Empty, the last run failed, or the platform's document is one that did not bind.
     public bool IsDegraded { get; init; }
 
+    // The platform's document, or a secret value resolved for it again, did not bind (a reload callback threw), so what was
+    // applied before it was restored, or nothing when it was the first one. A reload callback that sees it is called for
+    // the restored values.
+    public bool IsRolledBack { get; init; }
+
     // For ToString(), which health checks and logs print: the error by its message, which names keys, paths and
     // types only. The whole exception would add inner exceptions that the provider does not vouch for.
     private bool PrintMembers(StringBuilder builder)
@@ -46,7 +51,8 @@ public sealed record StorytellerConfigurationStatus
             .Append(", LastErrorAt = ").Append(LastErrorAt)
             .Append(", ConsecutiveFailures = ").Append(ConsecutiveFailures)
             .Append(", TotalFailures = ").Append(TotalFailures)
-            .Append(", IsDegraded = ").Append(IsDegraded);
+            .Append(", IsDegraded = ").Append(IsDegraded)
+            .Append(", IsRolledBack = ").Append(IsRolledBack);
         return true;
     }
 }

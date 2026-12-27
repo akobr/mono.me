@@ -135,11 +135,17 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             var info = known is null
                 ? await provider.EnsureKeyAsync(scope, updated, cancellationToken)
                 : await provider.GetKeyInfoAsync(scope, updated, cancellationToken);
+            var isNewVersion = known is not null && !string.Equals(info.CurrentKeyVersion, known.CurrentKeyVersion, StringComparison.Ordinal);
+
+            if (isNewVersion && IsRewrappingAnother(updated, level))
+            {
+                info = known!;
+                isNewVersion = false;
+            }
+
             updated = CosmosKeyValuePolicyService.WithKeyInfo(updated, level, info with { CheckedAt = now });
 
-            if (known is not null
-                && !string.Equals(info.CurrentKeyVersion, known.CurrentKeyVersion, StringComparison.Ordinal)
-                && updated.Rewrap is null or { CompletedAt: not null })
+            if (isNewVersion && updated.Rewrap is null or { CompletedAt: not null })
             {
                 updated = updated with { Rewrap = new RewrapStatus { Protection = level, TargetKeyVersion = info.CurrentKeyVersion, StartedAt = now, Remaining = -1 } };
             }
@@ -153,6 +159,13 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             {
                 var info = await customer.GetKeyInfoAsync(scope, updated, cancellationToken);
                 var versionChanged = byok.CurrentKeyVersion is not null && !string.Equals(info.CurrentKeyVersion, byok.CurrentKeyVersion, StringComparison.Ordinal);
+
+                if (versionChanged && IsRewrappingAnother(updated, KeyValueProtection.Byok))
+                {
+                    info = info with { CurrentKeyVersion = byok.CurrentKeyVersion! };
+                    versionChanged = false;
+                }
+
                 updated = updated with
                 {
                     Byok = byok with { Health = CustomerKeyHealth.Healthy, CurrentKeyVersion = info.CurrentKeyVersion, LastCheckedAt = now, LastError = null },
@@ -312,6 +325,13 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
         await SaveAsync(organization, project, latest with { Rewrap = newerPending ? latest.Rewrap : status }, cancellationToken);
         await AuditAsync(organization, project, KeyValueAuditOperation.Rewrap, $"{protection} -> {info.CurrentKeyVersion}: {processed} envelope(s){(lastError is null ? string.Empty : $", last error: {lastError}")}", cancellationToken);
         return status;
+    }
+
+    // A policy has one re-wrap at a time, and that of a level that is turned off stays open until the level is on again. A
+    // new version of another level's key is recorded only together with its own re-wrap, so a later check notices it again.
+    private static bool IsRewrappingAnother(KeyValuePolicy policy, KeyValueProtection level)
+    {
+        return policy.Rewrap is { CompletedAt: null } open && open.Protection != level;
     }
 
     private static int? GetRemainingLifetime(RewrapRow row, DateTimeOffset now)

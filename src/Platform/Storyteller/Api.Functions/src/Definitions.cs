@@ -645,14 +645,14 @@ public static class Definitions
         // The 501 of the machine routes whose credential kind needs configuration the deployment lacks.
         // The 409 of what exists but can't be used here: the deployment turned it off, or the plan of the organization and
         // its add-ons don't include it.
-        public const string ResponseConflictMachineAccessCreate = "This deployment doesn't offer the credential kind (ErrorCode FeatureNotOffered), or" + NotInPlanKind + ".";
+        public const string ResponseConflictMachineAccessCreate = "This deployment doesn't offer the credential kind (ErrorCode FeatureNotOffered), or" + NotInPlanKind + ". Or the plan of the organization could not be recorded (Conflict); try again.";
         public const string ResponseConflictMachineAccessReset = "Another reset replaced the API key meanwhile, or the machine changed concurrently (Conflict): reload and retry. Or " + NotOfferedKind + ".";
-        public const string ResponseConflictSharedCertificate = "This deployment doesn't offer machines with a certificate and an API key (ErrorCode FeatureNotOffered), or" + NotInPlanKind + ".";
+        public const string ResponseConflictSharedCertificate = "This deployment doesn't offer machines with a certificate and an API key (ErrorCode FeatureNotOffered), or" + NotInPlanKind + ". Or the plan of the organization could not be recorded (Conflict); try again.";
         public const string ResponseConflictMachineAuthentication = "The project changed concurrently twice in a row, or this policy or the machines that get secrets changed while a request through an actor that may not reveal secrets was checked (Conflict); try again. Or the policy enables a kind that it didn't enable before, and " + NotOfferedKind + ", or" + NotInPlanKind + ".";
         public const string ResponseConflictSecretRead = "This deployment doesn't offer the protection level of the secret now (ErrorCode FeatureNotOffered): the value is kept, but can't be read.";
         public const string ResponseConflictKeyValueSet = "The level is not allowed in the project (ProtectionNotAllowed), this deployment doesn't offer it (FeatureNotOffered), the plan of the organization doesn't include it for a new secret (FeatureNotInPlan), or the key changed concurrently too often (KeyValueBusy).";
         public const string ResponseConflictKeyValueProtect = "The target level is not allowed in the project (ProtectionNotAllowed), this deployment doesn't offer it (FeatureNotOffered), or the plan of the organization doesn't include it (FeatureNotInPlan).";
-        public const string ResponseConflictKeyValueImport = "A level is not allowed in the project (ProtectionNotAllowed), this deployment doesn't offer it (FeatureNotOffered), or the plan of the organization doesn't include it for a new secret (FeatureNotInPlan).";
+        public const string ResponseConflictKeyValueImport = "This deployment stopped offering a level while the import compared its stored values (ErrorCode FeatureNotOffered); nothing was written.";
         public const string ResponseConflictLevelNotOffered = "This deployment doesn't offer the protection level now (ErrorCode FeatureNotOffered).";
 
         public const string ResponseNotImplementedMachineAccess = "The deployment does not configure what the machine's credential kind needs: its ClientCredentials or Federated provider, the permission or app role of a scope, or the Entra ID service principal (MachineAccessNotConfigured).";

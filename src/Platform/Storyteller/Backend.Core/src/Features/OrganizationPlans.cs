@@ -45,19 +45,14 @@ public sealed class OrganizationPlans : IOrganizationPlans
         _evaluation = new PlanEvaluation(_introducedAt, settings.GraceDays);
     }
 
-    public async ValueTask<OrganizationPlan> GetAsync(string organization, CancellationToken cancellationToken = default)
+    public ValueTask<OrganizationPlan> GetAsync(string organization, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(organization);
-        var now = _timeProvider.GetUtcNow();
+        return GetKnownAsync(organization, type: null, cancellationToken);
+    }
 
-        if (!IsDecidedByPlan(organization, now))
-        {
-            return OrganizationPlan.Unlimited(organization);
-        }
-
-        return _entries.TryGetValue(organization, out var entry) && now < entry.ValidUntil && !HasNewEnd(entry, now)
-            ? Evaluate(organization, entry, now)
-            : (await ReadAsync(organization, isFresh: false, cancellationToken)).Plan;
+    public ValueTask<OrganizationPlan> GetAsync(string organization, string type, CancellationToken cancellationToken = default)
+    {
+        return GetKnownAsync(organization, type, cancellationToken);
     }
 
     public async ValueTask<OrganizationPlan> GetForNewAsync(string organization, string feature, CancellationToken cancellationToken = default)
@@ -87,9 +82,24 @@ public sealed class OrganizationPlans : IOrganizationPlans
 
             if (attempt >= MaxSaveAttempts)
             {
-                throw new ConflictException($"The plan of the organization '{organization}' could not be recorded, because the organization was changed concurrently, try again.", ErrorCodes.Conflict);
+                throw new ConflictException($"The plan of the organization '{organization}' could not be recorded, try again.", ErrorCodes.Conflict);
             }
         }
+    }
+
+    private async ValueTask<OrganizationPlan> GetKnownAsync(string organization, string? type, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(organization);
+        var now = _timeProvider.GetUtcNow();
+
+        if (!IsDecidedByPlan(organization, now))
+        {
+            return OrganizationPlan.Unlimited(organization);
+        }
+
+        return _entries.TryGetValue(organization, out var entry) && now < entry.ValidUntil && !HasNewEnd(entry, now) && (type is null || type == entry.Facts.Type)
+            ? Evaluate(organization, entry, now)
+            : (await ReadAsync(organization, isFresh: false, cancellationToken)).Plan;
     }
 
     // The operator's organization is decided before anything is read: its machines are the ones that repair the documents,
@@ -126,10 +136,15 @@ public sealed class OrganizationPlans : IOrganizationPlans
         var subscription = await subscriptionTask;
         var facts = await factsTask;
 
-        // Without the organization's own facts nothing about it is known, not even its type.
-        var entry = new Entry(facts ?? new OrganizationPlanFacts(OrganizationTypes.Commercial), definitions.Catalog, facts is null ? null : subscription);
+        // The organization itself can't be read: what was known of it goes on. Without that nothing about it is known, not
+        // even its type.
+        var known = facts ?? (_entries.TryGetValue(organization, out var earlier) && earlier.HasFacts ? earlier.Facts : null);
+        var entry = new Entry(known ?? new OrganizationPlanFacts(OrganizationTypes.Commercial), definitions.Catalog, known is null ? null : subscription)
+        {
+            HasFacts = known is not null,
+        };
 
-        if (subscription?.Plan is { } name && definitions.Catalog is { } catalog && catalog.Find(name) is null)
+        if (PlanEvaluation.FindUndefinedPlan(entry.Facts, definitions.Catalog, subscription, now) is { } name)
         {
             Report($"plan:{organization}", $"the plan '{name}' of the organization '{organization}' has no definition");
         }
@@ -145,16 +160,18 @@ public sealed class OrganizationPlans : IOrganizationPlans
         {
             entry = entry with { IsRecorded = true };
         }
-        else if (await TrySaveAsync(organization, entry.Facts, record, cancellationToken))
+        else if (facts is not null && await TrySaveAsync(organization, entry.Facts, record, cancellationToken))
         {
             // Without the version it was read with: the next write reads the organization again.
             entry = entry with { Facts = entry.Facts with { Record = record, ETag = null }, IsRecorded = true };
         }
 
-        var isWhole = plan.State == PlanState.Current && entry.IsRecorded;
+        var isWhole = facts is not null && plan.State == PlanState.Current && entry.IsRecorded;
+        var validUntil = now + (isWhole ? CacheExpiration : FailureCacheExpiration);
         _entries[organization] = entry with
         {
-            ValidUntil = now + (isWhole ? CacheExpiration : FailureCacheExpiration),
+            // The definitions may have been read before, for another organization.
+            ValidUntil = validUntil < definitions.ValidUntil ? validUntil : definitions.ValidUntil,
             NextEnd = plan.Features.Where(feature => feature is { IsIncluded: true, ExpiresAt: not null }).Min(feature => feature.ExpiresAt),
         };
         return (plan, entry.IsRecorded);
@@ -282,6 +299,9 @@ public sealed class OrganizationPlans : IOrganizationPlans
     private sealed record Entry(OrganizationPlanFacts Facts, PlanCatalog? Catalog, PlanSubscription? Subscription)
     {
         public DateTimeOffset ValidUntil { get; init; }
+
+        // Facts were read, now or before.
+        public bool HasFacts { get; init; }
 
         // When the first included feature ends.
         public DateTimeOffset? NextEnd { get; init; }

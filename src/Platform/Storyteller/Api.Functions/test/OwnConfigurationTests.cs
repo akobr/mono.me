@@ -416,6 +416,51 @@ public sealed class OwnConfigurationTests
         await host.StopAsync(cancellationToken);
     }
 
+    // The provider takes a document back as a whole when one section of it is wrong. What it turns off stays off: at the
+    // first document of a new instance, and at a change on a running one.
+    [Fact]
+    public async Task AMistakeInAnotherSection_DoesNotTurnAFeatureOnAgain()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var platform = await StartPlatformAsync(Content("eu.i.posthog.com", """ "Hyok": false """), cancellationToken);
+        var variables = Variables($"{platform.BaseUrl}/api");
+        var logger = new CapturingLogger<PlatformAvailability>();
+        using var host = new HostBuilder()
+            .ConfigureAppConfiguration(configuration => configuration.AddOwnConfiguration(Development, variables.GetValueOrDefault))
+            .ConfigureServices((context, services) => services
+                .AddStorytellerConfiguration()
+                .AddSingleton(TimeProvider.System)
+                .AddSingleton<ILogger<PlatformAvailability>>(logger)
+                .AddClientsConfiguration(context.Configuration)
+                .TryAddDeploymentAvailability()
+                .AddPlatformAvailability(Development, variables.GetValueOrDefault))
+            .Build();
+        await host.StartAsync(cancellationToken);
+        var availability = host.Services.GetRequiredService<IDeploymentAvailability>();
+        var clients = host.Services.GetRequiredService<IOptionsMonitor<ClientsOptions>>();
+        var refresher = host.Services.GetRequiredService<IStorytellerConfigurationRefresherProvider>().Refreshers.ShouldHaveSingleItem();
+
+        (await availability.GetForAsync(KeyValueProtection.Hyok, cancellationToken)).DisabledProtections.ShouldBe([KeyValueProtection.Hyok]);
+        await WaitUntilAsync(() => refresher.Status.IsRolledBack, cancellationToken);
+        availability.Current.DisabledProtections.ShouldBe([KeyValueProtection.Hyok]);
+        (clients.CurrentValue.Sform?.PostHogHost).ShouldBeNull();
+
+        platform.Content = Content("https://eu.i.posthog.com", """ "Hyok": true """);
+        (await refresher.TryRefreshAsync(cancellationToken)).ShouldBeTrue();
+        availability.Current.DisabledProtections.ShouldBeEmpty();
+        clients.CurrentValue.Sform!.PostHogHost.ShouldBe("https://eu.i.posthog.com");
+
+        platform.Content = Content("us.i.posthog.com", """ "Byok": false """);
+        (await refresher.TryRefreshAsync(cancellationToken)).ShouldBeFalse();
+        availability.Current.DisabledProtections.ShouldBe([KeyValueProtection.Byok]);
+        clients.CurrentValue.Sform!.PostHogHost.ShouldBe("https://eu.i.posthog.com", "the settings of the clients go back");
+
+        logger.Entries.ShouldNotContain(entry => entry.Level >= LogLevel.Warning);
+        await host.StopAsync(cancellationToken);
+
+        static string Content(string host, string levels) => $$"""{ "Clients": { "Sform": { "PostHogHost": "{{host}}" } }, "Availability": { "SecretLevels": { {{levels}} } } }""";
+    }
+
     // What AddOwnConfigurationLog logs when the host starts.
     private static List<CapturingLogger<OwnConfigurationStartupLog>.Entry> StartLog(IHostEnvironment environment, Dictionary<string, string?> variables)
     {
@@ -480,15 +525,15 @@ public sealed class OwnConfigurationTests
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         var app = builder.Build();
-        var platform = new FakePlatform(app);
+        var platform = new FakePlatform(app) { Content = content };
 
         app.MapGet("/api/v1/acme/billing/default/configuration/{key}/resolved", (HttpContext context, string key) =>
         {
             platform.Record(context.Request.Headers.Authorization.ToString());
-            context.Response.Headers.ETag = "W/\"r.0000000000000000000001\"";
+            context.Response.Headers.ETag = $"W/\"r.{platform.Content.GetHashCode():x8}00000000000000\"";
             context.Response.Headers.CacheControl = "private, no-cache";
             return Results.Text(
-                $$"""{ "AnnotationKey": "{{key}}", "Version": 1, "Content": {{content}}, "Modified": { "At": "2026-12-01T08:00:00Z", "By": { "Kind": "Account", "Id": "user_1" } }, "Hash": "a1" }""",
+                $$"""{ "AnnotationKey": "{{key}}", "Version": 1, "Content": {{platform.Content}}, "Modified": { "At": "2026-12-01T08:00:00Z", "By": { "Kind": "Account", "Id": "user_1" } }, "Hash": "a1" }""",
                 "application/json");
         });
 
@@ -524,6 +569,9 @@ public sealed class OwnConfigurationTests
         }
 
         public string BaseUrl { get; set; } = string.Empty;
+
+        // The document it answers with, each under a tag of its own.
+        public string Content { get; set; } = "{}";
 
         public int Requests => Volatile.Read(ref _requests);
 

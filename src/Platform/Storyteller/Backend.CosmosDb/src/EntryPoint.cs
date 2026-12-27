@@ -179,6 +179,8 @@ public static class EntryPoint
             .Bind(configuration.GetSection(KeyValueOptions.SectionName))
             .Validate(KeyValueOptions.HasValidDisabledProtections, KeyValueOptions.DisabledProtectionsMessage)
             .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<KeyValueOptions>>(new EnumListValidator<KeyValueOptions, KeyValueProtection>(
+            configuration.GetSection($"{KeyValueOptions.SectionName}:{nameof(KeyValueOptions.DisabledProtections)}")));
 
         services.TryAddDeploymentAvailability();
 

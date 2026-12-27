@@ -724,8 +724,11 @@ public class AccessHttp
 
         // Validate refuses a missing policy, so there is one here.
         var normalized = MachineAuthenticationPolicies.Normalize(policy!);
-        var offered = (await _availability.GetForAsync(normalized.EnabledCredentialKinds!, request.FunctionContext.CancellationToken)).MachineAuthentication;
         var stored = await _policyStore.GetCurrentAsync(organization, project);
+
+        // Also of the kinds the project has, which the body may leave out: one that the deployment turns off is kept below.
+        var kinds = normalized.EnabledCredentialKinds!.Union(MachineAuthenticationPolicies.GetEnabledKinds(stored, _availability.Current.MachineAuthentication));
+        var offered = (await _availability.GetForAsync(kinds, request.FunctionContext.CancellationToken)).MachineAuthentication;
 
         if (MachineAuthenticationPolicies.FindNotOffered(normalized, stored, offered) is { } notOffered)
         {
