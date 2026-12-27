@@ -630,7 +630,7 @@ What to know before you use it:
 - So one record that is too slow costs the records of the next 10 seconds on that silo, also when the journal answers others. A journal that saves its records but needs seconds for each makes no pause, and its waits do add up. Give it a shorter `Timeout`.
 - To change the limits, register a guard of your own: `services.AddSingleton(new JournalGuard { Timeout = …, Pause = … })`.
 - The limit works only for a journal that waits asynchronously. One that blocks its thread holds the crumb.
-- Without a recorded beginning the end is not sent, and in a pause no end is. When the storage saved the beginning but its answer was lost, or when the end was not recorded, the record stays in the state `Executing`, and the log has the error.
+- Without a recorded beginning the end is not sent, and in a pause no end is. When the storage saved the beginning but the journal gave up waiting for its answer, or when the end was not recorded, the record stays in the state `Executing`, and the log has the error.
 
 **Crumbs that call each other are one trace** when the silos and the client use the Orleans `AddActivityPropagation()` and the application `AddCrumbleTracing()`. Orleans passes a trace on only while something listens to its source `Microsoft.Orleans.Application`, which `AddCrumbleTracing()` adds. With the source `42.Crumble` alone, each span of a crumb starts a trace of its own.
 
@@ -657,7 +657,7 @@ builder.Services.AddCrumble().AddCrumbs().AddTableJournal(static settings =>
 
 **The host creates the table and the container** when it starts, before its silo runs a crumb. When this fails, it is a warning in the log, and the host starts all the same, after 30 seconds at most. Then it is tried again every 30 seconds for 15 minutes. A wrong setting, or the full store mode without a `BlobServiceClient`, does stop the host.
 
-**The rights.** The application writes rows and blobs (`Storage Table Data Contributor`, `Storage Blob Data Contributor`). Without the right to create a table or a container, create both yourself. The warning at the start then stays and means nothing.
+**The rights.** The application writes rows and blobs (`Storage Table Data Contributor`, `Storage Blob Data Contributor`). Without the right to create a table or a container, create both yourself. The warnings at the start and after 15 minutes then stay and mean nothing.
 
 ### What a row has
 
@@ -678,6 +678,8 @@ builder.Services.AddCrumble().AddCrumbs().AddTableJournal(static settings =>
 | Message | `message` | Queue and id of the message: `orders/5f1c…` |
 | Volume | `volume` | Volume and path of the blob: `documents/in/a.txt` |
 
+The path of a blob is in the row also without the full store mode, so keep personal data out of the names of blobs.
+
 | `CrumbPayloadState` | Meaning |
 |---|---|
 | `0` `None` | The crumb has no input or output, the value was `null`, or the run has not completed |
@@ -685,7 +687,7 @@ builder.Services.AddCrumble().AddCrumbs().AddTableJournal(static settings =>
 | `2` `Stored` | It is in the blob `{day}/{id}/input.json` or `{day}/{id}/output.json` |
 | `3` `TooLarge` | It is larger than `MaxPayloadSize`. Nothing of it is stored |
 | `4` `NotSerializable` | It cannot become JSON. The log has the reason |
-| `5` `Failed` | The storage did not take it in time. The log has the reason. In rare cases the blob is there all the same |
+| `5` `Failed` | The storage refused it or did not take it in time. The log has the error. When the Azure SDK was repeating a request that failed, this is only a timeout, and the log of the SDK (event source `Azure-Core`) has the cause. In rare cases the blob is there all the same |
 
 - **The input is taken before the middleware and the crumb run**, because both can change it.
 - **A failed run has no output**, also when a middleware failed after the crumb had one.
@@ -703,21 +705,34 @@ var input = await journal.ReadInputAsync<Order>(run);
 
 - `FindRunAsync` returns `null` when the run has not started yet, when its beginning was not recorded, or when the id is wrong.
 - Reading an input or an output is an `InvalidOperationException` when it is not there: for any state but `Stored` and `None`, for a blob that was deleted, and for the output of a run that has not completed. With `None` it is the default of the type.
-- It is also one when a part would be lost, for example in a property with a private setter. JSON shows such a property but cannot set it. `ReadInputAsync<JsonElement?>` gives any document as it is.
+- **Ask for the type that the run had**, which is in `run.Input.Type`. The one that the crumb declares can be a base class. Reading that is no error when the derived class adds nothing, but you get another object.
+- It is also an `InvalidOperationException` when the document does not fit the type, and when a part of it would be lost or different. `ReadInputAsync<JsonElement?>` gives any document as it is.
+
+A part would be lost or different in these cases:
+
+| In the type | What helps |
+|---|---|
+| A property with a private setter: JSON shows it but cannot set it | `[JsonInclude]` on the property |
+| A collection without a setter | `[JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]` on the property |
+| A computed value that depends on the time | `[JsonIgnore]` on the property |
+| `Stack<T>`: JSON turns it around | Another collection, or a converter |
 
 **To start a crumb again with the same input**, start it under the same context key and in the same volume, outside of a crumb:
 
 ```csharp
+var properties = OrleansCrumbExecutionContext.FromRequestContext().Properties;
+properties.Remove(VolumeKeys.PropertyName); // of a run that was started here before
+
 if (run.VolumeKey is not null)
 {
-    OrleansCrumbExecutionContext.FromRequestContext().Properties[VolumeKeys.PropertyName] = run.VolumeKey;
+    properties[VolumeKeys.PropertyName] = run.VolumeKey;
 }
 
 var flow = new OrleansFlowClient(grains, crumbs, CrumbExecutionContextProvider.FromContextKey(run.ContextKey));
 await flow.StartCrumbAsync(run.CrumbKey, input);
 ```
 
-`grains` is the `IGrainFactory` and `crumbs` the `ICrumbToGrainProvider` of the host. This is a new run with a new id, and it does all its work again. Only the application knows whether this is safe. The input does not bring everything back: private members and what has `[JsonIgnore]`, the comparer of a dictionary or a set, the order of a `Stack<T>`, and the type of a value that is declared as `object`. The journal does not have the other flags and properties of the context.
+`grains` is the `IGrainFactory` and `crumbs` the `ICrumbToGrainProvider` of the host. This is a new run with a new id, and it does all its work again. Only the application knows whether this is safe. The input does not bring everything back: private members and what has `[JsonIgnore]`, the comparer of a dictionary or a set, and the type of a value that is declared as `object`. The journal does not have the other flags and properties of the context.
 
 ### What cannot be stored
 
@@ -730,7 +745,7 @@ Some types become JSON without all of their content, and nothing reports it when
 
 An output that is computed when it is read, such as an `IEnumerable<T>` of LINQ, is computed for the journal too. Nothing limits this time.
 
-By default the JSON is made with reflection. To do it without, set `SerializerOptions.TypeInfoResolver` to your `JsonSerializerContext`. It must know the type of each input and output, also `DateTime`, `MessageModel` and the collections that callers use. A resolver in place of the default one also drops the check for derived classes.
+By default the JSON is made with reflection. To do it without, set `SerializerOptions.TypeInfoResolver` to your `JsonSerializerContext`. It must know the type of each input and output, also `DateTime`, `MessageModel` and the collections that callers use.
 
 ### How long an upload can take
 
@@ -792,7 +807,7 @@ flowchart LR
 | A new host | A new `Runtime.*` and `SourceGenerator.*` pair, sharing `Runtime.Core` |
 | How often the scheduler of the time events ticks | `TimeEventsSettings.SchedulingInterval` |
 | How often the volumes are polled | `VolumePoolingSettings.PoolingInterval` |
-| A new source of events | A class that reads the event registry and calls the generated delegate: on each silo when the source shares its messages between readers, as a queue does, and otherwise a grain |
+| A new source of events | A class that reads the event registry and calls the generated delegate: on each silo when the source shares its messages between readers, as a queue does, and otherwise a grain. Before each start it calls `OrleansCrumbExecutionContext.FromRequestContext().SetEvent(type, source, id)`, so that the journal knows the event |
 
 ## Where the host leaks today
 
