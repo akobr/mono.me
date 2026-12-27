@@ -43,7 +43,7 @@ Every tool call is a call of the Storyteller API with a short-lived token that n
 
 ## Good to know
 
-- **On the hosted platform, most assistants only read.** The Claude connector of claude.ai may also write, as far as your role allows. Every other client app gets the read tools only, so make changes in the admin UI or with `sform`. No client app gets a secret. Letting a person allow an app to write is on the [road map](../road-map). A deployment of your own decides which apps may write.
+- **On the hosted platform, most assistants only read.** The Claude connector of claude.ai may also make changes, within your role. Every other client app, Claude Code included, gets the read tools only, so make changes in the admin UI or with `sform`. No app gets the value of a secret. Letting a person allow an app to write is on the [road map](../road-map). A deployment of your own decides which apps may write. More in [Security](../security#ai-assistants).
 - **Secret tools are off** unless the deployment turns them on, and then the API still has to allow the server's actor to read secrets. Read secrets with `sform` or the admin UI.
 - **A value you type into the chat is in the chat.** Writing a secret through `set_key_value` puts it into the model's context; `sform` and the admin UI keep it out.
 - **Not everything is a tool.** Deleting, restoring or purging an organization, a project or a view, view exports and imports, key rotation, client-side encryption, members and invitations stay with `sform` and the admin UI. Ask the assistant about a deleted project and it tells you so, and until when it can be restored.

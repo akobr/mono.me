@@ -21,8 +21,8 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 
 **Key/value pairs and secrets**
 
-- Pairs on five protection levels: public, and secrets wrapped by a software key in a vault, by a key in a hardware module or by your own key, or encrypted on your side with a key you hold yourself.
-- A policy per project, which also says which machines get secrets, rotation, an audit trail of every secret operation, and usage meters.
+- Pairs on five protection levels: public, and secrets wrapped by a software key in a vault, by a key in a hardware module or by your own key, or encrypted on your side with a key you hold yourself. On the hosted platform, don't count on the hardware key yet.
+- A policy per project, which also says [which machines get secrets](auth-machine#secrets-for-machines), rotation, an [audit trail of secrets](security#audit-logs), and usage meters.
 
 **Access**
 
@@ -35,7 +35,7 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 
 - The [admin UI](admin-ui), with the onboarding, the graph of the catalog, modeling, and the exhibition.
 - [`sform`](/cli/sform), the command line, and the [GitHub Action](/cli/github-action).
-- The [MCP server](documentation/mcp) for AI assistants. On the hosted platform, the Claude connector of claude.ai may also write, every other AI app only reads, and none reveals a secret.
+- The [MCP server](documentation/mcp) for AI assistants. On the hosted platform, no AI app gets the value of a secret, and only the Claude connector of claude.ai may write; every other app reads only.
 
 **For developers**
 
@@ -54,8 +54,8 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 - **The final agreements of the hosted platform.** The license agreement, the data processing agreement and the list of sub-processors [are online](https://42for.software/legal/) as drafts.
 - **More security testing.** Automated scanning in the build pipeline, and planned rounds of manual testing. [Security](security#security-testing) says what runs today.
 - **Plans and limits per organization.** Measured first, applied later, and announced well in advance. Pricing will be based on usage, not on seats, with a generous free tier.
-- **A fair share for every organization.** A load test of the hosted platform, and limits that keep one busy organization from slowing down the others.
-- **AI apps that may write.** A person will be able to allow an AI app to change a project through the MCP server.
+- **A fair share for every organization.** Limits that keep one busy organization from slowing down the others. The [load test](scalability) of December 2026 measured what the platform takes.
+- **AI apps that you allow to write.** Today we decide which apps may write, for the whole platform. A person will be able to allow an app for a project.
 - **`sform` without .NET.** Standalone builds for Windows, Linux and macOS and an npm package. They are built and tested, and wait for the first public release of `sform`. With them comes `sform run`, which [starts your Node or Python app](documentation/node-python) with its configuration in the environment, without writing it to disk.
 - **A configuration loader for Node.js** that refreshes while the app runs.
 - **A playground for the exhibition.** The apps of Fourth Wall Software, running and reading their configuration from the exhibition, with scenarios that change a value and show what happens.
