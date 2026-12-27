@@ -22,7 +22,7 @@ namespace _42.Crumble;
 /// may, and other calls get their turn between two pages.
 /// </remarks>
 internal sealed class VolumeActionPoolingGrain(
-    IActionRegistry registry,
+    IEventRegistry registry,
     IReminderRegistry reminders,
     ITimerRegistry timers,
     [PersistentState("pooling")] IPersistentState<VolumeActionPoolingState> persistence,
@@ -319,7 +319,7 @@ internal sealed class VolumeActionPoolingGrain(
         bool IsInSpan(DateTimeOffset? time) => time >= from && time < until;
     }
 
-    private async Task StartCrumbAsync(ActionModel<VolumeActionAttribute, string> trigger, string blobPath)
+    private async Task StartCrumbAsync(EventModel<VolumeEventAttribute, string> trigger, string blobPath)
     {
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.action", ActivityKind.Producer);
 

@@ -4,15 +4,15 @@ namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 public class ScheduledCrumbs(ScheduleLog log)
 {
     [Crumb]
-    [TimeAction("*/5 * * * *")]
+    [TimeEvent("*/5 * * * *")]
     public void EveryFiveMinutes(DateTime occurrence) => log.Add(nameof(EveryFiveMinutes), occurrence);
 
     [Crumb]
-    [TimeAction("30 2 * * *", TimeZone = "America/New_York")]
+    [TimeEvent("30 2 * * *", TimeZone = "America/New_York")]
     public void NightlyInNewYork(DateTime occurrence) => log.Add(nameof(NightlyInNewYork), occurrence);
 
     [Crumb]
-    [TimeAction("0 * * * *")]
+    [TimeEvent("0 * * * *")]
     public async Task Slow(DateTime occurrence)
     {
         await log.Gate.WaitAsync(Rendezvous.Timeout);

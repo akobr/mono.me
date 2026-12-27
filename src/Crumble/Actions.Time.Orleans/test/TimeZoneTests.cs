@@ -45,7 +45,7 @@ public class TimeZoneTests
     [InlineData(null)]
     public async Task The_crumb_gets_a_time_that_is_marked_as_utc(string? timeZone)
     {
-        var scheduler = new TestScheduler(new TimeActionAttribute("*/5 * * * *") { TimeZone = timeZone });
+        var scheduler = new TestScheduler(new TimeEventAttribute("*/5 * * * *") { TimeZone = timeZone });
 
         await scheduler.TickAsync("2026-12-24 12:00:01");
 
@@ -56,7 +56,7 @@ public class TimeZoneTests
     /// <summary>The occurrences of one UTC day, with all its ticks.</summary>
     private static async Task<IEnumerable<string>> StartedOn(string day, string cron, string? timeZone)
     {
-        var scheduler = new TestScheduler(new TimeActionAttribute(cron) { TimeZone = timeZone });
+        var scheduler = new TestScheduler(new TimeEventAttribute(cron) { TimeZone = timeZone });
         var midnight = TestScheduler.Utc(day);
 
         for (var tick = midnight.AddMinutes(10); tick <= midnight.AddDays(1); tick = tick.AddMinutes(10))

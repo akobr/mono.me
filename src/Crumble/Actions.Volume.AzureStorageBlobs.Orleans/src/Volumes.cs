@@ -5,11 +5,11 @@ internal static class Volumes
 {
     /// <summary>The crumbs of each volume, by its key.</summary>
     /// <exception cref="InvalidOperationException">The filter of a trigger cannot match any entity.</exception>
-    public static ILookup<string, VolumeCrumb> GetVolumes(this IActionRegistry registry)
+    public static ILookup<string, VolumeCrumb> GetVolumes(this IEventRegistry registry)
     {
         return registry
-            .GetActions<VolumeActionAttribute, string>()
-            .GroupBy(static trigger => (VolumeKey: trigger.Action.VolumeKey ?? VolumeKeys.Default, trigger.CrumbKey))
+            .GetEvents<VolumeEventAttribute, string>()
+            .GroupBy(static trigger => (VolumeKey: trigger.Event.VolumeKey ?? VolumeKeys.Default, trigger.CrumbKey))
             .ToLookup(
                 static triggers => triggers.Key.VolumeKey,
                 static triggers => new VolumeCrumb(triggers.First(), [.. triggers.Select(CreateFilter)]));
@@ -38,11 +38,11 @@ internal static class Volumes
         }
     }
 
-    private static VolumeFilter CreateFilter(ActionModel<VolumeActionAttribute, string> trigger)
+    private static VolumeFilter CreateFilter(EventModel<VolumeEventAttribute, string> trigger)
     {
         try
         {
-            return new VolumeFilter(trigger.Action.PathFilter);
+            return new VolumeFilter(trigger.Event.PathFilter);
         }
         catch (ArgumentException exception)
         {

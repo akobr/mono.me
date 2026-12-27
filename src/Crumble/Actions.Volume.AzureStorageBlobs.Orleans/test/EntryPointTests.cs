@@ -175,10 +175,10 @@ public class EntryPointTests
     private Services CreateServices(params (string Crumb, string? Volume, string? Filter)[] triggers)
     {
         var models = triggers
-            .Select(static trigger => new ActionModel<VolumeActionAttribute, string>
+            .Select(static trigger => new EventModel<VolumeEventAttribute, string>
             {
                 CrumbKey = trigger.Crumb,
-                Action = new VolumeActionAttribute { VolumeKey = trigger.Volume, PathFilter = trigger.Filter },
+                Event = new VolumeEventAttribute { VolumeKey = trigger.Volume, PathFilter = trigger.Filter },
             })
             .ToArray();
         var factory = new Mock<IGrainFactory>();
@@ -190,7 +190,7 @@ public class EntryPointTests
         services
             .AddSingleton(factory.Object)
             .AddSingleton(Mock.Of<BlobServiceClient>())
-            .AddSingleton(Mock.Of<IActionRegistry>(registry => registry.GetActions<VolumeActionAttribute, string>() == models))
+            .AddSingleton(Mock.Of<IEventRegistry>(registry => registry.GetEvents<VolumeEventAttribute, string>() == models))
             .AddVolumeActions();
         return services;
     }

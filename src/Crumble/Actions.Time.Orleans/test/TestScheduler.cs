@@ -23,12 +23,12 @@ internal sealed class TestScheduler
     /// <summary>Creates a scheduler with a trigger for each of <paramref name="crons"/>, whose crumb has the CRON as its key.</summary>
     /// <param name="crons">The CRON expressions of the triggers.</param>
     public TestScheduler(params string[] crons)
-        : this([.. crons.Select(static cron => new TimeActionAttribute(cron))])
+        : this([.. crons.Select(static cron => new TimeEventAttribute(cron))])
     {
         // no operation
     }
 
-    public TestScheduler(params TimeActionAttribute[] triggers)
+    public TestScheduler(params TimeEventAttribute[] triggers)
     {
         _state.SetupProperty(static it => it.State, new SchedulerState(null));
         _state.Setup(static it => it.WriteStateAsync()).Returns(() =>
@@ -54,7 +54,7 @@ internal sealed class TestScheduler
             .Returns(() => Task.FromResult(ClusterUpSince.Select(static time => new MembershipEntry { StartTime = time }).ToArray()));
 
         _grain = new TimeActionsSchedulerGrain(
-            Mock.Of<IActionRegistry>(registry => registry.GetActions<TimeActionAttribute, DateTime>() == triggers.Select(CreateModel).ToArray()),
+            Mock.Of<IEventRegistry>(registry => registry.GetEvents<TimeEventAttribute, DateTime>() == triggers.Select(CreateModel).ToArray()),
             Reminders.Object,
             _state.Object,
             Mock.Of<IGrainContext>(),
@@ -124,12 +124,12 @@ internal sealed class TestScheduler
         return _grain.ReceiveReminder("TimeActionsScheduling", new TickStatus(time - (every * 1000), every, time + late));
     }
 
-    private ActionModel<TimeActionAttribute, DateTime> CreateModel(TimeActionAttribute trigger)
+    private EventModel<TimeEventAttribute, DateTime> CreateModel(TimeEventAttribute trigger)
     {
         return new()
         {
             CrumbKey = trigger.Cron,
-            Action = trigger,
+            Event = trigger,
             Executor = (_, occurrence) =>
             {
                 _starts.Enqueue((trigger.Cron, occurrence));

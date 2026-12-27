@@ -10,7 +10,7 @@ internal sealed record CrumbModel(
     string? OutputType,
     bool IsAsync,
     bool IsSingleAndSynchronized,
-    EquatableArray<CrumbActionModel> Actions)
+    EquatableArray<CrumbEventModel> Events)
 {
     public string GrainInterfaceName => $"I{GrainName}Grain";
 

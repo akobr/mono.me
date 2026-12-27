@@ -2,7 +2,7 @@
 
 public class TimeBasedCrumbs
 {
-    [TimeAction("* * * * *")] // Every minute
+    [TimeEvent("* * * * *")] // Every minute
     [Crumb]
     public void EveryMinute(DateTime triggerUtcTime)
     {

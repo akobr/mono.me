@@ -18,7 +18,7 @@ public record SchedulerState(
 /// does not wait for the crumbs. After an outage of the cluster it goes on with the last interval.
 /// </summary>
 public class TimeActionsSchedulerGrain(
-    IActionRegistry registry,
+    IEventRegistry registry,
     IReminderRegistry reminders,
     [PersistentState("scheduling")] IPersistentState<SchedulerState> persistence,
     IGrainContext context,
@@ -189,11 +189,11 @@ public class TimeActionsSchedulerGrain(
 
     private Task StartCrumbsAsync(DateTime start, DateTime end)
     {
-        var triggers = registry.GetActions<TimeActionAttribute, DateTime>();
+        var triggers = registry.GetEvents<TimeEventAttribute, DateTime>();
         return Task.WhenAll(triggers.Select(trigger => StartOccurrencesAsync(trigger, start, end)));
     }
 
-    private async Task StartOccurrencesAsync(ActionModel<TimeActionAttribute, DateTime> trigger, DateTime start, DateTime end)
+    private async Task StartOccurrencesAsync(EventModel<TimeEventAttribute, DateTime> trigger, DateTime start, DateTime end)
     {
         foreach (var occurrence in GetOccurrences(trigger, start, end))
         {
@@ -201,9 +201,9 @@ public class TimeActionsSchedulerGrain(
         }
     }
 
-    private IEnumerable<DateTime> GetOccurrences(ActionModel<TimeActionAttribute, DateTime> trigger, DateTime start, DateTime end)
+    private IEnumerable<DateTime> GetOccurrences(EventModel<TimeEventAttribute, DateTime> trigger, DateTime start, DateTime end)
     {
-        var timeZoneId = trigger.Action.TimeZone ?? "UTC";
+        var timeZoneId = trigger.Event.TimeZone ?? "UTC";
 
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var timeZone))
         {
@@ -211,16 +211,16 @@ public class TimeActionsSchedulerGrain(
             return [];
         }
 
-        if (!CronExpression.TryParse(trigger.Action.Cron, CronFormat.Standard, out var cron))
+        if (!CronExpression.TryParse(trigger.Event.Cron, CronFormat.Standard, out var cron))
         {
-            logger.LogWarning("Unable to parse cron expression '{Cron}' for crumb of key '{CrumbKey}'.", trigger.Action.Cron, trigger.CrumbKey);
+            logger.LogWarning("Unable to parse cron expression '{Cron}' for crumb of key '{CrumbKey}'.", trigger.Event.Cron, trigger.CrumbKey);
             return [];
         }
 
         return cron.GetOccurrences(start, end, timeZone, fromInclusive: false, toInclusive: true);
     }
 
-    private async Task StartCrumbAsync(ActionModel<TimeActionAttribute, DateTime> trigger, DateTime occurrenceUtc)
+    private async Task StartCrumbAsync(EventModel<TimeEventAttribute, DateTime> trigger, DateTime occurrenceUtc)
     {
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.action", ActivityKind.Producer);
 

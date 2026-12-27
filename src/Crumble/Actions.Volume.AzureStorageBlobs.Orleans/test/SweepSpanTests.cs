@@ -249,7 +249,7 @@ public class SweepSpanTests
         polling.Started.ShouldBe(["crumb b"]);
     }
 
-    private static async Task<TestPolling> StartAsync(params ActionModel<VolumeActionAttribute, string>[] triggers)
+    private static async Task<TestPolling> StartAsync(params EventModel<VolumeEventAttribute, string>[] triggers)
     {
         var polling = new TestPolling(triggers);
         await polling.StartAsync();

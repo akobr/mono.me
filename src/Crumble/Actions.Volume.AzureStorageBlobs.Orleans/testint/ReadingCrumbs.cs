@@ -9,7 +9,7 @@ namespace _42.Crumble.Actions.Volume.AzureStorageBlobs.Orleans.IntegrationTests;
 public class ReadingCrumbs(IVolumeClient volume, IGrainFactory grains)
 {
     [Crumb]
-    [VolumeAction(VolumeKey = "scans")]
+    [VolumeEvent(VolumeKey = "scans")]
     public async Task Read(string path)
     {
         await ReadAsync(nameof(Read), path);

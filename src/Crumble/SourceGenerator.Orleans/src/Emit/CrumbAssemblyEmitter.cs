@@ -34,7 +34,7 @@ internal static class CrumbAssemblyEmitter
         yield return ("CrumbExecutors.g.cs", EmitExecutorParts(classes));
         yield return ("GrainKeys.g.cs", EmitKeys(classes));
         yield return ("CrumbToGrainRegistrations.g.cs", EmitGrainRegistrations(classes, entryNamespace, suffix));
-        yield return ("ActionRegistrations.g.cs", EmitActionRegistrations(classes, entryNamespace, suffix));
+        yield return ("EventRegistrations.g.cs", EmitEventRegistrations(classes, entryNamespace, suffix));
         yield return ("ExecutorTypeRegistrations.g.cs", EmitExecutorRegistrations(classes, entryNamespace, suffix));
         yield return ("CrumblesEntryPoint.g.cs", EmitEntryPoint(entryNamespace, suffix));
     }
@@ -154,7 +154,7 @@ internal static class CrumbAssemblyEmitter
             body.ToString());
     }
 
-    private static string EmitActionRegistrations(IEnumerable<CrumbClassModel> classes, string @namespace, string suffix)
+    private static string EmitEventRegistrations(IEnumerable<CrumbClassModel> classes, string @namespace, string suffix)
     {
         var body = new StringBuilder();
 
@@ -162,21 +162,21 @@ internal static class CrumbAssemblyEmitter
         {
             foreach (var crumb in @class.Crumbs)
             {
-                foreach (var action in crumb.Actions)
+                foreach (var @event in crumb.Events)
                 {
-                    WriteAction(body, @class, crumb, action);
+                    WriteEvent(body, @class, crumb, @event);
                 }
             }
         }
 
         return WrapInExtensionClass(
             @namespace,
-            $"ActionRegistryExtensions_{suffix}",
-            "public static global::_42.Crumble.IActionRegister RegisterActions(this global::_42.Crumble.IActionRegister @this)",
+            $"EventRegistryExtensions_{suffix}",
+            "public static global::_42.Crumble.IEventRegister RegisterEvents(this global::_42.Crumble.IEventRegister @this)",
             body.ToString());
     }
 
-    private static void WriteAction(StringBuilder body, CrumbClassModel @class, CrumbModel crumb, CrumbActionModel action)
+    private static void WriteEvent(StringBuilder body, CrumbClassModel @class, CrumbModel crumb, CrumbEventModel @event)
     {
         if (crumb.InputType is null)
         {
@@ -184,7 +184,7 @@ internal static class CrumbAssemblyEmitter
             return;
         }
 
-        string actionType;
+        string eventType;
         string inputType;
         string initializer;
 
@@ -192,37 +192,37 @@ internal static class CrumbAssemblyEmitter
         var service = "global::_42.Crumble.IFlowClient";
         var call = $"StartCrumbAsync({GeneratedCode.Literal(crumb.Key)}, input)";
 
-        switch (action.Type)
+        switch (@event.Type)
         {
-            case CrumbActionType.Time:
-                actionType = "global::_42.Crumble.TimeActionAttribute";
+            case CrumbEventType.Time:
+                eventType = "global::_42.Crumble.TimeEventAttribute";
                 inputType = "global::System.DateTime";
-                initializer = $"new {actionType}({GeneratedCode.Literal(action.Cron!)}) {{ TimeZone = {GeneratedCode.LiteralOrNull(action.TimeZone)} }}";
+                initializer = $"new {eventType}({GeneratedCode.Literal(@event.Cron!)}) {{ TimeZone = {GeneratedCode.LiteralOrNull(@event.TimeZone)} }}";
                 break;
 
-            case CrumbActionType.Message:
-                actionType = "global::_42.Crumble.MessageActionAttribute";
+            case CrumbEventType.Message:
+                eventType = "global::_42.Crumble.MessageEventAttribute";
                 inputType = "global::_42.Crumble.MessageModel";
-                initializer = $"new {actionType}() {{ QueueKey = {GeneratedCode.LiteralOrNull(action.ContextKey)} }}";
+                initializer = $"new {eventType}() {{ QueueKey = {GeneratedCode.LiteralOrNull(@event.ContextKey)} }}";
 
                 // a message is deleted only after its crumb has succeeded
                 service = $"{@class.GlobalPrefix}I{@class.Name}Executor";
                 call = $"{GeneratedCode.Identifier(crumb.Method)}({(crumb.IsInputString ? "input.MessageText" : "input")})";
                 break;
 
-            case CrumbActionType.Volume:
-                actionType = "global::_42.Crumble.VolumeActionAttribute";
+            case CrumbEventType.Volume:
+                eventType = "global::_42.Crumble.VolumeEventAttribute";
                 inputType = "string";
-                initializer = $"new {actionType}() {{ VolumeKey = {GeneratedCode.LiteralOrNull(action.ContextKey)}, PathFilter = {GeneratedCode.LiteralOrNull(action.Filter)} }}";
+                initializer = $"new {eventType}() {{ VolumeKey = {GeneratedCode.LiteralOrNull(@event.ContextKey)}, PathFilter = {GeneratedCode.LiteralOrNull(@event.Filter)} }}";
                 break;
 
             default:
                 return;
         }
 
-        body.AppendLine($"        @this.RegisterAction(new global::_42.Crumble.ActionModel<{actionType}, {inputType}>()");
+        body.AppendLine($"        @this.RegisterEvent(new global::_42.Crumble.EventModel<{eventType}, {inputType}>()");
         body.AppendLine("        {");
-        body.AppendLine($"            Action = {initializer},");
+        body.AppendLine($"            Event = {initializer},");
         body.AppendLine($"            CrumbKey = {GeneratedCode.Literal(crumb.Key)},");
 
         if (crumb.IsSingleAndSynchronized)
@@ -259,7 +259,7 @@ internal static class CrumbAssemblyEmitter
         var body = new StringBuilder();
         body.AppendLine("        @this.RegisterExecutors();");
         body.AppendLine("        global::Microsoft.Extensions.DependencyInjection.OptionsServiceCollectionExtensions.Configure<global::_42.Crumble.CrumbToGrainRegistryOptions>(@this, config => config.RegisterCrumbs());");
-        body.AppendLine("        global::Microsoft.Extensions.DependencyInjection.OptionsServiceCollectionExtensions.Configure<global::_42.Crumble.ActionRegistryOptions>(@this, config => config.RegisterActions());");
+        body.AppendLine("        global::Microsoft.Extensions.DependencyInjection.OptionsServiceCollectionExtensions.Configure<global::_42.Crumble.EventRegistryOptions>(@this, config => config.RegisterEvents());");
 
         return WrapInExtensionClass(
             @namespace,

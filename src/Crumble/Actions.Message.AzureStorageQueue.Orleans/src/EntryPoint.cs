@@ -7,7 +7,7 @@ namespace _42.Crumble;
 public static class EntryPoint
 {
     /// <summary>
-    /// Runs the crumbs with a <see cref="MessageActionAttribute"/> for the messages of their Azure Storage queues. Each
+    /// Runs the crumbs with a <see cref="MessageEventAttribute"/> for the messages of their Azure Storage queues. Each
     /// silo polls the queues of its own crumbs, from its start until it stops.
     /// </summary>
     /// <remarks>

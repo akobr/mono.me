@@ -234,20 +234,20 @@ internal static class CrumbValidator
 
         switch (attributeType.Name)
         {
-            case "TimeActionAttribute" when !TakesSingle(method, static type => type.SpecialType == SpecialType.System_DateTime):
+            case "TimeEventAttribute" when !TakesSingle(method, static type => type.SpecialType == SpecialType.System_DateTime):
                 problems.Add(problem(CrumbDiagnostics.TriggerMismatch, [name, shortName, "DateTime"]));
                 break;
 
-            case "MessageActionAttribute" when !TakesSingle(method, static type => type.SpecialType == SpecialType.System_String || type is { Name: "MessageModel", ContainingNamespace: { Name: "Crumble" } }):
+            case "MessageEventAttribute" when !TakesSingle(method, static type => type.SpecialType == SpecialType.System_String || type is { Name: "MessageModel", ContainingNamespace: { Name: "Crumble" } }):
                 problems.Add(problem(CrumbDiagnostics.TriggerMismatch, [name, shortName, "string or MessageModel"]));
                 break;
 
-            case "VolumeActionAttribute" when !TakesSingle(method, static type => type.SpecialType == SpecialType.System_String):
+            case "VolumeEventAttribute" when !TakesSingle(method, static type => type.SpecialType == SpecialType.System_String):
                 problems.Add(problem(CrumbDiagnostics.TriggerMismatch, [name, shortName, "string"]));
                 break;
         }
 
-        if (attributeType.Name is not ("CrumbAttribute" or "TimeActionAttribute" or "MessageActionAttribute" or "VolumeActionAttribute"))
+        if (attributeType.Name is not ("CrumbAttribute" or "TimeEventAttribute" or "MessageEventAttribute" or "VolumeEventAttribute"))
         {
             return;
         }
@@ -398,7 +398,7 @@ internal static class CrumbValidator
         if (syntax.ParameterList.Parameters.FirstOrDefault()?.Type is { } inputSyntax
             && method.Parameters[0].Type is { TypeKind: not TypeKind.Error } input
             && FrameworkTypeReader.IsString(inputSyntax) != (input.SpecialType == SpecialType.System_String)
-            && method.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == "_42.Crumble.MessageActionAttribute"))
+            && method.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == "_42.Crumble.MessageEventAttribute"))
         {
             Add(inputSyntax, input);
         }

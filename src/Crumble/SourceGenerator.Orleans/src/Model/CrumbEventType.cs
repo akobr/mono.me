@@ -1,6 +1,6 @@
 namespace _42.Crumble.SourceGenerator.Model;
 
-internal enum CrumbActionType
+internal enum CrumbEventType
 {
     Time,
     Message,

@@ -208,7 +208,7 @@ internal static class CrumbSyntaxReader
             output,
             isAsync,
             ReadBoolean(attribute, "IsSingleAndSynchronized"),
-            new EquatableArray<CrumbActionModel>(ReadActions(method)));
+            new EquatableArray<CrumbEventModel>(ReadEvents(method)));
     }
 
     private static (string? Output, bool IsAsync) ReadReturn(TypeSyntax type, NestedTypeQualifier? qualifier)
@@ -230,29 +230,29 @@ internal static class CrumbSyntaxReader
         return ((isInClass ? qualifier?.Visit(type) : null) ?? type).WithoutTrivia().ToString();
     }
 
-    private static ImmutableArray<CrumbActionModel> ReadActions(MethodDeclarationSyntax method)
+    private static ImmutableArray<CrumbEventModel> ReadEvents(MethodDeclarationSyntax method)
     {
-        var actions = ImmutableArray.CreateBuilder<CrumbActionModel>();
+        var events = ImmutableArray.CreateBuilder<CrumbEventModel>();
 
         foreach (var attribute in method.AttributeLists.SelectMany(static list => list.Attributes))
         {
             switch (SimpleName(attribute))
             {
-                case "TimeAction" when ReadPositionalString(attribute) is { } cron:
-                    actions.Add(new CrumbActionModel(CrumbActionType.Time, Cron: cron, TimeZone: ReadString(attribute, "TimeZone")));
+                case "TimeEvent" when ReadPositionalString(attribute) is { } cron:
+                    events.Add(new CrumbEventModel(CrumbEventType.Time, Cron: cron, TimeZone: ReadString(attribute, "TimeZone")));
                     break;
 
-                case "MessageAction":
-                    actions.Add(new CrumbActionModel(CrumbActionType.Message, ContextKey: ReadString(attribute, "QueueKey")));
+                case "MessageEvent":
+                    events.Add(new CrumbEventModel(CrumbEventType.Message, ContextKey: ReadString(attribute, "QueueKey")));
                     break;
 
-                case "VolumeAction":
-                    actions.Add(new CrumbActionModel(CrumbActionType.Volume, ContextKey: ReadString(attribute, "VolumeKey"), Filter: ReadString(attribute, "PathFilter")));
+                case "VolumeEvent":
+                    events.Add(new CrumbEventModel(CrumbEventType.Volume, ContextKey: ReadString(attribute, "VolumeKey"), Filter: ReadString(attribute, "PathFilter")));
                     break;
             }
         }
 
-        return actions.ToImmutable();
+        return events.ToImmutable();
     }
 
     private static AttributeSyntax? FindAttribute(MethodDeclarationSyntax method, string name)

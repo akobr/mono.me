@@ -15,7 +15,7 @@ namespace _42.Crumble;
 internal sealed class MessageProcessor(
     string queueKey,
     QueueServiceClient client,
-    ActionModel<MessageActionAttribute, MessageModel>[] receivers,
+    EventModel<MessageEventAttribute, MessageModel>[] receivers,
     IGrainFactory grains,
     IServiceProvider services,
     TimeSpan responseTimeout,

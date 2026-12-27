@@ -49,10 +49,10 @@ public class CrumbInputTests
     {
         var outcome = ShouldCompile("""
                                     namespace D;
-                                    public class C { [Crumb, TimeActionAttribute("* * * * *")] public void A(DateTime time) { } }
+                                    public class C { [Crumb, TimeEventAttribute("* * * * *")] public void A(DateTime time) { } }
                                     """);
 
-        outcome.CrumbleText("ActionRegistrations").ShouldContain("TimeActionAttribute(\"* * * * *\")");
+        outcome.CrumbleText("EventRegistrations").ShouldContain("TimeEventAttribute(\"* * * * *\")");
     }
 
     [Fact]
@@ -262,7 +262,7 @@ public class CrumbInputTests
     [InlineData("namespace D; public class @class { [Crumb] public void A() { } }")]
     [InlineData("namespace D; public class @Plain { [Crumb] public void @Method() { } }")]
     [InlineData("namespace D; public class C { [Crumb] public Task<string> @await(string input) => Task.FromResult(input); }")]
-    [InlineData("namespace D; public class C { [Crumb, MessageAction] public void @new(string input) { } }")]
+    [InlineData("namespace D; public class C { [Crumb, MessageEvent] public void @new(string input) { } }")]
     [InlineData("namespace @D; public class C { [Crumb] public void A(@Input input) { } [Orleans.GenerateSerializer] public class Input { } }")]
     public void Names_can_be_escaped(string source)
     {
@@ -425,12 +425,12 @@ public class CrumbInputTests
     }
 
     [Theory]
-    [InlineData("TimeAction(\"* * * * *\")", "")]
-    [InlineData("TimeAction(\"* * * * *\")", "int input")]
-    [InlineData("MessageAction", "")]
-    [InlineData("MessageAction", "int input")]
-    [InlineData("VolumeAction", "")]
-    [InlineData("VolumeAction", "int input")]
+    [InlineData("TimeEvent(\"* * * * *\")", "")]
+    [InlineData("TimeEvent(\"* * * * *\")", "int input")]
+    [InlineData("MessageEvent", "")]
+    [InlineData("MessageEvent", "int input")]
+    [InlineData("VolumeEvent", "")]
+    [InlineData("VolumeEvent", "int input")]
     public void A_trigger_that_does_not_fit_the_signature_is_reported(string trigger, string parameter)
     {
         var outcome = GeneratorRunner.Run(Usings + $$"""
@@ -442,10 +442,10 @@ public class CrumbInputTests
     }
 
     [Theory]
-    [InlineData("""[Crumb, TimeAction("* * * * *")] public void A(DateTime input) { }""")]
-    [InlineData("[Crumb, MessageAction] public void A(string input) { }")]
-    [InlineData("[Crumb, MessageAction] public void A(MessageModel input) { }")]
-    [InlineData("[Crumb, VolumeAction] public void A(string input) { }")]
+    [InlineData("""[Crumb, TimeEvent("* * * * *")] public void A(DateTime input) { }""")]
+    [InlineData("[Crumb, MessageEvent] public void A(string input) { }")]
+    [InlineData("[Crumb, MessageEvent] public void A(MessageModel input) { }")]
+    [InlineData("[Crumb, VolumeEvent] public void A(string input) { }")]
     public void A_trigger_that_fits_the_signature_compiles(string method)
     {
         var outcome = ShouldCompile($$"""
@@ -453,15 +453,15 @@ public class CrumbInputTests
                                       public class C { {{method}} }
                                       """);
 
-        outcome.CrumbleText("ActionRegistrations").ShouldContain("RegisterAction");
+        outcome.CrumbleText("EventRegistrations").ShouldContain("RegisterEvent");
     }
 
     /// <summary>The triggers of time and volumes must not wait for their crumbs, while a message is deleted only after its crumb.</summary>
     [Theory]
-    [InlineData("""[Crumb(Key = "crumb"), TimeAction("* * * * *")] public void A(DateTime input) { }""", "IFlowClient", "StartCrumbAsync(\"crumb\", input)")]
-    [InlineData("[Crumb, MessageAction] public void A(MessageModel input) { }", "ICExecutor", "A(input)")]
-    [InlineData("[Crumb, MessageAction] public void A(string input) { }", "ICExecutor", "A(input.MessageText)")]
-    [InlineData("""[Crumb(Key = "crumb"), VolumeAction] public void A(string input) { }""", "IFlowClient", "StartCrumbAsync(\"crumb\", input)")]
+    [InlineData("""[Crumb(Key = "crumb"), TimeEvent("* * * * *")] public void A(DateTime input) { }""", "IFlowClient", "StartCrumbAsync(\"crumb\", input)")]
+    [InlineData("[Crumb, MessageEvent] public void A(MessageModel input) { }", "ICExecutor", "A(input)")]
+    [InlineData("[Crumb, MessageEvent] public void A(string input) { }", "ICExecutor", "A(input.MessageText)")]
+    [InlineData("""[Crumb(Key = "crumb"), VolumeEvent] public void A(string input) { }""", "IFlowClient", "StartCrumbAsync(\"crumb\", input)")]
     public void Only_a_message_trigger_waits_for_its_crumb(string crumb, string service, string call)
     {
         var outcome = ShouldCompile($$"""
@@ -469,7 +469,7 @@ public class CrumbInputTests
                                       public class C { {{crumb}} }
                                       """);
 
-        var registrations = outcome.CrumbleText("ActionRegistrations");
+        var registrations = outcome.CrumbleText("EventRegistrations");
         registrations.ShouldContain($".{service}>(services);");
         registrations.ShouldContain($"return service.{call};");
     }
@@ -483,10 +483,10 @@ public class CrumbInputTests
     {
         var outcome = ShouldCompile($$"""
                                       namespace D;
-                                      public class C { {{crumb}} [VolumeAction] public void A(string input) { } }
+                                      public class C { {{crumb}} [VolumeEvent] public void A(string input) { } }
                                       """);
 
-        outcome.CrumbleText("ActionRegistrations").Contains("IsSingleAndSynchronized = true,").ShouldBe(expected);
+        outcome.CrumbleText("EventRegistrations").Contains("IsSingleAndSynchronized = true,").ShouldBe(expected);
     }
 
     [Theory]
@@ -500,10 +500,10 @@ public class CrumbInputTests
                                       using Sys = System;
 
                                       namespace D;
-                                      public class C { [Crumb, MessageAction] public void A({{type}} input) { } }
+                                      public class C { [Crumb, MessageEvent] public void A({{type}} input) { } }
                                       """);
 
-        outcome.CrumbleText("ActionRegistrations").ShouldContain("service.A(input.MessageText)");
+        outcome.CrumbleText("EventRegistrations").ShouldContain("service.A(input.MessageText)");
     }
 
     [Theory]
@@ -554,7 +554,7 @@ public class CrumbInputTests
 
     [Theory]
     [InlineData("[Crumb] public Shared A() => default!;", "", "global::System.Threading.Tasks.Task<int>")]
-    [InlineData("[Crumb, MessageAction] public void A(SharedText input) { }", "", "string")]
+    [InlineData("[Crumb, MessageEvent] public void A(SharedText input) { }", "", "string")]
     [InlineData("[Crumb] public Task A() => default!;", "[Orleans.GenerateSerializer] public class Task { }", "global::D.Task")]
     [InlineData("[Crumb] public Task<int> A() => default!;", "[Orleans.GenerateSerializer] public class Task<T> { }", "global::D.Task<int>")]
     public void A_type_the_reader_would_take_for_another_is_reported_with_how_to_write_it(string method, string type, string expected)
@@ -578,8 +578,8 @@ public class CrumbInputTests
 
     [Theory]
     [InlineData("""[Crumb(Key = D.Keys.Value)] public void A() { }""")]
-    [InlineData("""[Crumb, TimeAction(D.Keys.Value)] public void A(DateTime input) { }""")]
-    [InlineData("""[Crumb, VolumeAction(PathFilter = D.Keys.Value)] public void A(string input) { }""")]
+    [InlineData("""[Crumb, TimeEvent(D.Keys.Value)] public void A(DateTime input) { }""")]
+    [InlineData("""[Crumb, VolumeEvent(PathFilter = D.Keys.Value)] public void A(string input) { }""")]
     public void A_non_literal_attribute_argument_is_reported(string method)
     {
         var outcome = GeneratorRunner.Run(Usings + $$"""
