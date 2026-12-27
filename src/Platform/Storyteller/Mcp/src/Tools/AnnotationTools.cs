@@ -635,7 +635,8 @@ public sealed partial class AnnotationTools(Sdk.IAnnotationsApiClient annotation
 
     // The name query a filter of find_annotations is sent as, null without one. A pattern (^... or ...$) goes as it is,
     // for the API to check and run. An exact name goes as an escaped, anchored pattern that ignores case, because the
-    // API's exact query compares ordinally. % patterns are refused rather than sent as the API's contained text, which
+    // API's exact query compares ordinally. It ends with \z and not $: a dollar also matches before a newline at the end
+    // of a name, and a key can hold one. % patterns are refused rather than sent as the API's contained text, which
     // compares case-sensitively and reads like SQL LIKE.
     private static string? ToNameQuery(string? value, string parameter)
     {
@@ -656,7 +657,7 @@ public sealed partial class AnnotationTools(Sdk.IAnnotationsApiClient annotation
             return text;
         }
 
-        var pattern = "^(?i)" + Regex.Escape(text) + "$";
+        var pattern = "^(?i)" + Regex.Escape(text) + @"\z";
 
         // the caller gave a name, so the API's refusal of a pattern it did not write would mislead
         return pattern.Length <= NameQueryMaxLength
