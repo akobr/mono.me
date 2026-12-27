@@ -552,6 +552,13 @@ public class OpenApiExportTests
                 description.ShouldStartWith(Definitions.Descriptions.ResponseForbiddenUserOnly, customMessage: id, caseSensitivity: Case.Sensitive);
                 NamedScopes(description).ShouldBeEmpty(id);
             }
+            else if (id is Definitions.RouteIds.Access.RenewMachineCertificate)
+            {
+                // Only a machine with its certificate calls it, and only the plan of its organization refuses it (424-458).
+                var description = responses.GetProperty("403").GetProperty("description").GetString()!;
+                description.ShouldContain(ErrorCodes.FeatureNotInPlan);
+                NamedScopes(description).ShouldBeEmpty(id);
+            }
             else
             {
                 responses.TryGetProperty("403", out _).ShouldBeFalse(id);
@@ -665,6 +672,56 @@ public class OpenApiExportTests
             Definitions.Descriptions.ResponseForbiddenUserOnly
             + " Creating a machine, resetting it, replacing its federation rules or deleting it needs the Contributor role, ContributorWithSecrets when the machine has a Secrets scope and Administrator when it has a management scope (ErrorCode AccessDenied)."
             + " Creating, resetting or replacing the federation rules of a machine with a Secrets scope is refused when the token acts through an actor that may not reveal secrets (ErrorCode ActorRestricted).");
+    }
+
+    // 424-458: what the deployment turned off, and what the plan of the organization doesn't include, is a 409 whose code
+    // tells the two apart. A read of what exists and an update of it name the deployment only.
+    [Theory]
+    [InlineData(Definitions.RouteIds.Access.CreateMachineAccess, true)]
+    [InlineData(Definitions.RouteIds.Access.IssueSharedCertificate, true)]
+    [InlineData(Definitions.RouteIds.Access.SetMachineAuthentication, true)]
+    [InlineData(Definitions.RouteIds.KeyValues.SetKeyValue, true)]
+    [InlineData(Definitions.RouteIds.KeyValues.ProtectKeyValues, true)]
+    [InlineData(Definitions.RouteIds.KeyValues.ImportKeyValues, true)]
+    [InlineData(Definitions.RouteIds.KeyValues.SetKeyValuePolicy, true)]
+    [InlineData(Definitions.RouteIds.Access.ResetMachineAccess, false)]
+    [InlineData(Definitions.RouteIds.KeyValues.GetKeyValue, false)]
+    [InlineData(Definitions.RouteIds.KeyValues.GetKeyValueVersion, false)]
+    [InlineData(Definitions.RouteIds.KeyValues.GetKeyValueVersionDiff, false)]
+    [InlineData(Definitions.RouteIds.KeyValues.GetKeyValueVersionDiffCustom, false)]
+    [InlineData(Definitions.RouteIds.KeyValues.ExportKeyValues, false)]
+    [InlineData(Definitions.RouteIds.KeyValues.RotateKeyValueKey, false)]
+    [InlineData(Definitions.RouteIds.KeyValues.VerifyByok, false)]
+    [InlineData(Definitions.RouteIds.Configuration.GetResolvedConfiguration, false)]
+    public async Task Document_AFeatureThatCantBeUsed_IsA409WithItsCode(string routeId, bool namesThePlan)
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+
+        var conflict = Operation(document, routeId).GetProperty("responses").GetProperty("409");
+        conflict.GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString().ShouldBe("#/components/schemas/ErrorResponse");
+        var description = conflict.GetProperty("description").GetString()!;
+        description.ShouldContain(ErrorCodes.FeatureNotOffered);
+        description.Contains(ErrorCodes.FeatureNotInPlan, StringComparison.Ordinal).ShouldBe(namesThePlan, description);
+    }
+
+    // 424-458: a machine whose credential kind the plan dropped is refused with 403 once its time is over, wherever a
+    // machine may call.
+    [Fact]
+    public async Task Document_TheRefusalOfAMachineWhoseKindEnded_IsNamedWhereMachinesMayCall()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+
+        foreach (var id in MachineOperations().Keys)
+        {
+            var responses = Operation(document, id).GetProperty("responses");
+            responses.GetProperty("403").GetProperty("description").GetString()!.ShouldContain(ErrorCodes.FeatureNotInPlan, customMessage: id);
+        }
+
+        Operation(document, Definitions.RouteIds.Access.RenewMachineCertificate).GetProperty("responses").GetProperty("403").GetProperty("description").GetString()!
+            .ShouldContain(ErrorCodes.FeatureNotInPlan);
+        Definitions.Descriptions.ResponseForbiddenUserOnly.ShouldNotContain(ErrorCodes.FeatureNotInPlan);
     }
 
     // 424-102: every route that answers MachineAccessNotSupportedException declares its 400 with the code.
@@ -799,7 +856,7 @@ public class OpenApiExportTests
         }
 
         Definitions.Descriptions.ResponseMtlsRequiredRead.ShouldBe(
-            "Secret rights are missing (ErrorCode AccessDenied), the project gives its secrets only to other machines: those with a certificate, or these and federated ones (ErrorCode MtlsRequired), or only federated ones (ErrorCode FederationRequired), the token acts for the user through an actor that may not reveal secrets (ErrorCode ActorRestricted), or the machine is restricted to an annotation (ErrorCode AnnotationRestricted).");
+            "Secret rights are missing (ErrorCode AccessDenied), the project gives its secrets only to other machines: those with a certificate, or these and federated ones (ErrorCode MtlsRequired), or only federated ones (ErrorCode FederationRequired), the token acts for the user through an actor that may not reveal secrets (ErrorCode ActorRestricted), the machine is restricted to an annotation (ErrorCode AnnotationRestricted), or it is one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan).");
     }
 
     // An actor under NoSecretReveal may not give the secrets to more machines, by the key/value policy or by a credential
@@ -854,7 +911,7 @@ public class OpenApiExportTests
             }
 
             var description = forbidden.GetProperty("description").GetString()!;
-            var refused = IsRefusedUnderReadOnly(method, id);
+            var refused = id is not Definitions.RouteIds.Access.RenewMachineCertificate && IsRefusedUnderReadOnly(method, id);
             description.EndsWith($" {Definitions.Descriptions.ForbiddenActorReadOnly}", StringComparison.Ordinal).ShouldBe(refused, $"{method} {id}");
             description.Split(ErrorCodes.ActorReadOnly).Length.ShouldBe(refused ? 2 : 1, $"{method} {id}");
 

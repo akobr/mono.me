@@ -643,6 +643,18 @@ public static class Definitions
         public const string ResponseBadRequestMachineAccessCreate = "The annotation key is not valid (ErrorCode InvalidKey), a scope doesn't exist, the scopes have no runtime scope, or the project does not enable the credential kind or its shared certificate (ErrorCode MachineAccessNotSupported).";
 
         // The 501 of the machine routes whose credential kind needs configuration the deployment lacks.
+        // The 409 of what exists but can't be used here: the deployment turned it off, or the plan of the organization and
+        // its add-ons don't include it.
+        public const string ResponseConflictMachineAccessCreate = "This deployment doesn't offer the credential kind (ErrorCode FeatureNotOffered), or" + NotInPlanKind + ".";
+        public const string ResponseConflictMachineAccessReset = "Another reset replaced the API key meanwhile, or the machine changed concurrently (Conflict): reload and retry. Or " + NotOfferedKind + ".";
+        public const string ResponseConflictSharedCertificate = "This deployment doesn't offer machines with a certificate and an API key (ErrorCode FeatureNotOffered), or" + NotInPlanKind + ".";
+        public const string ResponseConflictMachineAuthentication = "The project changed concurrently twice in a row, or this policy or the machines that get secrets changed while a request through an actor that may not reveal secrets was checked (Conflict); try again. Or the policy enables a kind that it didn't enable before, and " + NotOfferedKind + ", or" + NotInPlanKind + ".";
+        public const string ResponseConflictSecretRead = "This deployment doesn't offer the protection level of the secret now (ErrorCode FeatureNotOffered): the value is kept, but can't be read.";
+        public const string ResponseConflictKeyValueSet = "The level is not allowed in the project (ProtectionNotAllowed), this deployment doesn't offer it (FeatureNotOffered), the plan of the organization doesn't include it for a new secret (FeatureNotInPlan), or the key changed concurrently too often (KeyValueBusy).";
+        public const string ResponseConflictKeyValueProtect = "The target level is not allowed in the project (ProtectionNotAllowed), this deployment doesn't offer it (FeatureNotOffered), or the plan of the organization doesn't include it (FeatureNotInPlan).";
+        public const string ResponseConflictKeyValueImport = "A level is not allowed in the project (ProtectionNotAllowed), this deployment doesn't offer it (FeatureNotOffered), or the plan of the organization doesn't include it for a new secret (FeatureNotInPlan).";
+        public const string ResponseConflictLevelNotOffered = "This deployment doesn't offer the protection level now (ErrorCode FeatureNotOffered).";
+
         public const string ResponseNotImplementedMachineAccess = "The deployment does not configure what the machine's credential kind needs: its ClientCredentials or Federated provider, the permission or app role of a scope, or the Entra ID service principal (MachineAccessNotConfigured).";
 
         // The 401 of the routes machines and users call. Data scopes are no part of it: a machine without the scopes of
@@ -653,7 +665,7 @@ public static class Definitions
         public const string ResponseUnauthorizedUserOnly = "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope " + Scopes.User.Impersonation + " is missing).";
         public const string ResponseForbiddenUserOnly = "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied).";
 
-        public const string ResponseForbidden = "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted).";
+        public const string ResponseForbidden = "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one" + MachineKindEnded;
 
         // The 400 of a route whose organization, project or view is no name (RouteNames), on every operation with an
         // organization in its path that documents no 400 of its own (InvalidNameResponseDocumentFilter).
@@ -700,7 +712,7 @@ public static class Definitions
         public const string ResponseForbiddenKeyValuePolicy = ResponseForbiddenUserOnly + " Giving the secrets to more machines (SecretDeliveryKinds) is refused when the token acts through an actor that may not reveal secrets (ErrorCode ActorRestricted).";
         public const string ResponseForbiddenMachineAuthentication = ResponseForbiddenUserOnly + " Enabling a credential kind whose machines then get secrets, because the project has one with a Secrets scope, is refused when the token acts through an actor that may not reveal secrets (ErrorCode ActorRestricted).";
         public const string ResponseBadRequestKeyValuePolicy = ResponseBadRequest + " SecretDeliveryKinds that names an unknown kind or contradicts RequireMtlsForSecretDelivery is refused with ErrorCode InvalidSecretDelivery.";
-        public const string ResponseConflictKeyValuePolicy = "ProtectionInUse (the counts per view in Details), ByokNotConfigured, PolicyVersionMismatch, or SecretDeliveryKindNotAvailable: the project enables no machine credential kind for the chosen machines, or the deployment offers none.";
+        public const string ResponseConflictKeyValuePolicy = "ProtectionInUse (the counts per view in Details), ByokNotConfigured, PolicyVersionMismatch, or SecretDeliveryKindNotAvailable: the project enables no machine credential kind for the chosen machines, or the deployment offers none; or the policy allows a level that it didn't allow before, and this deployment doesn't offer it (FeatureNotOffered) or the plan of the organization doesn't include it (FeatureNotInPlan).";
         public const string GetKeyValuePolicy = "The key/value policy of the project: the allowed levels, the default secret level, the only machines that get secrets (SecretDeliveryKinds; empty: every machine with the scope), which of these can be chosen now (SecretDeliveryOptions), the keys in use, the customer key, the recipients and a re-wrap in progress. RequireMtlsForSecretDelivery is true while SecretDeliveryKinds is not empty, for older clients.";
         public const string SetKeyValuePolicy = "Changes the policy; a missing member keeps its value. SecretDeliveryKinds limits secret values, their reads and writes, to machines with a certificate (Certificate), to federated machines (Federated) or to both; empty gives them to every machine with the scope. RequireMtlsForSecretDelivery is for older clients: alone, true keeps the machines that were chosen or chooses Certificate, and false chooses none. Enabling Hsm creates the project's HSM key, Byok needs a verified customer key, Hyok an enabled recipient. Disabling a level that keys still carry fails with 409 ProtectionInUse. Administrator only.";
         public const string ResponseConfigurationNotFound = "The configuration doesn't exist, or the annotation is deleted (ErrorCode AnnotationDeleted).";
@@ -788,11 +800,11 @@ public static class Definitions
         public const string ResponseFailedDependency = "The customer's key (Byok) is not available: disabled, deleted or the role was removed (ErrorCode CustomerKeyUnavailable).";
         public const string ResponseNotImplemented = "The protection level is not configured in this deployment (ErrorCode ProtectionNotConfigured).";
         public const string ResponseServiceUnavailable = "The key-encryption key is not reachable right now (ErrorCode KeyEncryptionUnavailable); Retry-After says when to try again.";
-        public const string ResponseMtlsRequired = "Secret rights are missing (ErrorCode AccessDenied), " + SecretDeliveryRefused + ", or the machine is restricted to an annotation (ErrorCode AnnotationRestricted).";
+        public const string ResponseMtlsRequired = "Secret rights are missing (ErrorCode AccessDenied), " + SecretDeliveryRefused + ", the machine is restricted to an annotation (ErrorCode AnnotationRestricted), or it is one" + MachineKindEnded;
 
         // The reads of secret values: an actor under NoSecretReveal withholds them from the user it acts for too. Writes
         // are never withheld by an actor, so they keep ResponseMtlsRequired.
-        public const string ResponseMtlsRequiredRead = "Secret rights are missing (ErrorCode AccessDenied), " + SecretDeliveryRefused + ", the token acts for the user through an actor that may not reveal secrets (ErrorCode ActorRestricted), or the machine is restricted to an annotation (ErrorCode AnnotationRestricted).";
+        public const string ResponseMtlsRequiredRead = "Secret rights are missing (ErrorCode AccessDenied), " + SecretDeliveryRefused + ", the token acts for the user through an actor that may not reveal secrets (ErrorCode ActorRestricted), the machine is restricted to an annotation (ErrorCode AnnotationRestricted), or it is one" + MachineKindEnded;
 
         // The 403 of the key/value routes with secret values: the secret rights, the only machines that get secrets, the
         // actor's restriction (reads only), and the machine scopes.
@@ -828,14 +840,18 @@ public static class Definitions
         public const string ResponseNotFoundAccessPointDeletion = "The access point doesn't exist or was purged (NotFound), or the organization of the project is deleted (ErrorCode OrganizationDeleted; Details hold its deletion).";
         public const string ResponseNotFoundViewDeletion = "The project or the view doesn't exist or was purged (NotFound), or the organization or the project is deleted (ErrorCode OrganizationDeleted or ProjectDeleted; Details hold its deletion).";
 
+        private const string NotOfferedKind = "this deployment doesn't offer the credential kind (ErrorCode FeatureNotOffered)";
+        private const string NotInPlanKind = " the plan of the organization doesn't include it (ErrorCode FeatureNotInPlan)";
+
         // The parts the 403 descriptions above are built from.
         private const string SecretDeliveryRefused = "the project gives its secrets only to other machines: those with a certificate, or these and federated ones (ErrorCode MtlsRequired), or only federated ones (ErrorCode FederationRequired)";
+        private const string MachineKindEnded = " whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan).";
         private const string MachineNeedsScope = " A machine needs the scope ";
         private const string MachineNeedsScopes = " A machine needs the scopes ";
         private const string MachineDenied = " (AccessDenied).";
-        private const string MetadataForbidden = "The caller is authenticated, but its role on the project does not allow the operation (ErrorCode AccessDenied).";
+        private const string MetadataForbidden = "The caller is authenticated, but its role on the project does not allow the operation (ErrorCode AccessDenied), or it is a machine" + MachineKindEnded;
         private const string MachineNeedsTransfer = " A machine needs no role but the scope " + Scopes.Configuration.Transfer + " and ";
-        private const string TransferForbidden = "The user's role on the project is below Administrator, or a scope of the machine is missing (AccessDenied), or the machine is restricted to an annotation (AnnotationRestricted).";
+        private const string TransferForbidden = "The user's role on the project is below Administrator, or a scope of the machine is missing (AccessDenied), or the machine is restricted to an annotation (AnnotationRestricted) or one" + MachineKindEnded;
         private const string TransferForbiddenNames = "Users need no data scopes, only the Administrator role. The message names the missing role or scope.";
     }
 
