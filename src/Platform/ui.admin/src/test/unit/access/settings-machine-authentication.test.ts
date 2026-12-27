@@ -16,6 +16,7 @@ import type { MockPlan } from '@/mock/features'
 import { policyOf } from '@/mock/key-values'
 import SettingsPage from '@/pages/[org]/[project]/settings.vue'
 import { useContextStore } from '@/stores/context'
+import { formatDate } from '@/utils/dates'
 import { mountScreen, settle } from '../../helpers'
 
 // Machine authentication in Settings and the secrets of the project (424-480): saving without the last credential kind
@@ -622,11 +623,44 @@ describe('a project whose kinds the deployment turned off', () => {
 
     expect(clean(dialog())).toContain('No kind for machines with a certificate is left')
   })
+
+  it('counts a kind that is offered again since the page read it, because the save keeps it', async () => {
+    arrange(['ApiKey', 'Certificate', 'Federated'], ['Certificate', 'Federated'], ['Federated'])
+    await mountSettings()
+    change((db) => (db.turnedOffCredentialKinds = []))
+    await saveWithout('Certificate')
+
+    const question = clean(dialog())
+    expect(question).toContain('No kind for machines with a certificate is left')
+    expect(question).toContain('only federated machines get secrets; machines with an API key do not.')
+    await click(button('Keep it ticked'))
+    await vi.waitFor(() =>
+      expect(text()).toContain('Only federated machines get secrets; machines with an API key do not.'),
+    )
+    expect(stored()).toEqual({ kinds: ['ApiKey', 'Federated'], delivery: ['Certificate', 'Federated'] })
+  })
+
+  it('asks nothing about the box of such a kind, and asks when the kinds can not be read again', async () => {
+    arrange(['ApiKey', 'Certificate', 'Federated'], ['Federated'], ['Federated'])
+    await mountSettings()
+    change((db) => (db.turnedOffCredentialKinds = []))
+    server.use(http.get('*/machine-authentication', () => HttpResponse.error(), { once: true }))
+    await saveWithout('Certificate')
+    expect(clean(dialog())).toContain('No kind for federated machines is left')
+    await click(button('Cancel'))
+
+    await click(button('Save machine policy'))
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+    expect(dialog()).toBeNull()
+    expect(stored()).toEqual({ kinds: ['ApiKey', 'Federated'], delivery: ['Federated'] })
+  })
 })
 
 describe('the kinds by the deployment and the plan of the organization (424-458)', () => {
   const plan = (value: MockPlan) => change((db) => (db.plans = { acme: value }))
   const today = () => new Date().toISOString()
+  /** The last day of the machines of a feature that the organization never had. */
+  const lastDay = (introducedAt: string) => formatDate(new Date(Date.parse(introducedAt) + 60 * 86_400_000))
   const notIncluded = "The plan of the organization doesn't include it."
 
   it('can not be enabled without the plan or the deployment, and says why', async () => {
@@ -649,13 +683,14 @@ describe('the kinds by the deployment and the plan of the organization (424-458)
 
   it('leave the project once turned off, and say until when their machines work', async () => {
     arrange(['ApiKey', 'Federated'], [])
-    plan({ IntroducedAt: '2126-12-01T12:00:00Z' })
+    const introducedAt = today()
+    plan({ IntroducedAt: introducedAt })
     await mountSettings()
 
     expect(isTicked('Federated')).toBe(true)
     expect(kindBox('Federated').disabled).toBe(false)
     expect(note('Federated')).toBe(
-      `${notIncluded} Existing machines work until 2127-01-30. If you turn it off and save, you can't turn it on again.`,
+      `${notIncluded} Existing machines work until ${lastDay(introducedAt)}. If you turn it off and save, you can't turn it on again.`,
     )
 
     // until the save it can be ticked again
@@ -674,10 +709,11 @@ describe('the kinds by the deployment and the plan of the organization (424-458)
 
   it('say that their machines stopped once the day has passed', async () => {
     arrange(['ApiKey', 'Federated'], [])
-    plan({ IntroducedAt: '2025-01-01T12:00:00Z' })
+    const introducedAt = '2025-01-01T12:00:00Z'
+    plan({ IntroducedAt: introducedAt })
     await mountSettings()
 
-    expect(note('Federated')).toContain('Existing machines stopped working on 2025-03-02.')
+    expect(note('Federated')).toContain(`Existing machines stopped working on ${lastDay(introducedAt)}.`)
   })
 
   it('are saved again with another change, also without the plan', async () => {

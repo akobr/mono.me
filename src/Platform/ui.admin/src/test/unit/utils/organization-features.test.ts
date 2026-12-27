@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { StorytellerError, type FeatureState, type OrganizationFeatures } from '@42for.net/2splatform.sdk'
+import { formatDate } from '@/utils/dates'
 import {
   allowedLevelText,
   enabledKindText,
@@ -18,6 +19,8 @@ import {
 // The words about the type, the plan and the features of an organization (424-458).
 
 const now = new Date('2027-01-10T12:00:00Z')
+/** The day of noon UTC on this date, in the time zone of the machine that runs the test. */
+const shown = (date: string) => formatDate(new Date(`${date}T12:00:00Z`))
 const available: FeatureState = { Name: 'Byok', State: 'Available', IsAddOn: false }
 const notOffered: FeatureState = { Name: 'Hyok', State: 'NotOffered', IsAddOn: false }
 const notInPlan: FeatureState = { Name: 'Certificates', State: 'NotInPlan', IsAddOn: false }
@@ -62,10 +65,10 @@ describe('the reason of a feature', () => {
 
   it('names the last day of the existing machines, ahead or past', () => {
     expect(worksUntilText({ ...notInPlan, WorksUntil: '2027-03-01T12:00:00Z' }, now)).toBe(
-      'Existing machines work until 2027-03-01.',
+      `Existing machines work until ${shown('2027-03-01')}.`,
     )
     expect(worksUntilText({ ...notInPlan, WorksUntil: '2027-01-02T12:00:00Z' }, now)).toBe(
-      'Existing machines stopped working on 2027-01-02.',
+      `Existing machines stopped working on ${shown('2027-01-02')}.`,
     )
     expect(worksUntilText(notInPlan, now)).toBeUndefined()
   })
@@ -77,9 +80,9 @@ describe('what a project keeps although nothing new can use it', () => {
 
   it('is an enabled kind that can only be turned off', () => {
     expect(enabledKindText(ahead, now)).toBe(
-      "The plan of the organization doesn't include it. Existing machines work until 2027-03-01. If you turn it off and save, you can't turn it on again.",
+      `The plan of the organization doesn't include it. Existing machines work until ${shown('2027-03-01')}. If you turn it off and save, you can't turn it on again.`,
     )
-    expect(enabledKindText(past, now)).toContain('Existing machines stopped working on 2027-01-02.')
+    expect(enabledKindText(past, now)).toContain(`Existing machines stopped working on ${shown('2027-01-02')}.`)
     expect(enabledKindText(notOffered, now)).toBe(
       "This deployment doesn't offer it. If you turn it off and save, you can't turn it on again.",
     )
@@ -105,10 +108,10 @@ describe('what a project keeps although nothing new can use it', () => {
   })
 
   it('is the machines of a kind, with their last day', () => {
-    expect(machinesEndText(ahead, false, now)).toBe('These machines work until 2027-03-01, then they stop.')
-    expect(machinesEndText(ahead, true, now)).toBe('This machine works until 2027-03-01, then it stops.')
-    expect(machinesEndText(past, false, now)).toBe('These machines stopped working on 2027-01-02.')
-    expect(machinesEndText(past, true, now)).toBe('This machine stopped working on 2027-01-02.')
+    expect(machinesEndText(ahead, false, now)).toBe(`These machines work until ${shown('2027-03-01')}, then they stop.`)
+    expect(machinesEndText(ahead, true, now)).toBe(`This machine works until ${shown('2027-03-01')}, then it stops.`)
+    expect(machinesEndText(past, false, now)).toBe(`These machines stopped working on ${shown('2027-01-02')}.`)
+    expect(machinesEndText(past, true, now)).toBe(`This machine stopped working on ${shown('2027-01-02')}.`)
     expect(machinesEndText(notInPlan, false, now)).toBeUndefined()
   })
 
@@ -152,9 +155,9 @@ describe('the lines of the features', () => {
     )
     expect(lines.map((line) => [line.label, line.status, line.details.join(' ')])).toEqual([
       ['Machines with an API key', 'Included', ''],
-      ['BYOK secrets', 'Included', 'Ends on 2027-08-24.'],
-      ['HYOK secrets', 'Add-on', 'Ends on 2027-04-01.'],
-      ['Machines with a certificate', 'Not in the plan', 'Existing machines work until 2027-03-01.'],
+      ['BYOK secrets', 'Included', `Ends on ${shown('2027-08-24')}.`],
+      ['HYOK secrets', 'Add-on', `Ends on ${shown('2027-04-01')}.`],
+      ['Machines with a certificate', 'Not in the plan', `Existing machines work until ${shown('2027-03-01')}.`],
       ['HSM secrets', 'Not in the plan', 'Can be added.'],
       ['Single sign-on', 'Not offered', ''],
     ])
@@ -177,7 +180,7 @@ describe('the plan in words', () => {
     ).toEqual({
       heading: 'Plan and features',
       title: 'Business',
-      end: 'Ends on 2027-08-24.',
+      end: `Ends on ${shown('2027-08-24')}.`,
       note: undefined,
       help: 'To change the plan or to add a feature, ask the operator of the platform.',
       isUnread: false,

@@ -8,6 +8,7 @@ import type { MachineAccess, MachineAccessCreate, MachineCredentialKind } from '
 import { mockHandlers } from '@/mock/all-handlers'
 import { loadDb, resetDb, saveDb, type MockDb } from '@/mock/db'
 import type { MockPlan } from '@/mock/features'
+import { formatDate } from '@/utils/dates'
 import { credentialKindDescriptions } from '@/utils/machines'
 import { mountScreen, settle } from '../../helpers'
 
@@ -50,6 +51,8 @@ const key = 'acme.billing'
 const notIncluded = "The plan of the organization doesn't include it."
 const today = () => new Date().toISOString()
 const free = (introducedAt = today()): MockPlan => ({ IntroducedAt: introducedAt })
+/** The last day of the machines of a feature that ended then. */
+const lastDay = (endedAt: string) => formatDate(new Date(Date.parse(endedAt) + 60 * 86_400_000))
 
 function change(edit: (db: MockDb) => void) {
   const db = loadDb()
@@ -188,27 +191,28 @@ describe('New machine', () => {
 })
 
 describe('the notice about machines whose kind left the plan', () => {
-  // 60 days later is 2127-01-30, and 2025-03-02
-  const ahead = '2126-12-01T12:00:00Z'
+  const recent = today()
   const past = '2025-01-01T12:00:00Z'
 
   it('names each kind that a machine has, with the last day of its machines', async () => {
     arrange(['ApiKey', 'Certificate', 'CertificateAndApiKey', 'Federated'], ['ApiKey', 'Certificate', 'Federated'], (db) => {
-      db.plans = { acme: { ...free(past), EndedAt: { FederatedMachines: ahead } } }
+      db.plans = { acme: { ...free(past), EndedAt: { FederatedMachines: recent } } }
     })
     await mountPage()
 
     expect(notices()).toEqual([
-      "The plan of the organization doesn't include machines with a certificateThese machines stopped working on 2025-03-02. To change the plan, ask the operator of the platform.",
-      "The plan of the organization doesn't include federated machinesThese machines work until 2127-01-30, then they stop. To change the plan, ask the operator of the platform.",
+      `The plan of the organization doesn't include machines with a certificateThese machines stopped working on ${lastDay(past)}. To change the plan, ask the operator of the platform.`,
+      `The plan of the organization doesn't include federated machinesThese machines work until ${lastDay(recent)}, then they stop. To change the plan, ask the operator of the platform.`,
     ])
   })
 
   it('is on the detail of such a machine, and of no other', async () => {
-    arrange(['ApiKey', 'Federated'], ['ApiKey', 'Federated'], (db) => (db.plans = { acme: free(ahead) }))
+    arrange(['ApiKey', 'Federated'], ['ApiKey', 'Federated'], (db) => (db.plans = { acme: free(recent) }))
     await mountPage('/acme/billing/machines/mach-federated')
     // the list next to it says the same about its machines
-    expect(notices().some((notice) => notice.includes('This machine works until 2127-01-30, then it stops.'))).toBe(true)
+    expect(
+      notices().some((notice) => notice.includes(`This machine works until ${lastDay(recent)}, then it stops.`)),
+    ).toBe(true)
 
     mounted.splice(0).forEach((view) => view.host.unmount())
     await mountPage('/acme/billing/machines/mach-apikey')
@@ -256,12 +260,13 @@ describe('the shared certificates', () => {
   const section = () => clean(document.getElementById('shared-certificates'))
 
   it('can not be issued without the plan, and say until when they sign in', async () => {
-    arrange(['ApiKey', 'CertificateAndApiKey'], [], (db) => (db.plans = { acme: free('2126-12-01T12:00:00Z') }))
+    const introducedAt = today()
+    arrange(['ApiKey', 'CertificateAndApiKey'], [], (db) => (db.plans = { acme: free(introducedAt) }))
     await mountPage()
 
     expect(button('Issue certificate')!.disabled).toBe(true)
     expect(section()).toContain('No new shared certificate can be issued')
-    expect(section()).toContain(`${notIncluded} Existing machines work until 2127-01-30.`)
+    expect(section()).toContain(`${notIncluded} Existing machines work until ${lastDay(introducedAt)}.`)
   })
 
   it('say that the deployment turned them off, not the project', async () => {
