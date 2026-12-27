@@ -169,6 +169,23 @@ public class AgreementsHttpTests
         access.Callers.ShouldHaveSingleItem().ShouldBeUserCaller();
     }
 
+    // The account comes back as GET v1/access/account answers it: without its deleted targets.
+    [Fact]
+    public async Task AcceptAgreements_AnswersTheAccountWithoutItsDeletedTargets()
+    {
+        var access = new RecordingAccess
+        {
+            AccessMap = new Dictionary<string, AccountRole> { ["gone"] = AccountRole.Owner, ["gone.app"] = AccountRole.Owner, ["kept"] = AccountRole.Owner },
+        };
+        var deletions = new DeletedTargets().Organization("gone");
+
+        var result = await Http(access).AcceptAgreements(TestRequests.User("POST", AgreementsSettings.CurrentVersionsBody(), deletions.Services()));
+
+        var account = result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<Account>();
+        account.AccessMap.ShouldBe(new Dictionary<string, AccountRole> { ["kept"] = AccountRole.Owner });
+        account.Agreements.ShouldHaveSingleItem().Path.ShouldBe(AgreementAcceptancePaths.SignIn);
+    }
+
     // Accepting again is the service's to tell (idempotent): the handler passes every request with current versions.
     [Fact]
     public async Task AcceptAgreements_Twice_PassesBothToTheService()
@@ -417,6 +434,8 @@ public class AgreementsHttpTests
         // The capacity of the caller's account: null when it accepted nothing yet.
         public string? SignedUpAs { get; init; }
 
+        public IReadOnlyDictionary<string, AccountRole> AccessMap { get; init; } = new Dictionary<string, AccountRole>();
+
         public Task<Account> AcceptAgreementsAsync(string accountId, AgreementAcceptanceCreate acceptance, AccessCaller caller)
         {
             Calls.Add($"accept:{accountId}");
@@ -433,7 +452,7 @@ public class AgreementsHttpTests
                 Id = accountId,
                 UserName = "ada@example.com",
                 Name = "Ada",
-                AccessMap = new Dictionary<string, AccountRole>(),
+                AccessMap = AccessMap,
                 Agreements =
                 [
                     new AgreementAcceptance
@@ -453,7 +472,7 @@ public class AgreementsHttpTests
         {
             Calls.Add($"account:{id}");
             return Task.FromResult(AccountExists
-                ? new Account { Id = id, UserName = "ada@example.com", Name = "Ada", AccessMap = new Dictionary<string, AccountRole>(), SignedUpAs = SignedUpAs }
+                ? new Account { Id = id, UserName = "ada@example.com", Name = "Ada", AccessMap = AccessMap, SignedUpAs = SignedUpAs }
                 : null);
         }
 

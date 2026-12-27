@@ -22,7 +22,8 @@ public static class OwnConfigurationEntryPoint
     // The sections of the API's settings that its own configuration may set; every other member of the document is left
     // out. A section is added only when its consumers follow a change (IOptionsMonitor, ValidateOnStart) and when every key
     // in it is safe for any writer of the configuration's chain to set. Never: Auth, MachineAuth, Kestrel, AllowedHosts,
-    // Sentry, AzureKeyVaults, KeyValues, ConditionalReads or the retentions of the audit trails.
+    // Sentry, AzureKeyVaults, KeyValues, ConditionalReads, Deletion (the restore window) or the retentions of the audit
+    // trails.
     //
     // Exhibition needs its pins outside Development (SectionsFor): a writer of the chain could otherwise name any project
     // whose only Owner they know, and every user may join it as a Reader.

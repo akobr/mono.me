@@ -78,6 +78,23 @@ public class DeletionTimerTests
         protection.IsProtected("fourth-wall.toons-and-tyrants", out _).ShouldBeFalse();
     }
 
+    // A deployment that pins the exhibition starts without its project (AddExhibition with the own configuration): the
+    // purge and the routes protect every project of the organization from the first request.
+    [Fact]
+    public void AddExhibition_WithThePinsAlone_ProtectsEveryProjectOfTheOrganization()
+    {
+        using var services = new ServiceCollection()
+            .AddDeletionOptions(new ConfigurationBuilder().Build())
+            .AddExhibition(Configuration("fourth-wall", null, "user_01JEXHIBITIONOWNER"), ownConfigurationEnabled: true)
+            .BuildServiceProvider();
+
+        var protection = services.GetRequiredService<IDeletionProtection>();
+
+        protection.IsProtected("fourth-wall", out _).ShouldBeTrue();
+        protection.IsProtected("fourth-wall.toons-and-tyrants", out _).ShouldBeTrue();
+        protection.IsProtected("fourth-wall-2.web", out _).ShouldBeFalse();
+    }
+
     // The API's own registration of the purge (Program.cs: AddCosmosDbAnnotations) checks its settings when the host starts,
     // so a value out of the range stops the API before its first request (spec 424-390, sections 2 and 16).
     [Theory]

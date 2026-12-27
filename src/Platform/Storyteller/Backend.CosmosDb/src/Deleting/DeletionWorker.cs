@@ -507,7 +507,7 @@ public sealed partial class DeletionWorker : IDeletionWorker
         {
             Status = job.Status == DeletionStatus.Pending ? DeletionStatus.Pending : DeletionStatus.Failed,
             LastError = DeletionErrors.Truncate(reason),
-            NextAttemptAt = Now + DeletionTiming.ProtectedRetry,
+            NextAttemptAt = Now + _protection.GetRetryDelay(job.Key),
             LeaseUntil = null,
         };
 

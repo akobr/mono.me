@@ -9,4 +9,7 @@ public interface IDeletionProtection
     // The access point key is an organization or organization.project; the organization of a protected project is
     // protected too, since its deletion removes the project. Reason says why, for the answer and the job's LastError.
     bool IsProtected(string accessPointKey, [NotNullWhen(true)] out string? reason);
+
+    // How long the worker leaves the job of a protected target before it asks again.
+    TimeSpan GetRetryDelay(string accessPointKey) => DeletionTiming.ProtectedRetry;
 }

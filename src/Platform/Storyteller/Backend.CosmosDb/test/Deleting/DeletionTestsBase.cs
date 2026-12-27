@@ -169,5 +169,9 @@ public abstract class DeletionTestsBase(Startup startup)
             reason = keys.Contains(accessPointKey, StringComparer.Ordinal) ? "The exhibition uses this target." : null;
             return reason is not null;
         }
+
+        public TimeSpan RetryDelay { get; init; } = DeletionTiming.ProtectedRetry;
+
+        public TimeSpan GetRetryDelay(string accessPointKey) => RetryDelay;
     }
 }

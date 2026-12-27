@@ -10,7 +10,6 @@ using _42.Platform.Storyteller.Deleting;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
@@ -481,7 +480,8 @@ public class DeletionHttpTests
     {
         var deletions = new RecordingDeletions();
         var (access, reads) = MapAccess.Create(map);
-        return (new DeletionHttp(deletions, access, Options.Create(exhibition ?? new ExhibitionOptions())), deletions, reads);
+        var protection = new ExhibitionDeletionProtection(new SettableOptionsMonitor<ExhibitionOptions>(exhibition ?? new ExhibitionOptions()));
+        return (new DeletionHttp(deletions, access, protection), deletions, reads);
     }
 
     private static ExhibitionOptions Exhibition()

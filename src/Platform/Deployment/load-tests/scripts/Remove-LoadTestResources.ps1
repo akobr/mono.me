@@ -18,9 +18,9 @@
        results (download the reports you link in the results first). An assignment under a delete lock (the Cosmos DB
        account's do-not-delete) is kept with a warning: without its identity it grants nothing.
 
-    Left on purpose, and printed at the end: the organization loadtest with its annotations and configurations (no
-    route of the API deletes an organization or a project; it is a test organization, decision 10) and the project's
-    Standard key in the vault (sform story kv policy -p loadtest.perf shows its id).
+    Left on purpose, and printed at the end: the organization loadtest with its annotations and configurations (it is a
+    test organization, decision 10; its Owner deletes it with sform account points delete loadtest) and the project's
+    Standard key in the vault (sform story kv policy -p loadtest.perf shows its id), which goes with the organization.
 
     The sizing goes back with Set-LoadTestSizing.ps1 -Set A, and after the credit period with the runbook's
     "The credit period" (functionAlwaysReadyInstances = 0 through a pull request). Each step asks for a confirmation
@@ -143,7 +143,7 @@ elseif ($database.MinimumThroughput -gt $limits.FreeTier) {
 
 Write-Host ''
 Write-Host 'Left on purpose:'
-Write-Host "- the organization loadtest with the annotations and configurations of $project/$view (no route deletes an organization);"
+Write-Host "- the organization loadtest with the annotations and configurations of $project/$view (its Owner deletes it with: sform account points delete loadtest);"
 if ((Get-Variable locked -ValueOnly -ErrorAction Ignore) -gt 0) {
     Write-Host "- $locked role assignment(s) of the deleted identity under a delete lock (they grant nothing; remove them with the lock lifted, if you like);"
 }
