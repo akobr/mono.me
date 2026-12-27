@@ -657,10 +657,13 @@ The playground's ceiling while idle is about 70,000 requests a day, if every app
 **The log volume against its cap.** Log Analytics `prod-2s-log` (0.15 GB a day), and the same query in `prod-2sx-log` (0.05 GB a day):
 
 ```kusto
-Usage | where TimeGenerated > ago(7d) and IsBillable | summarize GB = sum(Quantity) / 1024 by bin(TimeGenerated, 1d) | order by TimeGenerated asc
+// The hour (UTC) at which the cap resets, of each workspace its own:
+// az monitor log-analytics workspace show -g <resource group> -n <workspace> --query workspaceCapping.quotaNextResetTime
+let resetHour = 10;
+Usage | where TimeGenerated > ago(8d) and IsBillable | summarize GB = round(sum(Quantity) / 1000, 3) by CapDay = bin(datetime_add('hour', -resetHour, StartTime), 1d) | order by CapDay asc
 ```
 
-A workspace at its cap takes no more data until the cap resets (`prod-2s-log`: 10:00 UTC), so the API's requests of the evening would be missing.
+A workspace at its cap takes no more data until the cap resets (`prod-2s-log`: 10:00 UTC). Everything from that moment to the reset is missing, also in the count of the API's requests above.
 
 **The database.** All organizations share 1000 RU/s:
 
