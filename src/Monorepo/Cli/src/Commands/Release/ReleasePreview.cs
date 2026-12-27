@@ -23,15 +23,15 @@ namespace _42.Monorepo.Cli.Commands.Release
         public SemVersion CurrentVersion { get; set; } = new(1);
 
         /// <summary>
-        /// Gets or sets the version that version.json defines now.
+        /// Gets or sets the text of the version in version.json now, or of the one that the file inherits.
         /// </summary>
-        public IVersionTemplate? DefinedVersion { get; set; }
+        public string? DefinedVersionText { get; set; }
 
         /// <summary>
         /// Gets a value indicating whether version.json needs another text. The current version cannot tell,
         /// because git can count 1.0.2 for the text '1.0'.
         /// </summary>
-        public bool IsVersionFileOutdated => DefinedVersion?.Template != VersionDefinition.Template;
+        public bool IsVersionFileOutdated => DefinedVersionText != VersionDefinition.Template;
 
         public string VersionFileFullPath { get; set; } = string.Empty;
 
