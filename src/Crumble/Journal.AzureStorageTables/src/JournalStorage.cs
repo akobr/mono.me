@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using Azure.Storage.Blobs;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace _42.Crumble;
 
@@ -15,10 +17,20 @@ internal static class JournalStorage
 
     public const string Output = "output";
 
-    public const string MissingBlobClient =
-        "The inputs and outputs of crumbs are blobs, so the journal needs a BlobServiceClient in the services of the application.";
-
     private static readonly long MaxMilliseconds = DateTimeOffset.MaxValue.ToUnixTimeMilliseconds();
+
+    /// <summary>
+    /// Gets the container of the inputs and outputs. It takes the client only now, because an application without the full
+    /// store mode can have none, or only one with a name, which the services then refuse to give.
+    /// </summary>
+    public static BlobContainerClient GetContainer(IServiceProvider services)
+    {
+        var account = services.GetService<BlobServiceClient>()
+            ?? throw new InvalidOperationException(
+                $"The inputs and outputs of crumbs are blobs, so the journal needs a {nameof(BlobServiceClient)} in the services of the application.");
+
+        return account.GetBlobContainerClient(ContainerName);
+    }
 
     /// <summary>Gets the day in the id of a run. So a run is found by its id alone, however long its start had to wait.</summary>
     /// <returns>Whether the id has a day: only a GUID of version 7 has one.</returns>

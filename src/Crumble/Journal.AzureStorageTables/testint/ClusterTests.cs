@@ -50,24 +50,47 @@ public class ClusterTests(AzuriteFixture azurite) : IClassFixture<AzuriteFixture
         OrleansCrumbExecutionContext.FromRequestContext().Properties.Remove(VolumeKeys.PropertyName);
         var first = await WaitForAsync(reader, CrumbKeys.OrderCrumbs.Pack, static run => run.ContextKey == "tenant-a");
 
-        // the example of the documentation
-        var input = await reader.ReadInputAsync<Order>(first, Cancellation);
+        // the second one has no volume, and must not get the one of the first
+        var archived = await StartAgainAsync(first);
+        var unplaced = await StartAgainAsync(pack);
 
-        if (first.VolumeKey is not null)
+        archived.VolumeKey.ShouldBe("archive");
+        archived.ContextKey.ShouldBe("tenant-a");
+        archived.Input.ShouldBe(first.Input);
+        archived.Output.ShouldBe(first.Output);
+        unplaced.VolumeKey.ShouldBeNull();
+        unplaced.ContextKey.ShouldBe("default");
+        unplaced.Output.ShouldBe(pack.Output);
+        OrderCrumbs.Packed.ShouldBe(
+        [
+            ("A-1", "default", "default"),
+            ("B-2", "tenant-a", "archive"),
+            ("B-2", "tenant-a", "archive"),
+            ("A-1", "default", "default"),
+        ]);
+
+        // the example of the documentation; not async, so that what it leaves behind stays for the next run
+        Task<CrumbRecordEntity> StartAgainAsync(CrumbRecordEntity run)
         {
-            OrleansCrumbExecutionContext.FromRequestContext().Properties[VolumeKeys.PropertyName] = first.VolumeKey;
+            var properties = OrleansCrumbExecutionContext.FromRequestContext().Properties;
+            properties.Remove(VolumeKeys.PropertyName);
+
+            if (run.VolumeKey is not null)
+            {
+                properties[VolumeKeys.PropertyName] = run.VolumeKey;
+            }
+
+            var flow = new OrleansFlowClient(cluster.Client, crumbs, CrumbExecutionContextProvider.FromContextKey(run.ContextKey));
+            return StartAndWaitAsync(flow, run);
         }
 
-        var flow = new OrleansFlowClient(cluster.Client, crumbs, CrumbExecutionContextProvider.FromContextKey(first.ContextKey));
-        var id = Guid.Parse(await flow.StartCrumbAsync(first.CrumbKey, input));
-
-        var second = await WaitForAsync(reader, first.CrumbKey, run => run.CrumbId == id);
-        second.CrumbId.ShouldNotBe(first.CrumbId);
-        second.VolumeKey.ShouldBe("archive");
-        second.ContextKey.ShouldBe("tenant-a");
-        second.Input.ShouldBe(first.Input);
-        second.Output.ShouldBe(first.Output);
-        OrderCrumbs.Packed.ShouldBe([("A-1", "default", "default"), ("B-2", "tenant-a", "archive"), ("B-2", "tenant-a", "archive")]);
+        async Task<CrumbRecordEntity> StartAndWaitAsync(OrleansFlowClient flow, CrumbRecordEntity run)
+        {
+            var input = await reader.ReadInputAsync<Order>(run, Cancellation);
+            var id = Guid.Parse(await flow.StartCrumbAsync(run.CrumbKey, input));
+            id.ShouldNotBe(run.CrumbId);
+            return await WaitForAsync(reader, run.CrumbKey, found => found.CrumbId == id);
+        }
     }
 
     private static async Task<CrumbRecordEntity> WaitForAsync(TablesJournalReader reader, string crumbKey, Func<CrumbRecordEntity, bool> isMeant)

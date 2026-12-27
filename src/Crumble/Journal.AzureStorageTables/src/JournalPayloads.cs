@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Azure.Storage;
-using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Microsoft.Extensions.Logging;
 
@@ -14,7 +13,7 @@ internal sealed class JournalPayloads(
     TableJournalSettings settings,
     JournalGuard recordGuard,
     ILogger logger,
-    BlobServiceClient? blobs,
+    IServiceProvider services,
     TimeProvider? timeProvider)
 {
     // Above it, a slow upload says more about the payload than about the storage.
@@ -31,6 +30,8 @@ internal sealed class JournalPayloads(
     // each has a pause of its own, so that a large payload that takes too long does not stop the small ones of other crumbs
     private readonly JournalGuard _smallGuard = CreateGuard(recordGuard, timeProvider);
     private readonly JournalGuard _largeGuard = CreateGuard(recordGuard, timeProvider);
+
+    private readonly JsonSerializerOptions _options = JournalJson.CreateWriteOptions(settings.SerializerOptions);
 
     /// <param name="day">The day of the run.</param>
     /// <param name="context">The run.</param>
@@ -56,7 +57,7 @@ internal sealed class JournalPayloads(
         // Not under the guard: a value that takes long and then fails says nothing about the storage.
         try
         {
-            JsonSerializer.Serialize(json, value, type, settings.SerializerOptions);
+            JsonSerializer.Serialize(json, value, type, _options);
         }
         catch (Exception exception)
         {
@@ -104,8 +105,7 @@ internal sealed class JournalPayloads(
 
     private async Task UploadAsync(string blobName, PayloadBuffer json)
     {
-        var account = blobs ?? throw new InvalidOperationException(JournalStorage.MissingBlobClient);
-        var blob = account.GetBlobContainerClient(JournalStorage.ContainerName).GetBlobClient(blobName);
+        var blob = JournalStorage.GetContainer(services).GetBlobClient(blobName);
 
         // Without a condition: with the one for a new blob, the SDK fails when it repeats a request whose answer was lost.
         var options = new BlobUploadOptions
@@ -119,7 +119,7 @@ internal sealed class JournalPayloads(
 
         try
         {
-            // a late failure is only the one of the cancellation below
+            // A late failure is only the one of the cancellation below. The SDK does not add to it what it was repeating.
             await guard.RecordAsync(() => blob.UploadAsync(json.Content, options, givenUp.Token), static _ => { });
         }
         finally

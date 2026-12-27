@@ -19,8 +19,9 @@ public enum CrumbPayloadState
     NotSerializable,
 
     /// <summary>
-    /// The storage did not confirm it in time. The log has the reason. In rare cases it is there all the same, when only the
-    /// answer of the storage was late.
+    /// The storage refused it, or did not confirm it in time. The log has the error. When the Azure SDK was repeating a request
+    /// that failed, this is only a timeout, and the log of the SDK has the reason. In rare cases the payload is there all the
+    /// same, when only the answer of the storage was late.
     /// </summary>
     Failed,
 }

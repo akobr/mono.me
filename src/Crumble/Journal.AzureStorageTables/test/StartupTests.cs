@@ -1,4 +1,5 @@
 using System.Net;
+using Azure;
 using Azure.Storage.Blobs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -101,6 +102,7 @@ public class StartupTests
         await AdvanceUntil(() => _logger.Entries.Count == 2);
 
         Levels.ShouldBe([LogLevel.Warning, LogLevel.Warning]);
+        _logger.Entries.ShouldAllBe(static entry => entry.Exception is RequestFailedException);
         _storage.Requests.Count.ShouldBeInRange(10, 31);
         await host.StopAsync(Cancellation);
     }
@@ -118,13 +120,68 @@ public class StartupTests
         using var host = CreateHost(static services => services.AddTableJournal());
 
         var start = host.StartAsync(Cancellation);
-        await asked.Task.WaitAsync(Cancellation);
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
         start.IsCompleted.ShouldBeFalse();
         _time.Advance(TableJournalBootstrap.TryLimit);
-        await start;
+        await start.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
 
         Levels.ShouldBe([LogLevel.Warning]);
         await host.StopAsync(Cancellation);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_host_can_stop_while_the_storage_is_tried_again(bool isRepeatedByTheClient)
+    {
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var isStarted = false;
+        _storage.OnRequest = async (request, cancellationToken) =>
+        {
+            // One of the two is refused while the other one hangs, or the client ends the cancelled request with the failure
+            // of its earlier try.
+            if (!isStarted || (request.IsNewTable && !isRepeatedByTheClient))
+            {
+                return FakeStorage.Failure(HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch");
+            }
+
+            if (request.IsNewTable)
+            {
+                return null;
+            }
+
+            if (isRepeatedByTheClient && _storage.Requests.Count(static request => request.IsNewContainer) == 2)
+            {
+                throw new HttpRequestException("The connection was refused.");
+            }
+
+            asked.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return null;
+        };
+        using var host = CreateHost(static services => services.AddTableJournal(static settings => settings.IsFullStoreEnabled = true));
+        await host.StartAsync(Cancellation);
+        isStarted = true;
+        _time.Advance(TableJournalBootstrap.Pause);
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
+
+        await host.StopAsync(Cancellation);
+
+        Levels.ShouldBe([LogLevel.Warning]);
+    }
+
+    [Fact]
+    public async Task A_host_that_is_only_disposed_does_not_try_again()
+    {
+        _storage.OnRequest = static (_, _) => Task.FromResult<HttpResponseMessage?>(FakeStorage.Failure(HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch"));
+        var host = CreateHost(static services => services.AddTableJournal(), static () => throw new InvalidOperationException("another service"));
+        await Should.ThrowAsync<InvalidOperationException>(host.StartAsync(Cancellation));
+
+        host.Dispose();
+        _time.Advance(TableJournalBootstrap.Pause);
+        await Task.Delay(100, Cancellation);
+
+        _storage.Requests.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -133,6 +190,11 @@ public class StartupTests
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
         _storage.OnRequest = async (_, cancellationToken) =>
         {
+            if (_storage.Requests.Count == 1)
+            {
+                throw new HttpRequestException("The connection was refused.");
+            }
+
             await stop.CancelAsync();
             await Task.Delay(Timeout.Infinite, cancellationToken);
             return null;
@@ -154,6 +216,22 @@ public class StartupTests
         host.Services.GetService<TablesJournalReader>().ShouldNotBeNull();
         host.Services.GetService<IJournalClient>().ShouldBeNull();
         _storage.Requests.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_application_whose_only_client_for_blobs_has_a_name_needs_no_other_one()
+    {
+        // the package Microsoft.Extensions.Azure registers a client with a name so
+        using var host = CreateHost(static services => services
+            .RemoveBlobs()
+            .AddSingleton<BlobServiceClient>(static _ => throw new InvalidOperationException("no default client"))
+            .AddTableJournal());
+
+        await host.StartAsync(Cancellation);
+
+        host.Services.GetService<IJournalClient>().ShouldBeOfType<TablesJournalClient>();
+        host.Services.GetService<TablesJournalReader>().ShouldNotBeNull();
+        await host.StopAsync(Cancellation);
     }
 
     [Fact]

@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Azure;
 using Azure.Data.Tables;
-using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Microsoft.Extensions.Options;
 
@@ -12,7 +11,7 @@ namespace _42.Crumble;
 public class TablesJournalReader(
     TableServiceClient tables,
     IOptions<TableJournalSettings> settings,
-    BlobServiceClient? blobs = null)
+    IServiceProvider services)
 {
     private readonly TableClient _runs = tables.GetTableClient(JournalStorage.TableName);
 
@@ -60,10 +59,15 @@ public class TablesJournalReader(
     }
 
     /// <summary>Reads the input of a run, for example to start the crumb again with it.</summary>
-    /// <typeparam name="TInput">The type of the input, or <see cref="JsonElement"/> for its JSON as it is.</typeparam>
+    /// <typeparam name="TInput">
+    /// The type that the input had, see <see cref="CrumbPayload.Type"/>. For a derived class it is not the type that the crumb
+    /// declares, which would come back without an error when the class adds nothing. Or <see cref="JsonElement"/> for the
+    /// JSON as it is.
+    /// </typeparam>
     /// <returns>The input. The default of the type when the crumb has none, or when it was <see langword="null"/>.</returns>
     /// <exception cref="InvalidOperationException">
-    /// The journal does not have the input, or a part of it would be lost in <typeparamref name="TInput"/>.
+    /// The journal does not have the input, it cannot be read as <typeparamref name="TInput"/>, or a part of it would be lost
+    /// or different.
     /// </exception>
     public Task<TInput?> ReadInputAsync<TInput>(CrumbRecordEntity run, CancellationToken cancellationToken = default)
     {
@@ -71,10 +75,15 @@ public class TablesJournalReader(
     }
 
     /// <summary>Reads the output of a run that has completed.</summary>
-    /// <typeparam name="TOutput">The type of the output, or <see cref="JsonElement"/> for its JSON as it is.</typeparam>
+    /// <typeparam name="TOutput">
+    /// The type that the output had, see <see cref="CrumbPayload.Type"/>. For a derived class it is not the type that the crumb
+    /// declares, which would come back without an error when the class adds nothing. Or <see cref="JsonElement"/> for the
+    /// JSON as it is.
+    /// </typeparam>
     /// <returns>The output. The default of the type when the crumb has none, or when it was <see langword="null"/>.</returns>
     /// <exception cref="InvalidOperationException">
-    /// The run has not completed, the journal does not have the output, or a part of it would be lost in <typeparamref name="TOutput"/>.
+    /// The run has not completed, the journal does not have the output, it cannot be read as <typeparamref name="TOutput"/>,
+    /// or a part of it would be lost or different.
     /// </exception>
     public async Task<TOutput?> ReadOutputAsync<TOutput>(CrumbRecordEntity run, CancellationToken cancellationToken = default)
     {
@@ -104,20 +113,30 @@ public class TablesJournalReader(
             return (TValue)(object)document.RootElement.Clone();
         }
 
-        var value = document.RootElement.Deserialize<TValue>(options);
+        try
+        {
+            // The serializer leaves out what it cannot set, such as a property with a private setter, and says nothing.
+            if (document.RootElement.Deserialize<TValue>(options) is { } value && JournalJson.IsComplete(document.RootElement, value, options))
+            {
+                return value;
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException)
+        {
+            throw CreateFailure("cannot be read as", exception);
+        }
 
-        // The serializer leaves out what it cannot set, such as a property with a private setter, and says nothing.
-        return value is not null && JournalJson.IsContained(document.RootElement, JsonSerializer.SerializeToElement(value, value.GetType(), options))
-            ? value
-            : throw new InvalidOperationException(
-                $"The {part} of the run {run.CrumbId} is a {payload.Type}, and a part of it would be lost in a {typeof(TValue)}. Read it as a {nameof(JsonElement)} to see all of it.");
+        throw CreateFailure("would have a lost or different part as");
+
+        InvalidOperationException CreateFailure(string problem, Exception? cause = null) => new(
+            $"The {part} of the run {run.CrumbId} is a {payload.Type}, and {problem} a {typeof(TValue)}. Read it as a {nameof(JsonElement)} to see all of it.",
+            cause);
     }
 
     private async Task<BinaryData> DownloadAsync(CrumbRecordEntity run, string part, CancellationToken cancellationToken)
     {
-        var account = blobs ?? throw new InvalidOperationException(JournalStorage.MissingBlobClient);
-        var blob = account
-            .GetBlobContainerClient(JournalStorage.ContainerName)
+        var blob = JournalStorage
+            .GetContainer(services)
             .GetBlobClient(JournalStorage.GetBlobName(run.Date, run.CrumbId, part));
 
         try

@@ -1,7 +1,6 @@
 ﻿using Azure;
 using Azure.Data.Tables;
 using Azure.Data.Tables.Models;
-using Azure.Storage.Blobs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -16,11 +15,11 @@ public class TablesJournalClient(
     IOptions<TableJournalSettings> settings,
     JournalGuard guard,
     ILogger<TablesJournalClient> logger,
-    BlobServiceClient? blobs = null,
+    IServiceProvider services,
     TimeProvider? timeProvider = null) : IJournalClient
 {
     private readonly TableClient _runs = tables.GetTableClient(JournalStorage.TableName);
-    private readonly JournalPayloads _payloads = new(settings.Value, guard, logger, blobs, timeProvider);
+    private readonly JournalPayloads _payloads = new(settings.Value, guard, logger, services, timeProvider);
 
     public async Task EnrollBeginningOfCrumb(ICrumbInnerExecutionContext context)
     {

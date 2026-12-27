@@ -15,7 +15,7 @@ internal sealed class TableJournalBootstrap(
     TableServiceClient tables,
     IOptions<TableJournalSettings> settings,
     ILogger<TableJournalBootstrap> logger,
-    BlobServiceClient? blobs = null,
+    IServiceProvider services,
     TimeProvider? timeProvider = null) : IHostedLifecycleService, IDisposable
 {
     /// <summary>How long one try can take, and so the longest time that the host waits.</summary>
@@ -31,13 +31,14 @@ internal sealed class TableJournalBootstrap(
 
     private readonly CancellationTokenSource _stopping = new();
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
+    private BlobContainerClient? _container;
     private Task _retries = Task.CompletedTask;
 
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
-        if (settings.Value.IsFullStoreEnabled && blobs is null)
+        if (settings.Value.IsFullStoreEnabled)
         {
-            throw new InvalidOperationException(JournalStorage.MissingBlobClient);
+            _container = JournalStorage.GetContainer(services);
         }
 
         var failure = await TryCreateAsync(cancellationToken);
@@ -69,11 +70,17 @@ internal sealed class TableJournalBootstrap(
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public void Dispose() => _stopping.Dispose();
+    public void Dispose()
+    {
+        // a host whose start has failed is disposed, and never stopped
+        _stopping.Cancel();
+        _stopping.Dispose();
+    }
 
     private async Task RetryAsync(CancellationToken stopping)
     {
         var start = _time.GetTimestamp();
+        Exception? failure = null;
 
         try
         {
@@ -81,14 +88,16 @@ internal sealed class TableJournalBootstrap(
             {
                 await Task.Delay(Pause, _time, stopping);
 
-                if (await TryCreateAsync(stopping) is null)
+                failure = await TryCreateAsync(stopping);
+
+                if (failure is null)
                 {
                     logger.LogInformation("The table '{Table}' of the journal is there now, with all it needs.", JournalStorage.TableName);
                     return;
                 }
             }
 
-            logger.LogWarning("The journal has stopped trying to create its table '{Table}'.", JournalStorage.TableName);
+            logger.LogWarning(failure, "The journal has stopped trying to create its table '{Table}'.", JournalStorage.TableName);
         }
         catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
@@ -107,8 +116,10 @@ internal sealed class TableJournalBootstrap(
             await Task.WhenAll(CreateTableAsync(either.Token), CreateContainerAsync(either.Token));
             return null;
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception)
         {
+            // the SDK can end a cancelled request with the failure of an earlier try
+            cancellationToken.ThrowIfCancellationRequested();
             return exception;
         }
     }
@@ -120,11 +131,9 @@ internal sealed class TableJournalBootstrap(
 
     private async Task CreateContainerAsync(CancellationToken cancellationToken)
     {
-        if (settings.Value.IsFullStoreEnabled)
+        if (_container is not null)
         {
-            await blobs!
-                .GetBlobContainerClient(JournalStorage.ContainerName)
-                .CreateIfNotExistsAsync(PublicAccessType.None, cancellationToken: cancellationToken);
+            await _container.CreateIfNotExistsAsync(PublicAccessType.None, cancellationToken: cancellationToken);
         }
     }
 }
