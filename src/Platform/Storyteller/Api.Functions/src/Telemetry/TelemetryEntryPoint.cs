@@ -33,9 +33,18 @@ public static class TelemetryEntryPoint
         services.ConfigureFunctionsApplicationInsights();
 
         // The SDK's own switch keeps its meaning: with ApplicationInsights__EnableAdaptiveSampling=false nothing is sampled.
-        if (!bool.TryParse(configuration[SamplingSwitch], out var isSamplingEnabled) || isSamplingEnabled)
+        // A value that is neither true nor false leaves the sampling on, as in the SDK, but says so.
+        var samplingSwitch = configuration[SamplingSwitch];
+        var isSwitchValid = bool.TryParse(samplingSwitch, out var isSamplingEnabled);
+
+        if (!isSwitchValid || isSamplingEnabled)
         {
             services.Configure<TelemetryConfiguration>(AddSampling);
+        }
+
+        if (!isSwitchValid && !string.IsNullOrWhiteSpace(samplingSwitch))
+        {
+            services.AddWarnings([SamplingSwitch]);
         }
 
         services.AddLogLevels(configuration);
@@ -70,9 +79,7 @@ public static class TelemetryEntryPoint
 
         if (invalid.Count > 0)
         {
-            services.AddSingleton<IHostedService>(provider => new TelemetryWarnings(
-                provider.GetRequiredService<ILogger<TelemetryWarnings>>(),
-                invalid));
+            services.AddWarnings(invalid);
         }
 
         return services;
@@ -81,7 +88,8 @@ public static class TelemetryEntryPoint
     // The levels of the app settings, by category; null is every category (Default). Read here and not by the standard
     // binding of the section Logging, which would also bind Logging:Sentry (error reporting ignores it on purpose) and
     // stops the worker on a misspelled level. Nested keys are joined with a period: Logging__LogLevel__Azure__Core names
-    // Azure.Core, as an app setting on Linux may not carry a period.
+    // Azure.Core, as an app setting on Linux may not carry a period. Of a category in both spellings, the nested one comes
+    // last and wins.
     internal static (IReadOnlyList<KeyValuePair<string?, LogLevel>> Levels, IReadOnlyList<string> Invalid) ReadLogLevels(IConfigurationSection section)
     {
         var levels = new List<KeyValuePair<string?, LogLevel>>();
@@ -109,6 +117,13 @@ public static class TelemetryEntryPoint
         }
 
         return (levels, invalid);
+    }
+
+    private static void AddWarnings(this IServiceCollection services, IReadOnlyList<string> settings)
+    {
+        services.AddSingleton<IHostedService>(provider => new TelemetryWarnings(
+            provider.GetRequiredService<ILogger<TelemetryWarnings>>(),
+            settings));
     }
 
     // Two budgets per process instead of the SDK's one for everything: the dependencies of a busy instance would

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace _42.Platform.Storyteller.Api.Telemetry;
 
-// A misspelled level doesn't stop the API, which then uses its default; this says so once at start.
+// A misspelled level or sampling switch doesn't stop the API, which then uses its default; this says so once at start.
 internal sealed class TelemetryWarnings : IHostedService
 {
     private readonly ILogger<TelemetryWarnings> _logger;
@@ -19,7 +19,7 @@ internal sealed class TelemetryWarnings : IHostedService
     {
         foreach (var setting in _settings)
         {
-            _logger.LogWarning("{Setting} is not a log level; it is ignored.", setting);
+            _logger.LogWarning("The value of {Setting} is not valid; it is ignored.", setting);
         }
 
         return Task.CompletedTask;
