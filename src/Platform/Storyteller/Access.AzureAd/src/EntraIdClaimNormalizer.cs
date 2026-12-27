@@ -23,7 +23,7 @@ public sealed class EntraIdClaimNormalizer : IBearerClaimsNormalizer
         var machineId = EntraIdBearerTokenValidator.TryGetMachineId(claims, _clientId);
 
         return machineId is not null
-            ? new BearerValidationResult(claims, true, machineId)
+            ? new BearerValidationResult(claims, true, machineId, MachineCredentialKind.ClientCredentials)
             : new BearerValidationResult(EntraIdBearerTokenValidator.KeyByAccountId(claims, out _), false, null);
     }
 }

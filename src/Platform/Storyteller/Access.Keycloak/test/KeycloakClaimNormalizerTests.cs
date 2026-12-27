@@ -222,6 +222,7 @@ public class KeycloakClaimNormalizerTests
 
         result.IsMachine.ShouldBeTrue();
         result.MachineId.ShouldBe("machine-client");
+        result.CredentialKind.ShouldBe(MachineCredentialKind.ClientCredentials);
     }
 
     // A service account that names no client is neither a machine nor a person: it keeps no sub, so

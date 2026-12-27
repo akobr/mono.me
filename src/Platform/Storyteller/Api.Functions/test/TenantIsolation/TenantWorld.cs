@@ -187,7 +187,7 @@ internal sealed class TenantWorld
                     ],
                     false,
                     null),
-                ClientCredentialsToken => new BearerValidationResult(MachineClaims(ClientCredentialsMachineId), true, ClientCredentialsMachineId),
+                ClientCredentialsToken => new BearerValidationResult(MachineClaims(ClientCredentialsMachineId), true, ClientCredentialsMachineId, MachineCredentialKind.ClientCredentials),
                 _ => null,
             };
             return Task.FromResult(result);

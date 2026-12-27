@@ -136,7 +136,7 @@ public class StepUpAuthenticationTests
         {
             var user = new RecordingBearerTokenValidator
             {
-                Result = new BearerValidationResult([new Claim("sub", "machine-1"), new Claim("roles", Scopes.Configuration.Read)], true, "machine-1"),
+                Result = new BearerValidationResult([new Claim("sub", "machine-1"), new Claim("roles", Scopes.Configuration.Read)], true, "machine-1", MachineCredentialKind.ClientCredentials),
             };
             var (context, request) = CreateRequest(user, ProviderToken(), new StepUpOptions { Enabled = true, MaxAge = TimeSpan.FromMinutes(1) });
 

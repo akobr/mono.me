@@ -99,6 +99,7 @@ public class EntraIdClaimNormalizerTests
 
         result.IsMachine.ShouldBeTrue();
         result.MachineId.ShouldBe("machine-app");
+        result.CredentialKind.ShouldBe(MachineCredentialKind.ClientCredentials);
         result.Claims.ShouldBeSameAs(claims);
     }
 

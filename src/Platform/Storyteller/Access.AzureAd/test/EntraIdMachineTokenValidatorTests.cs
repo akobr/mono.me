@@ -40,6 +40,7 @@ public sealed class EntraIdMachineTokenValidatorTests : IDisposable
         result.ShouldNotBeNull();
         result.IsMachine.ShouldBeTrue();
         result.MachineId.ShouldBe("machine-app");
+        result.CredentialKind.ShouldBe(MachineCredentialKind.ClientCredentials);
     }
 
     // A user token the user validator accepts: tid and oid name its account.

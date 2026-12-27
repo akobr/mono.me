@@ -298,8 +298,15 @@ public class BearerAuthenticationMiddleware : IFunctionsWorkerMiddleware
     // and the actor's restrictions apply. Every user also gets the judgement of their sign-in (Auth:StepUp), from the
     // claims that are stored: a provider token's auth_time, or the one a Storyteller user token copied from its subject
     // token.
+    // A machine without a credential kind is a fault of its validator (500) and leaves no identity: as a default,
+    // ClientCredentials would skip the project of the credentials (MachineCredentialScope).
     private static void StoreIdentity(FunctionContext context, BearerValidationResult result, BearerDelegation? delegation)
     {
+        if (result is { IsMachine: true, CredentialKind: null })
+        {
+            throw new InvalidOperationException($"The validator of a machine's bearer token names no {nameof(BearerValidationResult.CredentialKind)}.");
+        }
+
         var claims = result.Claims as List<Claim> ?? result.Claims.ToList();
         context.Items[FunctionContextItemKeys.CachedClaims] = claims;
 
@@ -319,13 +326,13 @@ public class BearerAuthenticationMiddleware : IFunctionsWorkerMiddleware
             context.Items[FunctionContextItemKeys.SignInRecency] = JudgeSignIn(context, claims);
         }
 
-        if (result.IsMachine && !string.IsNullOrEmpty(result.MachineId))
+        if (result is { IsMachine: true, CredentialKind: { } kind } && !string.IsNullOrEmpty(result.MachineId))
         {
             context.Items[FunctionContextItemKeys.MachineIdentity] = result.MachineId;
 
-            // A machine bearer token is an identity provider client-credentials token, unless its validator says
-            // otherwise (Storyteller tokens of Federated machines, which also name their project).
-            context.Items[FunctionContextItemKeys.MachineCredentialKind] = result.CredentialKind ?? MachineCredentialKind.ClientCredentials;
+            // Client credentials of an identity provider, or a Storyteller token of a Federated machine, which also names
+            // its project.
+            context.Items[FunctionContextItemKeys.MachineCredentialKind] = kind;
 
             if (!string.IsNullOrEmpty(result.Organization))
             {

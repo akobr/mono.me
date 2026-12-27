@@ -47,6 +47,7 @@ public sealed class KeycloakMachineTokenValidatorTests : IDisposable
         result.ShouldNotBeNull();
         result.IsMachine.ShouldBeTrue();
         result.MachineId.ShouldBe("42.sform.org1.proj1.abc");
+        result.CredentialKind.ShouldBe(MachineCredentialKind.ClientCredentials);
         Values(result, "scp").ShouldBe(["Annotation.Read Annotation.Write"]);
         Values(result, "azp").ShouldBe(["42.sform.org1.proj1.abc"]);
         Values(result, "roles").ShouldBeEmpty();

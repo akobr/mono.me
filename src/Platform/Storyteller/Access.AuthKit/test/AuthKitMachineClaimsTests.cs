@@ -38,6 +38,7 @@ public class AuthKitMachineClaimsTests
 
         result.IsMachine.ShouldBeTrue();
         result.MachineId.ShouldBe("client_m2m01");
+        result.CredentialKind.ShouldBe(MachineCredentialKind.ClientCredentials);
         Values(result, "scp").ShouldBe(["Annotation.Read Configuration.Write"]);
         Values(result, "azp").ShouldBe(["client_m2m01"]);
         Values(result, "scope").ShouldBe(["storyteller:annotation-read storyteller:configuration-write unmapped"]);

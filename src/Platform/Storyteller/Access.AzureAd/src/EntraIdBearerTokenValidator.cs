@@ -181,7 +181,7 @@ public class EntraIdBearerTokenValidator : IBearerTokenValidator
 
         if (machineId is not null)
         {
-            return new BearerValidationResult(claims, true, machineId);
+            return new BearerValidationResult(claims, true, machineId, MachineCredentialKind.ClientCredentials);
         }
 
         // A user token names its account by tid and oid; without them it is refused (401).

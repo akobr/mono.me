@@ -122,7 +122,7 @@ public class KeycloakMachineTokenValidator : IMachineTokenValidator
             normalized.Add(new Claim("scp", string.Join(' ', scopes)));
         }
 
-        return new BearerValidationResult(normalized, IsMachine: true, MachineId: clientId);
+        return new BearerValidationResult(normalized, IsMachine: true, MachineId: clientId, MachineCredentialKind.ClientCredentials);
     }
 
     // The realm's OpenID metadata and keys, for machine and user tokens alike.

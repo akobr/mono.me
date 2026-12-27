@@ -100,6 +100,7 @@ public class EntraIdBearerTokenValidatorTests
         result.ShouldNotBeNull();
         result.IsMachine.ShouldBeTrue();
         result.MachineId.ShouldBe("machine-app");
+        result.CredentialKind.ShouldBe(MachineCredentialKind.ClientCredentials);
     }
 
     [Fact]

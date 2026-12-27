@@ -65,7 +65,7 @@ public sealed class AuthKitClaimNormalizer : IBearerClaimsNormalizer
         var normalized = CopyKeptClaims(claims);
         normalized.Add(new Claim("azp", clientId));
         AddScopeClaim(normalized, ResolveScopes(claims, [], OAuthScopeClaimType, PermissionsClaimType));
-        return new BearerValidationResult(normalized, IsMachine: true, MachineId: clientId);
+        return new BearerValidationResult(normalized, IsMachine: true, MachineId: clientId, MachineCredentialKind.ClientCredentials);
     }
 
     // An M2M token names its application in client_id, and sub is that same client ID.

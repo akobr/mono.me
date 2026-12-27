@@ -44,6 +44,7 @@ public sealed class AuthKitMachineTokenValidationTests : IDisposable
         result.ShouldNotBeNull();
         result.IsMachine.ShouldBeTrue();
         result.MachineId.ShouldBe("client_m2m01");
+        result.CredentialKind.ShouldBe(MachineCredentialKind.ClientCredentials);
         Value(result, "azp").ShouldBe("client_m2m01");
         Value(result, "scp").ShouldBe("Annotation.Read");
         Value(result, "org_id").ShouldBe(MachineOrganization);
