@@ -486,7 +486,7 @@ public partial class CosmosConfigurationSchemaService : IConfigurationSchemaServ
             return updated.ToConfigurationSchema(identity.ModelType, identity.ModelKey);
         }
 
-        throw new SchemaConcurrencyException(project, view, identity.CurrentId, MaxRetries);
+        throw new SchemaConcurrencyException(project, view, Describe(identity), MaxRetries);
     }
 
     // The stored configurations the schema applies to must comply with it, unless forced: SchemaValidationException.
@@ -632,7 +632,7 @@ public partial class CosmosConfigurationSchemaService : IConfigurationSchemaServ
             return true;
         }
 
-        throw new SchemaConcurrencyException(project, view, identity.CurrentId, MaxRetries);
+        throw new SchemaConcurrencyException(project, view, Describe(identity), MaxRetries);
     }
 
     private async Task<IReadOnlyCollection<ConfigurationVersion>> ListVersionsAsync(string organization, string project, SchemaIdentity identity)
