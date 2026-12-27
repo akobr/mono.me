@@ -17,7 +17,7 @@ public record CrumbRecordEntity(
     Guid CrumbId,
     string CrumbKey,
     string? EventType,
-    Guid? EventId,
+    string? EventId,
     CrumbState State,
     TimeOnly ExecutionStartedUtc,
     TimeSpan ExecutionDuration)
@@ -27,7 +27,7 @@ public record CrumbRecordEntity(
         Guid.ParseExact(e.RowKey, "D"),
         e.GetString("CrumbKey")!,
         e.GetString("EventType"),
-        e.GetGuid("EventId"),
+        e.GetString("EventId"),
         (CrumbState)e.GetInt32("State"),
         TimeOnly.ParseExact(e.GetString("ExecutionStartedUtc"), "O", CultureInfo.InvariantCulture),
         TimeSpan.ParseExact(e.GetString("ExecutionDuration"), "G", CultureInfo.InvariantCulture)

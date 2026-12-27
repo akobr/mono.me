@@ -325,7 +325,7 @@ internal sealed class VolumeEventPoolingGrain(
 
         if (activity is not null)
         {
-            activity.AddTag("eventType", "volume");
+            activity.AddTag("eventType", EventKeys.Volume);
             activity.AddTag("volumeKey", _volumeKey);
             activity.AddTag("blobPath", blobPath);
             activity.AddTag("crumbKey", model.CrumbKey);
@@ -336,7 +336,9 @@ internal sealed class VolumeEventPoolingGrain(
         try
         {
             // the path is right only in this volume, so both travel along the chain of crumbs
-            OrleansCrumbExecutionContext.FromRequestContext().Properties[VolumeKeys.PropertyName] = _volumeKey;
+            var context = OrleansCrumbExecutionContext.FromRequestContext();
+            context.Properties[VolumeKeys.PropertyName] = _volumeKey;
+            context.SetEvent(EventKeys.Volume, _volumeKey, blobPath);
             await model.Executor(services, blobPath);
             _count.Started++;
             outcome = "success";
@@ -352,7 +354,7 @@ internal sealed class VolumeEventPoolingGrain(
         Telemetry.Events.Add(
             1,
             new KeyValuePair<string, object?>("outcome", outcome),
-            new KeyValuePair<string, object?>("eventType", "volume"),
+            new KeyValuePair<string, object?>("eventType", EventKeys.Volume),
             new KeyValuePair<string, object?>("volumeKey", _volumeKey));
     }
 

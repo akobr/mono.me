@@ -145,7 +145,7 @@ internal sealed class MessageProcessor(
 
         if (activity is not null)
         {
-            activity.AddTag("eventType", "message");
+            activity.AddTag("eventType", EventKeys.Message);
             activity.AddTag("queueKey", queueKey);
             activity.AddTag("messageId", message.MessageId);
             activity.AddTag("crumbKey", crumbKey);
@@ -153,6 +153,8 @@ internal sealed class MessageProcessor(
 
         try
         {
+            OrleansCrumbExecutionContext.FromRequestContext().SetEvent(EventKeys.Message, queueKey, message.MessageId);
+
             // the silo has no scope around a message, as a grain has one around its activation
             await using var scope = services.CreateAsyncScope();
             await receiver.Executor(scope.ServiceProvider, new MessageModel
@@ -184,7 +186,7 @@ internal sealed class MessageProcessor(
         Telemetry.Events.Add(
             1,
             new KeyValuePair<string, object?>("outcome", outcome),
-            new KeyValuePair<string, object?>("eventType", "message"),
+            new KeyValuePair<string, object?>("eventType", EventKeys.Message),
             new KeyValuePair<string, object?>("queueKey", queueKey));
     }
 
