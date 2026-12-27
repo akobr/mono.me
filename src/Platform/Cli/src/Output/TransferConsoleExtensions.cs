@@ -25,6 +25,12 @@ public static class TransferConsoleExtensions
     public static int WriteRefusal(this IExtendedConsole @this, ApiException exception)
     {
         @this.WriteLine(exception.GetErrorMessage().ThemedError(@this.Theme));
+
+        if (FeatureRefusal.HintOf(exception.GetErrorCode()) is { } hint)
+        {
+            @this.WriteLine(hint);
+        }
+
         return exception.StatusCode is 403 ? ExitCodes.WARNING_UNAUTHORIZED_ACCESS : ExitCodes.ERROR_WRONG_INPUT;
     }
 

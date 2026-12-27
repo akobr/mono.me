@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
@@ -12,9 +13,21 @@ using Sharprompt;
 
 namespace _42.Platform.Cli.Commands.AccessPoints;
 
-[Command(CommandNames.GET, Description = "Get an access point with its users (for administrators).")]
+[Command(CommandNames.GET, Description = "Get an access point with its users (for administrators).", ExtendedHelpText = HelpDetail)]
 public class AccessPointGetCommand : BaseCommand
 {
+    // After the options of 'sform account points get --help', as it is: the empty first line separates it from them,
+    // and no line is longer than 79 characters.
+    internal const string HelpDetail = """
+
+        Shows the members with their roles, then the organization: its type, its plan,
+        and the features, machine kinds and secret levels that are not available or
+        come from an add-on. For a project, these are the ones of its organization.
+
+        A user needs the Administrator role on the access point. A machine cannot read
+        it, whatever its scopes.
+        """;
+
     private readonly IAccessApiClient _accessApi;
     private readonly AccessDefaultOptions _accessDefault;
 
@@ -79,6 +92,9 @@ public class AccessPointGetCommand : BaseCommand
             Console.WriteLine($" - {access.Key} ", $"[{access.Value:G}]".ThemedLowlight(Console.Theme));
         }
 
+        // A project has no type and no plan of its own.
+        var features = await _accessApi.TryGetFeaturesAsync(pointKey);
+        Console.WriteOrganization(pointKey.Split('.')[0], point.Type, features, DateTimeOffset.UtcNow);
         return ExitCodes.SUCCESS;
     }
 

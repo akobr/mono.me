@@ -216,7 +216,7 @@ public class Program
                 Console.WriteLine($"  Error code: {refusal.ErrorCode}", Color.DarkGray);
             }
 
-            // The step-up: what a new sign-in takes.
+            // The step-up: what a new sign-in takes. A machine whose kind left the plan: who sees the plan.
             if (refusal.Hint is not null)
             {
                 Console.WriteLine($"  {refusal.Hint}", Color.DarkGray);
@@ -250,8 +250,9 @@ public class Program
                 Console.WriteLine($"  Error code: {errorCode}", Color.DarkGray);
             }
 
-            // A deleted target, or a refused delete, restore or purge: what helps, e.g. the command that restores it.
-            if (DeletionErrors.HintOf(exception, errorCode) is { } hint)
+            // A deleted target, a refused delete, restore or purge, or a feature that can't be used: what helps, e.g. the
+            // command that restores the target.
+            if ((DeletionErrors.HintOf(exception, errorCode) ?? FeatureRefusal.HintOf(errorCode)) is { } hint)
             {
                 Console.WriteLine($"  {hint}", Color.DarkGray);
             }

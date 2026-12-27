@@ -19,10 +19,18 @@ public class AccessPointCreateCommand : BaseCommand
     // them, and no line is longer than 79 characters. No note: a new organization needs no role.
     internal const string HelpDetail = """
 
+        The command asks whether a new organization is personal or commercial. A
+        private person gets a personal one, and an account has at most one personal
+        organization.
+
         A new organization is created with the project, and you become the Owner of
         both. A project in an existing organization needs the Owner role on the
         organization. A machine cannot create a project, whatever its scopes.
         """;
+
+    // The answers to the question for the type of a new organization, in the words of "How do you sign up?".
+    private const string PersonalChoice = "Personal (for myself, outside any business)";
+    private const string CommercialChoice = "Commercial (for a company, a sole trader, or my employer)";
 
     private readonly IAccessApiClient _accessApi;
     private readonly IUserSettingsStore _settings;
@@ -59,7 +67,7 @@ public class AccessPointCreateCommand : BaseCommand
             return ExitCodes.WARNING_INTERACTION_NEEDED;
         }
 
-        var organizationName = SelectOrInputOrganizationName(account);
+        var (organizationName, organizationType) = SelectOrInputOrganization(account);
 
         var projectName = Console.Input(new InputOptions<string>
         {
@@ -70,13 +78,15 @@ public class AccessPointCreateCommand : BaseCommand
         {
             Organization = organizationName,
             Project = projectName,
+            OrganizationType = organizationType,
         });
 
         AccountSetCommand.SaveDefaultProject(Console, _settings, organizationName, projectName);
         return ExitCodes.SUCCESS;
     }
 
-    private string SelectOrInputOrganizationName(_42.Platform.Storyteller.Sdk.Account account)
+    // The type only of a new organization: a project changes nothing about the one it is added to.
+    private (string Name, string? Type) SelectOrInputOrganization(_42.Platform.Storyteller.Sdk.Account account)
     {
         const string createNew = "Create new";
         var existingOrganizations = account.AccessMap
@@ -91,15 +101,35 @@ public class AccessPointCreateCommand : BaseCommand
             DefaultValue = createNew,
         });
 
-        if (organizationName == createNew)
+        if (organizationName != createNew)
         {
-            organizationName = Console.Input(new InputOptions<string>
-            {
-                Message = "Name of your organization",
-            });
+            return (organizationName, null);
         }
 
-        return organizationName;
+        organizationName = Console.Input(new InputOptions<string>
+        {
+            Message = "Name of your organization",
+        });
+
+        return (organizationName, GetOrganizationType(account));
+    }
+
+    // Personal or Commercial (OrganizationTypes). The API refuses a commercial one to a private person, so they aren't
+    // asked; an account that accepted no agreements acts for a business.
+    private string GetOrganizationType(_42.Platform.Storyteller.Sdk.Account account)
+    {
+        if (account.SignedUpAs == Platform.Storyteller.AgreementSignUps.Consumer)
+        {
+            Console.WriteLine("The organization will be personal, because you signed up as a private person. For a commercial one, first switch to business on the account page of the admin UI.");
+            return Platform.Storyteller.OrganizationTypes.Personal;
+        }
+
+        return Console.Select(new SelectOptions<string>
+        {
+            Message = "Is your organization personal or commercial?",
+            Items = [Platform.Storyteller.OrganizationTypes.Commercial, Platform.Storyteller.OrganizationTypes.Personal],
+            TextSelector = type => type == Platform.Storyteller.OrganizationTypes.Personal ? PersonalChoice : CommercialChoice,
+        });
     }
 }
 

@@ -9,7 +9,7 @@ namespace _42.Platform.Cli.Output;
 /// <param name="Message">The server's message of a <c>403</c>, the sentence of the step-up, or the general sentence.</param>
 /// <param name="ErrorCode">The server's error code of a <c>403</c>, when it sent one, or <c>StepUpRequired</c>.</param>
 /// <param name="MayBeTheCredentials">The credentials may be the cause, so the hint of a machine sign-in helps.</param>
-/// <param name="Hint">What helps, when the refusal names it: a new sign-in for the step-up.</param>
+/// <param name="Hint">What helps, when the refusal names it: a new sign-in for the step-up, or the plan for a machine whose kind left it.</param>
 internal sealed record ApiRefusal(string Message, string? ErrorCode, bool MayBeTheCredentials, string? Hint = null)
 {
     public const string GeneralMessage = "You are not authorized to execute the command or you don't have access to requested resources.";
@@ -39,7 +39,8 @@ internal sealed record ApiRefusal(string Message, string? ErrorCode, bool MayBeT
                 return new ApiRefusal(
                     message,
                     string.IsNullOrWhiteSpace(errorCode) ? null : errorCode,
-                    MayBeTheCredentials: false);
+                    MayBeTheCredentials: false,
+                    FeatureRefusal.HintOf(errorCode));
             }
         }
 
