@@ -7,6 +7,7 @@ using _42.Monorepo.Cli.Commands.Release;
 using _42.Monorepo.Cli.Configuration;
 using _42.Monorepo.Cli.Extensions;
 using _42.Monorepo.Cli.Git;
+using _42.Monorepo.Cli.Model;
 using _42.Monorepo.Cli.Versioning;
 using LibGit2Sharp;
 using McMaster.Extensions.CommandLineUtils;
@@ -61,7 +62,11 @@ namespace _42.Monorepo.Cli.Commands.Update
                 return ExitCodes.WARNING_NO_WORK_NEEDED;
             }
 
-            var report = _historyService.GetHistory(repo, Context.Item.Record.RepoRelativePath, new Commit[] { lastChangeInVersion.Commit });
+            // As in a release, the changes of the repository are the ones of its sources.
+            var historyRepoPath = Context.Item.Record.Type == RecordType.Repository
+                ? Constants.SOURCE_DIRECTORY_NAME
+                : Context.Item.Record.RepoRelativePath;
+            var report = _historyService.GetHistory(repo, historyRepoPath, new Commit[] { lastChangeInVersion.Commit });
             var hasChanges = report.Changes.Count > 0;
 
             if (hasChanges)
