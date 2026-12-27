@@ -1000,7 +1000,16 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
                         // A draft built on the previous snapshot loses to a rollback that swapped in meanwhile.
                         if (!draft.RequireCurrent || ReferenceEquals(_snapshot, previous))
                         {
-                            swapped = Stamp(draft.Snapshot);
+                            var next = draft.Snapshot;
+
+                            // It shares the data of the previous snapshot, which was rejected meanwhile. The providers would
+                            // take it for what they show already, so it gets a copy and is tried again.
+                            if (!ReferenceEquals(_snapshot, previous) && ReferenceEquals(next.Data, previous.Data))
+                            {
+                                next = next with { Data = new Dictionary<string, string>(next.Data, StringComparer.OrdinalIgnoreCase) };
+                            }
+
+                            swapped = Stamp(next);
                             _snapshot = swapped;
 
                             if (target is not null && !isNested)

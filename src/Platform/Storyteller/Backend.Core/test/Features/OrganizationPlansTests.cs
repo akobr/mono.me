@@ -266,6 +266,26 @@ public class OrganizationPlansTests
         _source.Reads.ShouldBeGreaterThan(reads);
     }
 
+    // The definitions failed for another organization just before, so that failure ends while this one still reads.
+    [Fact]
+    public async Task AReadThatFailsSlowly_AfterTheDefinitionsFailedForAnother_IsNotRepeatedAtOnce()
+    {
+        const string other = "umbrella";
+        _source.Organizations[other] = new OrganizationPlanFacts(OrganizationTypes.Commercial) { ETag = "0" };
+        _source.DocumentFailure = new InvalidOperationException("down");
+        var plans = Plans();
+        await plans.GetAsync(Org, Cancellation);
+        var definitionReads = _source.DefinitionReads;
+
+        _source.OnSubscriptionRead = () => _time.Advance(OrganizationPlans.FailureCacheExpiration * 1.2);
+        await plans.GetAsync(other, Cancellation);
+        _source.DefinitionReads.ShouldBe(definitionReads);
+        var reads = _source.Reads;
+        await plans.GetAsync(other, Cancellation);
+
+        _source.Reads.ShouldBe(reads);
+    }
+
     // The access points and the documents are in two containers, so one can be out of reach alone.
     [Fact]
     public async Task AnOrganizationThatCantBeRead_KeepsItsPlan()
@@ -396,6 +416,8 @@ public class OrganizationPlansTests
 
         public Action? OnDefinitionsRead { get; set; }
 
+        public Action? OnSubscriptionRead { get; set; }
+
         public int RefusedSaves { get; set; }
 
         public int Reads { get; private set; }
@@ -414,6 +436,7 @@ public class OrganizationPlansTests
 
         public async Task<PlanDocument?> ReadSubscriptionAsync(string organization, CancellationToken cancellationToken = default)
         {
+            OnSubscriptionRead?.Invoke();
             await ReadAsync(DocumentFailure, cancellationToken);
             return Subscriptions.GetValueOrDefault(organization);
         }

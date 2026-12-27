@@ -152,6 +152,7 @@ An Administrator of the organization sees the result with `sform account points 
 
 - **Create the organization first.** A document that is older than the organization doesn't count (see [What decides](#what-decides)).
 - `config set` merges into what is stored, so the second command keeps the plan. To remove a member, use `config edit`.
+- **To end a plan, remove `Subscription` with `config edit`**, or give it an `ExpiresAt`. Don't delete the configuration or the annotation: that leaves no time, so [the 60 days](#the-60-days) can start at the wrong moment.
 - The paths of `-x` need a recent `sform` ([Write a configuration](../../42for.net/cli/sform.md#write-a-configuration)).
 - The plan counts without the annotation `usg.acme.storyteller`. Create it too, with `sform story set usg.acme.storyteller`, and the organization shows up in the catalog of the operator. Don't delete it afterwards: the configuration of a deleted annotation doesn't count.
 - **A new plan works at once** for everything new. Before the API refuses something new, it reads the plan again. Every other answer may be 60 seconds old, which is how long an instance keeps what it read. An `ExpiresAt` is exact to the moment.
@@ -212,7 +213,7 @@ The existing machines of `FederatedMachines` and `Certificates` go on for `Plans
 - the end of the plan or of the add-on that had the feature;
 - when somebody took the feature away: the change of the definitions, of the organization's plan, or of [its type](access.md#the-type-of-an-organization). A document that was deleted doesn't say when, so the moment the API notices it counts.
 
-When the API can't tell what an organization had before, such as the first time it looks, it takes the last change of the definitions, the plan or the type. So a doubt gives a machine more days, never fewer.
+When the API can't tell what an organization had before, such as the first time it looks, it takes the last change of the definitions, the plan or the type. A document that was both saved and deleted before the API looked is no trace at all, so the days can then start earlier than the feature ended.
 
 A plan that gets the feature back ends the countdown.
 

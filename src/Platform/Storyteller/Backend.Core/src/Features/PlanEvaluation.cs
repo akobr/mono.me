@@ -147,9 +147,9 @@ public sealed class PlanEvaluation
         return subscription.Plan is { } name && catalog.Find(name) is null && !HasPassed(subscription.ExpiresAt, now);
     }
 
-    // When a feature that the organization doesn't have ended: the latest time that any trace of it gives, so a doubt is
-    // never at the cost of a machine that runs. Never before the plans were introduced or the organization was created,
-    // which is also the answer without a trace.
+    // When a feature that the organization doesn't have ended: the latest time that any trace of it gives. Never before the
+    // plans were introduced or the organization was created, which is also the answer without a trace. A document that was
+    // saved and deleted between two evaluations leaves none.
     // definedAt, assignedAt: the last changes of the definitions and of the document that assigns the plan; expired: the
     // ends that document states for the feature.
     private DateTimeOffset GetEnd(
