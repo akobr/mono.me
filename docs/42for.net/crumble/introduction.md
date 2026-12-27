@@ -45,4 +45,4 @@ public void EntryPoint(IHostApplicationBuilder builder)
 }
 ```
 
-On Orleans, a silo that runs crumbs with a time event, such as the one above, also needs `.AddTimeActions()`. Crumbs with a message or a volume event need `.AddMessageActions()` or `.AddVolumeActions()`. See [events](/crumble/events).
+On Orleans, a silo that runs crumbs with a time event, such as the one above, also needs `.AddTimeEvents()`. Crumbs with a message or a volume event need `.AddMessageEvents()` or `.AddVolumeEvents()`. See [events](/crumble/events).

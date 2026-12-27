@@ -80,25 +80,25 @@ public class Orchestrator(IFlowClient flow)
 
 A start gives back the id of the execution as soon as the runtime has taken the crumb over. The caller does not learn how the crumb ends: a failure is in the log and the journal, under that id. A start is kept in memory, so it is not a queue: starts that have not run yet are lost when the host crashes, or when the last host stops.
 
-### Triggers: time, message and volume
+### Events: time, message and volume
 
-Crumble deliberately supports only three kinds of trigger. The claim is that combining them covers almost every orchestration.
+Crumble deliberately supports only three kinds of event. The claim is that combining them covers almost every orchestration.
 
-| Trigger | Fires when | Input to the crumb |
+| Event | Happens when | Input to the crumb |
 |---|---|---|
 | Time | A CRON schedule is due, optionally in a given time zone | The time it was due, in UTC |
 | Message | A message arrives on a queue | The raw text, or a `MessageModel` with the id and the text |
 | Volume | A new entity in a volume matches a path filter | The path of the entity |
 
-The published documentation calls these *events* (`[TimeEvent]`, `[MessageEvent]`, `[VolumeEvent]`), while the code calls them *actions* (`[TimeAction]`, `[MessageAction]`, `[VolumeAction]`). This document uses the neutral word *trigger*. Choosing one name is listed in [planning.md](planning.md).
+Each kind has its attribute: `[TimeEvent]`, `[MessageEvent]` and `[VolumeEvent]`. *Event* is the one name for them, in the code and in all documents.
 
-A trigger can be declared in code as an attribute on the crumb. The plan is to also allow configuring triggers from the [2S platform](../42for.net/platform/introduction.md), so that they can change without a redeploy.
+An event can be declared in code as an attribute on the crumb. The plan is to also allow configuring events from the [2S platform](../42for.net/platform/introduction.md), so that they can change without a redeploy.
 
 ### Volume
 
-A volume is an abstraction over a source of entities organised like a tree of folders: files, blob storage, or documents in a database. It is designed for large numbers of entities. A crumb reads and writes through `IVolumeClient` without knowing the backing store, and a volume trigger starts crumbs from the entities it finds.
+A volume is an abstraction over a source of entities organised like a tree of folders: files, blob storage, or documents in a database. It is designed for large numbers of entities. A crumb reads and writes through `IVolumeClient` without knowing the backing store, and a volume event starts a crumb for each new entity that matches its filter.
 
-An entity has a path, and a path means the same for every crumb: the one that a trigger gives opens the entity that started the crumb, also in the next crumbs of its chain. A crumb that needs a certain volume, or a folder for each tenant, says so in a volume context, `IVolumeClient<TContext>`. An entity that does not exist is `null`.
+An entity has a path, and a path means the same for every crumb: the one that an event gives opens the entity that started the crumb, also in the next crumbs of its chain. A crumb that needs a certain volume, or a folder for each tenant, says so in a volume context, `IVolumeClient<TContext>`. An entity that does not exist is `null`.
 
 ### Execution context
 
@@ -124,7 +124,7 @@ Every execution passes through the same pipeline:
 
 ```mermaid
 flowchart LR
-    subgraph triggers["What starts a crumb"]
+    subgraph events["What starts a crumb"]
         T[Time]
         M[Message]
         V[Volume]
@@ -167,7 +167,7 @@ From the point of view of an application developer, the intended experience has 
 builder.Services.AddCrumble().AddCrumbs();
 ```
 
-The application that runs the crumbs also adds the triggers they use, each from its own package. For time this is `AddTimeActions()`, for messages `AddMessageActions()`, and for volumes `AddVolumeActions()`. When crumbs read or write entities, it also adds the store of the volumes: `AddBlobVolumes()` for Azure Blob Storage.
+The application that runs the crumbs also adds the events they use, each from its own package. For time this is `AddTimeEvents()`, for messages `AddMessageEvents()`, and for volumes `AddVolumeEvents()`. When crumbs read or write entities, it also adds the store of the volumes: `AddBlobVolumes()` for Azure Blob Storage.
 
 The third and fourth steps stay the same when the host changes. Only the package references differ, which is what makes swapping the host possible.
 
@@ -177,7 +177,7 @@ On Orleans, crumbs, generated grains and your own Orleans types all live in one 
 
 - **The method is the contract.** No base class, no interface to implement, and no framework types are required in a crumb's signature.
 - **Compile time over runtime.** Discovery and wiring are generated. Runtime reflection is avoided as a goal, and mistakes should surface as build errors.
-- **Few concepts.** One unit of work and three triggers.
+- **Few concepts.** One unit of work and three kinds of event.
 - **Portable by construction.** Code that depends on a host is generated or lives in a runtime package, never in a crumb.
 - **Observable by default.** Tracing and metrics are part of the pipeline, not something added later for each job.
 

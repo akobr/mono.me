@@ -1,9 +1,9 @@
 name: Crumble.AllTests
 
-# The tests of Crumble (src/Crumble): the unit tests of the source generator, the Orleans runtime, the triggers and the
+# The tests of Crumble (src/Crumble): the unit tests of the source generator, the Orleans runtime, the events and the
 # blob volumes, and the runtime's integration tests on an Orleans cluster that runs inside the test process. The job
 # `tests` needs no Docker, network service or secret. The jobs `journal`, `queues` and `volumes` run the integration tests
-# of the table journal, of the message trigger, and of the volume trigger and the blob volumes on Azurite in a container.
+# of the table journal, of the message events, and of the volume events and the blob volumes on Azurite in a container.
 #
 # On main, only after a push that touches Crumble or what it builds on. The workflow starts on every pull request, but the
 # jobs `tests`, `journal`, `queues` and `volumes` are skipped when the pull request touches none of that.
@@ -113,15 +113,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: dotnet test --project src/Crumble/Runtime.Orleans/testint --report-trx --results-directory TestResults/cluster
 
-      - name: Time trigger unit tests
+      - name: Time event unit tests
         if: ${{ !cancelled() }}
         run: dotnet test --project src/Crumble/Events.Time.Orleans/test --report-trx --results-directory TestResults/time
 
-      - name: Message trigger unit tests
+      - name: Message event unit tests
         if: ${{ !cancelled() }}
         run: dotnet test --project src/Crumble/Events.Message.AzureStorageQueue.Orleans/test --report-trx --results-directory TestResults/message
 
-      - name: Volume trigger unit tests
+      - name: Volume event unit tests
         if: ${{ !cancelled() }}
         run: dotnet test --project src/Crumble/Events.Volume.AzureStorageBlobs.Orleans/test --report-trx --results-directory TestResults/volume
 
@@ -170,7 +170,7 @@ jobs:
 
   # Apart from `tests` for the same reason.
   queues:
-    name: Message trigger tests on Azurite
+    name: Message event tests on Azurite
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.crumble != 'false' }}
     runs-on: ubuntu-latest
@@ -186,7 +186,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Message trigger integration tests
+      - name: Message event integration tests
         run: dotnet test --project src/Crumble/Events.Message.AzureStorageQueue.Orleans/testint --report-trx --results-directory TestResults/queues
 
       - name: Test results
@@ -216,7 +216,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Volume trigger integration tests
+      - name: Volume event integration tests
         run: dotnet test --project src/Crumble/Events.Volume.AzureStorageBlobs.Orleans/testint --report-trx --results-directory TestResults/volumes
 
       - name: Blob volume integration tests
