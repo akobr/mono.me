@@ -36,9 +36,15 @@ namespace _42.Monorepo.Cli.Commands.New
                 return ExitCodes.ERROR_WRONG_INPUT;
             }
 
-            var currentVersion = await Context.Item.TryGetDefinedVersionAsync() ?? new VersionTemplate(Constants.DEFAULT_INITIAL_VERSION);
-            var versionFileFullPath = await Context.Item.TryGetVersionFilePathAsync() ?? _fileSystem.Path.Combine(Context.Repository.Record.Path, Constants.VERSION_FILE_NAME);
+            var versionFileFullPath = await Context.Item.TryGetVersionFilePathAsync();
 
+            if (versionFileFullPath is null)
+            {
+                Console.WriteImportant($"There is no version file in the mono-repository yet. Create '{Constants.VERSION_FILE_NAME}' in its root first, a new version file inherits from it.");
+                return ExitCodes.WARNING_NO_WORK_NEEDED;
+            }
+
+            var currentVersion = await Context.Item.TryGetDefinedVersionAsync() ?? new VersionTemplate(Constants.DEFAULT_INITIAL_VERSION);
             var versionFolderPath = _fileSystem.Path.GetDirectoryName(versionFileFullPath);
             if (Context.Item.Record.Path.EqualsOrdinalIgnoreCase(versionFolderPath))
             {
