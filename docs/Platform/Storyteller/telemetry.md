@@ -103,7 +103,7 @@ Billed volume, from the change of 27 December 2026 (424-400). The numbers under 
 | Under load, per request (the load test's 15 minutes with 25,122 requests on 9 instances) | 4.3 KB, and 1.7 KB of Cosmos DB request logs, which are off | about 1.7 KB: 1.3 KB the request, 0.3 KB dependencies, 0.1 KB metrics |
 | At rest, about 1,000 requests a day | 57 MB a day | about 24 MB a day: metrics and performance counters 12, dependencies 5, the MCP server's console 3, traces 2, requests 1.4 |
 
-The same build under the real Functions host, with 10 requests a second on one instance and no database, went from 4.0 KB to 1.25 KB per request (the size sent, not the billed one).
+The same build under the real Functions host, with 10 requests a second on one instance and no database, went from 4.0 KB to 1.3 KB per request (the size sent, not the billed one).
 
 **Requests are not sampled**, so that counts, failures and durations per function are exact and a failed request can always be found. That sets the floor: a request row alone is billed with 1.3 to 1.4 KB. If the traffic outgrows the cap, sample them too, in `host.json`:
 
