@@ -88,13 +88,14 @@ public class PayloadTests
     public async Task An_input_that_the_storage_refuses_does_not_cost_the_record()
     {
         _storage.OnRequest = static (request, _) => Task.FromResult(request.IsUpload
-            ? FakeStorage.Failure(HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch")
+            ? FakeStorage.Failure(request, HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch")
             : null);
 
         await CreateJournal().EnrollBeginningOfCrumb(CreateRun("text"));
 
         InputOf(_storage.Rows.Single()).ShouldBe((CrumbPayloadState.Failed, "System.String", 6));
         Levels.ShouldBe([LogLevel.Error]);
+        _logger.Entries.Single().Exception.ShouldBeOfType<RequestFailedException>().ErrorCode.ShouldBe("AuthorizationPermissionMismatch");
     }
 
     [Fact]
@@ -179,7 +180,7 @@ public class PayloadTests
     [Fact]
     public async Task A_record_whose_answer_was_lost_is_saved()
     {
-        LoseFirstAnswer(static request => request.IsRow, FakeStorage.Failure(HttpStatusCode.Conflict, "EntityAlreadyExists"));
+        LoseFirstAnswer(static request => request.IsRow, static request => FakeStorage.Failure(request, HttpStatusCode.Conflict, "EntityAlreadyExists"));
 
         await CreateJournal().EnrollBeginningOfCrumb(CreateRun("text"));
 
@@ -190,7 +191,7 @@ public class PayloadTests
     public async Task A_record_that_the_storage_refuses_fails()
     {
         _storage.OnRequest = static (request, _) => Task.FromResult(request.IsRow
-            ? FakeStorage.Failure(HttpStatusCode.NotFound, "TableNotFound")
+            ? FakeStorage.Failure(request, HttpStatusCode.NotFound, "TableNotFound")
             : null);
         var journal = CreateJournal();
         var run = CreateRun("text");
@@ -255,7 +256,7 @@ public class PayloadTests
         return (asked.Task, cancelled.Task);
     }
 
-    private void LoseFirstAnswer(Func<StorageRequest, bool> isLost, HttpResponseMessage? secondAnswer = null)
+    private void LoseFirstAnswer(Func<StorageRequest, bool> isLost, Func<StorageRequest, HttpResponseMessage>? secondAnswer = null)
     {
         var tries = 0;
         _storage.OnRequest = (request, _) =>
@@ -265,7 +266,7 @@ public class PayloadTests
                 return Task.FromResult<HttpResponseMessage?>(null);
             }
 
-            return tries++ == 0 ? throw new HttpRequestException("The connection was closed.") : Task.FromResult(secondAnswer);
+            return tries++ == 0 ? throw new HttpRequestException("The connection was closed.") : Task.FromResult(secondAnswer?.Invoke(request));
         };
     }
 

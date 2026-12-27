@@ -703,7 +703,7 @@ var run = await journal.FindRunAsync(id) ?? throw new KeyNotFoundException($"The
 var input = await journal.ReadInputAsync<Order>(run);
 ```
 
-- `FindRunAsync` returns `null` when the run has not started yet, when its beginning was not recorded, or when the id is wrong.
+- `FindRunAsync` returns `null` when there is no record of the id: the run has not started yet, its beginning was not recorded, or the id is of something else. An id that is not a GUID of version 7 is an `ArgumentException`.
 - Reading an input or an output is an `InvalidOperationException` when it is not there: for any state but `Stored` and `None`, for a blob that was deleted, and for the output of a run that has not completed. With `None` it is the default of the type.
 - **Ask for the type that the run had**, which is in `run.Input.Type`. The one that the crumb declares can be a base class. Reading that is no error when the derived class adds nothing, but you get another object.
 - It is also an `InvalidOperationException` when the document does not fit the type, and when a part of it would be lost or different. `ReadInputAsync<JsonElement?>` gives any document as it is.
@@ -713,9 +713,13 @@ A part would be lost or different in these cases:
 | In the type | What helps |
 |---|---|
 | A property with a private setter: JSON shows it but cannot set it | `[JsonInclude]` on the property |
-| A collection without a setter | `[JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]` on the property |
+| A collection without a setter | An `init` setter, or a parameter of the constructor with the same name |
 | A computed value that depends on the time | `[JsonIgnore]` on the property |
 | `Stack<T>`: JSON turns it around | Another collection, or a converter |
+| `ImmutableHashSet<T>` of a class without `Equals()`: its order is random | `HashSet<T>` |
+| A dictionary with local times as keys, read on a host in another time zone | `DateTimeOffset`, or times in UTC |
+
+`[JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]` helps a collection without a setter only when it starts empty, can be added to, and its class has a constructor without parameters. Anywhere else the attribute can make the whole input `NotSerializable`.
 
 **To start a crumb again with the same input**, start it under the same context key and in the same volume, outside of a crumb:
 
@@ -732,13 +736,15 @@ var flow = new OrleansFlowClient(grains, crumbs, CrumbExecutionContextProvider.F
 await flow.StartCrumbAsync(run.CrumbKey, input);
 ```
 
-`grains` is the `IGrainFactory` and `crumbs` the `ICrumbToGrainProvider` of the host. This is a new run with a new id, and it does all its work again. Only the application knows whether this is safe. The input does not bring everything back: private members and what has `[JsonIgnore]`, the comparer of a dictionary or a set, and the type of a value that is declared as `object`. The journal does not have the other flags and properties of the context.
+`grains` is the `IGrainFactory` and `crumbs` the `ICrumbToGrainProvider` of the host. When the input is a value and the crumb declares another type for it, such as `int?`, name the declared one: `flow.StartCrumbAsync<int?>(run.CrumbKey, input)`.
+
+This is a new run with a new id, and it does all its work again. Only the application knows whether this is safe. The input does not bring everything back: private members and what has `[JsonIgnore]`, the comparer of a dictionary or a set, and the type of a value that is declared as `object`. The journal does not have the other flags and properties of the context.
 
 ### What cannot be stored
 
 These inputs and outputs are `NotSerializable`:
 
-- An object in a list or a property that is of a **derived class**, when its base class does not list it with `[JsonDerivedType]`. The JSON would miss what the class adds. The input itself can be of a derived class.
+- An object in a list or a property that is of a **derived class**, when its base class does not list it **with a name**: `[JsonDerivedType(typeof(Circle), "circle")]`. The JSON would miss what the class adds, or which class it was. A fallback to the base class does not count. The input itself can be of a derived class.
 - Objects that refer to each other in a circle, more than 64 levels, streams, dictionaries with a class or a tuple as the key, and a class with a field and a property of the same name.
 
 Some types become JSON without all of their content, and nothing reports it when it is stored: `BigInteger`, `NameValueCollection`, and what a class adds to the collection that it derives from. Add a converter for them.
@@ -746,6 +752,8 @@ Some types become JSON without all of their content, and nothing reports it when
 An output that is computed when it is read, such as an `IEnumerable<T>` of LINQ, is computed for the journal too. Nothing limits this time.
 
 By default the JSON is made with reflection. To do it without, set `SerializerOptions.TypeInfoResolver` to your `JsonSerializerContext`. It must know the type of each input and output, also `DateTime`, `MessageModel` and the collections that callers use.
+
+The journal does not take over two of the options, because they change a value without a sign: `DefaultIgnoreCondition` and `DictionaryKeyPolicy`. It also writes a `null` or a zero that `[JsonIgnore(Condition = …)]` leaves out.
 
 ### How long an upload can take
 

@@ -220,6 +220,19 @@ public class JournalTests(JournalFixture fixture) : IClassFixture<JournalFixture
         failure.Message.ShouldContain(record.CrumbId.ToString());
     }
 
+    [Fact]
+    public async Task A_type_that_throws_while_an_input_is_read_is_refused()
+    {
+        _run.Input = new Order("A-1", []);
+        await fixture.Journal.EnrollBeginningOfCrumb(_run);
+        var record = await FindAsync();
+
+        var failure = await Should.ThrowAsync<InvalidOperationException>(Reader.ReadInputAsync<Customer>(record, Cancellation));
+
+        failure.InnerException.ShouldBeOfType<ArgumentNullException>();
+        failure.Message.ShouldContain(record.CrumbId.ToString());
+    }
+
     private static CrumbInnerExecutionContext CreateRun(Guid id, string crumbKey = "Tests.Crumb") => new()
     {
         CrumbKey = crumbKey,
@@ -234,6 +247,17 @@ public class JournalTests(JournalFixture fixture) : IClassFixture<JournalFixture
         (await Reader.FindRunAsync(_run.ExecutionContext.Id, Cancellation)).ShouldNotBeNull();
 
     private sealed record Parcel(string Id, double Weight);
+
+    private sealed class Customer
+    {
+        public Customer(string name)
+        {
+            ArgumentNullException.ThrowIfNull(name);
+            Name = name;
+        }
+
+        public string Name { get; }
+    }
 
     private sealed class Counter
     {

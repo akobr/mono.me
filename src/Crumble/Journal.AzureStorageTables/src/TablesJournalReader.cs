@@ -14,6 +14,7 @@ public class TablesJournalReader(
     IServiceProvider services)
 {
     private readonly TableClient _runs = tables.GetTableClient(JournalStorage.TableName);
+    private readonly JsonSerializerOptions _options = JournalJson.CreateReadOptions(settings.Value.SerializerOptions);
 
     /// <summary>Finds a run by the id that <see cref="IFlowClient"/> returned for it, or that the log has for a failure.</summary>
     /// <param name="executionId">The id of the execution, a GUID of version 7.</param>
@@ -105,8 +106,7 @@ public class TablesJournalReader(
         }
 
         var json = await DownloadAsync(run, part, cancellationToken);
-        var options = settings.Value.SerializerOptions;
-        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = options.MaxDepth });
+        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = _options.MaxDepth });
 
         if ((Nullable.GetUnderlyingType(typeof(TValue)) ?? typeof(TValue)) == typeof(JsonElement))
         {
@@ -116,13 +116,14 @@ public class TablesJournalReader(
         try
         {
             // The serializer leaves out what it cannot set, such as a property with a private setter, and says nothing.
-            if (document.RootElement.Deserialize<TValue>(options) is { } value && JournalJson.IsComplete(document.RootElement, value, options))
+            if (document.RootElement.Deserialize<TValue>(_options) is { } value && JournalJson.IsComplete(document.RootElement, value, _options))
             {
                 return value;
             }
         }
-        catch (Exception exception) when (exception is JsonException or NotSupportedException)
+        catch (Exception exception)
         {
+            // a constructor or a property of the type can throw any
             throw CreateFailure("cannot be read as", exception);
         }
 

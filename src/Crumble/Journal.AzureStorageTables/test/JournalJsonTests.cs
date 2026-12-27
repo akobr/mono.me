@@ -1,5 +1,7 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Shouldly;
 using Xunit;
 
@@ -9,6 +11,7 @@ namespace _42.Crumble.Journal.AzureStorageTables.UnitTests;
 public partial class JournalJsonTests
 {
     private readonly JsonSerializerOptions _options = JournalJson.CreateWriteOptions(new TableJournalSettings().SerializerOptions);
+    private readonly JsonSerializerOptions _readOptions = JournalJson.CreateReadOptions(new TableJournalSettings().SerializerOptions);
 
     [Fact]
     public void The_fields_of_a_tuple_are_in_the_JSON()
@@ -76,6 +79,82 @@ public partial class JournalJsonTests
         JsonSerializer.Deserialize<List<Animal>>(json, _options).ShouldBe([new Dog("Rex")]);
     }
 
+    /// <summary>The serializer would write an item as its base, and nobody could tell which class it had.</summary>
+    [Fact]
+    public void A_derived_item_that_the_base_declares_without_a_name_is_refused()
+    {
+        var failure = Should.Throw<NotSupportedException>(() => Write(new List<Decision> { new Approved("1") }));
+
+        failure.Message.ShouldContain("""[JsonDerivedType(typeof(Approved), "a name")]""");
+        Should.Throw<NotSupportedException>(() => Write(new List<Step> { new Approval("1") }));
+        Write(new List<Decision> { new("1") }).ShouldBe("""[{"id":"1"}]""");
+        Write(new List<Step> { new("1"), new Payment("2") }).ShouldBe("""[{"id":"1"},{"kind":"payment","id":"2"}]""");
+    }
+
+    [Fact]
+    public void A_derived_item_that_the_base_does_not_declare_has_no_fallback()
+    {
+        Should.Throw<NotSupportedException>(() => Write(new List<Step> { new Transfer("1", 5) }));
+    }
+
+    /// <summary>What is left out comes back with the default of the model, here "unnamed" and 3.</summary>
+    [Fact]
+    public void Nothing_and_zero_are_never_left_out()
+    {
+        var value = new Defaults { Name = null, Count = 0, Text = null };
+
+        foreach (var isWithContext in new[] { false, true })
+        {
+            var settings = new TableJournalSettings();
+            settings.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+
+            if (isWithContext)
+            {
+                settings.SerializerOptions.TypeInfoResolver = ShapesContext.Default;
+            }
+
+            var json = JsonSerializer.SerializeToElement(value, JournalJson.CreateWriteOptions(settings.SerializerOptions));
+            var options = JournalJson.CreateReadOptions(settings.SerializerOptions);
+            var read = json.Deserialize<Defaults>(options)!;
+
+            json.GetRawText().ShouldBe("""{"name":null,"count":0,"text":null}""");
+            (read.Name, read.Count, read.Text).ShouldBe((null, 0, null));
+            JournalJson.IsComplete(json, read, options).ShouldBeTrue();
+        }
+    }
+
+    [Fact]
+    public void What_the_application_leaves_out_stays_out()
+    {
+        var settings = new TableJournalSettings();
+        settings.SerializerOptions.TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers =
+            {
+                static type =>
+                {
+                    foreach (var property in type.Properties.Where(static property => property.Name == "password"))
+                    {
+                        property.ShouldSerialize = static (_, _) => false;
+                    }
+                },
+            },
+        };
+
+        JsonSerializer.Serialize(new Login("me", "secret", "key", "token"), JournalJson.CreateWriteOptions(settings.SerializerOptions))
+            .ShouldBe("""{"user":"me"}""");
+    }
+
+    [Fact]
+    public void The_key_of_a_dictionary_is_kept()
+    {
+        var settings = new TableJournalSettings();
+        settings.SerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.CamelCase;
+
+        JsonSerializer.Serialize(new Dictionary<string, int> { ["ORD-1"] = 1 }, JournalJson.CreateWriteOptions(settings.SerializerOptions))
+            .ShouldBe("""{"ORD-1":1}""");
+    }
+
     [Fact]
     public void What_the_serializer_cannot_write_is_refused()
     {
@@ -116,7 +195,7 @@ public partial class JournalJsonTests
     [InlineData("""{"a":{}}""", """{"a":[]}""", false)]
     public void Nothing_that_was_stored_can_be_missing(string stored, string read, bool isComplete)
     {
-        JournalJson.IsComplete(JsonElement.Parse(stored), JsonElement.Parse(read), _options).ShouldBe(isComplete);
+        JournalJson.IsComplete(JsonElement.Parse(stored), JsonElement.Parse(read), _readOptions).ShouldBe(isComplete);
     }
 
     [Fact]
@@ -127,12 +206,15 @@ public partial class JournalJsonTests
         IsRead<Dictionary<string, SortedSet<int>>>("""{"a":[1,2],"b":[3,2,1]}""").ShouldBeTrue();
         IsRead<List<int>>("[3,2,1]").ShouldBeTrue();
 
+        // the type has got a new member since
+        IsRead<ImmutableHashSet<Tag>>("""[{"name":"a"},{"name":"b"},{"name":"c"},{"name":"d"},{"name":"e"},{"name":"f"}]""").ShouldBeTrue();
+
         // it is read upside down
         IsRead<Stack<int>>("[3,2,1]").ShouldBeFalse();
         IsRead<Dictionary<string, Stack<int>>>("""{"a":[3,2,1]}""").ShouldBeFalse();
 
         bool IsRead<T>(string stored)
-            where T : notnull => JournalJson.IsComplete(JsonElement.Parse(stored), JsonSerializer.Deserialize<T>(stored, _options)!, _options);
+            where T : notnull => JournalJson.IsComplete(JsonElement.Parse(stored), JsonSerializer.Deserialize<T>(stored, _readOptions)!, _readOptions);
     }
 
     [Fact]
@@ -140,13 +222,14 @@ public partial class JournalJsonTests
     {
         IsReadBack(new Closed(7)).ShouldBeFalse();
         IsReadBack(new Opened(7)).ShouldBeTrue();
+        IsReadBack(new Initialized("1")).ShouldBeTrue();
 
         bool IsReadBack<T>(T value)
             where T : Lines
         {
-            value.Items.Add("line");
+            value.Add("line");
             var stored = JsonSerializer.SerializeToElement(value, _options);
-            return JournalJson.IsComplete(stored, stored.Deserialize<T>(_options)!, _options);
+            return JournalJson.IsComplete(stored, stored.Deserialize<T>(_readOptions)!, _readOptions);
         }
     }
 
@@ -157,7 +240,7 @@ public partial class JournalJsonTests
         var stored = JsonSerializer.SerializeToElement(value, _options);
         var start = TimeProvider.System.GetTimestamp();
 
-        JournalJson.IsComplete(stored, value, _options).ShouldBeTrue();
+        JournalJson.IsComplete(stored, value, _readOptions).ShouldBeTrue();
 
         // a search of the whole object for each member takes about 20 seconds
         TimeProvider.System.GetElapsedTime(start).ShouldBeLessThan(TimeSpan.FromSeconds(5));
@@ -170,6 +253,17 @@ public partial class JournalJsonTests
         public string Name { get; } = "shape";
     }
 
+    internal sealed class Defaults
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Name { get; set; } = "unnamed";
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Count { get; set; } = 3;
+
+        public string? Text { get; set; } = "none";
+    }
+
     private sealed class Circle(int radius) : Shape
     {
         public int Radius => radius;
@@ -179,9 +273,7 @@ public partial class JournalJsonTests
 
     private abstract class Lines
     {
-        public abstract int Number { get; protected set; }
-
-        public abstract List<string> Items { get; }
+        public abstract void Add(string line);
     }
 
     private sealed class Closed : Lines
@@ -192,9 +284,11 @@ public partial class JournalJsonTests
 
         public Closed(int number) => Number = number;
 
-        public override int Number { get; protected set; }
+        public int Number { get; private set; }
 
-        public override List<string> Items { get; } = [];
+        public List<string> Items { get; } = [];
+
+        public override void Add(string line) => Items.Add(line);
     }
 
     private sealed class Opened : Lines
@@ -206,21 +300,58 @@ public partial class JournalJsonTests
         public Opened(int number) => Number = number;
 
         [JsonInclude]
-        public override int Number { get; protected set; }
+        public int Number { get; private set; }
 
         [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
-        public override List<string> Items { get; } = [];
+        public List<string> Items { get; } = [];
 
         [JsonIgnore]
         public long Now => TimeProvider.System.GetTimestamp();
+
+        public override void Add(string line) => Items.Add(line);
     }
+
+    /// <summary>With a parameter in the constructor the attribute of <see cref="Opened"/> is refused.</summary>
+    private sealed class Initialized(string id) : Lines
+    {
+        public string Id => id;
+
+        public IReadOnlyList<string> Items { get; init; } = new List<string>();
+
+        public override void Add(string line) => ((List<string>)Items).Add(line);
+    }
+
+    private sealed record Login(
+        string User,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string Password,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)] string Key,
+        [property: JsonIgnore] string Token);
+
+    private sealed record Tag(string Name, string? Color = null);
 
     [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
     [JsonSerializable(typeof(List<Shape>))]
+    [JsonSerializable(typeof(Defaults))]
     private sealed partial class ShapesContext : JsonSerializerContext;
 
     [JsonDerivedType(typeof(Dog), "dog")]
     private abstract record Animal(string Name);
 
     private sealed record Dog(string Name) : Animal(Name);
+
+    [JsonDerivedType(typeof(Approved))]
+    private record Decision(string Id);
+
+    private sealed record Approved(string Id) : Decision(Id);
+
+    [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind", UnknownDerivedTypeHandling = JsonUnknownDerivedTypeHandling.FallBackToBaseType)]
+    [JsonDerivedType(typeof(Payment), "payment")]
+    [JsonDerivedType(typeof(Approval))]
+    private record Step(string Id);
+
+    private sealed record Payment(string Id) : Step(Id);
+
+    private sealed record Approval(string Id) : Step(Id);
+
+    private sealed record Transfer(string Id, int Amount) : Step(Id);
 }
