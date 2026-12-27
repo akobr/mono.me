@@ -118,24 +118,17 @@ Hosting the platform yourself? The `2sInitDb` tool (`42.Platform.Storyteller.DbC
 
 ## Getting the bits
 
-::: warning The current packages aren't published yet
-The .NET libraries aren't on [nuget.org](https://www.nuget.org/) yet, and the `sform` there and the TypeScript SDK on npm are from 2024. Until we publish new ones, build them from the [source](https://github.com/akobr/mono.me). It is the first point of the [road map](../road-map#what-is-next).
+::: warning The current libraries aren't published yet
+The .NET libraries aren't on [nuget.org](https://www.nuget.org/) yet, and the TypeScript SDK on npm is from 2024. Until we publish new ones, build them from the [source](https://github.com/akobr/mono.me). It is the first point of the [road map](../road-map#what-is-next).
 :::
 
-For `sform` on your own computer:
-
-1. Clone the repository with its whole history, so without `--depth`: the version of the package is computed from it. You need the .NET 10 SDK, 10.0.401 or newer.
-2. In `src/Platform/Cli/src/app.config.json`, set `general.baseUrl` to the address of your platform, `https://api.2s.42for.net/api` for the hosted one, and delete the section `authentication`. Both point to a local test platform.
-3. In the root of the repository, build the tool and install it:
+`sform` is a dotnet tool:
 
 ```bash
-dotnet pack src/Platform/Cli/src
 dotnet tool install 42.Platform.Cli --global --prerelease
 ```
 
-In a pipeline, follow [Until sform is published](/cli/github-action#until-sform-is-published).
-
-For the .NET libraries, run `dotnet pack` for each project that [our release packs](https://github.com/akobr/mono.me/blob/main/.github/workflows/Platform.Storyteller.Sdk-release.yml). The packages land in the folder `.artifacts` of the repository. Add that folder as a source once, with `dotnet nuget add source <folder>`, and `dotnet add package` with `--prerelease` finds them.
+For the .NET libraries, clone the repository with its whole history, so without `--depth`: the version of the packages is computed from it. You need the .NET 10 SDK, 10.0.401 or newer. Then run `dotnet pack` for each project that [our release packs](https://github.com/akobr/mono.me/blob/main/.github/workflows/Platform.Storyteller.Sdk-release.yml). The packages land in the folder `.artifacts` of the repository. Add that folder as a source once, with `dotnet nuget add source <folder>`, and `dotnet add package` with `--prerelease` finds them.
 
 Once they are out, new versions arrive as prereleases first: `--prerelease`, as in the commands of this guide, gets the newest.
 

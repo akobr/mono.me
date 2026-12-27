@@ -111,7 +111,7 @@ jobs:
       # the machine's id, not a secret
       STORYTELLER_CLIENT_ID: 3f1c2a9e-5b7d-4c11-9e0a-2d4f6b8c1a07
     steps:
-      # install sform here, see below
+      - run: dotnet tool install 42.Platform.Cli --global --prerelease
       - run: sform story config sbt.northwind
 ```
 
@@ -121,19 +121,6 @@ The job reads the configuration now, but every secret in it still shows as a ref
 - Use [`sform story config export`](/cli/sform#export-to-github-actions) in the job. It fills in the secrets and masks them in the log.
 
 If your project keeps its secrets for some kinds of machines, **Federated machines** has to be one of them, see [Secrets for machines](#secrets-for-machines).
-
-::: warning The sform on nuget.org is too old for this
-It is from 2024 and knows no machines of this kind. Until we publish a new one, the workflow builds `sform` from our repository first. Copy the first three steps (checkout, .NET and pack) from [Until sform is published](/cli/github-action#until-sform-is-published), and add this one:
-
-```yaml
-- run: >
-    dotnet tool install 42.Platform.Cli --global
-    --version ${{ steps.sform.outputs.version }}
-    --add-source "$RUNNER_TEMP/sform"
-```
-
-The commands on this page need the same new `sform` on your computer; [Getting the bits](documentation/#getting-the-bits) shows how to build it. You can do their part in the admin UI instead, but the job itself still needs `sform`.
-:::
 
 ::: tip When the job is refused
 Every mistake in the rule gets the same answer, "The subject token is not accepted for this machine", because we don't tell a stranger which part was wrong. Check the subject and the ids first: `gh api repos/acme/billing --jq '.owner.id, .id'` prints both ids.

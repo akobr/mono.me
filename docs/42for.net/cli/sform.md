@@ -128,7 +128,7 @@ Machines never need it. An older `sform` prints its general refusal for the same
 
 ## Sign in from a pipeline
 
-In a CI/CD pipeline or a GitHub Action nobody can type a code, so `sform` signs in as a machine instead. Create the machine once, then give the job the variables that `sform account machine create` prints. The `sform` on nuget.org is from 2024 and too old for the examples below. Until we publish a new one, replace their `dotnet tool install` line with the first three steps (checkout, .NET and pack) of [Until sform is published](/cli/github-action#until-sform-is-published) and the install step of [Authentication of machines](/platform/auth-machine#github-actions). With any of them set, `sform` never asks anyone to sign in, and it stores no credential or token.
+In a CI/CD pipeline or a GitHub Action nobody can type a code, so `sform` signs in as a machine instead. Create the machine once, then give the job the variables that `sform account machine create` prints. With any of them set, `sform` never asks anyone to sign in, and it stores no credential or token.
 
 `sform` reads the same `STORYTELLER_*` variables as the .NET configuration provider and the C# SDK, so one set of variables serves a job that runs `sform` and an application that reads its configuration.
 
@@ -260,10 +260,6 @@ The details, such as the token URL rules, the certificate header for a local API
 
 `sform story config <key>` prints the configuration of an annotation: its whole model, with the version and the audit stamp, as coloured JSON. `-r` reads the resolved configuration, with its bindings evaluated, and `--version <n>` the stored content of a version.
 
-::: warning
-`--format`, `--content-only`, `--env-prefix` and `sform story config export` are newer than the `sform` on NuGet, which ends such a command as an unrecognized option or argument. Until a release has them, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows.
-:::
-
 ``` text
 sform story config <key> [-r|--resolved | --version <n>] [-f|--format json|flat|properties|env|yaml]
                          [--content-only] [-e|--export <file>] [--env-prefix <PREFIX>]
@@ -300,7 +296,7 @@ A resolved configuration holds secret values only for a caller with the right to
 
 ### Export to GitHub Actions
 
-`sform story config export <key>` hands a resolved configuration to a CI job. It always reads the resolved configuration and always masks. With `--github-env` it exports the configuration into the environment of a GitHub Actions job: every value becomes a variable with its `env` name in `GITHUB_ENV`, which the runner reads after the step. With `--export` it writes the configuration to a file. Like the options of [Read a configuration](#read-a-configuration), the command needs a `sform` packed from the repository until a release has it. The [GitHub Action](/cli/github-action) installs `sform` and runs this command in one step, and shows how to pack it.
+`sform story config export <key>` hands a resolved configuration to a CI job. It always reads the resolved configuration and always masks. With `--github-env` it exports the configuration into the environment of a GitHub Actions job: every value becomes a variable with its `env` name in `GITHUB_ENV`, which the runner reads after the step. With `--export` it writes the configuration to a file. The [GitHub Action](/cli/github-action) installs `sform` and runs this command in one step.
 
 ``` text
 sform story config export <key> [--github-env] [--mask bound|all] [--prefix <PREFIX>]
@@ -471,10 +467,6 @@ Your program may use the same codes. "Nothing was started." on standard error te
 
 `sform story config set <key>` merges a document into the stored content of the configuration of an annotation; with `--replace` the document replaces the content. The document comes from a JSON file (`-i`) and from inline properties (`-x path=value`), in this order. `sform story template set <type>` takes the same `-i`, `-x` and `--replace` for the template of a type.
 
-::: warning
-The paths of `-x` are newer than the `sform` on NuGet, which stores `-x db.port=5432` as a top-level property named `db.port`, and `-x "hosts[0]=a"` as one named `hosts[0]`, without an error. Until a release has them, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows.
-:::
-
 ``` text
 sform story config set <key> [-i|--import <file>] [-x|--properties <path=value> ...] [--replace] [-f|--force]
 ```
@@ -540,10 +532,6 @@ v5 is already the current version of the configuration for 'exe.northwind.invoic
 v2 equals the current version v5 of the configuration for 'exe.northwind.invoicing.production'; nothing changed.
 ```
 
-::: warning
-The `restore` commands of `config`, `template` and `schema` are newer than the `sform` on NuGet, which ends them as an unrecognized command or argument, and they need an API that has the restore routes. Until a release has them, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows.
-:::
-
 `template restore` and the three `schema … restore` commands work the same way for a template and for the schemas of a type, an annotation and a descendant type. A template has no schema, so it takes no `-f`; the `-f` of a schema stores it even when configurations in the view do not comply with it, which are listed otherwise. `sform story history <key>` shows the restore of a configuration as `Config restored`, with the change `config v5 from v2`, and the versions tables of `config`, `template` and `schema … versions` get a column `Restored from` when a listed version was restored.
 
 A configuration has no custom properties or labels of its own: they belong to the annotation, and `sform story set <key> -c <name=value> -l <label>` sets them. Earlier versions of `config set` accepted `-c` and `-l` and sent nothing; they are now unknown options, which end the command with `-1`.
@@ -562,10 +550,6 @@ A configuration has no custom properties or labels of its own: they belong to th
 ## Project settings
 
 The settings of a project say how clients show it: the names, colors and icons of its seven annotation types, its default time zone and its date format. They belong to the project and the API keeps them, so every member sees the same in `sform` and in [the admin UI](/platform/admin-ui). They are not your [Settings](#settings), the preferences in `sform.settings.json` that only you have. Two of those preferences, `output.projectSettings` and `output.icons`, decide whether and how your console shows the project settings (see [Turn them off](#turn-them-off)).
-
-::: warning
-`sform project` is newer than the `sform` on NuGet, which ends it as an unrecognized command, and it needs an API that has the settings routes. Until a release has it, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows.
-:::
 
 ``` text
 sform project settings [-f|--format text|json] [-e|--export <file>]
