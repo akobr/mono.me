@@ -1,8 +1,8 @@
 name: Crumble.AllTests
 
-# The tests of Crumble (src/Crumble): the unit tests of the source generator, the Orleans runtime, the events and the
-# blob volumes, and the runtime's integration tests on an Orleans cluster that runs inside the test process. The job
-# `tests` needs no Docker, network service or secret. The jobs `journal`, `queues` and `volumes` run the integration tests
+# The tests of Crumble (src/Crumble): the unit tests of the source generator, the Orleans runtime, the events, the blob
+# volumes and the table journal, and the runtime's integration tests on an Orleans cluster that runs inside the test
+# process. The job `tests` needs no Docker, network service or secret. The jobs `journal`, `queues` and `volumes` run the integration tests
 # of the table journal, of the message events, and of the volume events and the blob volumes on Azurite in a container.
 #
 # On main, only after a push that touches Crumble or what it builds on. The workflow starts on every pull request, but the
@@ -128,6 +128,10 @@ jobs:
       - name: Blob volume unit tests
         if: ${{ !cancelled() }}
         run: dotnet test --project src/Crumble/Volume.AzureStorageBlobs/test --report-trx --results-directory TestResults/blobs
+
+      - name: Table journal unit tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Journal.AzureStorageTables/test --report-trx --results-directory TestResults/journal
 
       - name: Test results
         if: failure()
