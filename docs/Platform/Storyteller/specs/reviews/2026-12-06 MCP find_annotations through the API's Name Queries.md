@@ -4,7 +4,7 @@ Linear: [424-132](https://linear.app/424fun/issue/424-132/mcp-find-annotations-f
 
 ## Overview
 
-This review covers all of [the spec](../2026-12-06%20MCP%20find_annotations%20through%20the%20API's%20Name%20Queries.md). The MCP tool `find_annotations` no longer reads every page of a typed list and matches the names in the host. It sends its `responsibility`, `subject`, `context` and `unit` filters to the typed lists' name queries, so the API sends only the matches. An exact name still ignores case: it goes as an escaped, anchored `^(?i)…$` pattern. A pattern (`^…` or `…$`) goes as it is, and `%` stays refused. A `400 InvalidQuery` of any page read becomes an input error with the API's message and how the filters were sent. The host cursor is unchanged. Four independent reviewers (the API contract, error handling, tests, docs) read the branch, and a skeptic checked each finding. No finding was about the code. Three were about the documents: a sentence of `mcp.md` (fixed, section 5), two statements of the spec (corrected in section 6), and the missing review, which is this file.
+This review covers all of [the spec](../2026-12-06%20MCP%20find_annotations%20through%20the%20API's%20Name%20Queries.md). The MCP tool `find_annotations` no longer reads every page of a typed list and matches the names in the host. It sends its `responsibility`, `subject`, `context` and `unit` filters to the typed lists' name queries, so the API sends only the matches. An exact name still ignores case: it goes as an escaped, anchored `^(?i)…\z` pattern. A pattern (`^…` or `…$`) goes as it is, and `%` stays refused. A `400 InvalidQuery` of any page read becomes an input error with the API's message and how the filters were sent. The host cursor is unchanged. Four independent reviewers (the API contract, error handling, tests, docs) read the branch, and a skeptic checked each finding. No finding was about the code. Three were about the documents: a sentence of `mcp.md` (fixed, section 5), two statements of the spec (corrected in section 6), and the missing review, which is this file.
 
 ## What Was Done
 
@@ -12,8 +12,8 @@ This review covers all of [the spec](../2026-12-06%20MCP%20find_annotations%20th
 
 `Mcp/src/Tools/AnnotationTools.cs`:
 
-- `Filter` and `Matches` are replaced by `ToNameQuery(string? value, string parameter)`. It returns `null` for a blank value and trims the value. A leading or trailing `%` is a `ToolInputException` with the same message as before. A value that starts with `^` or ends with `$` is returned as it is. Any other value is returned as `"^(?i)" + Regex.Escape(value) + "$"`.
-- When that pattern is longer than `NameQueryMaxLength` (256, the API's `NameQuery.PatternMaxLength`; the MCP server does not reference Backend.Core), the tool refuses the filter: `'{parameter}' is too long for an exact name ({n} characters): …`. The length counts the escaped name, so 250 plain characters pass and 126 dots (252 escaped) do not.
+- `Filter` and `Matches` are replaced by `ToNameQuery(string? value, string parameter)`. It returns `null` for a blank value and trims the value. A leading or trailing `%` is a `ToolInputException` with the same message as before. A value that starts with `^` or ends with `$` is returned as it is. Any other value is returned as `"^(?i)" + Regex.Escape(value) + @"\z"` (`$` until section 7).
+- When that pattern is longer than `NameQueryMaxLength` (256, the API's `NameQuery.PatternMaxLength`; the MCP server does not reference Backend.Core), the tool refuses the filter: `'{parameter}' is too long for an exact name ({n} characters): …`. The length counts the escaped name, so 249 plain characters pass and 125 dots (250 escaped) do not.
 - `PatternTimeout` (100 ms) and the local `Regex` construction and timeout handling are gone. The API checks and runs every pattern.
 - The refusal of a filter the type does not take runs on the raw values, before `ToNameQuery`. This changes the order for a filter that is both refused and malformed (section 6).
 
@@ -59,7 +59,7 @@ In `Mcp/test/AnnotationToolsTests.cs`, a helper `TypedLists(page)` sets up the s
 
 - `docs/Platform/Storyteller/mcp.md`: the `find_annotations` bullet now covers:
   - the name queries, with the parameter of each filter;
-  - the exact name as `^(?i)<name>$`, and that it never narrows the read to a partition. The reviewers' finding: the first wording implied that every exact query narrows. The text now names the four that do: the name of `rst`/`sbt`, the subject of `cnt`, and the responsibility of `unt`/`usg`/`exe`/`uxe`;
+  - the exact name as `^(?i)<name>\z`, and that it never narrows the read to a partition. The reviewers' finding: the first wording implied that every exact query narrows. The text now names the four that do: the name of `rst`/`sbt`, the subject of `cnt`, and the responsibility of `unt`/`usg`/`exe`/`uxe`;
   - the refusal of an exact name over 256 characters;
   - the API's rules for patterns (256 characters, the non-backtracking engine, 50 ms and 250 ms);
   - the `%` and type refusals;
@@ -75,6 +75,30 @@ The spec stays as written. The reviewers found two statements that are wrong:
 
 - **Current State, line references:** in `StorytellerCallFilter.cs`, the generic `catch (Sdk.ApiException)` that returns `ApiErrors.ToResult` is at lines 146-150 of `63ed4d860`, and `catch (ToolInputException)` is at lines 156-159. The spec cites 131-135 and 141-144.
 - **Section 1, "as now":** before this change, `Filter` ran on all four filters before the refusal of a filter the type does not take. So `rst` with subject `%northwind` (or `^(prod`) failed with the `%` or regex message. Now the refusal runs first, and the same call fails with "takes the filters". The order is new and not "as now". It matters only for a filter that is both refused and malformed.
+
+### 7. The reviews of the pull request (2026-12-27)
+
+The branch was rebased onto `main` without conflicts. CodeRabbit left one comment and Grok one review. Each point was checked against the code first, the two fixed defects with tests that failed before the fix.
+
+Fixed:
+
+| Finding | By | Change |
+| --- | --- | --- |
+| `$` also matches before a newline at the end of the text, so the exact name `northwind` also found a subject named `northwind\n`. A key can hold such a name: `AnnotationKey` checks only the type code and the number of segments | CodeRabbit | The generated pattern ends with `\z`, which the API's non-backtracking engine takes. It is one character longer, so the longest exact name has 249 plain characters |
+| The rule for new names has the same `$`, so `set_annotation` took `northwind\n` as a new name | CodeRabbit, as the reason for the first | `AnnotationNames` ends with `\z` too. The rule is older than this change, but it is how this server could create such a name |
+| Patterns that worked before are refused now, and the pull request did not say so | Grok | Its description does. The host ran a filter on .NET's backtracking engine with no limit of its length. The API refuses lookarounds, backreferences, atomic groups, conditionals and more than 256 characters, as an input error with its reason. `mcp.md` and the tool's description already said it |
+
+Not taken:
+
+- **Bind the host cursor to the filters** (Grok). The point is right: the cursor holds the API's token and an offset, and the API does not tie its token to the patterns, so other filters on the next page skip or repeat items without an error. It was so before this change, and `HostPage` is the cursor of every paged tool and holds none of their arguments. That is a change of its own.
+- **An exact query first, the pattern when it finds nothing** (Grok). Names differ by case in the API, so with `rst.crm` and `rst.CRM` stored the exact hit would hide the other one. The cursor would also have to remember which of the two queries it belongs to.
+- **Say in the error that a name was sent as a pattern, for the API's "simplify the pattern"** (Grok). A generated pattern does not come near the budget of 250 ms: 1,000 names, the most of one page, took 9.5 ms on the first use of the engine in a process and 0.7 ms after that.
+- **`(?i)` is not `OrdinalIgnoreCase`** (Grok). True for a few letters outside ASCII (the Kelvin sign, the Greek final sigma), and the same for every pair of ASCII characters. New names of `sform` and of this server are ASCII.
+- **A test that references both sides of the copied `256` and `InvalidQuery`** (Grok). The MCP server and its tests do not reference Backend.Core, and their workflow does not run on a change of it, so the test would not run when the API's value changes. The code is part of the API's contract. Another limit would only move the refusal of a name of about 250 characters, and new names of `sform` and of this server have at most 50.
+- **A shorter tool description** (Grok). It is not an outlier among the server's 65 tools, and its text is what keeps an assistant from sending a pattern the API refuses.
+- **Build the queries from `allowed` and not for all four filters** (Grok). No difference in behaviour: a filter the type does not take is refused before, so the others are blank and give `null`.
+
+The MCP unit tests pass: 878 of 878, the tests `main` added included.
 
 ### Notes
 
