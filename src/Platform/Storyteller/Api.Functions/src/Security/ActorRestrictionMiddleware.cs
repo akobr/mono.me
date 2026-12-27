@@ -10,7 +10,7 @@ namespace _42.Platform.Storyteller.Api.Security;
 
 // The restriction ReadOnly of a person's token through an actor (ActorRestrictions.ReadOnly): every HTTP request other
 // than GET, HEAD and OPTIONS is refused with 403 ActorReadOnly, except the functions of ReadOnlyOperations. Registered
-// right after BearerAuthenticationMiddleware, which stores the delegation, and inside ExceptionHandlingMiddleware, which
+// after BearerAuthenticationMiddleware, which stores the delegation, and inside ExceptionHandlingMiddleware, which
 // answers the refusal. It comes before the role checks and the step-up: a method rule refuses uniformly and reveals
 // nothing about roles, no new sign-in or role lifts it, and it covers the writes that need no role, the role checks of
 // the services and DEV_AUTH builds. Machines, direct users, anonymous endpoints and timers pass unchanged. Every HTTP

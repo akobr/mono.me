@@ -176,16 +176,22 @@ internal static partial class TenantPipeline
     // A function that throws before its first await throws out of Invoke wrapped; the middlewares must see the exception.
     private static async Task<object?> CallAsync(MethodInfo function, object handler, object?[] arguments)
     {
-        Task task;
+        object? returned;
 
         try
         {
-            task = (Task)function.Invoke(handler, arguments)!;
+            returned = function.Invoke(handler, arguments);
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {
             ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
             throw;
+        }
+
+        // The functions that await nothing return their result itself.
+        if (returned is not Task task)
+        {
+            return returned;
         }
 
         await task;

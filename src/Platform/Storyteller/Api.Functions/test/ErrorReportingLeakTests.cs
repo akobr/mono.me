@@ -356,7 +356,7 @@ public class ErrorReportingLeakTests
             ExceptionHandlingMiddlewareTests.BindingsFeature.Create());
     }
 
-    // The order of Program.cs: the Sentry scope first, then the exception handling, then the function.
+    // The order of UseApiMiddlewares: the Sentry scope first, then the exception handling, then the function.
     private static Task InvokeAsync(ErrorReportingHarness reporting, FunctionContext context, FunctionExecutionDelegate function)
     {
         var scope = new SentryScopeMiddleware(reporting.Hub);
