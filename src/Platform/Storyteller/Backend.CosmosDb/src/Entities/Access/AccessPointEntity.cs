@@ -21,6 +21,16 @@ public record class AccessPointEntity
 
     public required Dictionary<string, AccountRole> AccessMap { get; init; } = new();
 
+    // Of an organization only, absent for a project. The type (OrganizationTypes): absent for an organization created
+    // before the types, which is commercial. A string, so an older API still reads the document.
+    public string? Type { get; init; }
+
+    // When the type was changed last; absent while the organization has the type it was created with.
+    public DateTimeOffset? TypeChangedAt { get; init; }
+
+    // The account whose one personal organization this is; absent for a commercial one.
+    public string? PersonalAccountId { get; init; }
+
     public MachineAuthenticationPolicy? MachineAuthentication { get; init; }
 
     // The key/value policy of a project; null means the defaults.
@@ -41,7 +51,8 @@ public record class AccessPointEntity
     public Dictionary<string, ViewDeletionEntity>? DeletedViews { get; init; }
 
     // When the point was created; absent on points created before it was recorded. A new target of a purged name has a
-    // later one, which tells its data and audit trail from its predecessor's.
+    // later one, which tells its data and audit trail from its predecessor's, and a plan of an organization that was
+    // assigned to its predecessor.
     public DateTimeOffset? CreatedAt { get; init; }
 
     // A project's instance (12 hex characters), set when it is created: a project of a purged name gets another one,

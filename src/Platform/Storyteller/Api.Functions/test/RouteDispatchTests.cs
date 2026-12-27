@@ -79,6 +79,8 @@ public class RouteDispatchTests
     [InlineData("GET", "v1/access/points/settings", nameof(AccessHttp.GetAccessPoint))]
     [InlineData("PUT", "v1/access/points/settings", nameof(AccessHttp.PutAccessPoint))]
     [InlineData("GET", "v1/ACCESS/points/settings", nameof(AccessHttp.GetAccessPoint))]
+    [InlineData("PUT", "v1/access/points/acme/type", nameof(OrganizationsHttp.SetOrganizationType))]
+    [InlineData("PUT", "v1/access/points/type", nameof(AccessHttp.PutAccessPoint))]
     [InlineData("GET", "v1/access/agreements", nameof(AgreementsHttp.GetAgreements))]
     [InlineData("POST", "v1/access/account/agreements", nameof(AgreementsHttp.AcceptAgreements))]
     [InlineData("POST", "v1/access/account", nameof(AccessHttp.PostAccount))]

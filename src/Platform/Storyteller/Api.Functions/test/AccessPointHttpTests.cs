@@ -56,6 +56,18 @@ public class AccessPointHttpTests
         access.Created.ShouldBe(new AccessPointCreate { Organization = "acme", Project = "billing", ProjectDescription = " Billing of Acme. ", OwnerId = "user-1" });
     }
 
+    [Fact]
+    public async Task PostAccessPoints_WithAnOrganizationType_PassesIt()
+    {
+        var access = new RecordingAccess();
+        var http = new AccessHttp(access, FunctionTestDoubles.ApiJsonOptions, NullLogger<AccessHttp>.Instance);
+
+        var result = await http.PostAccessPoints(UserRequest("""{ "Organization": "acme", "Project": "billing", "OrganizationType": "Personal" }"""));
+
+        result.ShouldBeOfType<OkObjectResult>();
+        access.Created.ShouldBe(new AccessPointCreate { Organization = "acme", Project = "billing", OrganizationType = "Personal", OwnerId = "user-1" });
+    }
+
     // The worker's [FromBody] binding failed these bodies with a 500 before the handler ran. The organization is
     // still required.
     [Theory]

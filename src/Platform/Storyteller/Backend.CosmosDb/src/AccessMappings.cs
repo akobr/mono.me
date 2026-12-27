@@ -60,6 +60,7 @@ internal static class AccessMappings
     {
         Key = e.Key,
         AccessMap = e.AccessMap,
+        Type = e.IsOrganization() ? OrganizationTypeRules.Of(e.Type) : null,
         MachineAuthentication = e.MachineAuthentication,
         Description = e.Description,
         Settings = e.ToProjectSettings(),
@@ -127,9 +128,17 @@ internal static class AccessMappings
     // The settings of a project, the defaults (Version 0) when none were stored; null for an organization.
     public static ProjectSettings? ToProjectSettings(this AccessPointEntity e)
     {
-        return e.Key.Contains('.')
-            ? e.Settings?.ToModel() ?? new ProjectSettings()
-            : null;
+        return e.IsOrganization()
+            ? null
+            : e.Settings?.ToModel() ?? new ProjectSettings();
+    }
+
+    public static bool IsOrganization(this AccessPointEntity e) => !e.Key.Contains('.');
+
+    // The organization is the personal one of the account: the name an account keeps counts only while this holds.
+    public static bool IsPersonalOf(this AccessPointEntity e, string accountId)
+    {
+        return e.Type == OrganizationTypes.Personal && string.Equals(e.PersonalAccountId, accountId, StringComparison.Ordinal);
     }
 
     public static AccessPointEntity ToEntity(this AccessPoint m) => new()

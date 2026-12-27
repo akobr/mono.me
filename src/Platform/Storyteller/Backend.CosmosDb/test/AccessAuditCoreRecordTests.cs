@@ -250,6 +250,7 @@ public class AccessAuditCoreRecordTests(Startup startup)
         {
             Target = AccessAuditTarget.Account(OwnerId, "Owner"),
             NewValue = "Owner",
+            Detail = "Type: Commercial",
         });
         (await ReadCoreAsync(pointKey)).Should().ContainSingle().Which.ShouldMatch(new ExpectedAccessAudit(AccessAuditAction.AccessPointCreated, pointKey, Owner)
         {
@@ -283,6 +284,7 @@ public class AccessAuditCoreRecordTests(Startup startup)
         {
             Target = AccessAuditTarget.Account(accountId, "Founder"),
             NewValue = "Owner",
+            Detail = "Type: Commercial",
         });
         (await ReadCoreAsync(pointKey)).Should().ContainSingle().Which.ShouldMatch(new ExpectedAccessAudit(AccessAuditAction.AccessPointCreated, pointKey, founder)
         {

@@ -51,6 +51,7 @@ public static class Definitions
 
                 public const string AccessPoints = "v1/access/points";
                 public const string AccessPoint = $"v1/access/points/{{{Parameters.Key}}}";
+                public const string OrganizationType = $"v1/access/points/{{{Parameters.Key}}}/type";
 
                 // The caller's projects; "access" is a reserved organization name, so no organization route meets it.
                 public const string Projects = "v1/access/projects";
@@ -347,6 +348,7 @@ public static class Definitions
             public const string GetAccessPoint = nameof(GetAccessPoint);
             public const string CreateAccessPoint = nameof(CreateAccessPoint);
             public const string UpdateAccessPoint = nameof(UpdateAccessPoint);
+            public const string SetOrganizationType = nameof(SetOrganizationType);
             public const string GetProjects = nameof(GetProjects);
 
             public const string GetProjectSettings = nameof(GetProjectSettings);

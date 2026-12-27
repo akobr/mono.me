@@ -12,6 +12,10 @@ public static partial class NameRules
     public static readonly IReadOnlySet<string> ReservedOrganizationNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "access", "auth", "login", "callback", "onboarding", "invitations", "account", "orgs", "unsupported",
+
+        // the subject of the platform itself in 42dotnet.main: the plan of an organization is the configuration of
+        // usg.{organization}.storyteller there
+        "42",
     };
 
     public static readonly IReadOnlySet<string> ReservedProjectAndViewNames = new HashSet<string>(StringComparer.Ordinal)

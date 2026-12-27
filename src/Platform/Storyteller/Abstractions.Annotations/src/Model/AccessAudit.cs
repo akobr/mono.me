@@ -37,6 +37,9 @@ public enum AccessAuditAction
     ViewDeleted,
     ViewRestored,
     ViewPurged,
+
+    // The type of an organization (OrganizationTypes): by an Owner to commercial, by the operator either way.
+    OrganizationTypeChanged,
 }
 
 [JsonConverter(typeof(StringEnumConverter))]

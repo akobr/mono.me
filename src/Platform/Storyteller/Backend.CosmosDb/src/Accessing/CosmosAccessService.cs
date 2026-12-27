@@ -128,6 +128,7 @@ public class CosmosAccessService : IAccessService
                 Organization = model.Organization!,
                 Project = model.Project!,
                 ProjectDescription = model.ProjectDescription,
+                OrganizationType = model.OrganizationType,
             },
             caller,
             accountEntity);
@@ -418,6 +419,80 @@ public class CosmosAccessService : IAccessService
             if (attempt > 1)
             {
                 throw new ConflictException($"The project '{key}' was changed concurrently, try again.", ErrorCodes.Conflict);
+            }
+        }
+    }
+
+    public async Task<AccessPoint> SetOrganizationTypeAsync(string organization, string type, AccessCaller caller)
+    {
+        type = OrganizationTypeRules.Parse(type);
+        const int maxAttempts = 2;
+        var repository = _repositoryProvider.GetCore();
+        var partitionKey = new PartitionKey(MAIN_PARTITION_KEY);
+
+        // A concurrent write to the organization (a member, a new project) only moves its ETag, so one retry suffices.
+        for (var attempt = 1; ; attempt++)
+        {
+            var (entity, eTag) = await repository.Container.TryReadItemWithETagAsync(
+                $"{AccessPointEntity.IdPrefix}{organization}",
+                partitionKey,
+                stream => stream.DeserializeSystemTextJson<AccessPointEntity>(_serializerOptions));
+
+            if (entity is null || !entity.IsOrganization())
+            {
+                throw new NotFoundException($"The organization '{organization}' doesn't exist.");
+            }
+
+            // On the access point the change replaces, so a demotion after the role check of the caller can't slip past.
+            if (!entity.AccessMap.TryGetValue(caller.Actor.Id, out var role) || role != AccountRole.Owner)
+            {
+                throw new AccessDeniedException($"The account '{caller.Actor.Id}' doesn't have owner rights to the organization '{organization}'.");
+            }
+
+            // The caller's role was decided before the call; a deleted organization is refused.
+            await EnsureActiveAsync(entity);
+
+            var current = OrganizationTypeRules.Of(entity.Type);
+
+            if (type == current)
+            {
+                return entity.ToAccessPoint();
+            }
+
+            if (type == OrganizationTypes.Personal)
+            {
+                throw new ConflictException(
+                    $"The organization '{organization}' is commercial: only the operator of the platform makes it a personal one.",
+                    ErrorCodes.OrganizationTypeChangeRefused);
+            }
+
+            var account = await GetAccountAsync(caller.Actor.Id);
+            OrganizationTypeRules.EnsureBusinessAccount(account?.SignedUpAs);
+
+            // The account keeps the name of the organization: it stops counting once the organization is commercial.
+            var updated = entity with { Type = type, TypeChangedAt = Now, PersonalAccountId = null };
+            using var response = await repository.Container.CreateTransactionalBatch(partitionKey)
+                .ReplaceItem(updated.Id, updated, new TransactionalBatchItemRequestOptions { IfMatchEtag = eTag })
+                .CreateItem(_audit.ForAccessPoint(organization, new AccessAuditChange(AccessAuditAction.OrganizationTypeChanged, caller)
+                {
+                    OldValue = current,
+                    NewValue = type,
+                }))
+                .ExecuteAsync();
+
+            if (response.IsSuccessStatusCode)
+            {
+                return updated.ToAccessPoint();
+            }
+
+            if (!response.Failed(HttpStatusCode.PreconditionFailed))
+            {
+                response.ThrowIfFailed($"Changing the type of the organization '{organization}'");
+            }
+
+            if (attempt >= maxAttempts)
+            {
+                throw new ConflictException($"The organization '{organization}' was changed concurrently, try again.", ErrorCodes.Conflict);
             }
         }
     }
@@ -1200,6 +1275,11 @@ public class CosmosAccessService : IAccessService
                 throw new TargetDeletedException(organizationDeletion);
             }
 
+            if (organizationEntity is not null)
+            {
+                OrganizationTypeRules.EnsureSame(model.Organization, organizationEntity.Type, model.OrganizationType);
+            }
+
             var accessPointKey = $"{model.Organization}.{model.Project}";
             var existingProject = await repository.Container.TryReadItemAsync(
                 $"{AccessPointEntity.IdPrefix}{accessPointKey}",
@@ -1246,15 +1326,28 @@ public class CosmosAccessService : IAccessService
             // access audit read from that time on (bounded by CreatedAt) starts with the record.
             if (organizationAccessPoint is null)
             {
+                // The type is decided on the account as read for the batch. A personal organization is named by its
+                // account, which the batch replaces with its ETag: of two at once, the second reads the first one's name.
+                var type = OrganizationTypeRules.ForNew(model.OrganizationType, account?.ToAccount().SignedUpAs);
+                var isPersonal = type == OrganizationTypes.Personal;
+
+                if (isPersonal)
+                {
+                    account = await ClaimPersonalOrganizationAsync(repository.Container, account, model);
+                }
+
                 var organizationRecord = _audit.ForAccessPoint(model.Organization, new AccessAuditChange(AccessAuditAction.AccessPointCreated, caller)
                 {
                     Target = owner,
                     NewValue = AccessAuditValues.Role(AccountRole.Owner),
+                    Detail = $"Type: {type}",
                 });
                 batch.CreateItem(new AccessPointEntity
                 {
                     Key = model.Organization,
                     AccessMap = new() { { model.OwnerId, AccountRole.Owner } },
+                    Type = type,
+                    PersonalAccountId = isPersonal ? model.OwnerId : null,
                     CreatedAt = organizationRecord.ToEntry().Time,
                 });
                 batch.CreateItem(organizationRecord);
@@ -1330,6 +1423,31 @@ public class CosmosAccessService : IAccessService
                 throw new ConflictException($"The access point '{accessPointKey}' was changed concurrently, try again.", ErrorCodes.Conflict);
             }
         }
+    }
+
+    // The account with the name of its personal organization, or ConflictException when it has another one: an
+    // organization that is still personal and names the account. One that was purged, or that became commercial, is free.
+    private async Task<AccountEntity> ClaimPersonalOrganizationAsync(Container container, AccountEntity? account, AccessPointCreate model)
+    {
+        if (account is null)
+        {
+            throw OrganizationTypeRules.PersonalOrganizationNeedsAccount(model.OwnerId);
+        }
+
+        if (account.PersonalOrganization is { } name)
+        {
+            var (current, _) = await container.TryReadItemWithETagAsync(
+                $"{AccessPointEntity.IdPrefix}{name}",
+                new PartitionKey(MAIN_PARTITION_KEY),
+                stream => stream.DeserializeSystemTextJson<AccessPointEntity>(_serializerOptions));
+
+            if (current?.IsPersonalOf(account.Id) == true)
+            {
+                throw OrganizationTypeRules.PersonalOrganizationExists(account.Id, name);
+            }
+        }
+
+        return account with { PersonalOrganization = model.Organization };
     }
 
     private static ConflictException AccountExists(string userName, string accountId)

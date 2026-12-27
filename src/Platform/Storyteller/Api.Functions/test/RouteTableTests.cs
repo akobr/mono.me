@@ -169,6 +169,7 @@ public partial class RouteTableTests
     // project are its own route, read by every member, changed by Administrators.
     [Theory]
     [InlineData("PUT v1/access/points/{}")]
+    [InlineData("PUT v1/access/points/{}/type")]
     [InlineData("GET v1/access/projects")]
     [InlineData("GET v1/{}/{}/settings")]
     [InlineData("PUT v1/{}/{}/settings")]

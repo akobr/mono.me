@@ -288,6 +288,32 @@ public class MembersHttpTests
         access.Created.ProjectDescription.ShouldBe(" Billing of Acme. ");
     }
 
+    // The service decides the type; the handler passes what was sent, and nothing when nothing was.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Personal")]
+    [InlineData("Private")]
+    public async Task PostAccount_WithAnOrganizationType_PassesIt(string? type)
+    {
+        var access = new RecordingAccess();
+        var body = FunctionTestDoubles.ToJsonBody(new ApiAccountCreate { Organization = "acme", Project = "billing", OrganizationType = type });
+
+        (await AccountHttp(access).PostAccount(UserRequest(body))).ShouldBeOfType<OkObjectResult>();
+
+        access.Created.ShouldNotBeNull().OrganizationType.ShouldBe(type);
+    }
+
+    [Fact]
+    public async Task PostAccount_OrganizationTypeWithoutAnOrganization_ReturnsBadRequest()
+    {
+        var access = new RecordingAccess();
+
+        var result = await AccountHttp(access).PostAccount(UserRequest(FunctionTestDoubles.ToJsonBody(new ApiAccountCreate { OrganizationType = "Personal" })));
+
+        result.ShouldBeOfType<BadRequestObjectResult>().Value.ShouldBeOfType<ErrorResponse>().Message.ShouldBe("The type of an organization needs an organization and a project.");
+        access.Created.ShouldBeNull();
+    }
+
     // The description belongs to the project the account creates; without one, it has nowhere to go.
     [Fact]
     public async Task PostAccount_ProjectDescriptionWithoutOrganizationAndProject_ReturnsBadRequest()
