@@ -123,7 +123,7 @@ sform story config set exe.42.storyteller.system -x "Exhibition.Organization=fou
 
 The paths of `-x` need an `sform` built from this repository: the one on NuGet stores such a path as a single top-level property, without an error, and the API then takes nothing from it ([Write a configuration](../../42for.net/cli/sform.md#write-a-configuration)).
 
-The project must exist and be owned by that account, as for the app settings: see [The exhibition](../development.md#the-exhibition). The API's log shows "Applied version … of the configuration @42dotnet.main.default.exe.42.storyteller.system", and `GET v1/access/exhibition` offers the project from the next request.
+The project must exist and be owned by that account, as for the app settings: see [The exhibition](../development.md#the-exhibition). `GET v1/access/exhibition` offers the project from the next request. The line "Applied version … of the configuration @42dotnet.main.default.exe.42.storyteller.system" is only in the output window of an attached debugger ([telemetry](telemetry.md#locally)).
 
 ### In a deployment
 
