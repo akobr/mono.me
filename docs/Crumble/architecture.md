@@ -657,7 +657,7 @@ builder.Services.AddCrumble().AddCrumbs().AddTableJournal(static settings =>
 
 **The host creates the table and the container** when it starts, before its silo runs a crumb. When this fails, it is a warning in the log, and the host starts all the same, after 30 seconds at most. Then it is tried again every 30 seconds for 15 minutes. A wrong setting, or the full store mode without a `BlobServiceClient`, does stop the host.
 
-**The rights.** The application writes rows and blobs (`Storage Table Data Contributor`, `Storage Blob Data Contributor`). Without the right to create a table or a container, create both yourself, the container without public access. The journal does not change a container that is already there. The warnings at the start and after 15 minutes then stay and mean nothing.
+**The rights.** The application writes rows and blobs (`Storage Table Data Contributor`, `Storage Blob Data Contributor`). Without the right to create a table or a container, create both yourself, the container without public access. The journal does not change a container that is already there. The warnings at the start and after 15 minutes then stay. They mean nothing when this right is the error in them. Another one, such as a storage that cannot be reached, can also keep the runs out of the journal.
 
 ### What a row has
 

@@ -98,6 +98,19 @@ public class PayloadTests
         _logger.Entries.Single().Exception.ShouldBeOfType<RequestFailedException>().ErrorCode.ShouldBe("AuthorizationPermissionMismatch");
     }
 
+    /// <summary>A large object can need seconds. This says nothing about the storage, and must not cost the record.</summary>
+    [Fact]
+    public async Task Making_the_JSON_takes_none_of_the_time_of_the_record()
+    {
+        var guard = new JournalGuard(_time) { Timeout = TimeSpan.FromSeconds(4) };
+        var journal = CreateJournal();
+
+        await guard.RecordAsync(() => journal.EnrollBeginningOfCrumb(CreateRun(new Slow(_time))), static _ => { });
+
+        InputOf(_storage.Rows.Single()).State.ShouldBe(CrumbPayloadState.Stored);
+        _logger.Entries.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task An_input_that_takes_too_long_is_given_up_and_does_not_cost_the_record()
     {
@@ -268,6 +281,18 @@ public class PayloadTests
 
             return tries++ == 0 ? throw new HttpRequestException("The connection was closed.") : Task.FromResult(secondAnswer?.Invoke(request));
         };
+    }
+
+    private sealed class Slow(FakeTimeProvider time)
+    {
+        public string Text
+        {
+            get
+            {
+                time.Advance(TimeSpan.FromMinutes(1));
+                return "text";
+            }
+        }
     }
 
     private sealed class Unreadable
