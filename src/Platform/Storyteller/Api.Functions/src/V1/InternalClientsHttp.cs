@@ -54,6 +54,7 @@ public class InternalClientsHttp
     // Anonymous for the host: the client key is no identity, and it protects nothing (ClientsContract.Key). Answered from
     // memory, without a read of the database.
     [Function(nameof(GetClientsConfiguration))]
+    [MachineAllowed]
     public IActionResult GetClientsConfiguration(
         [HttpTrigger(AuthorizationLevel.Anonymous, Definitions.Methods.Get, Route = Definitions.Routes.Internal.V1.ClientsConfiguration)]
         HttpRequestData request)

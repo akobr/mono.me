@@ -14,6 +14,7 @@ namespace _42.Platform.Storyteller.Api.V1;
 public partial class ConfigurationSchemaHttp
 {
     [Function(nameof(GetConfigurationSchemas))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetConfigurationSchemas, Definitions.Tags.Schemas, Description = "Every schema document of the view (type, annotation, descendant type) without its content.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

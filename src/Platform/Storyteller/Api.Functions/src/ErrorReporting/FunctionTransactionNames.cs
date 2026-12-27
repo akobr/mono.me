@@ -13,8 +13,7 @@ internal static class FunctionTransactionNames
     // host.json sets no extensions.http.routePrefix, so every route is under the default prefix (a test checks it).
     public const string RoutePrefix = "api";
 
-    private static readonly Lazy<FrozenDictionary<string, FunctionTrigger>> Functions =
-        new(() => Read(typeof(FunctionTransactionNames).Assembly));
+    private static readonly Lazy<FrozenDictionary<string, FunctionTrigger>> Functions = new(Read);
 
     // Every function of the assembly, by function name.
     internal static IReadOnlyDictionary<string, FunctionTrigger> All => Functions.Value;
@@ -64,20 +63,12 @@ internal static class FunctionTransactionNames
         }))));
     }
 
-    private static FrozenDictionary<string, FunctionTrigger> Read(Assembly assembly)
+    private static FrozenDictionary<string, FunctionTrigger> Read()
     {
         var functions = new Dictionary<string, FunctionTrigger>(StringComparer.Ordinal);
 
-        foreach (var method in assembly.GetTypes().SelectMany(type => type.GetMethods(
-            BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)))
+        foreach (var (name, method) in ApiFunctions.All)
         {
-            var function = method.GetCustomAttribute<FunctionAttribute>();
-
-            if (function is null)
-            {
-                continue;
-            }
-
             var triggers = method.GetParameters()
                 .SelectMany(parameter => parameter.GetCustomAttributes())
                 .Where(attribute => attribute.GetType().Name.EndsWith("TriggerAttribute", StringComparison.Ordinal))
@@ -85,16 +76,16 @@ internal static class FunctionTransactionNames
 
             if (triggers.OfType<HttpTriggerAttribute>().FirstOrDefault() is { } http)
             {
-                functions[function.Name] = new FunctionTrigger(
+                functions[name] = new FunctionTrigger(
                     "http",
-                    Normalize(http.Route ?? function.Name),
-                    (http.Methods ?? []).Select(name => name.ToUpperInvariant()).ToArray());
+                    Normalize(http.Route ?? name),
+                    (http.Methods ?? []).Select(verb => verb.ToUpperInvariant()).ToArray());
             }
             else if (triggers.FirstOrDefault() is { } other)
             {
                 // QueueTriggerAttribute: "queue", TimerTriggerAttribute: "timer"
                 var kind = other.GetType().Name[..^"TriggerAttribute".Length].ToLowerInvariant();
-                functions[function.Name] = new FunctionTrigger(kind, null, []);
+                functions[name] = new FunctionTrigger(kind, null, []);
             }
         }
 

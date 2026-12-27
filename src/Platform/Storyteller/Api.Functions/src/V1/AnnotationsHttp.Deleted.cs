@@ -15,7 +15,11 @@ namespace _42.Platform.Storyteller.Api.V1;
 // Deleted annotations (listing, lookup, restore, permanent delete) and the history of an annotation.
 public partial class AnnotationsHttp
 {
+    // Machines have no role, so a permanent delete is for users only.
+    private const string PurgingNeedsUser = "A permanent delete needs a user with the Administrator role.";
+
     [Function(nameof(GetDeletedAnnotations))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetDeletedAnnotations, Definitions.Tags.Annotations, Description = "The deleted annotations of the view, newest deletion first, each with its Deletion (who, when, the root, and when it is purged automatically).")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -48,6 +52,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(GetDeletedAnnotation))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetDeletedAnnotation, Definitions.Tags.Annotations, Description = "A deleted annotation with its Deletion.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -82,6 +87,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(FindDeletedAnnotations))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.FindDeletedAnnotations, Definitions.Tags.Annotations, Description = "The deleted annotations among the keys. Clients call it with the keys they are about to create and their ancestors, because a create re-creates a deleted key or ancestor.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -122,6 +128,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(RestoreAnnotations))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.RestoreAnnotations, Definitions.Tags.Annotations, Description = "Restores deleted annotations, ancestors first. Deleted ancestors are restored alone and missing ones created; with Descendants (default), also everything each key's deletion removed below it. A key that fails does not stop the others.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -173,6 +180,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(PurgeAnnotation))]
+    [UserOnly(PurgingNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Annotations.PurgeAnnotation, Definitions.Tags.Annotations, Description = "Deletes a deleted annotation permanently, with its descendants, their configurations (the content stays in the versions) and their history. Needs a user with the Administrator role.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -196,7 +204,7 @@ public partial class AnnotationsHttp
         string key)
     {
         // machines have no role, so a permanent delete is for users only
-        request.EnsureUser("A permanent delete needs a user with the Administrator role.");
+        request.EnsureUser(PurgingNeedsUser);
         await request.CheckUserAccessToProjectAsync(_access, organization, project, AccountRole.Administrator);
         await request.EnsureViewActiveAsync(organization, project, view);
 
@@ -210,6 +218,7 @@ public partial class AnnotationsHttp
     }
 
     [Function(nameof(GetAnnotationHistory))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Annotations.GetAnnotationHistory, Definitions.Tags.Annotations, Description = "What happened with an active or deleted annotation and who did it, newest first. Updates carry the previous and the new values; the description is only flagged.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

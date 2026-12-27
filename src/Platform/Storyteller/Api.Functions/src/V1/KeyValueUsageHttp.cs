@@ -33,6 +33,7 @@ public class KeyValueUsageHttp
     }
 
     [Function(nameof(GetKeyValueAudit))]
+    [UserOnly(KeyValueAuthorization.AdministratorNeeded)]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.GetKeyValueAudit, Definitions.Tags.KeyValues, Description = "The audit trail of the project's secrets, newest first: who revealed, wrote, deleted, restored, exported, imported, re-protected, changed the policy, the keys or the project settings, and the aggregated binding reads. Never a value. Administrator only.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -80,6 +81,7 @@ public class KeyValueUsageHttp
     }
 
     [Function(nameof(GetKeyValueUsage))]
+    [UserOnly(KeyValueAuthorization.AdministratorNeeded)]
     [OpenApiOperation(Definitions.RouteIds.KeyValues.GetKeyValueUsage, Definitions.Tags.KeyValues, Description = "The key/value usage of the project over a range of days (the last 30 by default, at most 400): the daily meters, their totals (key meters as key-months) and, when the deployment has prices, the estimated charges. Administrator only.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

@@ -34,6 +34,7 @@ public class DeletionHttp
     }
 
     [Function(nameof(GetAccessPointDeletionPreview))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetAccessPointDeletionPreview, Definitions.Tags.Access, Description = "What deleting the organization or the project would remove: for an organization every project in it (members or not), and the counts of views, annotations, configurations, public pairs, secrets, machines, members and pending invitations. The counts are kept for up to 3 minutes (CountedAt). Needs the Owner role of the organization, or for a project of the project or of its organization.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -56,6 +57,7 @@ public class DeletionHttp
     }
 
     [Function(nameof(DeleteAccessPoint))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.DeleteAccessPoint, Definitions.Tags.Access, Description = "Deletes the organization (with every project in it) or the project. It is gone from every list and refused at once, and restorable until PurgeAfter (Deletion:RetentionDays after the delete); then the purge removes its data, machines, keys, archives, invitations and memberships in the background. The access audit stays. Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -80,6 +82,7 @@ public class DeletionHttp
     }
 
     [Function(nameof(GetAccessPointDeletion))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetAccessPointDeletion, Definitions.Tags.Access, Description = "The latest deletion of the organization or the project, or the one with id; for a project of a deleted organization, the organization's. For its members and the Owners of its organization while the target is the one deleted (a later target of the same name never shows it), and for the person who deleted it or asked for its purge. Only those who may restore or purge it get Projects, Progress and Report; CanRestore says whether the caller may restore it now.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -111,6 +114,7 @@ public class DeletionHttp
     }
 
     [Function(nameof(GetDeletions))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetDeletions, Definitions.Tags.Access, Description = "The open deletions (Pending, Purging, Failed) of the organizations the caller owns and of the projects the caller owns or whose organization the caller owns, newest first, with CanRestore.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -130,6 +134,7 @@ public class DeletionHttp
     }
 
     [Function(nameof(RestoreAccessPoint))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.RestoreAccessPoint, Definitions.Tags.Access, Description = "Restores the deleted organization or project with everything in it, while its purge has not started (also after PurgeAfter until the purge claims it). The projects of an organization that were deleted on their own before stay deleted. A target that is not deleted is answered as it is. An Owner of the organization without the Administrator role of the project gets only its Key and Deletion (an empty AccessMap). Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -154,6 +159,7 @@ public class DeletionHttp
     }
 
     [Function(nameof(PurgeAccessPoint))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.PurgeAccessPoint, Definitions.Tags.Access, Description = "Delete now: the purge of the deleted organization or project starts at once, without waiting for PurgeAfter; it can no longer be restored once the purge starts. Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

@@ -34,6 +34,7 @@ public class TemplateHttp
     }
 
     [Function(nameof(GetTemplates))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Template.GetTemplates, Definitions.Tags.Templates, Description = "Templates of the view without their content.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -59,6 +60,7 @@ public class TemplateHttp
     }
 
     [Function(nameof(GetTemplate))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Template.GetTemplate, Definitions.Tags.Templates)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -99,6 +101,7 @@ public class TemplateHttp
     }
 
     [Function(nameof(SetTemplate))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Template.SetTemplate, Definitions.Tags.Templates)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -169,6 +172,7 @@ public class TemplateHttp
     }
 
     [Function(nameof(PatchTemplate))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Template.PatchTemplate, Definitions.Tags.Templates)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -244,6 +248,7 @@ public class TemplateHttp
     }
 
     [Function(nameof(DeleteTemplate))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Template.DeleteTemplate, Definitions.Tags.Templates)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -279,6 +284,7 @@ public class TemplateHttp
     }
 
     [Function(nameof(GetTemplateVersions))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Template.GetTemplateVersions, Definitions.Tags.Templates)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -312,6 +318,7 @@ public class TemplateHttp
     }
 
     [Function(nameof(GetTemplateVersion))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Template.GetTemplateVersion, Definitions.Tags.Templates)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -354,6 +361,7 @@ public class TemplateHttp
     }
 
     [Function(nameof(RestoreTemplateVersion))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Template.RestoreTemplateVersion, Definitions.Tags.Templates, Description = "Stores the content of a version of the template as its new version, whole and as stored (no merge), also after the template was deleted. The new version records RestoredFrom.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -399,6 +407,7 @@ public class TemplateHttp
     }
 
     [Function(nameof(GetTemplateVersionDiff))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Template.GetTemplateVersionDiff, Definitions.Tags.Templates)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -437,6 +446,7 @@ public class TemplateHttp
     }
 
     [Function(nameof(GetTemplateVersionDiffCustom))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Template.GetTemplateVersionDiffCustom, Definitions.Tags.Templates)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

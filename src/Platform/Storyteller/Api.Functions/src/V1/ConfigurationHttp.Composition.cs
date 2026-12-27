@@ -16,6 +16,7 @@ namespace _42.Platform.Storyteller.Api.V1;
 public partial class ConfigurationHttp
 {
     [Function(nameof(GetConfigurationComposition))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.GetConfigurationComposition, Definitions.Tags.Configurations, Description = Definitions.Descriptions.ConfigurationComposition + " " + Definitions.Descriptions.ConditionalRead)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

@@ -43,6 +43,7 @@ public class InvitationsHttp
     }
 
     [Function(nameof(GetInvitations))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetInvitations, Definitions.Tags.Access, Description = "Invitations to the organization or project, newest first. Needs Administrator.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -63,6 +64,7 @@ public class InvitationsHttp
     }
 
     [Function(nameof(CreateInvitation))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.CreateInvitation, Definitions.Tags.Access, Description = "Invites an email address with a role. Needs Administrator; Owner to offer Owner. With AuthKit and a management key, WorkOS sends the email.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -114,6 +116,7 @@ public class InvitationsHttp
     }
 
     [Function(nameof(ResendInvitation))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.ResendInvitation, Definitions.Tags.Access, Description = "Sends the invitation email again and restarts its validity. Needs Administrator.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -137,6 +140,7 @@ public class InvitationsHttp
     }
 
     [Function(nameof(RevokeInvitation))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.RevokeInvitation, Definitions.Tags.Access, Description = "Revokes a pending invitation. Needs Administrator.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -160,6 +164,7 @@ public class InvitationsHttp
     }
 
     [Function(nameof(GetMyInvitations))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetMyInvitations, Definitions.Tags.Access, Description = "Pending invitations for the email of the signed-in user. Works before the account exists.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -181,6 +186,7 @@ public class InvitationsHttp
     }
 
     [Function(nameof(AcceptInvitation))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.AcceptInvitation, Definitions.Tags.Access, Description = "Accepts the invitation: creates the account when needed and grants the role. The verified email of the token must match.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -202,6 +208,7 @@ public class InvitationsHttp
     }
 
     [Function(nameof(DeclineInvitation))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.DeclineInvitation, Definitions.Tags.Access, Description = "Declines the invitation. The verified email of the token must match.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

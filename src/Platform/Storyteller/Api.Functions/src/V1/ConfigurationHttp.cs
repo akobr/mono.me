@@ -58,6 +58,7 @@ public partial class ConfigurationHttp
     }
 
     [Function(nameof(GetConfigurations))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.GetConfigurations, Definitions.Tags.Configurations, Description = "Configurations of the view without their documents, up to 1000 per page.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -96,6 +97,7 @@ public partial class ConfigurationHttp
     }
 
     [Function(nameof(GetConfiguration))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.GetConfiguration, Definitions.Tags.Configurations, Description = Definitions.Descriptions.ConditionalRead)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -155,6 +157,7 @@ public partial class ConfigurationHttp
     }
 
     [Function(nameof(GetConfigurationResolved))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.GetResolvedConfiguration, Definitions.Tags.Configurations, Description = Definitions.Descriptions.ConditionalRead + " " + Definitions.Descriptions.ConditionalResolvedRead)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -269,6 +272,7 @@ public partial class ConfigurationHttp
     }
 
     [Function(nameof(SetConfiguration))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.SetConfiguration, Definitions.Tags.Configurations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -358,6 +362,7 @@ public partial class ConfigurationHttp
     }
 
     [Function(nameof(PatchConfiguration))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.PatchConfiguration, Definitions.Tags.Configurations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -452,6 +457,7 @@ public partial class ConfigurationHttp
     }
 
     [Function(nameof(DeleteConfiguration))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.DeleteConfiguration, Definitions.Tags.Configurations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -499,6 +505,7 @@ public partial class ConfigurationHttp
     }
 
     [Function(nameof(GetConfigurationVersions))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.GetConfigurationVersions, Definitions.Tags.Configurations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -537,6 +544,7 @@ public partial class ConfigurationHttp
     }
 
     [Function(nameof(GetConfigurationVersion))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.GetConfigurationVersion, Definitions.Tags.Configurations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -580,6 +588,7 @@ public partial class ConfigurationHttp
     }
 
     [Function(nameof(RestoreConfigurationVersion))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.RestoreConfigurationVersion, Definitions.Tags.Configurations, Description = "Stores the content of a version of the annotation's own document as its new version, whole and as stored (no merge), also after the configuration was deleted. The version's content is checked against the schema unless force is true. The restore is in the annotation's history as ConfigurationRestored, and the new version records RestoredFrom. A deleted annotation answers 409 (restore it first), a missing or purged one 404.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -632,6 +641,7 @@ public partial class ConfigurationHttp
     }
 
     [Function(nameof(GetConfigurationVersionDiff))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.GetConfigurationVersionDiff, Definitions.Tags.Configurations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -672,6 +682,7 @@ public partial class ConfigurationHttp
     }
 
     [Function(nameof(GetConfigurationVersionDiffCustom))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.GetConfigurationVersionDiffCustom, Definitions.Tags.Configurations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -714,6 +725,7 @@ public partial class ConfigurationHttp
     }
 
     [Function(nameof(GetConfigurationViewDiff))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Configuration.GetConfigurationViewDiff, Definitions.Tags.Configurations)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

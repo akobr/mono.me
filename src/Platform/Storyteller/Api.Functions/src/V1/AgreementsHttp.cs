@@ -42,6 +42,7 @@ public class AgreementsHttp
     private AgreementsOptions Agreements => _agreementsOptions?.CurrentValue ?? new AgreementsOptions();
 
     [Function(nameof(GetAgreements))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.GetAgreements, Definitions.Tags.Access, Description = "The current agreements of the deployment: the versions of the Customer License Agreement and the Data Processing Agreement, where to read them and from when they apply, and where to read the privacy policy when the deployment names one (for a private person, who accepts no DPA). Works before the account exists. Cache-Control: no-store.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -74,6 +75,7 @@ public class AgreementsHttp
     }
 
     [Function(nameof(AcceptAgreements))]
+    [UserOnly]
     [OpenApiOperation(Definitions.RouteIds.Access.AcceptAgreements, Definitions.Tags.Access, Description = "Records that the signed-in person accepted the current agreements, for an account that exists. SignedUpAs is the capacity: the account's own when it is left out, Business for an account that accepted nothing yet. A business accepts the current CLA and DPA, a private person the current CLA. A private person who accepts as a business switches to business (the path SwitchToBusiness); a business never becomes a private person here. AgeConfirmed is not read. Accepting the same versions in the same capacity again changes nothing.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

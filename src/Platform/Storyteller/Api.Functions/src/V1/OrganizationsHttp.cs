@@ -18,6 +18,10 @@ namespace _42.Platform.Storyteller.Api.V1;
 // What belongs to an organization as a whole and not to one of its projects: its type, and the features it can use.
 public class OrganizationsHttp
 {
+    // What a machine is told, by [UserOnly] and by the handler.
+    private const string ChangingTypeNeedsUser = "Changing the type of an organization needs a user with the Owner role.";
+    private const string ReadingFeaturesNeedsUser = "Reading the features of an organization needs a user with a role on it.";
+
     private const string ActorRestrictedMessage = "Only the person changes the type of an organization, not a client that acts for them.";
     private const string NotAnOrganizationMessage = "Only an organization has a type: the key is the name of the organization.";
 
@@ -33,6 +37,7 @@ public class OrganizationsHttp
     }
 
     [Function(nameof(SetOrganizationType))]
+    [UserOnly(ChangingTypeNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Access.SetOrganizationType, Definitions.Tags.Access, Description = "Makes a personal organization a commercial one. Needs a user with the Owner role, whose account is a business one, and ends the personal plan of the organization. The type the organization has already changes nothing. Only the operator of the platform makes a commercial organization personal.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -50,7 +55,7 @@ public class OrganizationsHttp
         HttpRequestData request,
         string key)
     {
-        request.EnsureUser("Changing the type of an organization needs a user with the Owner role.");
+        request.EnsureUser(ChangingTypeNeedsUser);
 
         // Not a role check, so it runs in every build: it changes the plan, and what the person agreed to applies to it.
         if (request.TryGetDelegatedActor(out _))
@@ -83,6 +88,7 @@ public class OrganizationsHttp
     }
 
     [Function(nameof(GetOrganizationFeatures))]
+    [UserOnly(ReadingFeaturesNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Access.GetOrganizationFeatures, Definitions.Tags.Access, Description = "The features the organization can use: for each one, for each machine credential kind and for each secret level whether it is available, not offered by this deployment, or not in the plan of the organization. What an available kind or level needs besides is a setting of the project (GetMachineAuthentication, GetKeyValuePolicy). For a user with any role on the organization or on the project of the key.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -97,7 +103,7 @@ public class OrganizationsHttp
         HttpRequestData request,
         string key)
     {
-        request.EnsureUser("Reading the features of an organization needs a user with a role on it.");
+        request.EnsureUser(ReadingFeaturesNeedsUser);
         var pointKey = key.Trim().ToLowerInvariant();
         await request.CheckUserAccessToAsync(_accessService, pointKey, AccountRole.Reader);
 

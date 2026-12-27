@@ -16,6 +16,7 @@ namespace _42.Platform.Storyteller.Api.V1;
 public partial class ConfigurationSchemaHttp
 {
     [Function(nameof(GetSchemaVersions))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetSchemaVersions, Definitions.Tags.Schemas)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -40,6 +41,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(GetSchemaVersion))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetSchemaVersion, Definitions.Tags.Schemas)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -67,6 +69,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(GetSchemaVersionDiff))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetSchemaVersionDiff, Definitions.Tags.Schemas)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -95,6 +98,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(GetSchemaVersionDiffCustom))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetSchemaVersionDiffCustom, Definitions.Tags.Schemas)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -125,6 +129,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(GetAnnotationSchemaVersions))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetAnnotationSchemaVersions, Definitions.Tags.Schemas)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -149,6 +154,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(GetAnnotationSchemaVersion))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetAnnotationSchemaVersion, Definitions.Tags.Schemas)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -176,6 +182,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(GetAnnotationSchemaVersionDiff))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetAnnotationSchemaVersionDiff, Definitions.Tags.Schemas)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -204,6 +211,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(GetAnnotationSchemaVersionDiffCustom))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetAnnotationSchemaVersionDiffCustom, Definitions.Tags.Schemas)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -234,6 +242,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(GetDescendantTypeSchemaVersions))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetDescendantTypeSchemaVersions, Definitions.Tags.Schemas)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -260,6 +269,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(GetDescendantTypeSchemaVersion))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetDescendantTypeSchemaVersion, Definitions.Tags.Schemas)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -289,6 +299,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(GetDescendantTypeSchemaVersionDiff))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetDescendantTypeSchemaVersionDiff, Definitions.Tags.Schemas)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -319,6 +330,7 @@ public partial class ConfigurationSchemaHttp
     }
 
     [Function(nameof(GetDescendantTypeSchemaVersionDiffCustom))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.ConfigurationSchema.GetDescendantTypeSchemaVersionDiffCustom, Definitions.Tags.Schemas)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

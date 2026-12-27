@@ -35,6 +35,7 @@ public class ViewDeletionHttp
     }
 
     [Function(nameof(GetViewDeletionPreview))]
+    [UserOnly(ManagingViewsNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Views.GetViewDeletionPreview, Definitions.Tags.Annotations, Description = "What deleting the view would remove: the counts of its annotations, configurations, public pairs and secrets. The counts are kept for up to 3 minutes (CountedAt). Needs the Administrator role of the project.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -63,6 +64,7 @@ public class ViewDeletionHttp
     }
 
     [Function(nameof(DeleteView))]
+    [UserOnly(ManagingViewsNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Views.DeleteView, Definitions.Tags.Annotations, Description = "Deletes the view. It is gone from the lists of views and refused at once, and restorable until PurgeAfter (Deletion:RetentionDays after the delete); then the purge removes its annotations, configurations, schemas, templates, pairs, key/value audit, transfers and archives in the background. The view default is never deleted. Needs the Administrator role of the project, a recent sign-in, the view's name typed again in confirm, and no actor.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -91,6 +93,7 @@ public class ViewDeletionHttp
     }
 
     [Function(nameof(GetViewDeletion))]
+    [UserOnly(ManagingViewsNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Views.GetViewDeletion, Definitions.Tags.Annotations, Description = "The latest deletion of the view, or the one with id, while the project is the one whose view was deleted (a later project of the same name never shows it). Needs the Administrator role of the project; CanRestore says whether the view can be restored now.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -126,6 +129,7 @@ public class ViewDeletionHttp
     }
 
     [Function(nameof(RestoreView))]
+    [UserOnly(ManagingViewsNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Views.RestoreView, Definitions.Tags.Annotations, Description = "Restores the deleted view with all its data while its purge has not started (also after PurgeAfter until the purge claims it); a view that had a registration is registered again. A view that is not deleted is answered as it is. Needs the Administrator role of the project, a recent sign-in, the view's name typed again in confirm, and no actor.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -154,6 +158,7 @@ public class ViewDeletionHttp
     }
 
     [Function(nameof(PurgeView))]
+    [UserOnly(ManagingViewsNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Views.PurgeView, Definitions.Tags.Annotations, Description = "Delete now: the purge of the deleted view starts at once, without waiting for PurgeAfter; it can no longer be restored once the purge starts. Needs the Administrator role of the project, a recent sign-in, the view's name typed again in confirm, and no actor.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

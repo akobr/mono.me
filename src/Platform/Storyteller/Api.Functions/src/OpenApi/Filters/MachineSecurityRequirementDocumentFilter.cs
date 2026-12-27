@@ -8,7 +8,7 @@ namespace _42.Platform.Storyteller.Api.OpenApi.Filters;
 /// attributes cannot: each attribute is its own requirement (OR), and <c>CertificateAndApiKey</c> needs <c>mtls</c> and
 /// <c>apiKey</c> in one requirement (AND).
 /// <para>
-/// An operation with the <c>manual</c> scheme that <see cref="OperationAccess.UserOnly"/> does not list also takes
+/// An operation with the <c>manual</c> scheme that <see cref="OperationAccess.Machines"/> lists also takes
 /// <c>{apiKey}</c>, <c>{mtls}</c> and <c>{mtls, apiKey}</c>. The certificate renewal takes exactly <c>{mtls}</c> and
 /// <c>{mtls, apiKey}</c>. Requirements reference the schemes by id, as a key without a reference would render as
 /// <c>{}</c>, which means no authentication; they are compared by those ids, so a second run changes nothing.
@@ -41,7 +41,7 @@ public class MachineSecurityRequirementDocumentFilter : IDocumentFilter
                 continue;
             }
 
-            if (OperationAccess.UserOnly.Contains(id) || !References(operation, Definitions.SecuritySchemas.Manual))
+            if (!OperationAccess.Machines.Contains(id) || !References(operation, Definitions.SecuritySchemas.Manual))
             {
                 continue;
             }

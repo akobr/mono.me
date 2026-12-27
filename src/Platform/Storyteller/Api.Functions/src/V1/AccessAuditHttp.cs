@@ -16,6 +16,9 @@ namespace _42.Platform.Storyteller.Api.V1;
 // trusted issuers and shared certificates. Only a read: the records are written by the changes themselves.
 public class AccessAuditHttp
 {
+    // What a machine is told, by [UserOnly] and by the handler.
+    private const string ReadingTheAuditNeedsUser = "Reading the access audit needs a user with the Administrator role.";
+
     private readonly IAccessService _accessService;
     private readonly IAccessAuditLog _audit;
 
@@ -26,6 +29,7 @@ public class AccessAuditHttp
     }
 
     [Function(nameof(GetAccessAudit))]
+    [UserOnly(ReadingTheAuditNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Access.GetAccessAudit, Definitions.Tags.Access, Description = "The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the types of organizations, the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -46,7 +50,7 @@ public class AccessAuditHttp
         HttpRequestData request,
         string key)
     {
-        request.EnsureUser("Reading the access audit needs a user with the Administrator role.");
+        request.EnsureUser(ReadingTheAuditNeedsUser);
         var pointKey = key.Trim().ToLowerInvariant();
 
         // The exact role on the key: the organization's trail needs the organization's role.

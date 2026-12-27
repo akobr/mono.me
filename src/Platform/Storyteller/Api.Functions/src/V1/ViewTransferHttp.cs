@@ -36,6 +36,7 @@ public class ViewTransferHttp
     }
 
     [Function(nameof(StartViewExport))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Transfers.StartViewExport, Definitions.Tags.Transfers, Description = "Starts an export of the view as a zip: its annotations, schemas, templates and configurations, or the kinds Include names. Folder (default) writes the current documents and the earlier versions as JSON files, Git a repository with every version as a commit. Secrets, effective documents, the audit and deleted annotations are never exported. Poll the export until it has succeeded, then download its archive.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -84,6 +85,7 @@ public class ViewTransferHttp
     }
 
     [Function(nameof(GetViewExport))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Transfers.GetViewExport, Definitions.Tags.Transfers, Description = "The state of an export of the view, with the counts of the exported kinds.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -113,6 +115,7 @@ public class ViewTransferHttp
     }
 
     [Function(nameof(GetViewExportArchive))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Transfers.GetViewExportArchive, Definitions.Tags.Transfers, Description = "The zip of a succeeded export, named by Content-Disposition (the export's FileName).")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -146,6 +149,7 @@ public class ViewTransferHttp
     }
 
     [Function(nameof(StartViewImport))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Transfers.StartViewImport, Definitions.Tags.Transfers, Description = "Starts an import of a zip into the view. Each file is recognized by its name, in any folder: <key>.json is an annotation, <key>.conf.json a configuration, <type>.template.json a template, and <type>.schema.json, <key>.schema.json and <key>.<type>.schema.json are schemas. Version files, export.json and hidden paths are ignored. The included kinds are written in the order annotations, schemas, templates, configurations; nothing is deleted. Poll the import for the outcome of each file.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -215,6 +219,7 @@ public class ViewTransferHttp
     }
 
     [Function(nameof(GetViewImport))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Transfers.GetViewImport, Definitions.Tags.Transfers, Description = "The state of an import into the view, with a summary per included kind, the total, and the outcome and warnings of its files.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]

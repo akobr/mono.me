@@ -33,6 +33,7 @@ public class ViewsHttp
     }
 
     [Function(nameof(GetViews))]
+    [MachineAllowed]
     [OpenApiOperation(Definitions.RouteIds.Views.GetViews, Definitions.Tags.Annotations, Description = "Registered views of the project and \"default\". With discover=true (Administrator), also views found in the project's data; with includeDeleted=true (Administrator), also the deleted views with their Deletion.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -71,6 +72,7 @@ public class ViewsHttp
     }
 
     [Function(nameof(CreateView))]
+    [UserOnly(ManagingViewsNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Views.CreateView, Definitions.Tags.Annotations, Description = "Registers a view with an optional description. Needs Administrator.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
@@ -108,6 +110,7 @@ public class ViewsHttp
     }
 
     [Function(nameof(UpdateView))]
+    [UserOnly(ManagingViewsNeedsUser)]
     [OpenApiOperation(Definitions.RouteIds.Views.UpdateView, Definitions.Tags.Annotations, Description = "Sets the description of a view and registers it when needed. Needs Administrator.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
