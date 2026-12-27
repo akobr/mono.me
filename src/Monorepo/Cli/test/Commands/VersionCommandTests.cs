@@ -247,6 +247,65 @@ public class VersionCommandTests
         ReadVersion(git).ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("1.0")]
+    [InlineData(null)]
+    public async Task UpdateVersion_ToTheSameText_LeavesTheFileAlone(string? argument)
+    {
+        const string VERSION_FILE = """
+            {
+              // the main version
+              "version": "1.0"
+            }
+            """;
+        using var git = new GitSandbox(null);
+        git.Write("version.json", VERSION_FILE);
+        git.Commit("feat: a");
+        git.Commit("fix: a");
+        var update = ("Do you want to update 'version.json'", "y");
+        var console = argument is null
+            ? new ScriptedConsole(update, ("What is the final version", ENTER))
+            : new ScriptedConsole(update);
+        string[] arguments = argument is null ? ["update", "version"] : ["update", "version", argument];
+
+        (await MrepoTool.RunAsync(git, ROOT, console, arguments)).ShouldBe(ExitCodes.SUCCESS);
+
+        git.Read("version.json").ShouldBe(VERSION_FILE);
+    }
+
+    [Theory]
+    [InlineData("""{ "version": "1.0-beta.{height}" }""", "1.0-beta.{height}")]
+    [InlineData("""{ "version": 1.0 }""", "1.0")]
+    [InlineData("""{ "version": null, "inherit": true }""", "1.1")]
+    [InlineData("""{ "inherit": true }""", "1.1")]
+    public async Task UpdateVersion_ShowsAndReplacesTheVersionOfTheFile(string versionFile, string currentVersion)
+    {
+        using var git = new GitSandbox("1.1");
+        git.Write(SHOP_VERSION_FILE, versionFile);
+        var console = new ScriptedConsole(("version file", "y"));
+
+        (await MrepoTool.RunAsync(git, SHOP, console, "update", "version", "2.0")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain($"New version will be 2.0 (currently {currentVersion})");
+        ReadVersion(git, SHOP_VERSION_FILE).ShouldBe("2.0");
+    }
+
+    [Theory]
+    [InlineData("docs: a", "2.5")]
+    [InlineData("feat: a", "2.6")]
+    public async Task UpdateVersion_OfAVersionWithoutQuotes_WritesItAsText(string change, string expected)
+    {
+        using var git = new GitSandbox(null);
+        git.Write("version.json", """{ "version": 2.5 }""");
+        git.Commit("feat: a");
+        git.Commit(change);
+        var console = new ScriptedConsole(("Do you want to update 'version.json'", "y"), ("What is the final version", ENTER));
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "update", "version")).ShouldBe(ExitCodes.SUCCESS);
+
+        ReadVersion(git).ShouldBe(expected);
+    }
+
     [Fact]
     public async Task UpdateVersion_WithoutAVersionFile_HasNothingToDo()
     {
