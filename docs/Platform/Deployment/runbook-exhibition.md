@@ -647,7 +647,7 @@ Once a day, and after the first visitors:
 **The API's requests.** Application Insights `prod-2s-api-appi`, **Logs**:
 
 ```kusto
-requests | where timestamp > ago(7d) | summarize requests = count() by bin(timestamp, 1d) | order by timestamp asc
+requests | where timestamp > ago(7d) | summarize requests = sum(itemCount) by bin(timestamp, 1d) | order by timestamp asc
 ```
 
 The playground's ceiling while idle is about 70,000 requests a day, if every application were asked without a pause: an application starts a read once nine tenths of its interval have passed, so 11 resolved reads in 27 seconds and four lists in 54. A list is several requests: the Solution twice, one page and one read per tenant, 22 for the four applications together. With the SPA open on every application it is about 60,000 a day. A day near that with few visitors means that a script holds the applications awake.
@@ -658,7 +658,7 @@ The playground's ceiling while idle is about 70,000 requests a day, if every app
 Usage | where TimeGenerated > ago(7d) and IsBillable | summarize GB = sum(Quantity) / 1024 by bin(TimeGenerated, 1d) | order by TimeGenerated asc
 ```
 
-A workspace at its cap takes no more data until the next day, so the API's requests of the evening would be missing.
+A workspace at its cap takes no more data until the cap resets (`prod-2s-log`: 10:00 UTC), so the API's requests of the evening would be missing.
 
 **The database.** All organizations share 1000 RU/s:
 

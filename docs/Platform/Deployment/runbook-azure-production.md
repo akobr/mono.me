@@ -563,7 +563,7 @@ az lock list -g prod-2s-eusec-rg -o table                               # the ac
 - **Settings → Machines**: enabling `Certificate` answers `400` "… is turned off in this deployment."
 - **The step-up**: more than 10 minutes after you signed in, reveal the test secret. The UI asks you to **Confirm it's you**, signs you in again (with the second factor once MFA is required) and shows the value. `sform story kv get <key> --reveal` with a session older than 10 minutes ends with `44` and `StepUpRequired`, and its hint says how to sign in again.
 - **MFA**, once it is required (phase 5): a sign-in with Magic Auth asks for the second factor.
-- Application Insights (`prod-2s-api-appi`), **Logs**: `requests | where name == "KeyValueProtectionTimer" | summarize runs = sum(itemCount), failed = sumif(itemCount, success == false) by bin(timestamp, 1h)` shows a run every hour and none failed.
+- Application Insights (`prod-2s-api-appi`), **Logs**: `requests | where name == "KeyValueProtectionTimer" | summarize runs = sum(itemCount), failed = sumif(itemCount, success == false) by bin(timestamp, 1h)` shows a run every hour and none failed. The run succeeds even when the maintenance of a project fails, which `union traces, exceptions | where severityLevel >= 2 and tostring(customDimensions.CategoryName) endswith "CosmosKeyValueMaintenanceService"` shows: it finds nothing.
 - Sentry: the uptime monitor is green.
 - WorkOS dashboard, as an Admin, Production and Staging: user impersonation is off, the members and their roles are the named ones, and each member has MFA. If SSO stands in for it, check that the identity provider enforces MFA; SSO alone does not count. Record the date, the reviewer and the result in the ISO 27001 supplier notes ([decisions](decisions.md#who-can-sign-in-as-a-user-the-workos-trust-boundary)). Don't turn impersonation on to try the refusal: the API's tests cover it.
 - Application Insights, **Logs → traces**: `traces | where message startswith "An AuthKit user token of" or message startswith "The user name of the elevated account"` finds nothing you can't explain: refused impersonation tokens, and changed user names of Administrators and Owners ([Changed user names](../Storyteller/authentication.md#changed-user-names)).
@@ -609,7 +609,7 @@ While the free account's credit lasted, `parameters/prod.bicepparam` raised thre
 
 ### The log volume and its cap
 
-`prod-2s-log` takes 0.15 GB a day (`logDailyCapGb`) and drops the rest until the next day, errors included. What the API sends and at which levels is in [telemetry](../Storyteller/telemetry.md). In the workspace's **Logs**:
+`prod-2s-log` takes 0.15 GB a day (`logDailyCapGb`) and drops the rest until the cap resets, errors included. What the API sends and at which levels is in [telemetry](../Storyteller/telemetry.md). In the workspace's **Logs**:
 
 ```kusto
 // What the API sends, and how much of it per invocation.
@@ -623,16 +623,18 @@ union withsource = Table AppRequests, AppDependencies, AppTraces, AppExceptions,
 ```
 
 ```kusto
-// Everything in the workspace against the cap of 0.15 GB, by day.
+// Everything in the workspace against the cap of 0.15 GB, by day of the cap. Its reset hour (UTC) is in
+// az monitor log-analytics workspace show -g prod-2s-eusec-rg -n prod-2s-log --query workspaceCapping.quotaNextResetTime
+let resetHour = 10;
 Usage
-| where TimeGenerated > ago(7d) and IsBillable
-| summarize GB = round(sum(Quantity) / 1000, 3) by bin(TimeGenerated, 1d), DataType
-| order by TimeGenerated desc, GB desc
+| where TimeGenerated > ago(8d) and IsBillable
+| summarize GB = round(sum(Quantity) / 1000, 3) by CapDay = bin(datetime_add('hour', -resetHour, StartTime), 1d) // , DataType: by table
+| order by CapDay desc
 ```
 
-The API at rest takes about 24 MB a day, and a request under load about 1.7 KB. So the cap holds **about 75,000 requests a day**, against about 30,000 before 424-400. Both numbers are calculated from rows of December 2026 ([the volume](../Storyteller/telemetry.md#the-volume)). Beyond that, sample the requests or raise `logDailyCapGb`: 0.15 GB a day is 4.5 of the 5 GB a month that are free.
+The API at rest takes about 24 MB a day, and a request under load about 1.7 KB. So the cap holds **about 75,000 requests a day in bursts** like the load test's. **Spread evenly over the day it holds fewer, about 35,000 to 50,000**: the budget of 1 dependency a second is per instance, so a busy instance sends up to 0.09 GB of dependencies a day, however few requests it serves. (The load test estimated 30,000 before 424-400, from bursts alone.) All of this is calculated from rows of December 2026 ([the volume](../Storyteller/telemetry.md#the-volume)). Beyond that, sample the requests or raise `logDailyCapGb`: 0.15 GB a day is 4.5 of the 5 GB a month that are free.
 
-**A day after a deployment that changes the telemetry**, run the first query again and compare it with the numbers there. This finds a library or a category that came back:
+**A day after a deployment that changes the telemetry**, run the first query again and compare its column `MB` with the row "At rest" of [the volume](../Storyteller/telemetry.md#the-volume), without the MCP server's console: about 21 MB in all. `KBPerInvocation` means something only under load. At rest it is about 20, because the metrics and counters come without any request. This finds a library or a category that came back:
 
 ```kusto
 AppTraces
@@ -709,7 +711,7 @@ The what-if previews the template as a plain deployment: what is created and cha
 
 Write the results into 424-245 (or a table here): per service what it showed, the measured cost, and keep or switch back.
 
-**The Cosmos DB request logs, only for an investigation.** `CDBDataPlaneRequests` has a row for every operation, about 1.7 KB per API request under load: as much as all of the API's own telemetry. So they are off (`cosmosRequestLogsEnabled = false`). To see the real request charges for a while: set `cosmosRequestLogsEnabled = true` (and `enabled = true`, if it isn't) in `parameters/prod.trial.bicepparam`, run the `az stack sub create` above, look with the query above, then set the values back and run the stack again. The last row afterwards shows that they are off: `CDBDataPlaneRequests | summarize max(TimeGenerated)`.
+**The Cosmos DB request logs, only for an investigation.** `CDBDataPlaneRequests` has a row for every operation, about 1.7 KB per API request under load: as much as all of the API's own telemetry. So they are off (`cosmosRequestLogsEnabled = false`). To see the real request charges for a while: set `cosmosRequestLogsEnabled = true` (and `enabled = true`, if it isn't) in `parameters/prod.trial.bicepparam`, run the `az stack sub create` above, look with the query above, then set the values back and run the stack again. `enabled = true` switches on every service whose own switch is `true`: once the Defender trial is over, set `defenderEnabled = false` first, or its plans come back and cost money. The last row afterwards shows that they are off: `CDBDataPlaneRequests | summarize max(TimeGenerated)`.
 
 **Turning them off** (7 December, or any service sooner): in `parameters/prod.trial.bicepparam` set `enabled = false` (or one service's switch to `false`), commit through a pull request, and run the same `az stack sub create` command; `PLATFORM_OWNER_EMAIL` is needed only while the alerts stay on. The stack deletes the web test, the alert rules, the action group and the storage account's two diagnostic settings, and the template sets the four Defender plans to `Free` and disables the category of the vault's and the Cosmos DB account's settings. Those two stay as resources: the delete locks `do-not-delete` of the vault and the account also protect their diagnostic settings, and the trial doesn't touch the locks. A disabled setting sends nothing. Check:
 

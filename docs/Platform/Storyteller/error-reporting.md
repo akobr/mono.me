@@ -36,7 +36,7 @@ The code is in `src/Platform/Storyteller/Api.Functions/src/ErrorReporting/`; the
 - **Environment**: the host's environment (`AZURE_FUNCTIONS_ENVIRONMENT`) in lower case, `production` like the admin UI.
 - **Release**: `42.Platform.Storyteller.Api.Functions@<version>`, the informational version of the build with its commit, e.g. `…@0.10.33-alpha+22da6eab60`.
 - **Tag** `function`: the function's name. No other tag.
-- **Context** `function`: the name and the **invocation id**, which is the invocation's id in Application Insights: an event leads to its requests, traces and dependencies there.
+- **Context** `function`: the name and the **invocation id**, which is the invocation's id in Application Insights: an event leads to its requests, traces and dependencies there ([sampled](telemetry.md#what-each-table-holds) under load, but for the requests).
 - The message, the exceptions with their stack traces, and the breadcrumbs, all scrubbed (below).
 - Each invocation has a scope of its own: its own breadcrumbs only, its own trace id. No performance tracing: no transactions are sent, only errors.
 - The worker's own error entry, written after the API's middlewares (e.g. an `IActionResult` that fails while it is written), gets the same transaction, tag and context from the function and invocation the worker names.
