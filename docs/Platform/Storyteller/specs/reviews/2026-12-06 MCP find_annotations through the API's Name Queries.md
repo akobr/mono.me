@@ -78,7 +78,7 @@ The spec stays as written. The reviewers found two statements that are wrong:
 
 ### 7. The reviews of the pull request (2026-12-27)
 
-The branch was rebased onto `main` without conflicts. CodeRabbit left one comment and Grok one review. Each point was checked against the code first, the two fixed defects with tests that failed before the fix.
+The branch was rebased onto `main` without conflicts. CodeRabbit left two comments and Grok one review. Each point was checked against the code first, the two fixed defects with tests that failed before the fix.
 
 Fixed:
 
@@ -86,6 +86,7 @@ Fixed:
 | --- | --- | --- |
 | `$` also matches before a newline at the end of the text, so the exact name `northwind` also found a subject named `northwind\n`. A key can hold such a name: `AnnotationKey` checks only the type code and the number of segments | CodeRabbit | The generated pattern ends with `\z`, which the API's non-backtracking engine takes. It is one character longer, so the longest exact name has 249 plain characters |
 | The rule for new names has the same `$`, so `set_annotation` took `northwind\n` as a new name | CodeRabbit, as the reason for the first | `AnnotationNames` ends with `\z` too. The rule is older than this change, but it is how this server could create such a name |
+| `mcp.md` said that one call skips up to five empty pages, as if it then read on. `ApiPageReader` stops after five reads, so after five empty pages the result is empty and has a token | CodeRabbit, in its second pass | The sentence says so now |
 | Patterns that worked before are refused now, and the pull request did not say so | Grok | Its description does. The host ran a filter on .NET's backtracking engine with no limit of its length. The API refuses lookarounds, backreferences, atomic groups, conditionals and more than 256 characters, as an input error with its reason. `mcp.md` and the tool's description already said it |
 
 Not taken:
