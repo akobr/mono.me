@@ -15,7 +15,7 @@ public sealed class JournalFixture : AzuriteFixture
     public override async ValueTask InitializeAsync()
     {
         await base.InitializeAsync();
-        _host = await StartHostAsync(static settings => settings.IsFullStoreEnabled = true);
+        _host = await StartHostAsync();
     }
 
     public override async ValueTask DisposeAsync()

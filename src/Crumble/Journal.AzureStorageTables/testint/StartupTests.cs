@@ -17,7 +17,7 @@ public class StartupTests(AzuriteFixture azurite) : IClassFixture<AzuriteFixture
         var container = azurite.Blobs.GetBlobContainerClient("crumble-journal");
 
         // without inputs and outputs, an application needs no blobs
-        using (var host = await azurite.StartHostAsync(hasBlobs: false))
+        using (var host = await azurite.StartHostAsync(static settings => settings.IsFullStoreEnabled = false, hasBlobs: false))
         {
             await host.StopAsync(Cancellation);
         }
@@ -28,7 +28,7 @@ public class StartupTests(AzuriteFixture azurite) : IClassFixture<AzuriteFixture
         // the table is there already, and in the second round the container too
         for (var round = 0; round < 2; round++)
         {
-            using var host = await azurite.StartHostAsync(static settings => settings.IsFullStoreEnabled = true);
+            using var host = await azurite.StartHostAsync();
             await host.StopAsync(Cancellation);
         }
 
@@ -39,7 +39,7 @@ public class StartupTests(AzuriteFixture azurite) : IClassFixture<AzuriteFixture
     [Fact]
     public async Task A_journal_that_stores_no_inputs_and_outputs_records_the_rest()
     {
-        using var host = await azurite.StartHostAsync(hasBlobs: false);
+        using var host = await azurite.StartHostAsync(static settings => settings.IsFullStoreEnabled = false, hasBlobs: false);
         var journal = host.Services.GetRequiredService<IJournalClient>();
         var reader = host.Services.GetRequiredService<TablesJournalReader>();
         var run = new CrumbInnerExecutionContext

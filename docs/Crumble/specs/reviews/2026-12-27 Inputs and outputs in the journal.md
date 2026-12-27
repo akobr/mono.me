@@ -2,9 +2,9 @@
 
 ## Overview
 
-This review covers [the plan](../2026-12-27%20Store%20crumb%20inputs%20and%20outputs%20in%20the%20journal.md) for issue 424-198, delivered in one phase. The journal in Azure Storage now records the event that started each run, and in the full store mode its complete input and output. It creates its table and container when the host starts, and `TablesJournalReader` reads a run back, so its crumb can be started again with the same input. All test projects of Crumble pass.
+This review covers [the plan](../2026-12-27%20Store%20crumb%20inputs%20and%20outputs%20in%20the%20journal.md) for issue 424-198, delivered in one phase. The journal in Azure Storage now records the event that started each run, and its complete input and output. It creates its table and container when the host starts, and `TablesJournalReader` reads a run back, so its crumb can be started again with the same input. All test projects of Crumble pass.
 
-**What to confirm before the merge:** the full store mode is off by default. `AddTableJournal()` alone records state, duration and event, and no input or output. This is how the plan reads the owner's answer "On default, if the full store mode is enabled". To turn it on by default is one word in `TableJournalSettings`, and then each application with a journal needs a `BlobServiceClient`.
+**Decided by the owner after the implementation:** the full store mode is on by default. The plan had it off, and asked for a confirmation. The reason for the change is that no application has a journal by default. A team adds it with `AddTableJournal()`, and this is its decision to store the data. See section 2.
 
 ## What Was Done
 
@@ -17,7 +17,9 @@ This review covers [the plan](../2026-12-27%20Store%20crumb%20inputs%20and%20out
 
 ### 2. Settings
 
-As planned, in `TableJournalSettings` and its validator.
+As planned, in `TableJournalSettings` and its validator, with one change:
+
+- **Deviation:** `IsFullStoreEnabled` is `true` by default, by the decision of the owner. So an application with `AddTableJournal()` alone also needs a `BlobServiceClient`, and without one its host does not start. The message says what is missing and how to store no inputs and outputs. The client must be one without a name, when the application registers it with `AddAzureClients()`.
 
 ### 3. Inputs and outputs are blobs
 
@@ -54,7 +56,7 @@ A document that does not fit the type is an `InvalidOperationException` with the
 
 ### 8. The Playground
 
-As planned. The silo and the web client ran on the local machine with Azurite and a local Redis server: the runs of the time events and the message events were in `/dev/runs` and `/dev/runs/{id}`, with inputs and outputs.
+As planned. The silo needs no setting for the full store mode any more. The silo and the web client ran on the local machine with Azurite and a local Redis server: the runs of the time events and the message events were in `/dev/runs` and `/dev/runs/{id}`, with inputs and outputs.
 
 ### 9. Tests
 

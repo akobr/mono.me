@@ -128,7 +128,7 @@ public class ClusterTests(AzuriteFixture azurite) : IClassFixture<AzuriteFixture
             .AddSingleton<IGrainStorage, StateStore>()
             .AddCrumble()
             .AddCrumbs()
-            .AddTableJournal(static settings => settings.IsFullStoreEnabled = true)
+            .AddTableJournal()
             .AddMessageEvents(static settings => settings.PoolingMaxInterval = TimeSpan.FromMilliseconds(500)));
         var cluster = builder.Build();
         await cluster.DeployAsync();

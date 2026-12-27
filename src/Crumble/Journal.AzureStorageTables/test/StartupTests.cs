@@ -27,7 +27,7 @@ public class StartupTests
     {
         var isLate = false;
         using var host = CreateHost(
-            services => services.AddTableJournal(static settings => settings.IsFullStoreEnabled = true),
+            services => services.AddTableJournal(),
             () => isLate = !_storage.Requests.Any(static request => request.IsNewTable) || !_storage.Requests.Any(static request => request.IsNewContainer));
 
         await host.StartAsync(Cancellation);
@@ -39,7 +39,7 @@ public class StartupTests
     [Fact]
     public async Task Only_the_table_is_created_when_inputs_and_outputs_are_not_stored()
     {
-        using var host = CreateHost(static services => services.RemoveBlobs().AddTableJournal());
+        using var host = CreateHost(static services => services.RemoveBlobs().AddTableJournal(static settings => settings.IsFullStoreEnabled = false));
 
         await host.StartAsync(Cancellation);
 
@@ -63,11 +63,12 @@ public class StartupTests
     {
         using var host = CreateHost(static services => services
             .RemoveBlobs()
-            .AddTableJournal(static settings => settings.IsFullStoreEnabled = true));
+            .AddTableJournal());
 
         var failure = await Should.ThrowAsync<InvalidOperationException>(host.StartAsync(Cancellation));
 
         failure.Message.ShouldContain(nameof(BlobServiceClient));
+        failure.Message.ShouldContain(nameof(TableJournalSettings.IsFullStoreEnabled));
     }
 
     [Fact]
@@ -75,7 +76,7 @@ public class StartupTests
     {
         var isAllowed = false;
         _storage.OnRequest = (request, _) => Task.FromResult(isAllowed ? null : FakeStorage.Failure(request, HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch"));
-        using var host = CreateHost(static services => services.AddTableJournal(static settings => settings.IsFullStoreEnabled = true));
+        using var host = CreateHost(static services => services.AddTableJournal());
 
         await host.StartAsync(Cancellation);
 
@@ -103,7 +104,7 @@ public class StartupTests
 
         Levels.ShouldBe([LogLevel.Warning, LogLevel.Warning]);
         _logger.Entries.ShouldAllBe(static entry => entry.Exception is RequestFailedException);
-        _storage.Requests.Count.ShouldBeInRange(10, 31);
+        _storage.Requests.Count(static request => request.IsNewTable).ShouldBeInRange(10, 31);
         await host.StopAsync(Cancellation);
     }
 
@@ -159,7 +160,7 @@ public class StartupTests
             await Task.Delay(Timeout.Infinite, cancellationToken);
             return null;
         };
-        using var host = CreateHost(static services => services.AddTableJournal(static settings => settings.IsFullStoreEnabled = true));
+        using var host = CreateHost(static services => services.AddTableJournal());
         await host.StartAsync(Cancellation);
         isStarted = true;
         _time.Advance(TableJournalBootstrap.Pause);
@@ -181,7 +182,7 @@ public class StartupTests
         _time.Advance(TableJournalBootstrap.Pause);
         await Task.Delay(100, Cancellation);
 
-        _storage.Requests.ShouldHaveSingleItem();
+        _storage.Requests.Count.ShouldBe(2); // the table and the container, once
     }
 
     [Fact]
@@ -199,7 +200,7 @@ public class StartupTests
             await Task.Delay(Timeout.Infinite, cancellationToken);
             return null;
         };
-        using var host = CreateHost(static services => services.AddTableJournal());
+        using var host = CreateHost(static services => services.AddTableJournal(static settings => settings.IsFullStoreEnabled = false));
 
         await Should.ThrowAsync<OperationCanceledException>(host.StartAsync(stop.Token));
 
@@ -225,7 +226,7 @@ public class StartupTests
         using var host = CreateHost(static services => services
             .RemoveBlobs()
             .AddSingleton<BlobServiceClient>(static _ => throw new InvalidOperationException("no default client"))
-            .AddTableJournal());
+            .AddTableJournal(static settings => settings.IsFullStoreEnabled = false));
 
         await host.StartAsync(Cancellation);
 
@@ -239,14 +240,14 @@ public class StartupTests
     {
         using var host = CreateHost(static services => services
             .AddSingleton<IJournalClient, NoJournal>()
-            .AddTableJournal(static settings => settings.IsFullStoreEnabled = true)
+            .AddTableJournal(static settings => settings.IsFullStoreEnabled = false)
             .AddTableJournal(static settings => settings.MaxPayloadSize = 100));
 
         host.Services.GetServices<IJournalClient>().ShouldHaveSingleItem().ShouldBeOfType<TablesJournalClient>();
         host.Services.GetServices<IHostedService>().OfType<TableJournalBootstrap>().ShouldHaveSingleItem();
         host.Services.GetService<TablesJournalReader>().ShouldNotBeNull();
         var settings = host.Services.GetRequiredService<IOptions<TableJournalSettings>>().Value;
-        settings.IsFullStoreEnabled.ShouldBeTrue();
+        settings.IsFullStoreEnabled.ShouldBeFalse();
         settings.MaxPayloadSize.ShouldBe(100);
     }
 

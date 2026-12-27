@@ -6,10 +6,11 @@ namespace _42.Crumble;
 public class TableJournalSettings
 {
     /// <summary>
-    /// Whether the journal stores the inputs and outputs of all crumbs, each as a blob of JSON. It stores everything that is
-    /// in them, also personal data and secrets, so who can read the storage account can read these too.
+    /// Whether the journal stores the inputs and outputs of all crumbs, each as a blob of JSON. This is the default. It stores
+    /// everything that is in them, also personal data and secrets, so who can read the storage account can read these too.
+    /// When it is <see langword="false"/>, the application needs no <c>BlobServiceClient</c>.
     /// </summary>
-    public bool IsFullStoreEnabled { get; set; }
+    public bool IsFullStoreEnabled { get; set; } = true;
 
     /// <summary>
     /// The largest input or output that is stored, in bytes of its JSON. Each is measured alone, and nothing is stored of a

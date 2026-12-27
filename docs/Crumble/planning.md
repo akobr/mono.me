@@ -8,7 +8,7 @@ The core works: a crumb runs on Orleans through its generated executor, includin
 
 Time events run crumbs on their schedule, message events for the messages of a queue, and volume events for new blobs, all three in tests and in the Playground.
 
-Crumbs read and write the entities of a volume in Azure Blob Storage. The journal records each run in an Azure table, and its input and output in blobs when this is on. The published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
+Crumbs read and write the entities of a volume in Azure Blob Storage. The journal records each run in an Azure table, and its input and output in blobs. The published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
 
 **The next thing to do is finish making the core correct** (milestone 2 below), because the release depends on it.
 
@@ -32,7 +32,7 @@ Crumbs read and write the entities of a volume in Azure Blob Storage. The journa
 | A crumb that returns no task can block until a call ends, through its executor, `IFlowClient` or a grain. The next crumbs get its context, and its caller gets their failure | Run: tests |
 | `StartCrumbAsync` returns the id of the execution, a failure is logged under it, and starts that wait longer than the response timeout still run | Run: tests |
 | The journal gets the beginning of each run before its end, and its failure is logged and does not fail the crumb. A journal that stops answering holds the crumbs that ask it before the first timeout, and then one crumb after each pause. | Run: tests |
-| The journal in Azure Storage creates its table and container when the host starts, and records state, duration and the event of each run. In the full store mode it stores the inputs and outputs, whatever their size, and a crumb can be started again with the same input. An input whose upload is too slow, that is too large or that cannot become JSON does not cost the record | Run: tests, also on Azurite, and the silo and the web client of the Playground without Aspire. Not run on Azure itself |
+| The journal in Azure Storage creates its table and container when the host starts, and records state, duration and the event of each run. It stores the inputs and outputs, whatever their size, unless this is turned off, and a crumb can be started again with the same input. An input whose upload is too slow, that is too large or that cannot become JSON does not cost the record | Run: tests, also on Azurite, and the silo and the web client of the Playground without Aspire. Not run on Azure itself |
 | Each run of a crumb and of an event is counted once, with its outcome | Run: tests, the events with their dependencies mocked |
 | Crumbs that call each other are one trace, with `AddActivityPropagation()` and `AddCrumbleTracing()` | Run: tests |
 | Every crumb shape and the inputs that used to break the generator: each now works or gets a `CRUMB` diagnostic | Run: tests |
