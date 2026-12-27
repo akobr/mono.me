@@ -21,7 +21,7 @@ namespace _42.Monorepo.Cli.Versioning
 
         public static bool TryParse(string text, [MaybeNullWhen(false)] out PackageVersion version)
         {
-            if (SemVersion.TryParse(text, out var semVersion))
+            if (VersionText.TryParse(text, out var semVersion))
             {
                 version = new PackageVersion(semVersion);
                 return true;
@@ -37,7 +37,7 @@ namespace _42.Monorepo.Cli.Versioning
 
             var newVersionText = $"{match.Groups["major"].Value}.{match.Groups["minor"].Value}.{match.Groups["patch"].Value}{match.Groups["prerelease"]}{match.Groups["build"]}";
 
-            if (!SemVersion.TryParse(newVersionText, out semVersion)
+            if (!VersionText.TryParse(newVersionText, out semVersion)
                 || !int.TryParse(match.Groups["fourth"].Value, out var fourNumber))
             {
                 version = null;

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using _42.Monorepo.Cli.Cache;
 using _42.Monorepo.Cli.Model;
 using _42.Monorepo.Cli.Model.Items;
+using _42.Monorepo.Cli.Versioning;
 using Semver;
 
 namespace _42.Monorepo.Cli.Operations.Strategies
@@ -63,7 +64,7 @@ namespace _42.Monorepo.Cli.Operations.Strategies
                 var stringVersion = xReference.Attribute("Version")?.Value;
 
                 if (name is not null && stringVersion is not null
-                                     && SemVersion.TryParse(stringVersion, out var version))
+                                     && VersionText.TryParse(stringVersion, out var version))
                 {
                     map[name] = new ExternalDependency(name, version) { IsDirect = true };
                 }

@@ -1,7 +1,6 @@
 using System;
 using System.IO.Abstractions;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Monorepo.Cli.Cache;
@@ -9,6 +8,7 @@ using _42.Monorepo.Cli.Configuration;
 using _42.Monorepo.Cli.Extensions;
 using _42.Monorepo.Cli.Model;
 using _42.Monorepo.Cli.Model.Items;
+using _42.Monorepo.Cli.Versioning;
 using Nerdbank.GitVersioning;
 using Semver;
 
@@ -54,7 +54,7 @@ namespace _42.Monorepo.Cli.Operations.Strategies
                 oracle.PublicRelease = publicRelease;
             }
 
-            var packageVersion = SemVersion.TryParse(oracle.SemVer2, out var parsedVersion)
+            var packageVersion = VersionText.TryParse(oracle.SemVer2, out var parsedVersion)
                 ? parsedVersion
                 : oracle.Version.ToSemVersion();
 
@@ -107,7 +107,7 @@ namespace _42.Monorepo.Cli.Operations.Strategies
             SemVersion packageVersion;
 
             if (versionElement is not null
-                && SemVersion.TryParse(versionElement.Value, out var parsedSemVersion))
+                && VersionText.TryParse(versionElement.Value, out var parsedSemVersion))
             {
                 // TODO: [P2] should support format major.minor.patch[.build][-prerelease]
                 version = parsedSemVersion;
@@ -117,10 +117,11 @@ namespace _42.Monorepo.Cli.Operations.Strategies
             {
                 version = parsedPrefix.ToSemVersion();
 
+                // A suffix can have more identifiers, such as 'beta.1', and an expression of MSBuild is none.
                 if (versionSuffix is not null
-                    && Regex.IsMatch(versionSuffix.Value, "[0-9A-Za-z-]*"))
+                    && VersionText.TryParse($"{version.WithoutMetadata()}-{versionSuffix.Value}", out var versionWithSuffix))
                 {
-                    version = version.WithPrerelease(versionSuffix.Value);
+                    version = version.WithPrerelease(versionWithSuffix.PrereleaseIdentifiers);
                 }
             }
 
@@ -131,7 +132,7 @@ namespace _42.Monorepo.Cli.Operations.Strategies
             }
             else
             {
-                assemblyVersion = version.ToVersion();
+                assemblyVersion = version.ToNumericVersion();
             }
 
             if (fileVersionElement is not null
@@ -157,7 +158,7 @@ namespace _42.Monorepo.Cli.Operations.Strategies
             }
 
             if (packageVersionElement is not null
-                && SemVersion.TryParse(packageVersionElement.Value, out parsedSemVersion))
+                && VersionText.TryParse(packageVersionElement.Value, out parsedSemVersion))
             {
                 // TODO: [P2] should support format major.minor.patch[.build][-prerelease]
                 packageVersion = parsedSemVersion;
@@ -170,7 +171,7 @@ namespace _42.Monorepo.Cli.Operations.Strategies
             return new ExactVersions
             {
                 SemVersion = version,
-                Version = version.ToVersion(),
+                Version = version.ToNumericVersion(),
                 AssemblyVersion = assemblyVersion,
                 AssemblyFileVersion = fileVersion,
                 AssemblyInformationalVersion = informationalVersion,
