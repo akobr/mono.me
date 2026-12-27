@@ -5,8 +5,10 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using _42.Platform.Storyteller.Entities;
+using _42.Platform.Storyteller.Entities.Access;
 using FluentAssertions;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using Xunit;
 
 namespace _42.Platform.Storyteller.Backend.CosmosDb.UnitTests;
@@ -63,6 +65,19 @@ public class EntityOrganizationTests
             ["Organization"]!.GetValue<string>().Should().Be("acme");
         JObject.FromObject(instance, Newtonsoft.Json.JsonSerializer.Create(Json.JsonSerializationOptions.NewtonsoftOptions))
             .Value<string>("Organization").Should().Be("acme");
+    }
+
+    // The machine list selects the documents of its partition that have an ObjectId (CosmosAccessService,
+    // GetMachineAccessesAsync, 424-115). A new entity is checked too, whatever its partition.
+    [Fact]
+    public void OnlyAMachine_SerializesAnObjectId()
+    {
+        var resolver = new DefaultContractResolver();
+
+        StoredTypes()
+            .Where(type => resolver.ResolveContract(type) is JsonObjectContract contract
+                           && contract.Properties.Any(property => !property.Ignored && property.PropertyName == nameof(MachineAccessEntity.ObjectId)))
+            .Should().Equal([typeof(MachineAccessEntity)], "a document with an ObjectId in the machines' partition is listed as a machine; give the property another name");
     }
 
     // The concrete records of Entities that have a partition key: what the backend stores.

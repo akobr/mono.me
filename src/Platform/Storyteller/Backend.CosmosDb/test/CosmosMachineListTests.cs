@@ -38,7 +38,8 @@ public class CosmosMachineListTests(Startup startup)
         var access = CreateAccessService(new HashStoringMachineAccessService(CreateHashStore()));
         var machine = await access.CreateMachineAccessAsync(new MachineAccessCreate { Organization = Org, Project = project, Scopes = Scopes }, AccessCaller.System);
 
-        // a kind of document the partition might get later: an id prefix the list has never heard of, and no ObjectId
+        // a kind of document the partition might get later: an id prefix the list has never heard of, and no ObjectId,
+        // though its AccessKey makes it look like a machine
         await Container.UpsertItemAsync(
             new JObject
             {
