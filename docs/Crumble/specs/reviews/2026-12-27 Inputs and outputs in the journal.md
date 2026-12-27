@@ -122,9 +122,22 @@ Each finding was checked against the code first.
 | Making a large JSON takes a part of the 5 seconds of the record, so the end of the run can be lost | Wrong. The serializer works before the journal waits for the first time, and `JournalGuard` starts to count only then. A test shows it now |
 | A list that the setter of its own type sorts is read in the new order, without an error | True and accepted. Such a type can never hold the other order, so nobody could start the crumb with it. The documentation says so |
 
+### The coding plan of CodeRabbit
+
+The plan was written with only its summary. The whole coding plan came into the issue as a file two minutes after the issue was read, and was noticed only after the implementation. It was then compared with the code. It agrees on blobs for the payloads, the table as the index, no size limit by default, the storage created on startup, a typed reader, and one event for a whole chain of crumbs. Nothing in it led to a change of the code. It differs in these points:
+
+| Coding plan | Here |
+|---|---|
+| Full store mode off by default | On, decided by the owner |
+| Payloads in the format of the Orleans serializer, which also keeps a state that JSON does not show | JSON, as in the plan: a person and any tool can read it. What JSON would lose is `NotSerializable` or refused by the reader, with the exceptions in the documentation |
+| A new GUID for each event | The event itself: the queue and the id of the message, the volume and the path, or the crumb and the time |
+| An output is stored also when a middleware fails after it | Not stored: the caller did not get it either |
+| Rows without the new columns can be read | They cannot. No version of the journal has been published, so there are none, see section 5 of the plan |
+| Startup waits 5 seconds, and a later write tries again | 30 seconds at most, then a try every 30 seconds for 15 minutes |
+| A test with two hosts that create the storage at the same time | None. `CreateIfNotExistsAsync` of the SDK accepts a table or container that another host has just created |
+
 ## Not checked
 
 - **The integration tests in containers on the local machine.** Docker Desktop did not answer there. They ran against a local Azurite of the same kind without a container, and in containers in the job `journal` of `Crumble.AllTests`.
 - **The Playground under Aspire**, for the same reason. It builds.
 - **Azure itself.** The rights, the time until a new role works, the prices and the 2,000 writes a second are from the documentation of Azure.
-- **The whole coding plan of CodeRabbit.** Only its summary in the issue could be read. The implementation agrees with it.
