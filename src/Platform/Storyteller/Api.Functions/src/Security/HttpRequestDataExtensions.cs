@@ -569,7 +569,7 @@ public static class HttpRequestDataExtensions
     }
 
     // The organization and project are the handler's own, as they are: never joined and split again (424-241). Both are
-    // names (400 InvalidName). Machines: the project of the credentials is the route's (401, before any read), the
+    // names (400 InvalidName). Machines: the project of the credentials is the route's (401, before anything of it is read), the
     // machine document of the project (401 without it; a federated machine also gets its kind checked), the credential
     // policy (401), what the operation reaches against the annotation restriction of the machine (403
     // AnnotationRestricted), and then the scopes of the operation (403 AccessDenied). Machines have no role and are

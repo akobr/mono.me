@@ -27,7 +27,7 @@ public static class FederatedMachineAccess
         string project,
         string machineId)
     {
-        // Checked before any read, exactly (MachineCredentialScope): a token of another project costs no point read.
+        // Checked before the machine is read, exactly (MachineCredentialScope): a token of another project costs no point read.
         MachineCredentialScope.EnsureIssuedFor(request.FunctionContext, machineId, organization, project);
 
         var machine = await accessService.GetMachineAccessAsync(organization, project, machineId);
