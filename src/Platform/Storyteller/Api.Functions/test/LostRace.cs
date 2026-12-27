@@ -20,6 +20,7 @@ internal static class LostRace
     {
         var services = new ServiceCollection()
             .AddSingleton(Options.Create(new WorkerOptions { Serializer = new JsonObjectSerializer() }))
+            .AddSingleton(DeletedTargets.Ambient)
             .BuildServiceProvider();
         var request = TestRequests.User("PUT", body, services);
         var context = (TestFunctionContext)request.FunctionContext;

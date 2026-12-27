@@ -19,6 +19,9 @@ public class DeletedTargetMachineTests(CosmosFixture fixture)
     private const string Organization = "testorg";
     private const string OwnerId = "test-owner";
 
+    // The id prefix of the certificate records of before 424-437, which nothing in the product names any more (424-115).
+    private const string RetiredRecordIdPrefix = "mcert.";
+
     private IAccessService Access => fixture.Services.GetRequiredService<IAccessService>();
 
     private IDeletionService Deletions => fixture.Services.GetRequiredService<IDeletionService>();
@@ -177,7 +180,7 @@ public class DeletedTargetMachineTests(CosmosFixture fixture)
         await repository.Container.CreateItemAsync(
             new Dictionary<string, object>
             {
-                ["id"] = $"{CosmosClientCertificateStore.RetiredRecordIdPrefix}{thumbprint}",
+                ["id"] = $"{RetiredRecordIdPrefix}{thumbprint}",
                 ["Organization"] = Organization,
                 ["PartitionKey"] = $"{project}.access",
                 ["Thumbprint"] = thumbprint,
@@ -190,7 +193,7 @@ public class DeletedTargetMachineTests(CosmosFixture fixture)
     {
         var repository = fixture.Services.GetRequiredService<IContainerRepositoryProvider>().GetOrganizationContainer(Organization);
         var query = new QueryDefinition("SELECT VALUE COUNT(1) FROM c WHERE STARTSWITH(c.id, @prefix)")
-            .WithParameter("@prefix", CosmosClientCertificateStore.RetiredRecordIdPrefix);
+            .WithParameter("@prefix", RetiredRecordIdPrefix);
         using var iterator = repository.Container.GetItemQueryIterator<int>(query, requestOptions: repository.QueryOptions($"{project}.access"));
         var count = 0;
 
