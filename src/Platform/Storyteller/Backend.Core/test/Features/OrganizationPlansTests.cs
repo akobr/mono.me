@@ -73,6 +73,23 @@ public class OrganizationPlansTests
         (await plans.GetAsync(Org, Cancellation)).Name.ShouldBe("CommercialBusiness");
     }
 
+    // Somebody who has just read the type must not get the plan of the other one with it.
+    [Fact]
+    public async Task ATypeThatChangedWithinTheMinute_IsReadAgain()
+    {
+        _source.Organizations[Org] = new OrganizationPlanFacts(OrganizationTypes.Personal) { ETag = "0" };
+        var plans = Plans();
+        (await plans.GetAsync(Org, OrganizationTypes.Personal, Cancellation)).Name.ShouldBe("PersonalFree");
+
+        _source.Organizations[Org] = _source.Organizations[Org]! with { Type = OrganizationTypes.Commercial, TypeChangedAt = Start };
+        (await plans.GetAsync(Org, Cancellation)).Name.ShouldBe("PersonalFree", "whoever doesn't know the type waits for the cache");
+        (await plans.GetAsync(Org, OrganizationTypes.Commercial, Cancellation)).Name.ShouldBe("CommercialFree");
+
+        var reads = _source.Reads;
+        await plans.GetAsync(Org, OrganizationTypes.Commercial, Cancellation);
+        _source.Reads.ShouldBe(reads, "what is known has the type now");
+    }
+
     // The definitions are the same for everybody.
     [Fact]
     public async Task TheDefinitions_AreReadOnceForEveryOrganization()
@@ -84,6 +101,23 @@ public class OrganizationPlansTests
         (await plans.GetAsync("other", Cancellation)).Name.ShouldBe("PersonalFree");
 
         _source.DefinitionReads.ShouldBe(1);
+    }
+
+    // The minute counts from the read of the definitions, also for an organization that asked later.
+    [Fact]
+    public async Task ADefinition_IsNeverOlderThanAMinute()
+    {
+        _source.Organizations["other"] = new OrganizationPlanFacts(OrganizationTypes.Personal);
+        var plans = Plans();
+
+        await plans.GetAsync(Org, Cancellation);
+        _time.Advance(TimeSpan.FromSeconds(59));
+        await plans.GetAsync("other", Cancellation);
+        _source.DefinitionReads.ShouldBe(1);
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await plans.GetAsync("other", Cancellation);
+        _source.DefinitionReads.ShouldBe(2);
     }
 
     [Fact]
@@ -214,6 +248,46 @@ public class OrganizationPlansTests
         _log.Entries.Count(entry => entry.Level == LogLevel.Information).ShouldBe(2);
     }
 
+    // The access points and the documents are in two containers, so one can be out of reach alone.
+    [Fact]
+    public async Task AnOrganizationThatCantBeRead_KeepsItsPlan()
+    {
+        _source.Subscriptions[Org] = new PlanDocument(Read(SubscriptionText("CommercialBusiness")), Start);
+        var plans = Plans();
+        await plans.GetAsync(Org, Cancellation);
+        var saves = _source.Saves;
+
+        _source.OrganizationFailure = new InvalidOperationException("down");
+        _time.Advance(OrganizationPlans.CacheExpiration);
+        var during = await plans.GetAsync(Org, Cancellation);
+        (during.State, during.Name).ShouldBe((PlanState.Current, "CommercialBusiness"));
+        await plans.EnsureIncludedAsync(Org, KeyValueProtection.Byok, Cancellation);
+
+        // Nothing is written on an organization that wasn't read, so a machine that depends on the record waits.
+        _source.Subscriptions[Org] = new PlanDocument(Read(SubscriptionText("CommercialStarter")), Start);
+        _time.Advance(OrganizationPlans.FailureCacheExpiration);
+        (await Should.ThrowAsync<ConflictException>(() => plans.EnsureIncludedAsync(Org, MachineCredentialKind.Federated, Cancellation).AsTask()))
+            .ErrorCode.ShouldBe(ErrorCodes.Conflict);
+        _source.Saves.ShouldBe(saves);
+
+        _source.OrganizationFailure = null;
+        await plans.EnsureIncludedAsync(Org, MachineCredentialKind.Federated, Cancellation);
+        _source.Saves.ShouldBe(saves + 1);
+    }
+
+    // The same outage at the first read of an instance, and then again: the stand-in isn't taken for what was known.
+    [Fact]
+    public async Task AnOrganizationThatWasNeverRead_IsUnknown()
+    {
+        _source.Organizations[Org] = new OrganizationPlanFacts(OrganizationTypes.Personal) { ETag = "0" };
+        _source.OrganizationFailure = new InvalidOperationException("down");
+        var plans = Plans();
+
+        (await plans.GetAsync(Org, Cancellation)).State.ShouldBe(PlanState.Unknown);
+        _time.Advance(OrganizationPlans.FailureCacheExpiration);
+        (await plans.GetAsync(Org, Cancellation)).State.ShouldBe(PlanState.Unknown);
+    }
+
     [Fact]
     public async Task AnUnknownOrganizationOrStore_StopsNoExistingMachine()
     {
@@ -298,6 +372,8 @@ public class OrganizationPlansTests
 
         public Exception? DocumentFailure { get; set; }
 
+        public Exception? OrganizationFailure { get; set; }
+
         public Exception? SaveFailure { get; set; }
 
         public int RefusedSaves { get; set; }
@@ -323,7 +399,7 @@ public class OrganizationPlansTests
 
         public async Task<OrganizationPlanFacts?> ReadOrganizationAsync(string organization, CancellationToken cancellationToken = default)
         {
-            await ReadAsync(null, cancellationToken);
+            await ReadAsync(OrganizationFailure, cancellationToken);
             return Organizations.GetValueOrDefault(organization);
         }
 

@@ -114,6 +114,24 @@ public sealed class PlatformAvailabilityTests
         Messages(LogLevel.Error).ShouldBeEmpty();
     }
 
+    // The source says that it has a document a moment before the values are there.
+    [Fact]
+    public async Task TheEndOfTheFirstRead_WaitsForTheValues()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var refresher = _refreshers.Add(StorytellerConfigurationOrigin.Empty);
+        using var availability = Create();
+        refresher.Origin = StorytellerConfigurationOrigin.Platform;
+
+        var kind = availability.GetForAsync(MachineCredentialKind.ClientCredentials, cancellationToken).AsTask();
+        kind.IsCompleted.ShouldBeFalse();
+        _platform.Set(("Availability:MachineKinds:ClientCredentials", "false"));
+        await AdvanceAsync(TimeSpan.FromSeconds(1));
+
+        (await kind.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken)).IsOffered(MachineCredentialKind.ClientCredentials).ShouldBeFalse();
+        availability.GetForAsync(MachineCredentialKind.CertificateAndApiKey, cancellationToken).IsCompletedSuccessfully.ShouldBeTrue("the wait is over for everybody");
+    }
+
     // The first read is made with one of the locked kinds, and a public or standard value is what the API may need for it:
     // a wait here would be a wait for itself.
     [Fact]
@@ -249,9 +267,11 @@ public sealed class PlatformAvailabilityTests
     {
         public StorytellerConfigurationOrigin Origin { get; set; }
 
+        public bool IsRolledBack { get; set; }
+
         public string ActiveKey => Status.ActiveKey;
 
-        public StorytellerConfigurationStatus Status => new() { ActiveKey = "@42dotnet.main.default.exe.42.storyteller.system", Origin = Origin };
+        public StorytellerConfigurationStatus Status => new() { ActiveKey = "@42dotnet.main.default.exe.42.storyteller.system", Origin = Origin, IsRolledBack = IsRolledBack };
 
         public Task<bool> TryRefreshAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
 

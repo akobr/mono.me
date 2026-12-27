@@ -125,6 +125,7 @@ public sealed class RefreshTests : IDisposable
             status.ConsecutiveFailures.ShouldBe(attempt);
             status.TotalFailures.ShouldBe(attempt);
             status.IsDegraded.ShouldBeTrue();
+            status.IsRolledBack.ShouldBeFalse("the refresh failed, no document was refused");
             status.ETag.ShouldBe(EngineFixture.Tag(1));
             status.Origin.ShouldBe(StorytellerConfigurationOrigin.Platform);
         }
@@ -152,6 +153,8 @@ public sealed class RefreshTests : IDisposable
         root["App:Port"].ShouldBe("80");
         var status = engine.Status;
         status.IsDegraded.ShouldBeTrue();
+        status.IsRolledBack.ShouldBeTrue();
+        status.ToString().ShouldContain("IsRolledBack = True");
         status.ETag.ShouldBe(EngineFixture.Tag(2));
         status.LastError.ShouldNotBeNull().Message.ShouldContain("did not bind");
         status.LastError.Message.ShouldContain(nameof(OptionsValidationException));
@@ -208,6 +211,7 @@ public sealed class RefreshTests : IDisposable
         var status = engine.Status;
         status.ConsecutiveFailures.ShouldBe(0);
         status.IsDegraded.ShouldBeTrue();
+        status.IsRolledBack.ShouldBeTrue("the first document came and was refused");
         status.Origin.ShouldBe(StorytellerConfigurationOrigin.Empty);
     }
 

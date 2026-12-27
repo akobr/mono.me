@@ -47,7 +47,7 @@ public sealed class OrganizationFeatureStates
             offered = await _availability.GetForAsync(level, cancellationToken);
         }
 
-        var plan = await _plans.GetAsync(organization, cancellationToken);
+        var plan = await _plans.GetAsync(organization, type, cancellationToken);
         var kinds = Kinds.Where(kind => IsOffered(offered, kind)).ToHashSet();
         var levels = SecretLevels.Where(level => IsOffered(offered, level)).ToHashSet();
         var features = kinds.Select(PlatformFeatures.Of).Concat(levels.Select(PlatformFeatures.Of)).OfType<string>().ToHashSet(StringComparer.Ordinal);

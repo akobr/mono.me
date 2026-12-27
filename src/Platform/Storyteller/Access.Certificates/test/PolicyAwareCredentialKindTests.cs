@@ -1,6 +1,7 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.Features;
+using _42.Platform.Storyteller.KeyValues;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -70,6 +71,16 @@ public class PolicyAwareCredentialKindTests
             json.ShouldNotContain(nameof(MachineAccess.CertificateSerialNumber));
             json.ShouldNotContain(nameof(MachineAccess.CertificateNotBefore));
         }
+    }
+
+    // In the first seconds of an instance the platform may say only now that the default kind of the project is off.
+    [Fact]
+    public async Task Create_WithoutAKind_WhenTheDefaultIsTurnedOffNow_UsesTheNextOne()
+    {
+        var access = await CreateService(availability: new ArrivingAvailability(MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey)).CreateMachineAccessAsync(Model());
+
+        access.CredentialKind.ShouldBe(MachineCredentialKind.ApiKey);
+        _authority.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -313,7 +324,7 @@ public class PolicyAwareCredentialKindTests
         _policyStore.Setup(store => store.GetAsync("org1", "proj1")).ReturnsAsync(policy);
     }
 
-    private PolicyAwareMachineAccessService CreateService(MachineCredentialKind[]? turnedOff = null, IOrganizationPlans? plans = null)
+    private PolicyAwareMachineAccessService CreateService(MachineCredentialKind[]? turnedOff = null, IOrganizationPlans? plans = null, IDeploymentAvailability? availability = null)
     {
         var settings = TestCertificateHelper.DefaultOptions;
         settings.DisabledCredentialKinds = turnedOff ?? [];
@@ -323,8 +334,22 @@ public class PolicyAwareCredentialKindTests
             new ApiKeyMachineAccessService(_hashStore.Object),
             new CertificateMachineAccessService(_authority.Object, options),
             _policyStore.Object,
-            new AppSettingsAvailability(options.Value),
+            availability ?? new AppSettingsAvailability(options.Value),
             plans ?? UnlimitedOrganizationPlans.Instance,
             NullLogger<PolicyAwareMachineAccessService>.Instance);
+    }
+
+    // Everything is on until somebody asks for a kind that the platform turned off.
+    private sealed class ArrivingAvailability(params MachineCredentialKind[] turnedOff) : IDeploymentAvailability
+    {
+        public DeploymentAvailability Current { get; private set; } = new(TestCertificateHelper.DefaultOptions);
+
+        public ValueTask<DeploymentAvailability> GetForAsync(MachineCredentialKind kind, CancellationToken cancellationToken = default)
+        {
+            Current = turnedOff.Contains(kind) ? new DeploymentAvailability(TestCertificateHelper.DefaultOptions, turnedOffKinds: turnedOff) : Current;
+            return ValueTask.FromResult(Current);
+        }
+
+        public ValueTask<DeploymentAvailability> GetForAsync(KeyValueProtection protection, CancellationToken cancellationToken = default) => ValueTask.FromResult(Current);
     }
 }

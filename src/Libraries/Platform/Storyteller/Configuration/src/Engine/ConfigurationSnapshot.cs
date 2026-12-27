@@ -39,6 +39,8 @@ internal sealed record ConfigurationSnapshot
     // a value rotated again is tried. Compared, never published or logged.
     public IReadOnlyDictionary<string, string>? RejectedData { get; init; }
 
+    public bool IsRolledBack => Rejection is not null || RejectedData is not null;
+
     // A 200 of the platform, whose cache entry is written once every provider took it. A rollback never writes: its
     // content is the confirmed one, under the rejected tag.
     public bool WritesCache { get; init; }

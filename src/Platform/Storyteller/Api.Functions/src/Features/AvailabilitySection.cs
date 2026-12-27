@@ -24,6 +24,8 @@ public sealed record AvailabilitySection(
 
     public const string SecretLevelsName = "SecretLevels";
 
+    private static readonly string[] Groups = [MachineKindsName, SecretLevelsName];
+
     // lockedKinds: the kinds the platform can't turn off (PlatformAvailability).
     public static AvailabilitySection Read(IConfiguration configuration, IReadOnlySet<MachineCredentialKind> lockedKinds)
     {
@@ -32,6 +34,16 @@ public sealed record AvailabilitySection(
 
         var problems = new List<string>();
         var section = configuration.GetSection(SectionName);
+
+        foreach (var group in section.GetChildren().Where(child => !Groups.Contains(child.Key, StringComparer.OrdinalIgnoreCase)))
+        {
+            problems.Add($"{group.Path} is unknown, so it is ignored; the known names are {string.Join(", ", Groups)}.");
+        }
+
+        foreach (var value in new[] { section, section.GetSection(MachineKindsName), section.GetSection(SecretLevelsName) }.Where(value => !string.IsNullOrEmpty(value.Value)))
+        {
+            problems.Add($"{value.Path} is not an object, so it is ignored.");
+        }
 
         return new AvailabilitySection(
             ReadTurnedOff<MachineCredentialKind>(section.GetSection(MachineKindsName), kind => !lockedKinds.Contains(kind), problems),

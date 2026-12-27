@@ -352,6 +352,7 @@ A rollback never undoes a newer document that another run swapped in meanwhile. 
 | `ConsecutiveFailures` | Failed runs since the last successful one |
 | `TotalFailures` | All failed runs |
 | `IsDegraded` | The origin is `Cache` or `Empty`, the last run failed, or the platform's document, or a secret value resolved for it again, is one that did not bind |
+| `IsRolledBack` | The platform's document, or a secret value resolved for it again, did not bind, so what was applied before is restored. A reload callback that sees it is called for the restored values. |
 
 - A `304` that answers a rejected `ETag` sets `LastSucceededAt`, because the platform answered, but the status stays degraded.
 - After a start from the cache or an empty start (a deferred one too), the first `200`, or a `304` that confirms a protected cache entry, turns the origin to `Platform`.

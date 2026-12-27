@@ -113,6 +113,32 @@ public class PlanEvaluationTests
         assignedAgain.Name.ShouldBe("CommercialBusiness");
     }
 
+    // The leftover is no reason to complain about a plan that has no definition any more either.
+    [Theory]
+    [InlineData("2027-04-30", null, PlanState.Current)] // of an earlier organization
+    [InlineData("2027-05-02", "2027-05-10", PlanState.Current)] // over
+    [InlineData("2027-05-02", "2027-06-10", PlanState.Unknown)]
+    [InlineData("2027-05-02", null, PlanState.Unknown)]
+    public void APlanWithoutADefinition_IsAMistakeOnlyWhileItCounts(string savedAt, string? expiresAt, PlanState state)
+    {
+        var facts = new OrganizationPlanFacts(OrganizationTypes.Commercial, Day("2027-05-01"));
+        var subscription = Subscription("Retired", Day(savedAt), expiresAt is null ? null : Day(expiresAt));
+
+        var result = Evaluation.Evaluate(Org, facts, Catalog(), subscription, Day("2027-05-20"));
+
+        result.State.ShouldBe(state);
+        PlanEvaluation.FindUndefinedPlan(facts, Catalog(), subscription, Day("2027-05-20")).ShouldBe(state == PlanState.Unknown ? "Retired" : null);
+        PlanEvaluation.FindUndefinedPlan(facts, null, subscription, Day("2027-05-20")).ShouldBeNull("nothing is known about any plan then");
+    }
+
+    // What it included isn't known any more, so every feature may have ended with it.
+    [Fact]
+    public void AnExpiredPlanWithoutADefinition_EndedAtItsExpiry()
+    {
+        Evaluation.Evaluate(Org, Commercial(), Catalog(), Subscription("Retired", expiresAt: Day("2027-05-10")), Day("2027-05-20"))
+            .Find(PlatformFeatures.FederatedMachines)!.WorksUntil.ShouldBe(Day("2027-05-10").AddDays(60));
+    }
+
     // The 60 days of what existed before the plans count from their introduction, and of a later organization from its
     // creation.
     [Theory]
@@ -127,6 +153,21 @@ public class PlanEvaluationTests
             .Find(PlatformFeatures.FederatedMachines)!.WorksUntil.ShouldBe(Day(endedAt).AddDays(60));
     }
 
+    // Nobody asked for the plan of the organization before it changed, so nothing says what it had until then.
+    [Theory]
+    [InlineData("2027-04-01", null, "2027-04-01")]
+    [InlineData(null, "2027-04-10", "2027-04-10")]
+    [InlineData("2027-04-01", "2027-04-10", "2027-04-10")]
+    [InlineData("2027-01-05", "2027-01-10", "2027-02-01")]
+    public void WithoutARecord_AFeatureEndedWithTheLastChange(string? typeChanged, string? assigned, string endedAt)
+    {
+        var facts = new OrganizationPlanFacts(OrganizationTypes.Commercial, null, typeChanged is null ? null : Day(typeChanged));
+        var subscription = assigned is null ? PlanSubscription.None : Subscription("CommercialFree", Day(assigned));
+
+        Evaluation.Evaluate(Org, facts, Catalog(), subscription, Day("2027-05-01"))
+            .Find(PlatformFeatures.FederatedMachines)!.WorksUntil.ShouldBe(Day(endedAt).AddDays(60));
+    }
+
     // Also when a plan ended before the plans were introduced: nobody gets less than the 60 days.
     [Fact]
     public void AnEndBeforeTheIntroduction_CountsFromTheIntroduction()
@@ -137,9 +178,9 @@ public class PlanEvaluationTests
 
     [Theory]
     [InlineData("2027-04-10", null, "2027-04-10")] // the operator assigned a smaller plan
-    [InlineData(null, "2027-04-12", "2027-04-12")] // the definition of the plan lost the feature
     [InlineData("2027-04-10", "2027-04-12", "2027-04-12")] // both: the later, never at the cost of a machine
     [InlineData(null, null, "2027-04-20")] // the document is gone and doesn't say when
+    [InlineData(null, "2027-04-12", "2027-04-20")] // also when the definitions changed before
     [InlineData("2027-02-20", null, "2027-04-20")] // an old change can't be the reason
     public void ATakenAwayFeature_EndedWithTheChange(string? subscriptionChanged, string? definitionsChanged, string endedAt)
     {
@@ -149,6 +190,41 @@ public class PlanEvaluationTests
         var result = Evaluation.Evaluate(Org, Commercial(record), Catalog(definitionsChanged is null ? null : Day(definitionsChanged)), subscription, Day("2027-04-20"));
 
         result.Find(PlatformFeatures.FederatedMachines)!.WorksUntil.ShouldBe(Day(endedAt).AddDays(60));
+    }
+
+    [Fact]
+    public void AFeatureThatLeftThePlan_EndedWithTheDefinition()
+    {
+        var record = new OrganizationPlanRecord { Plan = "CommercialStarter", Features = [PlatformFeatures.FederatedMachines], SeenAt = Day("2027-03-01") };
+        var smaller = PlanCatalog.Parse(Read(Definitions.Replace("""{ "Title": "Starter", "OrganizationType": "Commercial", "Features": { "FederatedMachines": "Included" } }""", """{ "Title": "Starter", "OrganizationType": "Commercial", "Features": {} }""")), Day("2027-04-12"));
+
+        var result = Evaluation.Evaluate(Org, Commercial(record), smaller, Subscription("CommercialStarter", Day("2027-02-20")), Day("2027-04-20"));
+
+        (result.Name, result.Includes(PlatformFeatures.FederatedMachines)).ShouldBe(("CommercialStarter", false));
+        result.Find(PlatformFeatures.FederatedMachines)!.WorksUntil.ShouldBe(Day("2027-04-12").AddDays(60));
+    }
+
+    // The recorded end passed, but the document said something else by then.
+    [Theory]
+    [InlineData("2027-07-15", null, "2027-07-15")] // extended without an end, then taken away
+    [InlineData("2027-05-20", "2027-07-01", "2027-07-01")] // extended to an end that passed too
+    [InlineData("2027-05-20", "2027-06-01", "2027-06-01")] // another change of the document, the end is the same
+    [InlineData("2027-02-20", null, "2027-06-01")] // changed before the record was made
+    public void AnExtendedPlan_EndedWithTheLaterEnd(string savedAt, string? expiresAt, string endedAt)
+    {
+        var record = new OrganizationPlanRecord
+        {
+            Plan = "CommercialStarter",
+            Features = [PlatformFeatures.FederatedMachines],
+            ExpiresAt = new Dictionary<string, DateTimeOffset> { [PlatformFeatures.FederatedMachines] = Day("2027-06-01") },
+            SeenAt = Day("2027-03-01"),
+        };
+        var subscription = expiresAt is null
+            ? Subscription("CommercialFree", Day(savedAt))
+            : Subscription("CommercialStarter", Day(savedAt), Day(expiresAt));
+
+        Evaluation.Evaluate(Org, Commercial(record), Catalog(), subscription, Day("2027-07-20"))
+            .Find(PlatformFeatures.FederatedMachines)!.WorksUntil.ShouldBe(Day(endedAt).AddDays(60));
     }
 
     [Fact]

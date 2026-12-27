@@ -111,9 +111,9 @@ public sealed class KeyValueAvailabilityTests : BaseTestsClass, IDisposable
         (await _keyValues.GetAsync(Org, project, View, "other.key", Reveal, Admin))!.Value.Should().Be("standard");
     }
 
-    // Item by item, as every other problem of an import. An item without a value writes nothing, so it stays unchanged.
+    // Item by item, as every other problem of an import. An item without a value writes nothing, so its level doesn't matter.
     [Fact]
-    public async Task Import_ALevelTurnedOff_FailsForItsValuesOnly()
+    public async Task Import_ALevelTurnedOff_NamesItsValuesOnly()
     {
         var project = await CreateProjectWithSecretAsync("import");
         _availability.TurnOff(KeyValueProtection.Hsm);
@@ -127,11 +127,18 @@ public sealed class KeyValueAvailabilityTests : BaseTestsClass, IDisposable
             ],
         };
 
-        var plan = await _keyValues.ImportAsync(Org, project, View, document, new KeyValueImportOptions { DryRun = true }, Admin);
+        var import = () => _keyValues.ImportAsync(Org, project, View, document, new KeyValueImportOptions { DryRun = true }, Admin);
 
-        plan.Items.Single(item => item.Key == "plain").ErrorCode.Should().BeNull();
-        plan.Items.Single(item => item.Key == "api.key").Action.Should().Be(KeyValueImportAction.Unchanged);
-        plan.Items.Single(item => item.Key == "new.key").ErrorCode.Should().Be(ErrorCodes.FeatureNotOffered);
+        (await import.Should().ThrowAsync<KeyValueImportInvalidException>()).Which.Items.Select(item => (item.Key, item.ErrorCode)).Should().Equal(("new.key", ErrorCodes.FeatureNotOffered));
+
+        var allowed = document with { Items = document.Items.Where(item => item.Key != "new.key").ToList() };
+        var plan = await _keyValues.ImportAsync(Org, project, View, allowed, new KeyValueImportOptions { DryRun = true }, Admin);
+
+        plan.Items.Select(item => (item.Key, item.Action, item.ErrorCode)).Should().BeEquivalentTo(
+        [
+            ("plain", KeyValueImportAction.Create, (string?)null),
+            ("api.key", KeyValueImportAction.Unchanged, null),
+        ]);
     }
 
     [Fact]
@@ -168,6 +175,32 @@ public sealed class KeyValueAvailabilityTests : BaseTestsClass, IDisposable
         _availability.TurnOff();
         (await _maintenance.RewrapAsync(Org, project, KeyValueProtection.Hsm))!.CompletedAt.Should().NotBeNull();
         (await _keyValues.GetAsync(Org, project, View, "api.key", Reveal, Admin))!.Value.Should().Be("s3cret-1");
+    }
+
+    // One re-wrap at a time, and that of the level that is off stays open: the new version of another level's key must not be
+    // forgotten meanwhile.
+    [Fact]
+    public async Task TheMaintenance_StartsTheReWrapOfAnotherLevel_OnceTheOpenOneIsDone()
+    {
+        var project = await CreateProjectWithSecretAsync("maintenance-two");
+        await _keyValues.SetAsync(Org, project, View, "other.key", new KeyValueWrite { Protection = KeyValueProtection.Standard, Value = "standard" }, Admin);
+        var known = await _maintenance.CheckKeysAsync(Org, project, force: true);
+        await _policies.RotateAsync(Org, project, KeyValueProtection.Hsm, Admin);
+        _availability.TurnOff(KeyValueProtection.Hsm);
+        var standard = Context.Services.GetServices<IKeyEncryptionProvider>().OfType<FakeKeyEncryptionProvider>().Single(provider => provider.Protection == KeyValueProtection.Standard);
+        await standard.RotateAsync(new KeyValueScope(Org, project), known);
+
+        var waiting = await _maintenance.CheckKeysAsync(Org, project, force: true);
+        waiting.Rewrap!.Protection.Should().Be(KeyValueProtection.Hsm);
+        waiting.Standard!.CurrentKeyVersion.Should().Be(known.Standard!.CurrentKeyVersion, "the new version is recorded with its re-wrap");
+        waiting.Standard.CheckedAt.Should().BeAfter(known.Standard.CheckedAt!.Value);
+
+        _availability.TurnOff();
+        (await _maintenance.RewrapAsync(Org, project, KeyValueProtection.Hsm))!.CompletedAt.Should().NotBeNull();
+        var started = await _maintenance.CheckKeysAsync(Org, project, force: true);
+        started.Standard!.CurrentKeyVersion.Should().Be(standard.CurrentVersion);
+        started.Rewrap!.Protection.Should().Be(KeyValueProtection.Standard);
+        started.Rewrap.CompletedAt.Should().BeNull();
     }
 
     private static async Task ShouldNotBeOfferedAsync(Func<Task> action)

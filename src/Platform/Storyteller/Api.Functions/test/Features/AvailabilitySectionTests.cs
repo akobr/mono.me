@@ -77,6 +77,16 @@ public class AvailabilitySectionTests
             .Problems.ShouldHaveSingleItem().ShouldStartWith($"Availability:{part}:{name} can't be turned off here, so it is ignored");
     }
 
+    // A misspelled or wrongly shaped group turns nothing off, so whoever wrote it has to hear about it.
+    [Theory]
+    [InlineData("""{ "SecretLevel": { "Hyok": false } }""", "Availability:SecretLevel is unknown, so it is ignored; the known names are MachineKinds, SecretLevels.")]
+    [InlineData("""{ "MachineKinds": false }""", "Availability:MachineKinds is not an object, so it is ignored.")]
+    [InlineData("\"Hyok\"", "Availability is not an object, so it is ignored.")]
+    public void AGroupThatCannotBeUnderstood_IsReportedAndIgnored(string section, string problem)
+    {
+        ShouldTurnOff($$"""{ "Availability": {{section}} }""", [], []).Problems.ShouldHaveSingleItem().ShouldBe(problem);
+    }
+
     // One mistake does not cost the rest of the section.
     [Fact]
     public void AMistake_LeavesTheRest()

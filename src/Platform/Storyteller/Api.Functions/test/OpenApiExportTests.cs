@@ -682,7 +682,7 @@ public class OpenApiExportTests
     [InlineData(Definitions.RouteIds.Access.SetMachineAuthentication, true)]
     [InlineData(Definitions.RouteIds.KeyValues.SetKeyValue, true)]
     [InlineData(Definitions.RouteIds.KeyValues.ProtectKeyValues, true)]
-    [InlineData(Definitions.RouteIds.KeyValues.ImportKeyValues, true)]
+    [InlineData(Definitions.RouteIds.KeyValues.ImportKeyValues, false)]
     [InlineData(Definitions.RouteIds.KeyValues.SetKeyValuePolicy, true)]
     [InlineData(Definitions.RouteIds.Access.ResetMachineAccess, false)]
     [InlineData(Definitions.RouteIds.KeyValues.GetKeyValue, false)]

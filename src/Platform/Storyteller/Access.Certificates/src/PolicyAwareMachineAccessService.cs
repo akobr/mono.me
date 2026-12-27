@@ -51,16 +51,20 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
             await _availability.EnsureOfferedAsync(requestedKind);
         }
 
-        var policy = await _policyStore.GetEffectiveAsync(model.Organization, model.Project, _availability.Current.MachineAuthentication);
+        var stored = await _policyStore.GetAsync(model.Organization, model.Project);
+
+        if (model.CredentialKind is null)
+        {
+            // In the first seconds of an instance the platform may still turn the default kind of the project off, and the
+            // project has another one then.
+            await _availability.GetForAsync(MachineAuthenticationPolicies.GetEnabledKinds(stored, _availability.Current.MachineAuthentication));
+        }
+
+        var policy = MachineAuthenticationPolicies.Resolve(stored, _availability.Current.MachineAuthentication);
 
         // A project whose kinds are all turned off by the deployment has no default kind either.
         var credentialKind = model.CredentialKind ?? policy.CredentialKind ?? throw new MachineAccessNotSupportedException(
             $"The project {model.Organization}.{model.Project} enables no machine credential kind that this deployment offers.");
-
-        if (model.CredentialKind is null)
-        {
-            await _availability.EnsureOfferedAsync(credentialKind);
-        }
 
         await _plans.EnsureIncludedAsync(model.Organization, credentialKind);
 

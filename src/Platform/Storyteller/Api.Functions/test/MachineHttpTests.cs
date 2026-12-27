@@ -307,6 +307,30 @@ public class MachineHttpTests
         store.Expected!.SecretDeliveryKinds.ShouldBeNull("nothing was decided by the machines that get secrets");
     }
 
+    // In the first seconds of an instance the platform may not have said yet what is off. The body doesn't name the kind
+    // then, because no client sees it, so only the stored policy tells to wait for it.
+    [Fact]
+    public async Task PutMachineAuthentication_KeepsAStoredKindWhoseSwitchArrivesNow()
+    {
+        var store = new PolicyStore
+        {
+            Stored = new MachineAuthenticationPolicy
+            {
+                EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials],
+                CredentialKind = MachineCredentialKind.ApiKey,
+            },
+        };
+        var availability = new SwitchableAvailability();
+        availability.TurnOffOnceAskedFor(MachineCredentialKind.ClientCredentials);
+        var http = new AccessHttp(Administrator(), FunctionTestDoubles.ApiJsonOptions, NullLogger<AccessHttp>.Instance, policyStore: store, availability: availability);
+        var body = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey] });
+
+        var saved = (await http.PutMachineAuthentication(ContributorRequest(body), "org1.proj1")).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<MachineAuthenticationPolicy>();
+
+        saved.TurnedOffCredentialKinds.ShouldBe([MachineCredentialKind.ClientCredentials]);
+        store.Stored!.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials]);
+    }
+
     // The policy store records the change with the caller: the account via the actor that acted for it.
     [Fact]
     public async Task PutMachineAuthentication_ThroughAnActor_PassesTheAccessCallerViaTheActor()
