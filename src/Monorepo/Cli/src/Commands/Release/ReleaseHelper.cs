@@ -12,12 +12,39 @@ namespace _42.Monorepo.Cli.Commands.Release
 {
     public static class ReleaseHelper
     {
+        private static readonly JsonDocumentOptions _versionFileOptions = new()
+        {
+            CommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true,
+        };
+
+        /// <summary>
+        /// Reads the version as it is written in the file, also when it is no version for the tool, such as '1.0-beta.{height}'.
+        /// </summary>
+        /// <returns>The text, empty for an unreadable file, or null when the file leaves the version to a parent.</returns>
+        public static string? ReadVersionText(string versionFilePath, IFileSystem fileSystem)
+        {
+            using var versionFileStream = fileSystem.FileStream.New(versionFilePath, FileMode.Open, FileAccess.Read);
+
+            try
+            {
+                using var document = JsonDocument.Parse(versionFileStream, _versionFileOptions);
+                return document.RootElement.TryGetProperty(Constants.VERSION_PROPERTY_NAME, out var version)
+                    ? version.ToString()
+                    : null;
+            }
+            catch (JsonException)
+            {
+                return string.Empty;
+            }
+        }
+
         public static bool UpdateVersionFile(string version, string versionFilePath, IFileSystem fileSystem)
         {
             JsonNode? versionNode;
             using (var versionFileStream = fileSystem.FileStream.New(versionFilePath, FileMode.Open, FileAccess.Read))
             {
-                versionNode = JsonNode.Parse(versionFileStream, documentOptions: new JsonDocumentOptions() { CommentHandling = JsonCommentHandling.Skip });
+                versionNode = JsonNode.Parse(versionFileStream, documentOptions: _versionFileOptions);
             }
 
             if (versionNode is null)

@@ -91,18 +91,51 @@ public class VersionCommandTests
     public async Task Release_WithTheOfferedVersionTypedAgain_KeepsItsPatch()
     {
         using var git = CreateReleased("1.0", "v.1.0.3", "fix: a");
-        var console = new ScriptedConsole(
-            [
-                ("Please pick what to do next", "change version"),
-                ("Please provide new version", "2.0"),
-                ("Please pick what to do next", "change version"),
-                ("Please provide new version", "1.0"),
-                .. _releaseIt,
-            ]);
+        var console = new ScriptedConsole([.. ChangeVersionTo("2.0"), .. ChangeVersionTo("1.0"), .. _releaseIt]);
 
         (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
 
         ShouldBeReleased(git, "1.0", "v.1.0.4");
+    }
+
+    [Fact]
+    public async Task Release_OfAHarmlessChange_WithTheOfferedVersionTypedLater_KeepsItsPatch()
+    {
+        using var git = CreateReleased("1.0", "v.1.0.3", "docs: a");
+        var console = new ScriptedConsole(
+            [("Do you want to processed", "y"), ("Please provide the version", "2.0"), .. ChangeVersionTo("1.0"), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "1.0", "v.1.0.4");
+    }
+
+    [Fact]
+    public async Task Release_WithAVersionFileThatIsNotCommitted_CommitsIt()
+    {
+        using var git = CreateReleased("1.0", "v.1.0.3", "feat: a");
+        var console = new ScriptedConsole(("Do you want to update 'version.json'", "y"));
+        (await MrepoTool.RunAsync(git, ROOT, console, "update", "version", "1.1")).ShouldBe(ExitCodes.SUCCESS);
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "1.1", "v.1.1.0");
+    }
+
+    [Theory]
+    [InlineData("""{ "version": "1.0-beta.{height}", "inherit": true, "pathFilters": [ "." ] }""")]
+    [InlineData("""{ "version": "1.0", "inherit": true, "pathFilters": [ "." ], }""")]
+    public async Task Release_OfAWorksteadWithItsOwnVersion_WritesItsFile(string versionFile)
+    {
+        using var git = new GitSandbox("1.1");
+        git.Write(SHOP_VERSION_FILE, versionFile);
+        git.Commit("docs: a");
+        git.Repository.ApplyTag("Shop/v.1.0.3");
+        git.Commit("feat: a");
+
+        (await MrepoTool.RunAsync(git, SHOP, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ReadReleasedVersion(git, SHOP_VERSION_FILE).ShouldBe("1.1");
     }
 
     /// <summary>
@@ -159,7 +192,7 @@ public class VersionCommandTests
 
         (await MrepoTool.RunAsync(git, SHOP, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
 
-        ReadVersion(git, SHOP_VERSION_FILE).ShouldBe("1.0.1");
+        ReadReleasedVersion(git, SHOP_VERSION_FILE).ShouldBe("1.0.1");
         git.Repository.Head.FriendlyName.ShouldBe("release/Shop/v.1.0.1");
     }
 
@@ -337,15 +370,30 @@ public class VersionCommandTests
 
     private static void ShouldBeReleased(GitSandbox git, string expectedVersion, string expectedTag)
     {
-        ReadVersion(git).ShouldBe(expectedVersion);
+        ReadReleasedVersion(git).ShouldBe(expectedVersion);
+        git.Repository.RetrieveStatus().IsDirty.ShouldBeFalse();
         git.Repository.Head.FriendlyName.ShouldBe($"release/{expectedTag}");
         git.Repository.Head.Tip.MessageShort.ShouldBe($"release: release of {expectedTag}");
         git.Exists($"docs/release-notes/{expectedTag[2..]}.md").ShouldBeTrue();
     }
 
-    private static string? ReadVersion(GitSandbox git, string path = "version.json")
+    private static (string Question, string Answer)[] ChangeVersionTo(string version) =>
+    [
+        ("Please pick what to do next", "change version"),
+        ("Please provide new version", version),
+    ];
+
+    private static string? ReadVersion(GitSandbox git, string path = "version.json") => ParseVersion(git.Read(path));
+
+    /// <summary>
+    /// Reads the version from the release commit, not from the folder.
+    /// </summary>
+    private static string? ReadReleasedVersion(GitSandbox git, string path = "version.json") =>
+        ParseVersion(git.Repository.Head.Tip[path].Target.ShouldBeOfType<Blob>().GetContentText());
+
+    private static string? ParseVersion(string versionFile)
     {
-        using var document = JsonDocument.Parse(git.Read(path));
+        using var document = JsonDocument.Parse(versionFile);
         return document.RootElement.GetProperty("version").GetString();
     }
 }

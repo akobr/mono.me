@@ -150,6 +150,7 @@ namespace _42.Monorepo.Cli.Commands.Release
                 : lastRelease?.Version ?? new SemVersion(0, 1);
             var definedVersion = await item.TryGetDefinedVersionAsync();
             VersionTemplate newVersion;
+            VersionTemplate? offeredVersion = null;
 
             var majorChangeTypeSet = new HashSet<string>(_options.Changes.Major);
             var minorChangeTypeSet = new HashSet<string>(_options.Changes.Minor);
@@ -209,19 +210,20 @@ namespace _42.Monorepo.Cli.Commands.Release
                     }
 
                     // The previous version is already released, so it cannot be offered again.
-                    newVersion = VersionTemplate.CreateLike(definedVersion, previousVersion.GetNextPatch());
-                    newVersion = Console.AskForVersionTemplate("Please provide the version", newVersion);
+                    offeredVersion = VersionTemplate.CreateLike(definedVersion, previousVersion.GetNextPatch());
+                    newVersion = Console.AskForVersionTemplate("Please provide the version", offeredVersion);
                     Console.WriteLine();
                 }
             }
 
+            offeredVersion ??= newVersion;
             var hierarchicalName = item.Record.GetHierarchicalName();
 
             var preview = new ReleasePreview
             {
                 VersionDefinition = newVersion,
                 CurrentVersion = exactVersions.PackageVersion,
-                DefinedVersion = definedVersion,
+                DefinedVersionText = ReleaseHelper.ReadVersionText(versionFilePath, _fileSystem) ?? definedVersion?.Template,
                 VersionFileFullPath = versionFilePath,
                 PreviousRelease = lastRelease,
                 Tag = hierarchicalName is "." ? $"v.{newVersion.Version}" : $"{hierarchicalName}/v.{newVersion.Version}",
@@ -286,7 +288,7 @@ namespace _42.Monorepo.Cli.Commands.Release
                         break;
 
                     case "change version":
-                        ChangeVersion(preview, item, newVersion);
+                        ChangeVersion(preview, item, offeredVersion);
                         ShowReleasePreview(preview);
                         break;
 
@@ -355,12 +357,9 @@ namespace _42.Monorepo.Cli.Commands.Release
             var branch = repository.CreateBranch(preview.Branch);
             LibGit2Sharp.Commands.Checkout(repository, branch);
 
-            if (preview.IsVersionFileOutdated)
-            {
-                var versionFileRepoPath = preview.VersionFileFullPath.GetRelativePath(Context.Repository.Record.Path);
-                LibGit2Sharp.Commands.Stage(repository, versionFileRepoPath);
-            }
-
+            // Also a file that this release did not change: 'update version' can have written it without a commit.
+            var versionFileRepoPath = preview.VersionFileFullPath.GetRelativePath(Context.Repository.Record.Path);
+            LibGit2Sharp.Commands.Stage(repository, versionFileRepoPath);
             LibGit2Sharp.Commands.Stage(repository, preview.NotesRepoPath);
 
             var gitConfig = repository.Config;
