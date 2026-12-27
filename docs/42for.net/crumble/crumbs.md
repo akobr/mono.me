@@ -86,3 +86,5 @@ public void HelloWorld()
     Console.WriteLine("Hello, World!");
 }
 ```
+
+If a run can take more than 2 hours, raise `SiloMessagingOptions.MaxRequestProcessingTime` of Orleans above its longest time. Otherwise Orleans takes the crumb as stuck, and the next call runs beside it.
