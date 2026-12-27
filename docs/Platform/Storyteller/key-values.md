@@ -67,7 +67,7 @@ While the deployment uses [plans](plans.md), the levels `Hsm`, `Byok` and `Hyok`
 
 Existing secrets go on without an end: they can be read, changed, rotated, deleted and restored, and the policy that allows their level can still be saved.
 
-The order of the checks is always the same: the deployment, the plan, then the policy of the project.
+For something new, the order of the checks is always the same: the deployment, the plan, then the policy of the project. Protecting several secrets at once checks the level before it looks at them, so the request is refused also when some of them have the level already.
 
 ## Project policy
 
@@ -557,7 +557,7 @@ The native store is the **default binding source** of resolved configurations, a
 - A missing or deleted key declines too. When a key declines at the top level, the string stays as stored, like any unresolved binding; inside an interpolation, a math expression or an argument of a function the read fails with a binding error (`422`).
 - Each key is looked up once per resolved read, and a changed pair takes effect on the next read. No value is cached across reads. A resolve records the `_etag` of every pair it reads, or `absent`, and a conditional read (`If-None-Match`) of the tag revalidates those versions in one ReadMany instead of looking the keys up: a changed, deleted, restored or re-protected pair makes it resolve again ([conditional reads](inheritance.md#conditional-reads)).
 - A vault that keeps throttling fails the read with `503`; a secret is never silently left unbound.
-- A secret of a level that the deployment [turned off](#levels-a-deployment-turns-off) fails the read with `409 FeatureNotOffered`, for the same reason.
+- A secret of a level that the deployment [turned off](#levels-a-deployment-turns-off) fails the read with `409 FeatureNotOffered`, for the same reason. For a caller who may not read secrets it declines, like every secret.
 
 A vault entry of `AzureKeyVaults` named `default`, `public` or `secret` is still a vault, but no longer a raw binding source. Give such a vault another name to read it by its native secret names, for example `@(db.password, shared)`.
 
