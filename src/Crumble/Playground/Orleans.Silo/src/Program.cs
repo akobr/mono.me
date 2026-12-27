@@ -10,6 +10,7 @@ builder.AddOrleansServiceDefaults();
 builder.AddKeyedRedisClient("redis");
 builder.AddAzureQueueServiceClient("queues");
 builder.AddAzureBlobServiceClient("blobs");
+builder.AddAzureTableServiceClient("tables");
 builder.UseOrleans(siloBuilder =>
 {
     siloBuilder.AddActivityPropagation();
@@ -23,6 +24,9 @@ builder.Services
     .AddCrumble()
     .AddCrumbs()
     .AddBlobVolumes()
+
+    // it stores everything that the crumbs get and return
+    .AddTableJournal(static settings => settings.IsFullStoreEnabled = true)
     .AddTimeEvents()
     .AddMessageEvents(static settings =>
     {

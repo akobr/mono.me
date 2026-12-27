@@ -13,6 +13,7 @@ var storage = builder
     .RunAsEmulator();
 var queues = storage.AddQueues("queues");
 var blobs = storage.AddBlobs("blobs");
+var tables = storage.AddTables("tables");
 
 // the queues of the message events in the examples: the silo creates only poison queues
 var messages = storage.AddQueue("messages");
@@ -34,6 +35,7 @@ var silos = builder
     .WithReference(orleans)
     .WithReference(queues)
     .WithReference(blobs)
+    .WithReference(tables)
     .WaitFor(redis)
     .WaitFor(messages)
     .WaitFor(failingMessages)
@@ -48,6 +50,7 @@ var testing = builder
     .WithReference(orleans.AsClient())
     .WithReference(queues)
     .WithReference(blobs)
+    .WithReference(tables)
     .WaitFor(redis)
     .WaitFor(messages)
     .WaitFor(failingMessages)
