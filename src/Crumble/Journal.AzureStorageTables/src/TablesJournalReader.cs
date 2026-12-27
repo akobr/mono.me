@@ -99,7 +99,7 @@ public class TablesJournalReader(
         var options = settings.Value.SerializerOptions;
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = options.MaxDepth });
 
-        if (typeof(TValue) == typeof(JsonElement))
+        if ((Nullable.GetUnderlyingType(typeof(TValue)) ?? typeof(TValue)) == typeof(JsonElement))
         {
             return (TValue)(object)document.RootElement.Clone();
         }

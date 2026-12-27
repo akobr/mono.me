@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Aspire.Azure.Data.Tables" />
     <PackageReference Include="Aspire.Azure.Storage.Blobs" />
     <PackageReference Include="Aspire.Azure.Storage.Queues" />
     <PackageReference Include="Aspire.StackExchange.Redis" />
@@ -34,6 +35,7 @@
     <ProjectReference Include="..\..\..\Events.Message.AzureStorageQueue.Orleans\src\Events.Message.AzureStorageQueue.Orleans.csproj" />
     <ProjectReference Include="..\..\..\Events.Time.Orleans\src\Events.Time.Orleans.csproj" />
     <ProjectReference Include="..\..\..\Events.Volume.AzureStorageBlobs.Orleans\src\Events.Volume.AzureStorageBlobs.Orleans.csproj" />
+    <ProjectReference Include="..\..\..\Journal.AzureStorageTables\src\Journal.AzureStorageTables.csproj" />
     <ProjectReference Include="..\..\..\Volume.AzureStorageBlobs\src\Volume.AzureStorageBlobs.csproj" />
   </ItemGroup>
 
