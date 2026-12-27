@@ -66,11 +66,11 @@ public class ScheduleTests
         const string ByHand = nameof(ByHand);
         await using var cluster = new SchedulerCluster("2026-07-01 11:58")
         {
-            Configure = static services => services.Configure<ActionRegistryOptions>(static registry => registry
-                .RegisterAction(new ActionModel<TimeActionAttribute, DateTime>
+            Configure = static services => services.Configure<EventRegistryOptions>(static registry => registry
+                .RegisterEvent(new EventModel<TimeEventAttribute, DateTime>
                 {
                     CrumbKey = ByHand,
-                    Action = new TimeActionAttribute("0 * * * *"),
+                    Event = new TimeEventAttribute("0 * * * *"),
                     Executor = static (services, occurrence) =>
                     {
                         var log = services.GetRequiredService<ScheduleLog>();

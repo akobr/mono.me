@@ -21,7 +21,7 @@ public class MessageActionsStartTests
     private readonly ConcurrentQueue<string> _polls = new();
     private readonly ConcurrentQueue<Activity?> _activities = new();
     private readonly RecordingLogger<MessageActionsBootstrap> _log = new();
-    private readonly List<ActionModel<MessageActionAttribute, MessageModel>> _actions = [];
+    private readonly List<EventModel<MessageEventAttribute, MessageModel>> _actions = [];
     private readonly IServiceCollection _services = new ServiceCollection();
 
     public MessageActionsStartTests()
@@ -48,7 +48,7 @@ public class MessageActionsStartTests
             .AddSingleton(Mock.Of<IGrainFactory>())
             .AddSingleton(Mock.Of<IGrainStorage>())
             .AddSingleton<ILogger<MessageActionsBootstrap>>(_log)
-            .AddSingleton(Mock.Of<IActionRegistry>(registry => registry.GetActions<MessageActionAttribute, MessageModel>() == _actions));
+            .AddSingleton(Mock.Of<IEventRegistry>(registry => registry.GetEvents<MessageEventAttribute, MessageModel>() == _actions));
     }
 
     [Fact]
@@ -249,10 +249,10 @@ public class MessageActionsStartTests
     }
 
     private void Listen(params string?[] queueKeys) => _actions.AddRange(
-        queueKeys.Select(static queueKey => new ActionModel<MessageActionAttribute, MessageModel>
+        queueKeys.Select(static queueKey => new EventModel<MessageEventAttribute, MessageModel>
         {
             CrumbKey = $"crumb of {queueKey}",
-            Action = new MessageActionAttribute { QueueKey = queueKey },
+            Event = new MessageEventAttribute { QueueKey = queueKey },
             Executor = static (_, _) => Task.CompletedTask,
         }));
 

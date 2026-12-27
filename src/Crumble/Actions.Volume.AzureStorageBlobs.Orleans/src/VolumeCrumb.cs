@@ -5,7 +5,7 @@ namespace _42.Crumble;
 /// matches several of them.
 /// </summary>
 /// <param name="Trigger">One of the triggers. They differ only in their filters.</param>
-internal sealed record VolumeCrumb(ActionModel<VolumeActionAttribute, string> Trigger, VolumeFilter[] Filters)
+internal sealed record VolumeCrumb(EventModel<VolumeEventAttribute, string> Trigger, VolumeFilter[] Filters)
 {
     public bool Matches(string path) => Filters.Any(filter => filter.Matches(path));
 }

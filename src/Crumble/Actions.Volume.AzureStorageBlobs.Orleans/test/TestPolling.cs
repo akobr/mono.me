@@ -23,7 +23,7 @@ internal sealed class TestPolling
     private Mock<IPersistentState<VolumeActionPoolingState>> _state = null!;
     private VolumeActionPoolingGrain _grain = null!;
 
-    public TestPolling(params ActionModel<VolumeActionAttribute, string>[] triggers)
+    public TestPolling(params EventModel<VolumeEventAttribute, string>[] triggers)
     {
         Reminders
             .Setup(static it => it.GetReminder(It.IsAny<GrainId>(), It.IsAny<string>()))
@@ -71,22 +71,22 @@ internal sealed class TestPolling
     /// <summary>Gets the started crumbs in their order, each as "crumb path".</summary>
     public IEnumerable<string> Started => _starts;
 
-    public static ActionModel<VolumeActionAttribute, string> On(string? filter, string crumb = "crumb", bool synchronized = false)
+    public static EventModel<VolumeEventAttribute, string> On(string? filter, string crumb = "crumb", bool synchronized = false)
     {
         return new()
         {
             CrumbKey = crumb,
             IsSingleAndSynchronized = synchronized,
-            Action = new VolumeActionAttribute { VolumeKey = "documents", PathFilter = filter },
+            Event = new VolumeEventAttribute { VolumeKey = "documents", PathFilter = filter },
         };
     }
 
     /// <summary>Another silo takes the grain, with the triggers of its version of the application.</summary>
-    public void Restart(params ActionModel<VolumeActionAttribute, string>[] triggers) => Restart(Volume.Client, triggers);
+    public void Restart(params EventModel<VolumeEventAttribute, string>[] triggers) => Restart(Volume.Client, triggers);
 
-    public void Restart(BlobServiceClient? client, params ActionModel<VolumeActionAttribute, string>[] triggers)
+    public void Restart(BlobServiceClient? client, params EventModel<VolumeEventAttribute, string>[] triggers)
     {
-        ActionModel<VolumeActionAttribute, string>[] models =
+        EventModel<VolumeEventAttribute, string>[] models =
         [
             .. triggers.Select(trigger => trigger with
             {
@@ -101,7 +101,7 @@ internal sealed class TestPolling
         _timers.Clear();
         _state = CreateState();
         _grain = new VolumeActionPoolingGrain(
-            Mock.Of<IActionRegistry>(registry => registry.GetActions<VolumeActionAttribute, string>() == models),
+            Mock.Of<IEventRegistry>(registry => registry.GetEvents<VolumeEventAttribute, string>() == models),
             Reminders.Object,
             _timers,
             _state.Object,

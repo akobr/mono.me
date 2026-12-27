@@ -34,16 +34,16 @@ public class EntryPointTests
     {
         using var services = new ServiceCollection().AddCrumble().BuildServiceProvider(validateScopes: true);
 
-        services.GetRequiredService<IActionRegistry>().GetActions<TimeActionAttribute, DateTime>().ShouldBeEmpty();
+        services.GetRequiredService<IEventRegistry>().GetEvents<TimeEventAttribute, DateTime>().ShouldBeEmpty();
     }
 
     [Fact]
     public void A_trigger_registry_of_the_application_stays()
     {
-        var own = Mock.Of<IActionRegistry>();
+        var own = Mock.Of<IEventRegistry>();
         using var services = new ServiceCollection().AddSingleton(own).AddCrumble().BuildServiceProvider();
 
-        services.GetRequiredService<IActionRegistry>().ShouldBeSameAs(own);
+        services.GetRequiredService<IEventRegistry>().ShouldBeSameAs(own);
     }
 
     [Fact]

@@ -5,7 +5,7 @@ namespace _42.Crumble;
 /// <summary>The queues that crumbs listen to, and their names in Azure Storage.</summary>
 internal static partial class MessageQueues
 {
-    /// <summary>The queue of a <see cref="MessageActionAttribute"/> that names none.</summary>
+    /// <summary>The queue of a <see cref="MessageEventAttribute"/> that names none.</summary>
     public const string DefaultKey = "messages";
 
     private const string PoisonSuffix = "-poison";
@@ -15,10 +15,10 @@ internal static partial class MessageQueues
     private const int MaxKeyLength = 63 - 7;
 
     /// <summary>The crumbs of each queue. A crumb that names a queue twice is there once.</summary>
-    public static IEnumerable<IGrouping<string, ActionModel<MessageActionAttribute, MessageModel>>> GetMessageReceivers(this IActionRegistry registry)
+    public static IEnumerable<IGrouping<string, EventModel<MessageEventAttribute, MessageModel>>> GetMessageReceivers(this IEventRegistry registry)
     {
         return registry
-            .GetActions<MessageActionAttribute, MessageModel>()
+            .GetEvents<MessageEventAttribute, MessageModel>()
             .DistinctBy(static receiver => (GetKey(receiver), receiver.CrumbKey))
             .GroupBy(GetKey);
     }
@@ -35,7 +35,7 @@ internal static partial class MessageQueues
         }
     }
 
-    private static string GetKey(ActionModel<MessageActionAttribute, MessageModel> receiver) => receiver.Action.QueueKey ?? DefaultKey;
+    private static string GetKey(EventModel<MessageEventAttribute, MessageModel> receiver) => receiver.Event.QueueKey ?? DefaultKey;
 
     [GeneratedRegex(@"\A[a-z0-9]+(-[a-z0-9]+)*\z", RegexOptions.CultureInvariant)]
     private static partial Regex QueueName();

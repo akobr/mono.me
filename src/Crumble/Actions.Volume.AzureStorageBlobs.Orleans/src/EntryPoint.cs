@@ -7,7 +7,7 @@ namespace _42.Crumble;
 public static class EntryPoint
 {
     /// <summary>
-    /// Starts the crumbs with a <see cref="VolumeActionAttribute"/> for the new blobs in their Azure Storage containers.
+    /// Starts the crumbs with a <see cref="VolumeEventAttribute"/> for the new blobs in their Azure Storage containers.
     /// The key of a volume is the name of its container.
     /// </summary>
     /// <remarks>

@@ -12,7 +12,7 @@ namespace _42.Crumble;
 /// others, so the silos share the messages of a queue without knowing of each other.
 /// </summary>
 internal sealed class MessageActionsBootstrap(
-    IActionRegistry registry,
+    IEventRegistry registry,
     QueueServiceClient client,
     IGrainFactory grains,
     IServiceProvider services,
@@ -87,7 +87,7 @@ internal sealed class MessageActionsBootstrap(
         }
     }
 
-    private MessageQueuePolling Create(string queueKey, ActionModel<MessageActionAttribute, MessageModel>[] receivers)
+    private MessageQueuePolling Create(string queueKey, EventModel<MessageEventAttribute, MessageModel>[] receivers)
     {
         var processor = new MessageProcessor(queueKey, client, receivers, grains, services, messaging.Value.ResponseTimeout, logger);
         return new MessageQueuePolling(queueKey, client, processor, settings, logger);

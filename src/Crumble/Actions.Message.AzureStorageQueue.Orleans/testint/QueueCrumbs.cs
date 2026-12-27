@@ -20,20 +20,20 @@ public class QueueCrumbs
     public static readonly TaskCompletionSource InterruptedEnd = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     [Crumb]
-    [MessageAction(QueueKey = "texts")]
+    [MessageEvent(QueueKey = "texts")]
     public void Text(string text) => Runs.Enqueue((nameof(Text), text));
 
     [Crumb]
-    [MessageAction]
+    [MessageEvent]
     public void Model(MessageModel message) => Models.Enqueue(message);
 
     [Crumb]
-    [MessageAction(QueueKey = "shared")]
+    [MessageEvent(QueueKey = "shared")]
     public void Good(string text) => Runs.Enqueue((nameof(Good), text));
 
     /// <summary>Fails in its first two runs.</summary>
     [Crumb]
-    [MessageAction(QueueKey = "shared")]
+    [MessageEvent(QueueKey = "shared")]
     public void Weak(string text)
     {
         Runs.Enqueue((nameof(Weak), text));
@@ -45,7 +45,7 @@ public class QueueCrumbs
     }
 
     [Crumb]
-    [MessageAction(QueueKey = "failing")]
+    [MessageEvent(QueueKey = "failing")]
     public void Bad(string text)
     {
         Runs.Enqueue((nameof(Bad), text));
@@ -53,11 +53,11 @@ public class QueueCrumbs
     }
 
     [Crumb]
-    [MessageAction(QueueKey = "slow")]
+    [MessageEvent(QueueKey = "slow")]
     public void Quick(string text) => Runs.Enqueue((nameof(Quick), text));
 
     [Crumb]
-    [MessageAction(QueueKey = "slow")]
+    [MessageEvent(QueueKey = "slow")]
     public Task Slow(string text)
     {
         Runs.Enqueue((nameof(Slow), text));
@@ -65,12 +65,12 @@ public class QueueCrumbs
     }
 
     [Crumb]
-    [MessageAction(QueueKey = "stopping")]
+    [MessageEvent(QueueKey = "stopping")]
     public void Uninterrupted(string text) => Runs.Enqueue((nameof(Uninterrupted), text));
 
     /// <summary>Its first run ends as the test says, and the others succeed.</summary>
     [Crumb]
-    [MessageAction(QueueKey = "stopping")]
+    [MessageEvent(QueueKey = "stopping")]
     public Task Interrupted(string text)
     {
         Runs.Enqueue((nameof(Interrupted), text));
@@ -78,7 +78,7 @@ public class QueueCrumbs
     }
 
     [Crumb]
-    [MessageAction(QueueKey = "late")]
+    [MessageEvent(QueueKey = "late")]
     public void Late(string text) => Runs.Enqueue((nameof(Late), text));
 
     private static int RunsOf(string crumb) => Runs.Count(run => run.Crumb == crumb);

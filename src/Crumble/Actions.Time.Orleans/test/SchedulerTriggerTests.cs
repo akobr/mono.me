@@ -22,7 +22,7 @@ public class SchedulerTriggerTests
     [InlineData("")]
     public async Task An_unknown_time_zone_is_logged_and_the_others_start(string timeZone)
     {
-        var scheduler = new TestScheduler(new TimeActionAttribute("* * * * *") { TimeZone = timeZone }, new TimeActionAttribute("0 12 * * *"));
+        var scheduler = new TestScheduler(new TimeEventAttribute("* * * * *") { TimeZone = timeZone }, new TimeEventAttribute("0 12 * * *"));
 
         await scheduler.TickAsync("2026-12-24 12:00:01");
 

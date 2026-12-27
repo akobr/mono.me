@@ -7,7 +7,7 @@ namespace _42.Crumble;
 /// Starts the polling of the volumes of this silo's crumbs when the silo is active. When that fails, the silo does not
 /// start. Orleans finds this in the container, while it ignores an <see cref="IStartupTask"/> there.
 /// </summary>
-internal sealed class VolumeActionsBootstrap(IActionRegistry registry, IGrainFactory grains, IServiceProvider services)
+internal sealed class VolumeActionsBootstrap(IEventRegistry registry, IGrainFactory grains, IServiceProvider services)
     : ILifecycleParticipant<ISiloLifecycle>
 {
     public void Participate(ISiloLifecycle lifecycle)

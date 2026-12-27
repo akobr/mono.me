@@ -11,7 +11,7 @@ internal sealed class Polling
 {
     public static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(30);
 
-    private readonly List<ActionModel<MessageActionAttribute, MessageModel>> _receivers = [];
+    private readonly List<EventModel<MessageEventAttribute, MessageModel>> _receivers = [];
     private readonly Dictionary<string, ProgressInMemory> _progress = [];
     private MessageQueuePolling? _polling;
 
@@ -44,10 +44,10 @@ internal sealed class Polling
     /// <summary>Adds a crumb that listens to the queue.</summary>
     public Polling With(string crumbKey, Func<MessageModel, Task>? run = null)
     {
-        _receivers.Add(new ActionModel<MessageActionAttribute, MessageModel>
+        _receivers.Add(new EventModel<MessageEventAttribute, MessageModel>
         {
             CrumbKey = crumbKey,
-            Action = new MessageActionAttribute { QueueKey = "orders" },
+            Event = new MessageEventAttribute { QueueKey = "orders" },
             Executor = (services, message) =>
             {
                 ScopedServices.Add(services.GetRequiredService<ScopedService>());

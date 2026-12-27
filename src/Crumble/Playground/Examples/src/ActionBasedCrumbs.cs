@@ -2,14 +2,14 @@ namespace _42.Crumble.Playground.Examples;
 
 public class ActionBasedCrumbs(IVolumeClient volume)
 {
-    [TimeAction("*/5 * * * *", TimeZone = "UTC")] // Every 5 minutes
+    [TimeEvent("*/5 * * * *", TimeZone = "UTC")] // Every 5 minutes
     [Crumb]
     public void Timed(DateTime triggerUtcTime)
     {
         Console.WriteLine($"Timed based crumb executed at {DateTime.UtcNow} and triggered at {triggerUtcTime} (UTC).");
     }
 
-    [MessageAction]
+    [MessageEvent]
     [Crumb]
     public void Messaged(string message)
     {
@@ -17,7 +17,7 @@ public class ActionBasedCrumbs(IVolumeClient volume)
         Console.WriteLine(message);
     }
 
-    [MessageAction]
+    [MessageEvent]
     [Crumb]
     public void MessagedWithModel(MessageModel message)
     {
@@ -25,7 +25,7 @@ public class ActionBasedCrumbs(IVolumeClient volume)
         Console.WriteLine(message.MessageText);
     }
 
-    [MessageAction(QueueKey = "failing-messages")]
+    [MessageEvent(QueueKey = "failing-messages")]
     [Crumb]
     public void MessagedOnce(string message)
     {
@@ -33,7 +33,7 @@ public class ActionBasedCrumbs(IVolumeClient volume)
     }
 
     /// <summary>Runs again until the message goes to the queue <c>failing-messages-poison</c>.</summary>
-    [MessageAction(QueueKey = "failing-messages")]
+    [MessageEvent(QueueKey = "failing-messages")]
     [Crumb]
     public void MessagedInVain(string message)
     {
@@ -42,7 +42,7 @@ public class ActionBasedCrumbs(IVolumeClient volume)
     }
 
     /// <summary>The client works in the volume of the trigger, so the path is enough to open the file.</summary>
-    [VolumeAction]
+    [VolumeEvent]
     [Crumb]
     public async Task Filed(string filePath)
     {
