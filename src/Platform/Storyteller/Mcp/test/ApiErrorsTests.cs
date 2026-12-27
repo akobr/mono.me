@@ -369,12 +369,11 @@ public class ApiErrorsTests
         ApiErrors.ToResult(exception).Text().ShouldBe($"Storyteller API answered 404 OrganizationDeleted: {ApiErrors.DeletedTargetMessage}");
     }
 
-    // Only the codes of a deletion are read from text, and only on a 404 or a 409.
+    // Only the codes of a deletion are read from text, and only on a 404 or a 409 (a 400 is read whatever its code, 424-241).
     [Theory]
     [InlineData(404, "KeyValueNotFound")]
     [InlineData(404, Marker)]
     [InlineData(403, "ProjectDeleted")]
-    [InlineData(400, "ViewDeleted")]
     public void PlainException_OfAnythingElse_StaysUnread(int status, string code)
     {
         var exception = new Sdk.ApiException("Refused.", status, $$"""{"Message":"{{Marker}}","ErrorCode":"{{code}}"}""", NoHeaders, null);
@@ -382,6 +381,16 @@ public class ApiErrorsTests
         ApiErrors.GetErrorCode(exception).ShouldBeNull();
         ApiErrors.IsDeletedTarget(exception).ShouldBeFalse();
         ApiErrors.ToResult(exception).Text().ShouldNotContain(Marker);
+    }
+
+    // A 400 never tells of a deleted target, whatever code its body has.
+    [Fact]
+    public void PlainBadRequest_WithTheCodeOfADeletion_IsNoDeletedTarget()
+    {
+        var exception = new Sdk.ApiException("Bad request.", 400, """{"Message":"Refused.","ErrorCode":"ViewDeleted"}""", NoHeaders, null);
+
+        ApiErrors.IsDeletedTarget(exception).ShouldBeFalse();
+        ApiErrors.IsNotFound(exception).ShouldBeFalse();
     }
 
     [Theory]

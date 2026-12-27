@@ -262,7 +262,8 @@ public partial class DeletedTargetGateTests
     }
 
     // The role first: a caller of A asking for a deleted B is refused as if B were not deleted (403 for users, 401 for
-    // machines), with nothing reached, and B's stamps are never read, so nobody outside B learns of its deletion.
+    // machines, 400 InvalidName for a route that names no organization or project), with nothing reached, and B's stamps are
+    // never read, so nobody outside B learns of its deletion.
     [Theory]
     [MemberData(nameof(GatedFunctions))]
     public async Task DeletedTargetOfAnotherOrganization_IsRefusedAsBefore_WithoutReadingItsStamps(string function, TenantCaller caller)
@@ -279,7 +280,9 @@ public partial class DeletedTargetGateTests
         foreach (var target in route.Address == TenantAddress.Route ? TenantIsolationHttpTests.RoutesOfB : TenantIsolationHttpTests.KeysOfB)
         {
             var outcome = await InvokeAsync(world, deletions, route, caller, target);
-            var expected = route.UsersOnly && TenantWorld.IsMachine(caller) ? 403 : TenantWorld.IsMachine(caller) ? 401 : 403;
+            var expected = target.IsRefusedByNameOn(route) ? 400
+                : !TenantWorld.IsMachine(caller) || route.UsersOnly ? 403
+                : 401;
 
             if (outcome.Status != expected || outcome.Reached.Count > 0 || outcome.Body?.Contains("Deleted\"", StringComparison.Ordinal) == true)
             {
