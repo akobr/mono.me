@@ -194,7 +194,7 @@ Want to test the platform on purpose? Ask us at the same address first, and we'l
 
 ## Compliance
 
-- **GDPR.** For business customers there is a [Data Processing Agreement](https://42for.software/legal/data-processing-agreement). **It is still a draft and not in force**, until a lawyer has checked it. It names our duties and our [sub-processors](https://42for.software/legal/sub-processors), and says that we tell you about a data breach within 48 hours. The draft is ahead of us in some places. For example, it says that machines use no long-lived keys, and that we already test all our tools by hand. What holds today is on this page.
+- **GDPR.** For business customers there is a [Data Processing Agreement](https://42for.software/legal/data-processing-agreement). **It is still a draft.** It names our duties and our [sub-processors](https://42for.software/legal/sub-processors), and says that we tell you about a data breach within 48 hours. The draft is ahead of us in some places. For example, it says that machines use no long-lived keys, and that we already test all our tools by hand. What holds today is on this page.
 - **ISO 27001.** We are working towards it and set up the platform with it in mind. **We hold no certificate today**, neither this one nor another. The certificates of Microsoft and our other providers cover their part, not ours.
 
 ## What isn't there yet

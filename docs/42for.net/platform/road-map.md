@@ -51,7 +51,7 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 
 ## What is next
 
-- **The final agreements of the hosted platform.** The license agreement, the data processing agreement and the list of sub-processors [are online](https://42for.software/legal/) as drafts, until a lawyer has checked them.
+- **The final agreements of the hosted platform.** The license agreement, the data processing agreement and the list of sub-processors [are online](https://42for.software/legal/) as drafts.
 - **More security testing.** Automated scanning in the build pipeline, and planned rounds of manual testing. [Security](security#security-testing) says what runs today.
 - **Plans and limits per organization.** Measured first, applied later, and announced well in advance. Pricing will be based on usage, not on seats, with a generous free tier.
 - **A fair share for every organization.** A load test of the hosted platform, and limits that keep one busy organization from slowing down the others.

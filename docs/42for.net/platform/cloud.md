@@ -147,7 +147,7 @@ The [live demo](live-demo) is a project on the same hosted platform that anyone 
 
 When you create an organization or join the exhibition, you accept the [Customer License Agreement](https://42for.software/legal/customer-license-agreement) and, as a business, the [Data Processing Agreement](https://42for.software/legal/data-processing-agreement). If somebody invited you, the admin UI asks you when you open it. How we handle your own account data is in the [Privacy Policy](https://42for.software/legal/privacy-policy).
 
-**Today all of them are drafts**, version 0.1, and not in force until a lawyer has checked them. Where a draft and these pages differ, these pages describe what the platform does today. For example, a draft says that machines use no long-lived keys, but a new project starts with API keys. Once an agreement is in force, it counts. Found a difference? Tell us: [legal@42for.software](mailto:legal@42for.software).
+**Today all of them are still drafts**, version 0.1. Where a draft and these pages differ, these pages describe what the platform does today. For example, a draft says that machines use no long-lived keys, but a new project starts with API keys. Once an agreement is final, it counts. Found a difference? Tell us: [legal@42for.software](mailto:legal@42for.software).
 
 ## Next
 
