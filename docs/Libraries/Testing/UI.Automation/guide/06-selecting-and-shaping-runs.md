@@ -81,13 +81,13 @@ public ValueTask OnTestDiscovered(DiscoveredTestContext context)
 }
 ```
 
-Each suite adds categories of its own. The CLI suite's `CliCategories` has `MachineOnly`, `FreshSignIn`, `Terminal`, `DisposableProject`, `CertificateKinds`, `SelfTest` and `Coverage`. The admin suite's `PlatformCategories` has `DesktopOnly`, `PhoneOnly`, `DisposableProject`, `CertificateKinds`, `Narration` and `Checks`. The journey suite's `JourneyCategories` has `Journey`, which every journey gets from its base class `JourneyTest`, and `Checks`.
+Each suite adds categories of its own. The CLI suite's `CliCategories` has `MachineOnly`, `FreshSignIn`, `Terminal`, `DisposableProject`, `CertificateKinds`, `Maintenance`, `SelfTest` and `Coverage`. The admin suite's `PlatformCategories` has `DesktopOnly`, `PhoneOnly`, `DisposableProject`, `CertificateKinds`, `Narration` and `Checks`. The journey suite's `JourneyCategories` has `Journey`, which every journey gets from its base class `JourneyTest`, and `Checks`.
 
 **What goes wrong.**
 
 - A filter on the name of an area without its prefix matches no test, and the run exits with `8`. The admin suite's troubleshooting says it: check the category (`Area-Access`, not `Access`).
 - A keyed `[NotInParallel]` alone does not make a test run alone: TUnit runs it interleaved with the parallel tests. Use `[Serial]`.
-- `[Serial]` does not undo a change. A serial test restores what it changes in `CleanUpAsync`, and it never depends on the order of other tests. The admin suite's one serial test, `AutomationDataTests.PurgeAutomationData`, is also in the category `Maintenance` ([05 Test data](05-test-data.md#data-is-kept)).
+- `[Serial]` does not undo a change. A serial test restores what it changes in `CleanUpAsync`, and it never depends on the order of other tests. The admin suite's two serial tests, `PurgeAutomationData` and `PurgeDisposableTargets` of `AutomationDataTests`, are also in the category `Maintenance` ([05 Test data](05-test-data.md#data-is-kept)), as the CLI suite's `DisposableTargetMaintenance.PurgeDisposableTargets` is.
 
 **Reference.** [Attributes and filters](../readme.md#attributes-and-filters) and [Serial](../readme.md#serial); the CLI suite's [Attributes](../../../../Platform/Cli.AutomationTests/automation-tests.md#attributes).
 
@@ -141,7 +141,7 @@ public override Task<bool> ShouldSkip(TestRegisteredContext context)
 }
 ```
 
-**Before the lease**, in `GetSkipReason`. A suite's base class reads the test's categories and the session. The CLI suite's `CliTest` skips a `Terminal` or `DisposableProject` test without a pseudo terminal, a `Requires-<Feature>` test whose feature `Target:Features` does not list, and a `Machine-<name>` test whose machine has no credential. `[RequiresFeature("<Feature>")]` and `[RequiresMachine("<name>")]` only add those categories:
+**Before the lease**, in `GetSkipReason`. A suite's base class reads the test's categories and the session. The CLI suite's `CliTest` skips a `Terminal` or `DisposableProject` test without a pseudo terminal, a `Maintenance` test without `Maintenance:Purge=true`, a `Requires-<Feature>` test whose feature `Target:Features` does not list, and a `Machine-<name>` test whose machine has no credential. `[RequiresFeature("<Feature>")]` and `[RequiresMachine("<name>")]` only add those categories:
 
 <!-- excerpt: src/Platform/Cli.AutomationTests/src/Attributes/RequiresMachineAttribute.cs#RequiresMachineAttribute -->
 ```csharp

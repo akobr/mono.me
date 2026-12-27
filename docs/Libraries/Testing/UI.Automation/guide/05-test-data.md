@@ -173,7 +173,7 @@ public string KeyValueKey(string? name = null)
 
 | Generator | Kind | Suite |
 |---|---|---|
-| `OrganizationKey` | `org` | Admin |
+| `OrganizationName` (CLI), `OrganizationKey` (admin) | `org` | Both |
 | `ProjectName` (CLI), `ProjectKey` (admin) | `prj` | Both |
 | `ViewName` | `view` | Both |
 | `MachineName` | `mach` | Both |

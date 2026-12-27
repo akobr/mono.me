@@ -15,7 +15,7 @@ Phase 6 of the [roadmap](../tholistic-plan.md#roadmap) built the journeys, on th
 - it derives from `JourneyTest`, a `UiTest` with a page of the admin UI, the runs of `sform` as machines (`Sform`), an HTTP client of the API (`Api`) and the step classes;
 - it links its case with `[TestCase(id)]`, a case file of repository mode in `docs/Platform/Journeys.AutomationTests/cases/`, and narrates it with `Step(n, "…")` per step;
 - it acts through the step classes and page objects of the shared projects, and keeps no business action of its own;
-- it follows the suites' users and data rules ([05 Test data](05-test-data.md)): a pool user with a role, generated names, a disposable project for what it changes.
+- it follows the suites' users and data rules ([05 Test data](05-test-data.md)): a pool user with a role, generated names, a disposable project for what it changes. A journey does not delete that project itself: the admin suite's maintenance test `PurgeDisposableTargets` does it later ([Data is kept](05-test-data.md#data-is-kept)).
 
 **Example.** JRN-CFG-01, a value set in the admin UI that `sform` exports and the API returns, for the same machine. Each step calls a step class or a page object: `ConfigurationSteps` of `UI.Admin.Automation`, `ConfigurationExportSteps` of `Cli.Automation` and `ConfigurationApiSteps` of `Automation.Shared`:
 

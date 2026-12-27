@@ -211,8 +211,8 @@ public sealed class UnreportedAttribute : Attribute;
 
 **What goes wrong.**
 
-- The admin suite's maintenance test, `AutomationDataTests.PurgeAutomationData`, is planned and has no case. With `Warn`, every run says `Testiny: 1 test(s) have no [TestCase]: AutomationDataTests.PurgeAutomationData.` Leave it out with `--treenode-filter "/**[Category!=Maintenance]"`.
-- With `Fail`, the same test fails the session, even while it is skipped: `Reporting:UnmappedTests is Fail and 1 test(s) have no [TestCase]: PurgeAutomationData.`
+- The admin suite's two maintenance tests, `PurgeAutomationData` and `PurgeDisposableTargets` of `AutomationDataTests`, are planned and have no case. With `Warn`, every run says `Testiny: 2 test(s) have no [TestCase]: AutomationDataTests.PurgeAutomationData, AutomationDataTests.PurgeDisposableTargets.` Leave them out with `--treenode-filter "/**[Category!=Maintenance]"`.
+- With `Fail`, the same tests fail the session, even while they are skipped: `Reporting:UnmappedTests is Fail and 2 test(s) have no [TestCase]: PurgeAutomationData, PurgeDisposableTargets.`
 - An id that is no case of the Testiny project is unmapped as well: `{n} [TestCase] id(s) are no test cases of project {ProjectId}, and their results are not reported: …`.
 
 **Reference.** [`Reporting`](../readme.md#reporting) (`UnmappedTests`), the admin suite's [Testiny](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#testiny).

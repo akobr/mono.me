@@ -14,7 +14,7 @@ A journey tests a seam between two surfaces: a value one surface writes and anot
 
 Write a journey when a scenario needs two surfaces and a case of one suite cannot show the seam. Leave a check of one surface to its suite: a journey costs a browser, runs of `sform` and HTTP calls, and takes about a minute against the local platform.
 
-A journey is a test like any other: it links its case with `[TestCase("<id>")]`, narrates every step of its case with `Step(n, "…")`, acts through step classes and page objects of the shared projects, and follows the data rules of the admin suite (a pool user with a role, generated names, a disposable project for what it changes).
+A journey is a test like any other: it links its case with `[TestCase("<id>")]`, narrates every step of its case with `Step(n, "…")`, acts through step classes and page objects of the shared projects, and follows the data rules of the admin suite (a pool user with a role, generated names, a disposable project for what it changes), but for one: a journey does not delete its disposable project, which stays until the admin suite's maintenance test `PurgeDisposableTargets` deletes and purges it.
 
 ## Run
 
