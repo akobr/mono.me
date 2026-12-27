@@ -973,6 +973,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1173,6 +1183,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4783,6 +4803,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, a user token without User.Impersonation, or a machine the project does not know or whose credential kind it does not enable."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4937,6 +4967,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5091,6 +5131,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8388,6 +8438,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, a user token without User.Impersonation, or a machine the project does not know or whose credential kind it does not enable."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -11211,6 +11271,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -11298,6 +11368,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -11503,6 +11583,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -12464,6 +12554,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, a user token without User.Impersonation, or a machine the project does not know or whose credential kind it does not enable."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -12693,6 +12793,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -12798,6 +12908,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -12992,6 +13112,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, a user token without User.Impersonation, or a machine the project does not know or whose credential kind it does not enable."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -13356,6 +13486,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -16086,6 +16226,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, a user token without User.Impersonation, or a machine the project does not know or whose credential kind it does not enable."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -16503,6 +16653,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, a user token without User.Impersonation, or a machine the project does not know or whose credential kind it does not enable."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17885,6 +18045,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18237,6 +18407,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18607,6 +18787,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, a user token without User.Impersonation, or a machine the project does not know or whose credential kind it does not enable."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18947,6 +19137,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, a user token without User.Impersonation, or a machine the project does not know or whose credential kind it does not enable."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -19071,6 +19271,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, a user token without User.Impersonation, or a machine the project does not know or whose credential kind it does not enable."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -19365,6 +19575,16 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, a user token without User.Impersonation, or a machine the project does not know or whose credential kind it does not enable."
+          },
+          "400": {
+            "description": "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [

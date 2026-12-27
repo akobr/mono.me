@@ -80,7 +80,7 @@ export const getGetBindingCatalogQueryKey = (
 
 export const getGetBindingCatalogQueryOptions = <
   TData = Awaited<ReturnType<typeof getBindingCatalog>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -128,11 +128,11 @@ export const getGetBindingCatalogQueryOptions = <
 export type GetBindingCatalogQueryResult = NonNullable<
   Awaited<ReturnType<typeof getBindingCatalog>>
 >;
-export type GetBindingCatalogQueryError = ErrorType<void | ErrorResponse>;
+export type GetBindingCatalogQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetBindingCatalog<
   TData = Awaited<ReturnType<typeof getBindingCatalog>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,

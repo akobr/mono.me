@@ -201,7 +201,7 @@ export const getGetViewExportQueryKey = (
 
 export const getGetViewExportQueryOptions = <
   TData = Awaited<ReturnType<typeof getViewExport>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -254,11 +254,11 @@ export const getGetViewExportQueryOptions = <
 export type GetViewExportQueryResult = NonNullable<
   Awaited<ReturnType<typeof getViewExport>>
 >;
-export type GetViewExportQueryError = ErrorType<void | ErrorResponse>;
+export type GetViewExportQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetViewExport<
   TData = Awaited<ReturnType<typeof getViewExport>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -335,7 +335,7 @@ export const getGetViewExportArchiveQueryKey = (
 
 export const getGetViewExportArchiveQueryOptions = <
   TData = Awaited<ReturnType<typeof getViewExportArchive>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -397,11 +397,11 @@ export const getGetViewExportArchiveQueryOptions = <
 export type GetViewExportArchiveQueryResult = NonNullable<
   Awaited<ReturnType<typeof getViewExportArchive>>
 >;
-export type GetViewExportArchiveQueryError = ErrorType<void | ErrorResponse>;
+export type GetViewExportArchiveQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetViewExportArchive<
   TData = Awaited<ReturnType<typeof getViewExportArchive>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -631,7 +631,7 @@ export const getGetViewImportQueryKey = (
 
 export const getGetViewImportQueryOptions = <
   TData = Awaited<ReturnType<typeof getViewImport>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -684,11 +684,11 @@ export const getGetViewImportQueryOptions = <
 export type GetViewImportQueryResult = NonNullable<
   Awaited<ReturnType<typeof getViewImport>>
 >;
-export type GetViewImportQueryError = ErrorType<void | ErrorResponse>;
+export type GetViewImportQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetViewImport<
   TData = Awaited<ReturnType<typeof getViewImport>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,

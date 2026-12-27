@@ -3142,7 +3142,7 @@ export const getGetViewDeletionPreviewQueryKey = (
 
 export const getGetViewDeletionPreviewQueryOptions = <
   TData = Awaited<ReturnType<typeof getViewDeletionPreview>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -3199,11 +3199,11 @@ export const getGetViewDeletionPreviewQueryOptions = <
 export type GetViewDeletionPreviewQueryResult = NonNullable<
   Awaited<ReturnType<typeof getViewDeletionPreview>>
 >;
-export type GetViewDeletionPreviewQueryError = ErrorType<void | ErrorResponse>;
+export type GetViewDeletionPreviewQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetViewDeletionPreview<
   TData = Awaited<ReturnType<typeof getViewDeletionPreview>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -3540,7 +3540,7 @@ export const getGetViewDeletionQueryKey = (
 
 export const getGetViewDeletionQueryOptions = <
   TData = Awaited<ReturnType<typeof getViewDeletion>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -3600,11 +3600,11 @@ export const getGetViewDeletionQueryOptions = <
 export type GetViewDeletionQueryResult = NonNullable<
   Awaited<ReturnType<typeof getViewDeletion>>
 >;
-export type GetViewDeletionQueryError = ErrorType<void | ErrorResponse>;
+export type GetViewDeletionQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetViewDeletion<
   TData = Awaited<ReturnType<typeof getViewDeletion>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -3928,7 +3928,7 @@ export const getGetViewsQueryKey = (
 
 export const getGetViewsQueryOptions = <
   TData = Awaited<ReturnType<typeof getViews>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -3969,11 +3969,11 @@ export const getGetViewsQueryOptions = <
 export type GetViewsQueryResult = NonNullable<
   Awaited<ReturnType<typeof getViews>>
 >;
-export type GetViewsQueryError = ErrorType<void | ErrorResponse>;
+export type GetViewsQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetViews<
   TData = Awaited<ReturnType<typeof getViews>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,

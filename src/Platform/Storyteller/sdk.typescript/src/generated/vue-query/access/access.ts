@@ -1233,7 +1233,7 @@ export const getGetMachineAccessesQueryKey = (
 
 export const getGetMachineAccessesQueryOptions = <
   TData = Awaited<ReturnType<typeof getMachineAccesses>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -1281,11 +1281,11 @@ export const getGetMachineAccessesQueryOptions = <
 export type GetMachineAccessesQueryResult = NonNullable<
   Awaited<ReturnType<typeof getMachineAccesses>>
 >;
-export type GetMachineAccessesQueryError = ErrorType<void | ErrorResponse>;
+export type GetMachineAccessesQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetMachineAccesses<
   TData = Awaited<ReturnType<typeof getMachineAccesses>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -1482,7 +1482,7 @@ export const getGetMachineAccessQueryKey = (
 
 export const getGetMachineAccessQueryOptions = <
   TData = Awaited<ReturnType<typeof getMachineAccess>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -1533,11 +1533,11 @@ export const getGetMachineAccessQueryOptions = <
 export type GetMachineAccessQueryResult = NonNullable<
   Awaited<ReturnType<typeof getMachineAccess>>
 >;
-export type GetMachineAccessQueryError = ErrorType<void | ErrorResponse>;
+export type GetMachineAccessQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetMachineAccess<
   TData = Awaited<ReturnType<typeof getMachineAccess>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -2675,7 +2675,7 @@ export const getGetSharedCertificatesQueryKey = (
 
 export const getGetSharedCertificatesQueryOptions = <
   TData = Awaited<ReturnType<typeof getSharedCertificates>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -2723,11 +2723,11 @@ export const getGetSharedCertificatesQueryOptions = <
 export type GetSharedCertificatesQueryResult = NonNullable<
   Awaited<ReturnType<typeof getSharedCertificates>>
 >;
-export type GetSharedCertificatesQueryError = ErrorType<void | ErrorResponse>;
+export type GetSharedCertificatesQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetSharedCertificates<
   TData = Awaited<ReturnType<typeof getSharedCertificates>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -2918,7 +2918,7 @@ export const getRevokeSharedCertificateMutationKey = () =>
   ["revokeSharedCertificate"] as const;
 
 export const getRevokeSharedCertificateMutationOptions = <
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2965,7 +2965,7 @@ export type RevokeSharedCertificateMutationResult = NonNullable<
 >;
 
 export type RevokeSharedCertificateMutationError =
-  ErrorType<void | ErrorResponse>;
+  ErrorType<ErrorResponse | void>;
 export type RevokeSharedCertificateMutationVariables = {
   organization: string;
   project: string;
@@ -2973,7 +2973,7 @@ export type RevokeSharedCertificateMutationVariables = {
 };
 
 export const useRevokeSharedCertificate = <
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
   TContext = unknown,
 >(
   options?: {
@@ -3768,7 +3768,7 @@ export const getGetFederatedIssuersQueryKey = (
 
 export const getGetFederatedIssuersQueryOptions = <
   TData = Awaited<ReturnType<typeof getFederatedIssuers>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -3816,11 +3816,11 @@ export const getGetFederatedIssuersQueryOptions = <
 export type GetFederatedIssuersQueryResult = NonNullable<
   Awaited<ReturnType<typeof getFederatedIssuers>>
 >;
-export type GetFederatedIssuersQueryError = ErrorType<void | ErrorResponse>;
+export type GetFederatedIssuersQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetFederatedIssuers<
   TData = Awaited<ReturnType<typeof getFederatedIssuers>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -3894,7 +3894,7 @@ export const getGetFederatedIssuerQueryKey = (
 
 export const getGetFederatedIssuerQueryOptions = <
   TData = Awaited<ReturnType<typeof getFederatedIssuer>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -3945,11 +3945,11 @@ export const getGetFederatedIssuerQueryOptions = <
 export type GetFederatedIssuerQueryResult = NonNullable<
   Awaited<ReturnType<typeof getFederatedIssuer>>
 >;
-export type GetFederatedIssuerQueryError = ErrorType<void | ErrorResponse>;
+export type GetFederatedIssuerQueryError = ErrorType<ErrorResponse | void>;
 
 export function useGetFederatedIssuer<
   TData = Awaited<ReturnType<typeof getFederatedIssuer>>,
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
 >(
   organization: MaybeRefOrGetter<string>,
   project: MaybeRefOrGetter<string>,
@@ -4157,7 +4157,7 @@ export const getDeleteFederatedIssuerMutationKey = () =>
   ["deleteFederatedIssuer"] as const;
 
 export const getDeleteFederatedIssuerMutationOptions = <
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -4199,7 +4199,7 @@ export type DeleteFederatedIssuerMutationResult = NonNullable<
 >;
 
 export type DeleteFederatedIssuerMutationError =
-  ErrorType<void | ErrorResponse>;
+  ErrorType<ErrorResponse | void>;
 export type DeleteFederatedIssuerMutationVariables = {
   organization: string;
   project: string;
@@ -4207,7 +4207,7 @@ export type DeleteFederatedIssuerMutationVariables = {
 };
 
 export const useDeleteFederatedIssuer = <
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
   TContext = unknown,
 >(
   options?: {
