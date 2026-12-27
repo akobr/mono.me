@@ -376,17 +376,36 @@ public class MachineAuthenticationPoliciesTests
     }
 
     [Fact]
-    public void KeepTurnedOff_AddsTheKindsThatNoClientSees()
+    public void KeptKinds_AreTheOnesThatNoClientSees()
     {
         var stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.Certificate, MachineCredentialKind.Federated] };
-        var requested = MachineAuthenticationPolicies.Normalize(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey] });
+        var requested = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey] };
+        var normalized = MachineAuthenticationPolicies.Normalize(requested);
 
-        var kept = MachineAuthenticationPolicies.KeepTurnedOff(requested, stored, CertificatesTurnedOff());
+        var kept = MachineAuthenticationPolicies.GetKeptKinds(requested, stored, CertificatesTurnedOff());
 
-        kept.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.Certificate], "Federated was offered, so leaving it out disables it");
-        kept.CredentialKind.ShouldBe(MachineCredentialKind.ApiKey);
-        MachineAuthenticationPolicies.KeepTurnedOff(requested, stored, _options).ShouldBeSameAs(requested, "nothing is turned off");
-        MachineAuthenticationPolicies.KeepTurnedOff(requested, null, CertificatesTurnedOff()).ShouldBeSameAs(requested);
+        kept.ShouldBe([MachineCredentialKind.Certificate], "Federated was offered, so leaving it out disables it");
+        var updated = normalized.Keep(kept);
+        updated.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.Certificate]);
+        updated.CredentialKind.ShouldBe(MachineCredentialKind.ApiKey);
+        MachineAuthenticationPolicies.GetKeptKinds(requested, stored, _options).ShouldBeEmpty("nothing is turned off");
+        MachineAuthenticationPolicies.GetKeptKinds(requested, null, CertificatesTurnedOff()).ShouldBeEmpty();
+        normalized.Keep([]).ShouldBeSameAs(normalized);
+    }
+
+    // The deployment offered the kind again between the read and the save: the client still sends back what it read.
+    [Fact]
+    public void KeptKinds_IncludeWhatTheClientReadAsTurnedOff()
+    {
+        var stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.Certificate] };
+        var requested = new MachineAuthenticationPolicy
+        {
+            EnabledCredentialKinds = [MachineCredentialKind.ApiKey],
+            TurnedOffCredentialKinds = [MachineCredentialKind.Certificate, MachineCredentialKind.Federated],
+        };
+
+        MachineAuthenticationPolicies.GetKeptKinds(requested, stored, _options)
+            .ShouldBe([MachineCredentialKind.Certificate], "the project doesn't have Federated, so naming it enables nothing");
     }
 
     // The kinds come back with the deployment's switch, since the stored policy never lost them.

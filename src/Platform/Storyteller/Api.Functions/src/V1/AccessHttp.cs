@@ -737,16 +737,22 @@ public class AccessHttp
 
         // Only what the project enables with this save needs the plan: an unrelated change works also after a kind left it,
         // and the machines of that kind go on until their time is over.
-        foreach (var added in normalized.EnabledCredentialKinds!.Except(MachineAuthenticationPolicies.GetEnabledKinds(stored, offered)))
+        var had = MachineAuthenticationPolicies.GetEnabledKinds(stored, offered);
+
+        foreach (var added in normalized.EnabledCredentialKinds!.Except(had))
         {
             await _plans.EnsureIncludedAsync(organization, added, request.FunctionContext.CancellationToken);
         }
 
-        // The kinds of the project that the deployment has turned off stay stored, whatever the body says about them. What
-        // was read for that must still be stored then, or a change made meanwhile would be undone.
-        var updated = MachineAuthenticationPolicies.KeepTurnedOff(normalized, stored, offered);
+        // The kinds of the project that the deployment has turned off stay stored, whatever the body says about them. For
+        // these, and for a kind that needs no plan because the project has it, what was read must still be stored at the
+        // write: a change made meanwhile would be undone, and could bring back a kind that isn't in the plan.
+        var kept = MachineAuthenticationPolicies.GetKeptKinds(policy!, stored, offered);
+        var updated = normalized.Keep(kept);
+        var isBasedOnStored = kept.Count > 0
+            || normalized.EnabledCredentialKinds!.Intersect(had).Any(kind => PlatformFeatures.IsDecidedByPlan(PlatformFeatures.Of(kind)));
         var compared = await EnsureActorMayEnableMachinesAsync(request, organization, project, stored, updated, offered)
-            ?? (MachineAuthenticationPolicies.GetTurnedOffKinds(stored, offered).Count > 0 ? new MachineAuthenticationPrecondition(stored!) : null);
+            ?? (isBasedOnStored ? new MachineAuthenticationPrecondition(stored ?? new MachineAuthenticationPolicy()) : null);
         await _policyStore.SetAsync(organization, project, updated, request.GetAccessCaller(), compared);
         return new OkObjectResult(MachineAuthenticationPolicies.Resolve(updated, offered));
     }

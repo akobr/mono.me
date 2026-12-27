@@ -98,13 +98,17 @@ public static class MachineAuthenticationPolicies
         return refused.Count > 0 ? refused[0] : null;
     }
 
-    // A normalized policy with the kinds the project has and the deployment turned off. No client can see them as enabled,
-    // so without this the next save of any setting would drop them, and the project would be left without them once the
-    // deployment offers them again.
-    public static MachineAuthenticationPolicy KeepTurnedOff(MachineAuthenticationPolicy normalized, MachineAuthenticationPolicy? stored, MachineAuthenticationOptions options)
+    // The kinds of the project that a save keeps whatever it enables: the ones that are turned off now, and the ones that the
+    // client read as turned off and sends back, because the deployment may offer them again since that read. No client can
+    // see either of them as enabled, so without this the next save of any setting would drop them.
+    public static IReadOnlyList<MachineCredentialKind> GetKeptKinds(MachineAuthenticationPolicy requested, MachineAuthenticationPolicy? stored, MachineAuthenticationOptions options)
     {
-        var kept = GetTurnedOffKinds(stored, options);
+        var read = requested.TurnedOffCredentialKinds ?? [];
+        return Order(GetRequestedKinds(stored).Where(kind => options.IsTurnedOff(kind) || read.Contains(kind)));
+    }
 
+    public static MachineAuthenticationPolicy Keep(this MachineAuthenticationPolicy normalized, IReadOnlyList<MachineCredentialKind> kept)
+    {
         return kept.Count < 1
             ? normalized
             : normalized with { EnabledCredentialKinds = Order(GetRequestedKinds(normalized).Concat(kept)) };

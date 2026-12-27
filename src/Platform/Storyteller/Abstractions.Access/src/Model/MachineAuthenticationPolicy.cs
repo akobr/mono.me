@@ -11,8 +11,9 @@ public record MachineAuthenticationPolicy
     // The default kind: preselected for a new machine and used when a create request names none.
     public MachineCredentialKind? CredentialKind { get; init; }
 
-    // Only in an answer, never stored: the kinds the project enabled that the deployment has turned off now. Their machines
-    // can't sign in, and they are back once the deployment offers them again; a new policy keeps them.
+    // Never stored: the kinds the project enabled that the deployment has turned off now. Their machines can't sign in, and
+    // they are back once the deployment offers them again; a new policy keeps them. A client that sends them back keeps
+    // them also when they are offered again since its read.
     public IReadOnlyList<MachineCredentialKind>? TurnedOffCredentialKinds { get; init; }
 
     // The default certificate lifetime of new machines. Null: MachineAuth:CertificateLifetimeDays.

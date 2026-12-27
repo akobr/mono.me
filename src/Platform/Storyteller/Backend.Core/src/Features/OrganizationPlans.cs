@@ -45,19 +45,19 @@ public sealed class OrganizationPlans : IOrganizationPlans
         _evaluation = new PlanEvaluation(_introducedAt, settings.GraceDays);
     }
 
-    public ValueTask<OrganizationPlan> GetAsync(string organization, CancellationToken cancellationToken = default)
+    public async ValueTask<OrganizationPlan> GetAsync(string organization, CancellationToken cancellationToken = default)
     {
-        return GetKnownAsync(organization, type: null, cancellationToken);
+        return (await GetKnownAsync(organization, type: null, cancellationToken)).Plan;
     }
 
-    public ValueTask<OrganizationPlan> GetAsync(string organization, string type, CancellationToken cancellationToken = default)
+    public async ValueTask<OrganizationPlan> GetAsync(string organization, string type, CancellationToken cancellationToken = default)
     {
-        return GetKnownAsync(organization, type, cancellationToken);
+        return (await GetKnownAsync(organization, type, cancellationToken)).Plan;
     }
 
     public async ValueTask<OrganizationPlan> GetForNewAsync(string organization, string feature, CancellationToken cancellationToken = default)
     {
-        var plan = await GetAsync(organization, cancellationToken);
+        var (plan, isRecorded) = await GetKnownAsync(organization, type: null, cancellationToken);
 
         if (plan.State == PlanState.None || !PlatformFeatures.IsDecidedByPlan(feature))
         {
@@ -66,14 +66,14 @@ public sealed class OrganizationPlans : IOrganizationPlans
 
         var isForMachines = PlatformFeatures.IsOfMachines(feature);
 
-        if (plan.Includes(feature) && (!isForMachines || IsRecorded(organization, plan)))
+        if (plan.Includes(feature) && (!isForMachines || isRecorded))
         {
             return plan;
         }
 
         for (var attempt = 1; ; attempt++)
         {
-            (plan, var isRecorded) = await ReadAsync(organization, isFresh: true, cancellationToken);
+            (plan, isRecorded) = await ReadAsync(organization, isFresh: true, cancellationToken);
 
             if (isRecorded || !isForMachines || !plan.Includes(feature))
             {
@@ -87,19 +87,20 @@ public sealed class OrganizationPlans : IOrganizationPlans
         }
     }
 
-    private async ValueTask<OrganizationPlan> GetKnownAsync(string organization, string? type, CancellationToken cancellationToken)
+    // IsRecorded belongs to the entry that gave this plan: another request may replace that entry at any time.
+    private async ValueTask<(OrganizationPlan Plan, bool IsRecorded)> GetKnownAsync(string organization, string? type, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(organization);
         var now = _timeProvider.GetUtcNow();
 
         if (!IsDecidedByPlan(organization, now))
         {
-            return OrganizationPlan.Unlimited(organization);
+            return (OrganizationPlan.Unlimited(organization), true);
         }
 
         return _entries.TryGetValue(organization, out var entry) && now < entry.ValidUntil && !HasNewEnd(entry, now) && (type is null || type == entry.Facts.Type)
-            ? Evaluate(organization, entry, now)
-            : (await ReadAsync(organization, isFresh: false, cancellationToken)).Plan;
+            ? (Evaluate(organization, entry, now), entry.IsRecorded)
+            : await ReadAsync(organization, isFresh: false, cancellationToken);
     }
 
     // The operator's organization is decided before anything is read: its machines are the ones that repair the documents,
@@ -114,16 +115,11 @@ public sealed class OrganizationPlans : IOrganizationPlans
         return _evaluation.Evaluate(organization, entry.Facts, entry.Catalog, entry.Subscription, now);
     }
 
-    // A feature that reached its end since the read isn't recorded yet.
+    // What follows an end that was reached since the read isn't recorded yet.
     private static bool HasNewEnd(Entry entry, DateTimeOffset now) => entry.NextEnd is { } end && end <= now;
 
-    // Nothing to record when the documents can't be read: what is recorded, or that nothing is, decides.
-    private bool IsRecorded(string organization, OrganizationPlan plan)
-    {
-        return plan.State != PlanState.Current
-            || (_entries.TryGetValue(organization, out var entry) && entry.IsRecorded);
-    }
-
+    // IsRecorded: also when the documents can't be read. There is nothing to record then: what is recorded, or that nothing
+    // is, decides.
     private async Task<(OrganizationPlan Plan, bool IsRecorded)> ReadAsync(string organization, bool isFresh, CancellationToken cancellationToken)
     {
         var definitionsTask = ReadDefinitionsAsync(isFresh, cancellationToken);
@@ -173,7 +169,7 @@ public sealed class OrganizationPlans : IOrganizationPlans
             // The definitions may have been read before, for another organization. A failure is kept for its own time
             // from the end of these reads, which may have taken longer than the definitions are valid.
             ValidUntil = isWhole && definitions.ValidUntil < validUntil ? definitions.ValidUntil : validUntil,
-            NextEnd = plan.Features.Where(feature => feature is { IsIncluded: true, ExpiresAt: not null }).Min(feature => feature.ExpiresAt),
+            NextEnd = plan.Features.Where(feature => feature.IsIncluded).Select(feature => feature.ExpiresAt).Append(plan.ExpiresAt).Min(),
         };
         return (plan, entry.IsRecorded);
     }
@@ -305,7 +301,7 @@ public sealed class OrganizationPlans : IOrganizationPlans
         // Facts were read, now or before.
         public bool HasFacts { get; init; }
 
-        // When the first included feature ends.
+        // When the plan or the first included feature ends. The free plan that follows may include what the plan doesn't.
         public DateTimeOffset? NextEnd { get; init; }
 
         // The access point says what the evaluation says, or there is nothing to say.

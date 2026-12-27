@@ -513,6 +513,34 @@ public class ConfigurationConditionalReadTests
         (await http.GetConfigurationResolved(third, Org, Project, View, Key)).ShouldBeOfType<StatusCodeResult>().StatusCode.ShouldBe(StatusCodes.Status304NotModified);
     }
 
+    // The level is on only while the document resolves: its tag says that it is off, so once it is off again the tag must
+    // not answer 304 for a body that no read gives out.
+    [Fact]
+    public async Task GetConfigurationResolved_ALevelThatChangesDuringTheResolve_LeavesNoManifest()
+    {
+        var availability = new SwitchableAvailability();
+        availability.TurnOff(KeyValueProtection.Byok);
+        var resolve = Resolve("db-1");
+        var (http, configurations) = Create(
+            () => Stored(),
+            (configuration, readsSecrets) =>
+            {
+                availability.TurnEverythingOn();
+                return resolve(configuration, readsSecrets);
+            });
+        await using var provider = new ServiceCollection()
+            .AddConditionalReads(new ConfigurationBuilder().Build())
+            .AddSingleton<IDeploymentAvailability>(availability)
+            .BuildServiceProvider();
+        var first = Machine(mtls: true, provider: provider);
+        await http.GetConfigurationResolved(first, Org, Project, View, Key);
+
+        availability.TurnOff(KeyValueProtection.Byok);
+        await http.GetConfigurationResolved(Machine(mtls: true, ifNoneMatch: Headers(first).ETag.ToString(), provider: provider), Org, Project, View, Key);
+
+        configurations.Calls.Count(call => call == nameof(IConfigurationService.ResolveConfigurationAsync)).ShouldBe(2, "it is resolved again, which refuses the level");
+    }
+
     [Fact]
     public async Task GetConfigurationResolved_TheTagOfAManifest_RepeatsTheWithheldHeader()
     {

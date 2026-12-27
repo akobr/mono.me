@@ -7,6 +7,7 @@ using _42.Platform.Storyteller.DbCreator.Logic;
 using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.Transferring;
 using Microsoft.Extensions.DependencyInjection;
+using Newtonsoft.Json.Linq;
 
 namespace _42.Platform.Storyteller.DbCreator.IntegrationTests;
 
@@ -50,9 +51,17 @@ public class BuiltInSetsTests(DbCreatorFixture fixture) : SeedTestsBase(fixture)
         document.ModifiedAt.ShouldNotBeNull();
         PlanCatalog.Parse(document.Content, document.ModifiedAt).Find("CommercialBusiness")!.AddOns.ShouldContain(PlatformFeatures.Hsm);
 
+        var key = FullKey.Create(AnnotationKey.Parse("rst.storyteller"), run.Target.Organization, run.Target.Project, run.Target.View);
+        await Services.GetRequiredService<IConfigurationService>()
+            .CreateOrUpdateConfigurationAsync(key, JObject.Parse("""{ "Plans": { "CommercialStarter": { "Title": "Changed by the operator" } } }"""), AuditActor.System);
+        var changed = (await source.ReadDefinitionsAsync(Cancellation)).ShouldNotBeNull();
+        PlanCatalog.Parse(changed.Content, changed.ModifiedAt).Find("CommercialStarter")!.Title.ShouldBe("Changed by the operator");
+
         var again = await seeder.SeedAsync(request with { Options = new DataSetSeedOptions { Force = true } }, Cancellation);
         again.HasFailures.ShouldBeFalse();
-        (await source.ReadDefinitionsAsync(Cancellation))!.ModifiedAt.ShouldBe(document.ModifiedAt, "what exists stays");
+        var kept = (await source.ReadDefinitionsAsync(Cancellation)).ShouldNotBeNull();
+        kept.ModifiedAt.ShouldBe(changed.ModifiedAt, "what exists stays");
+        kept.Content.GetRawText().ShouldBe(changed.Content.GetRawText());
     }
 
     [Fact]
