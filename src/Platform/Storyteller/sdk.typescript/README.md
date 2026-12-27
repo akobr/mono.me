@@ -254,6 +254,19 @@ async function accept(showAgreements: (current: CurrentAgreements, privatePerson
 }
 ```
 
+## The type, the plan and the features of an organization
+
+An organization is `Personal` or `Commercial` (`AccessPoint.Type`). `createAccount` and `createAccessPoint` take the type of a new organization as `OrganizationType`; without it, a private person gets a personal one and everybody else a commercial one. `setOrganizationType(organization, { Type: 'Commercial' })` makes a personal organization commercial (an Owner with a business account), which ends its personal plan; only the operator of the platform goes back. The refusals are `409` `BusinessAccountRequired`, `PersonalOrganizationExists` and `OrganizationTypeChangeRefused`, and `400` `InvalidOrganizationType` (`hasErrorCode(error, …)`).
+
+`getOrganizationFeatures(key)` answers what the organization of the key can use: its `Type`, its `Plan`, and a state for each feature, machine credential kind and secret level: `Available`, `NotOffered` (the deployment turned it off) or `NotInPlan`. `IsAddOn` says that an add-on gives the feature, or could; `WorksUntil` says until when the machines that exist of a kind outside the plan go on working. Read `State` as a string: a later version may add one.
+
+A request for a feature that can't be used is refused with a code of its own, and trying again gets the same answer:
+
+- **`409 FeatureNotOffered`:** this deployment doesn't offer the credential kind or the secret level now, for anybody. A read of a secret of such a level gets it too, and its value is kept. `isFeatureNotOffered(error)` is true for it (also `featureNotOfferedCode`).
+- **`409 FeatureNotInPlan`:** the plan of the organization and its add-ons don't include it, for something new: a machine, a secret, or a kind or level the project enables. `isFeatureNotInPlan(error)` is true for it (also `featureNotInPlanCode`), and for the `403` with the same code that a machine gets when its kind left the plan and the time of its organization is over.
+
+The rules are in `docs/Platform/Storyteller/plans.md`.
+
 ## Key/value pairs
 
 The root entry has the generated functions of the `key-values` tag (`getKeyValues`, `getKeyValue`, `setKeyValue`, `deleteKeyValue`, `restoreKeyValues`, `purgeKeyValues`, `protectKeyValues`, the versions and diffs, `exportKeyValues`, `importKeyValues`, the policy, recipients, `getKeyValueAudit` and `getKeyValueUsage`), their Vue Query composables under `./vue-query`, Zod schemas under `./zod` and MSW handlers under `./msw`, plus the helpers of `lib/key-values.ts`:

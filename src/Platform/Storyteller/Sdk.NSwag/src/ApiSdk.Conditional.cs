@@ -241,12 +241,18 @@ public partial class ConfigurationsApiClient
 
         if (status == 403)
         {
-            throw await ReadErrorAsync(response, headers, "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted). A machine needs the scope Configuration.Read (AccessDenied).", cancellationToken).ConfigureAwait(false);
+            throw await ReadErrorAsync(response, headers, "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Read (AccessDenied).", cancellationToken).ConfigureAwait(false);
         }
 
         if (status == 404)
         {
             throw await ReadErrorAsync(response, headers, "The configuration doesn't exist, or the annotation is deleted (ErrorCode AnnotationDeleted).", cancellationToken).ConfigureAwait(false);
+        }
+
+        // Only the resolved read gives secret values, so only its document has the 409.
+        if (status == 409 && resolved)
+        {
+            throw await ReadErrorAsync(response, headers, "The configuration binds a secret whose protection level this deployment doesn't offer now (ErrorCode FeatureNotOffered).", cancellationToken).ConfigureAwait(false);
         }
 
         // Each read describes its own 422; the generated methods copy the description into the message.

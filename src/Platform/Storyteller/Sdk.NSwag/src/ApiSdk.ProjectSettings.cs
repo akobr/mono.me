@@ -51,7 +51,7 @@ public partial class AccessApiClient
     private static readonly IReadOnlyDictionary<int, string> SettingsGetMessages = new Dictionary<int, string>
     {
         [400] = "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.",
-        [403] = "The caller is authenticated, but its role on the project does not allow the operation (ErrorCode AccessDenied). A machine needs one of the scopes Annotation.Read or Configuration.Read (AccessDenied).",
+        [403] = "The caller is authenticated, but its role on the project does not allow the operation (ErrorCode AccessDenied), or it is a machine whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs one of the scopes Annotation.Read or Configuration.Read (AccessDenied).",
         [404] = SettingsNotFoundMessage,
         [500] = SettingsServerErrorMessage,
     };

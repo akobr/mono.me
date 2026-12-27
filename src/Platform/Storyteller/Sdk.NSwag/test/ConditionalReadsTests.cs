@@ -43,6 +43,7 @@ public class ConditionalReadsTests
             data.Add(resolved, 403, ErrorJson);
             data.Add(resolved, 404, ErrorJson);
             data.Add(resolved, 404, null);
+            data.Add(resolved, 409, ErrorJson);
             data.Add(resolved, 422, ErrorJson);
             data.Add(resolved, 500, ErrorJson);
             data.Add(resolved, 503, null);
@@ -250,6 +251,8 @@ public class ConditionalReadsTests
     [InlineData(false, 422, true)]
     [InlineData(true, 422, true)]
     [InlineData(false, 404, true)]
+    [InlineData(false, 409, false)]
+    [InlineData(true, 409, true)]
     public async Task ErrorBodies_AreTypedWhereTheGeneratedMethodTypesThem(bool resolved, int status, bool typed)
     {
         _http.Respond((HttpStatusCode)status, ErrorJson);

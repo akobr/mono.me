@@ -34,7 +34,7 @@ The suite has one SemVer, `version` in `suite.json`, for all its files. A provid
 | A vector, a file, a kind or an optional field is added | Minor |
 | A description or the README changes | Patch |
 
-Version `1.1.0` added the kind `project-settings`. Version `1.2.0` added the vectors of a project that gives its secrets only to federated machines: `403 FederationRequired`, and a resolved read withheld with `federation-required`. Version `1.3.0` added the error vectors `404 OrganizationDeleted`, `404 ProjectDeleted` and `404 ViewDeleted` of a deleted organization, project or view.
+Version `1.1.0` added the kind `project-settings`. Version `1.2.0` added the vectors of a project that gives its secrets only to federated machines: `403 FederationRequired`, and a resolved read withheld with `federation-required`. Version `1.3.0` added the error vectors `404 OrganizationDeleted`, `404 ProjectDeleted` and `404 ViewDeleted` of a deleted organization, project or view. Version `1.4.0` added the refusals of [plans and deployments](plans.md): `403 FeatureNotInPlan`, for a machine whose credential kind the plan of its organization dropped, and `409 FeatureNotOffered`, for a configuration that binds a secret of a level the deployment turned off.
 
 ## Kinds
 
