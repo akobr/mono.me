@@ -60,7 +60,7 @@ All variants were built in a scratch project outside the repository (`%TEMP%\cru
 |---|---|---|---|
 | Both generators in one project (today's `Examples.Full`) | OK | 0 of 5 | **Fails** on the first call |
 | A. Pre-compilation output | OK | 5 of 5 | **Works** |
-| A, on the real Playground crumbs | OK | 17 of 17 | **Works** for the chain, synchronised, async and action crumbs called; the semantic phase resolved all 17 grain interfaces |
+| A, on the real Playground crumbs | OK | 17 of 17 | **Works** for the chain, synchronised, async and event crumbs called; the semantic phase resolved all 17 grain interfaces |
 | A, on SDK 10.0.204 | Fails with `CS9057`, then `CS0246` | Not applicable | Clear build error |
 | B. Pre-compiled generic grain | OK | 0 needed | **Works**, once the crumbs assembly is on the Orleans allow-list |
 | C. One generator hosting both | OK without the compiler server | 5 of 5 | Works, but **fails under the compiler server** (see below) |
@@ -75,9 +75,9 @@ Compile time for 500 crumbs in 50 classes, plus 300 unrelated classes:
 | A. Pre-compilation output | 1 | 1.95 s, of which the Orleans generator 0.52 s and the Crumble generator 0.03 s |
 | B. Pre-compiled generic grain | 1 | 0.64 s |
 
-These are medians of four runs on a warm compiler server on one Windows machine. The spike generators do not yet emit crumb keys or trigger registration, so treat the numbers as a rough comparison.
+These are medians of four runs on a warm compiler server on one Windows machine. The spike generators do not yet emit crumb keys or event registration, so treat the numbers as a rough comparison.
 
-**Not tested:** Visual Studio, Rider, hot reload, Linux, the exact SDK 10.0.401 from `global.json`, a multi-silo cluster, and triggers.
+**Not tested:** Visual Studio, Rider, hot reload, Linux, the exact SDK 10.0.401 from `global.json`, a multi-silo cluster, and events.
 
 ## Options
 
@@ -268,7 +268,7 @@ Some things cannot be seen from syntax. The validator turns each into a clear er
 | Another attribute that happens to be called `Crumb` | Validator finds a grain with no real crumb and reports it |
 | A crumb in a file that is not an additional file, or was produced by another generator | "Not discovered", suggesting the missing targets file |
 | A type nested in a base class | Build error in generated code, with a validator message telling the user to qualify the type |
-| A non-literal `Key` or trigger argument | Reported as unsupported (only literals work today too) |
+| A non-literal `Key` or event argument | Reported as unsupported (only literals work today too) |
 | A different type named `Task` | Reported by the validator |
 
 ### 5. Lay out the output per source file
@@ -292,9 +292,9 @@ Names use the namespace, so classes with the same name in two namespaces no long
 | `CRUMB0003` | Error | Unsupported method: generic, static, or more than one parameter (pending the decisions in [planning.md](planning.md)) |
 | `CRUMB0004` | Error | Unsupported class: generic, not public, or a nested class |
 | `CRUMB0005` | Error | Duplicate crumb key, including overloads that need an explicit `Key` |
-| `CRUMB0006` | Error | A trigger does not match the signature, e.g. `[TimeAction]` with no parameter |
+| `CRUMB0006` | Error | An event does not match the signature, e.g. `[TimeEvent]` with no parameter |
 | `CRUMB0007` | Warning | An input or output type has no Orleans serializer. Today this is `CodecNotFoundException` at runtime |
-| `CRUMB0008` | Error | A non-literal `Key` or trigger argument |
+| `CRUMB0008` | Error | A non-literal `Key` or event argument |
 
 `CRUMB0009` to `CRUMB0012` came later, see the [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md).
 

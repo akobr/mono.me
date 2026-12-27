@@ -38,7 +38,7 @@ dotnet add package 42.Crumble.SourceGenerator.Orleans
 # Runtime
 dotnet add package 42.Crumble.Runtime.Orleans
 # Time events
-dotnet add package 42.Crumble.Actions.Time.Orleans
+dotnet add package 42.Crumble.Events.Time.Orleans
 ```
 
 Crumbs and their grains can live in one project, together with your own Orleans types. Input and output types of crumbs need `[GenerateSerializer]`, and the build warns about those that do not have it.
