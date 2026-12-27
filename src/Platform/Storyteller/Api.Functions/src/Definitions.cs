@@ -27,9 +27,14 @@ public static class Definitions
             // "access" is a reserved organization name, the literal of the v1/access/... routes.
             public const string Organization = ":regex(^(?!access$))";
 
-            // "views" is a reserved view name, the literal of the routes of one view (v1/o/p/views/{view}/...): the {view} of
-            // a route of the same method and length refuses it, so only the view routes take
-            // v1/o/p/views/configuration/deletion-preview.
+            // The routes of one view (v1/o/p/views/{view}/deletion, .../deletion-preview, .../restore and .../purge) have the
+            // method and the length of the routes of one item of a view (v1/o/p/{view}/configuration/{key}). An annotation
+            // key (it has a '.'), an annotation type and the id of a transfer are never one of these words, so the last
+            // segment refuses them: a view named "views", written before the name was reserved, keeps all its data routes.
+            public const string NotViewLifecycle = ":regex(^(?!(deletion|deletion-preview|restore|purge)$))";
+
+            // Where the last segment may be such a word (a key/value key "deletion", the literals "restore" and "purge" of the
+            // key/values), the {view} refuses "views", a reserved view name and the literal of the routes of one view.
             public const string View = ":regex(^(?!views$))";
         }
 
@@ -186,8 +191,9 @@ public static class Definitions
                 public const string View = $"v1/{{{Parameters.Organization}{Constraints.Organization}}}/{{{Parameters.Project}}}/views/{{{Parameters.View}}}";
 
                 // The lifecycle of a view: what its delete would remove, its delete (DELETE on View), its deletion, its
-                // restore and its purge. The routes of a view's data that these would meet keep their {view} off the
-                // literal "views" (Constraints.View).
+                // restore and its purge. The routes of a view's data that these would meet refuse the words of these routes
+                // in their last segment (Constraints.NotViewLifecycle), or the literal "views" in their {view}
+                // (Constraints.View).
                 public const string ViewDeletionPreview = $"{View}/deletion-preview";
                 public const string ViewDeletion = $"{View}/deletion";
                 public const string ViewRestore = $"{View}/restore";
@@ -201,9 +207,9 @@ public static class Definitions
             {
                 public const string Configurations = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/configurations";
 
-                // The {view} of a configuration (and of its composition below it) is never "views", so the route doesn't take
-                // the lifecycle routes of a view (v1/o/p/views/configuration/restore).
-                public const string Configuration = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}{Constraints.View}}}/configuration/{{{Parameters.Key}}}";
+                // The {key} is none of the words of a view's lifecycle routes, so the route doesn't take them
+                // (v1/o/p/views/configuration/restore).
+                public const string Configuration = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/configuration/{{{Parameters.Key}{Constraints.NotViewLifecycle}}}";
                 public const string ConfigurationResolved = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/configuration/{{{Parameters.Key}}}/resolved";
 
                 // Under the configuration's own path, so a client that invalidates the configuration covers it too.
@@ -222,14 +228,13 @@ public static class Definitions
         {
             public static class V1
             {
-                // Literal segments after the view; "views" is a reserved view name, so they never meet the view routes: the
-                // {view} refuses it, so an export or an import of an id never takes the lifecycle routes of a view
-                // (v1/o/p/views/exports/deletion).
-                public const string Exports = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}{Constraints.View}}}/exports";
-                public const string Export = $"{Exports}/{{{Parameters.Id}}}";
+                // Literal segments after the view. The {id} of an export or an import is none of the words of a view's
+                // lifecycle routes, so the route doesn't take them (v1/o/p/views/exports/deletion).
+                public const string Exports = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/exports";
+                public const string Export = $"{Exports}/{{{Parameters.Id}{Constraints.NotViewLifecycle}}}";
                 public const string ExportArchive = $"{Exports}/{{{Parameters.Id}}}/archive";
-                public const string Imports = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}{Constraints.View}}}/imports";
-                public const string Import = $"{Imports}/{{{Parameters.Id}}}";
+                public const string Imports = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/imports";
+                public const string Import = $"{Imports}/{{{Parameters.Id}{Constraints.NotViewLifecycle}}}";
             }
         }
 
@@ -270,16 +275,22 @@ public static class Definitions
             public static class V1
             {
                 // View-scoped: the pairs of a view. The collection actions are POST only, and a key is never addressed by POST,
-                // so a key named "restore" or "export" still reaches the key functions with GET, PUT and DELETE. The {view} is
-                // never "views", so the routes don't take the lifecycle routes of a view (v1/o/p/views/key-values/restore).
-                public const string KeyValues = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}{Constraints.View}}}/key-values";
+                // so a key named "restore" or "export" still reaches the key functions with GET, PUT and DELETE.
+                public const string KeyValues = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/key-values";
+
+                // The base of the routes that a view's lifecycle routes would meet (v1/o/p/views/key-values/restore and
+                // .../deletion, where "deletion" is also a valid key): their {view} is never "views".
+                private const string KeyValuesBesideViews = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}{Constraints.View}}}/key-values";
 
                 // The list (GET) of KeyValues, whose view is never "usage", so it doesn't take the project's usage report
                 // (Usage); the other routes of the view have no sibling of their method and length.
                 public const string List = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}{Constraints.KeyValuesView}}}/key-values";
                 public const string KeyValue = $"{KeyValues}/{{{Parameters.Key}}}";
-                public const string Restore = $"{KeyValues}/restore";
-                public const string Purge = $"{KeyValues}/purge";
+
+                // The read (GET) of KeyValue.
+                public const string KeyValueRead = $"{KeyValuesBesideViews}/{{{Parameters.Key}}}";
+                public const string Restore = $"{KeyValuesBesideViews}/restore";
+                public const string Purge = $"{KeyValuesBesideViews}/purge";
                 public const string Protect = $"{KeyValues}/protect";
                 public const string Export = $"{KeyValues}/export";
                 public const string Import = $"{KeyValues}/import";
@@ -309,9 +320,9 @@ public static class Definitions
             {
                 public const string Templates = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/templates";
 
-                // The {view} of a template (and of its versions below it) is never "views", so the route doesn't take the
-                // lifecycle routes of a view (v1/o/p/views/template/deletion).
-                public const string Template = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}{Constraints.View}}}/template/{{{Parameters.AnnotationType}}}";
+                // The {annotationType} is none of the words of a view's lifecycle routes, so the route doesn't take them
+                // (v1/o/p/views/template/deletion).
+                public const string Template = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/template/{{{Parameters.AnnotationType}{Constraints.NotViewLifecycle}}}";
 
                 public const string Versions = $"{Template}/versions";
                 public const string Version = $"{Template}/versions/{{{Parameters.Version}}}";

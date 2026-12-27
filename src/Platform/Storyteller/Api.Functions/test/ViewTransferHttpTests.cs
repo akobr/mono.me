@@ -706,15 +706,15 @@ public class ViewTransferHttpTests
             .Select(operation => $"{operation.Trigger.Methods!.Single().ToUpperInvariant()} {operation.Trigger.Route} {operation.Function} {operation.Operation.OperationId} {string.Join(',', operation.Operation.Tags)}")
             .ToList();
 
-        // The view is never "views", so an export or an import of an id doesn't take the lifecycle routes of a view.
-        const string view = $"{{view{Definitions.Routes.Constraints.View}}}";
+        // The id is none of the words of a view's lifecycle routes, so an export or an import doesn't take these.
+        const string id = $"{{id{Definitions.Routes.Constraints.NotViewLifecycle}}}";
         operations.ShouldBe(
             [
-                $"POST v1/{{organization}}/{{project}}/{view}/exports StartViewExport StartViewExport Transfers",
-                $"GET v1/{{organization}}/{{project}}/{view}/exports/{{id}} GetViewExport GetViewExport Transfers",
-                $"GET v1/{{organization}}/{{project}}/{view}/exports/{{id}}/archive GetViewExportArchive GetViewExportArchive Transfers",
-                $"POST v1/{{organization}}/{{project}}/{view}/imports StartViewImport StartViewImport Transfers",
-                $"GET v1/{{organization}}/{{project}}/{view}/imports/{{id}} GetViewImport GetViewImport Transfers",
+                "POST v1/{organization}/{project}/{view}/exports StartViewExport StartViewExport Transfers",
+                $"GET v1/{{organization}}/{{project}}/{{view}}/exports/{id} GetViewExport GetViewExport Transfers",
+                "GET v1/{organization}/{project}/{view}/exports/{id}/archive GetViewExportArchive GetViewExportArchive Transfers",
+                "POST v1/{organization}/{project}/{view}/imports StartViewImport StartViewImport Transfers",
+                $"GET v1/{{organization}}/{{project}}/{{view}}/imports/{id} GetViewImport GetViewImport Transfers",
             ],
             ignoreOrder: true);
     }

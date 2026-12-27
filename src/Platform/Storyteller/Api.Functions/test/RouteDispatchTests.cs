@@ -125,6 +125,39 @@ public class RouteDispatchTests
         Match(method, path).ShouldBe([function]);
     }
 
+    // "views" is a reserved view name only since the rules of names: a view of that name from before keeps its data. Only the
+    // read of one pair and the bulk restore and purge of its pairs would meet the lifecycle routes of a view.
+    [Theory]
+    [InlineData("GET", "configurations", nameof(ConfigurationHttp.GetConfigurations))]
+    [InlineData("GET", "configuration/rst.billing", nameof(ConfigurationHttp.GetConfiguration))]
+    [InlineData("PUT", "configuration/rst.billing", nameof(ConfigurationHttp.SetConfiguration))]
+    [InlineData("POST", "configuration/rst.billing", nameof(ConfigurationHttp.SetConfiguration))]
+    [InlineData("PATCH", "configuration/rst.billing", nameof(ConfigurationHttp.PatchConfiguration))]
+    [InlineData("DELETE", "configuration/rst.billing", nameof(ConfigurationHttp.DeleteConfiguration))]
+    [InlineData("GET", "configuration/rst.billing/composition", nameof(ConfigurationHttp.GetConfigurationComposition))]
+    [InlineData("GET", "configuration/rst.billing/resolved", nameof(ConfigurationHttp.GetConfigurationResolved))]
+    [InlineData("GET", "template/exe", nameof(TemplateHttp.GetTemplate))]
+    [InlineData("POST", "template/exe", nameof(TemplateHttp.SetTemplate))]
+    [InlineData("GET", "template/exe/versions", nameof(TemplateHttp.GetTemplateVersions))]
+    [InlineData("POST", "exports", nameof(ViewTransferHttp.StartViewExport))]
+    [InlineData("GET", "exports/0b7c5d0e", nameof(ViewTransferHttp.GetViewExport))]
+    [InlineData("GET", "exports/0b7c5d0e/archive", nameof(ViewTransferHttp.GetViewExportArchive))]
+    [InlineData("POST", "imports", nameof(ViewTransferHttp.StartViewImport))]
+    [InlineData("GET", "imports/0b7c5d0e", nameof(ViewTransferHttp.GetViewImport))]
+    [InlineData("GET", "key-values", nameof(KeyValuesHttp.GetKeyValues))]
+    [InlineData("PUT", "key-values/db-password", nameof(KeyValuesHttp.SetKeyValue))]
+    [InlineData("DELETE", "key-values/db-password", nameof(KeyValuesHttp.DeleteKeyValue))]
+    [InlineData("GET", "key-values/db-password/versions", nameof(KeyValuesHttp.GetKeyValueVersions))]
+    [InlineData("POST", "key-values/export", nameof(KeyValuesHttp.ExportKeyValues))]
+    [InlineData("POST", "key-values/import", nameof(KeyValuesHttp.ImportKeyValues))]
+    [InlineData("GET", "key-values/db-password", null)]
+    [InlineData("POST", "key-values/restore", nameof(ViewDeletionHttp.RestoreView))]
+    [InlineData("POST", "key-values/purge", nameof(ViewDeletionHttp.PurgeView))]
+    public void LegacyViewNamedViews_KeepsItsDataRoutes(string method, string path, string? function)
+    {
+        Match(method, $"v1/acme/billing/views/{path}").ShouldBe(function is null ? [] : [function]);
+    }
+
     // A key without a dot and an unknown kind of descendants: no route takes them, so the host answers 404.
     [Theory]
     [InlineData("GET", Annotations + "/simple")]
@@ -233,6 +266,25 @@ public class RouteDispatchTests
     public void ViewConstraint_RefusesTheViewsLiteral(string value, bool accepted)
     {
         Accepts(Definitions.Routes.Constraints.View, Definitions.Parameters.View, value).ShouldBe(accepted);
+    }
+
+    // The words are the last segments of the lifecycle routes of a view, whose shape is that of an item of a view.
+    [Fact]
+    public void NotViewLifecycleConstraint_RefusesTheLastSegmentsOfTheRoutesOfAView()
+    {
+        const string prefix = $"{Definitions.Routes.Views.V1.View}/";
+        var words = typeof(Definitions.Routes.Views.V1)
+            .GetFields()
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .Where(route => route.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(route => route[prefix.Length..])
+            .ToList();
+
+        words.ShouldBe(["deletion-preview", "deletion", "restore", "purge"], ignoreOrder: true);
+        words.ShouldAllBe(word => !Accepts(Definitions.Routes.Constraints.NotViewLifecycle, Definitions.Parameters.Key, word));
+        Accepts(Definitions.Routes.Constraints.NotViewLifecycle, Definitions.Parameters.Key, "PURGE").ShouldBeFalse();
+        Accepts(Definitions.Routes.Constraints.NotViewLifecycle, Definitions.Parameters.Key, "rst.restore").ShouldBeTrue();
+        Accepts(Definitions.Routes.Constraints.NotViewLifecycle, Definitions.Parameters.Key, "restored").ShouldBeTrue();
     }
 
     private static bool Accepts(string constraint, string parameter, string value)

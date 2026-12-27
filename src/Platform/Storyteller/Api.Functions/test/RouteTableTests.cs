@@ -340,7 +340,7 @@ public partial class RouteTableTests
             .ToList();
 
         var keyRoutes = triggers.Where(trigger => trigger.Route!.Contains("/key-values/{key}", StringComparison.Ordinal)).ToList();
-        var actionRoutes = triggers.Where(trigger => !trigger.Route!.Contains("{key}", StringComparison.Ordinal) && trigger.Route!.StartsWith($"{Definitions.Routes.KeyValues.V1.KeyValues}/", StringComparison.Ordinal)).ToList();
+        var actionRoutes = triggers.Where(trigger => !trigger.Route!.Contains("{key}", StringComparison.Ordinal) && Parameter().Replace(trigger.Route!, "{}").StartsWith("v1/{}/{}/{}/key-values/", StringComparison.Ordinal)).ToList();
 
         keyRoutes.ShouldNotBeEmpty();
         keyRoutes.SelectMany(trigger => trigger.Methods!).ShouldAllBe(method => !string.Equals(method, "post", StringComparison.OrdinalIgnoreCase));
