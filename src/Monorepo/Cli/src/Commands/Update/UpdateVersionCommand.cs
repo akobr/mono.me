@@ -36,12 +36,13 @@ namespace _42.Monorepo.Cli.Commands.Update
         }
 
         [Argument(0, Description = "A custom version to set.")]
-        public string? Version { get; } = string.Empty;
+        public string? Version { get; }
 
         // TODO: [P3] refactor this and use services
         protected override async Task<int> ExecuteAsync()
         {
-            if (!string.IsNullOrWhiteSpace(Version))
+            // Also an empty text is an answer, e.g. of a script with an empty variable, and it is no version.
+            if (Version is not null)
             {
                 return await SetVersionAsync(Version);
             }
