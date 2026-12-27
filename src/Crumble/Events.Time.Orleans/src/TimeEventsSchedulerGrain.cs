@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Globalization;
 using Cronos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -226,7 +227,7 @@ public class TimeEventsSchedulerGrain(
 
         if (activity is not null)
         {
-            activity.AddTag("eventType", "time");
+            activity.AddTag("eventType", EventKeys.Time);
             activity.AddTag("eventTimeUtc", occurrenceUtc);
         }
 
@@ -234,6 +235,10 @@ public class TimeEventsSchedulerGrain(
 
         try
         {
+            // many events are due at a full hour, so the time alone does not say which one it was
+            OrleansCrumbExecutionContext
+                .FromRequestContext()
+                .SetEvent(EventKeys.Time, model.CrumbKey, occurrenceUtc.ToString("O", CultureInfo.InvariantCulture));
             await model.Executor(serviceProvider, occurrenceUtc);
             outcome = "success";
         }
@@ -247,7 +252,7 @@ public class TimeEventsSchedulerGrain(
         Telemetry.Events.Add(
             1,
             new KeyValuePair<string, object?>("outcome", outcome),
-            new KeyValuePair<string, object?>("eventType", "time"));
+            new KeyValuePair<string, object?>("eventType", EventKeys.Time));
     }
 
     private async Task<bool> HasReminderAsync()

@@ -57,15 +57,13 @@ public class TablesJournalClientTests(AzuriteFixture azurite) : IClassFixture<Az
     [Fact]
     public async Task The_event_of_a_crumb_is_saved()
     {
-        var eventId = Guid.NewGuid();
-        _context.ExecutionContext.Properties["#Crumble.Exec.EventType"] = "time";
-        _context.ExecutionContext.Properties["#Crumble.Exec.EventId"] = eventId.ToString("D");
+        _context.ExecutionContext.SetEvent(EventKeys.Message, "orders", "42");
 
         await Journal.EnrollBeginningOfCrumb(_context);
 
         var record = await ReadAsync();
-        record.EventType.ShouldBe("time");
-        record.EventId.ShouldBe(eventId);
+        record.EventType.ShouldBe("message");
+        record.EventId.ShouldBe("orders/42");
     }
 
     private async Task<CrumbRecordEntity> ReadAsync()
