@@ -129,7 +129,7 @@ public class DeletedTargetAccessCheckTests
 
         foreach (var (organization, project) in new[] { (Organization, DottedProject), (DottedOrganization, ProjectOfDottedOrganization) })
         {
-            foreach (var request in new[] { TestRequests.User(services: deletions.Services()), TestRequests.Machine(services: deletions.Services(), organization: organization, project: project) })
+            foreach (var request in new[] { TestRequests.User(services: deletions.Services()), Machine(deletions.Services(), organization, project) })
             {
                 var refusal = await Should.ThrowAsync<InvalidInputException>(() => RouteCheckCalls[check](request, new RoleAccess(AccountRole.Owner), organization, project));
 
@@ -189,13 +189,13 @@ public class DeletedTargetAccessCheckTests
         if (check.StartsWith("user", StringComparison.Ordinal))
         {
             // the user checks refuse every machine before the gate
-            await Should.ThrowAsync<AccessDeniedException>(() => ProjectCheckCalls[check](TestRequests.Machine(services: new DeletedTargets().Organization(Organization).Services()), new RoleAccess(AccountRole.None)));
+            await Should.ThrowAsync<AccessDeniedException>(() => ProjectCheckCalls[check](Machine(new DeletedTargets().Organization(Organization).Services()), new RoleAccess(AccountRole.None)));
             return;
         }
 
         foreach (var deletions in new[] { new DeletedTargets().Organization(Organization), new DeletedTargets().Project(Organization, Project) })
         {
-            var request = TestRequests.Machine(services: deletions.Services());
+            var request = Machine(deletions.Services());
 
             await Should.ThrowAsync<SecurityTokenException>(() => ProjectCheckCalls[check](request, new RoleAccess(AccountRole.None)));
 
@@ -209,7 +209,7 @@ public class DeletedTargetAccessCheckTests
     {
         var deletions = new DeletedTargets().View(Organization, Project, View);
 
-        await TestRequests.Machine(services: deletions.Services()).CheckAccessToProjectAsync(new RoleAccess(AccountRole.None), Organization, Project, AccountRole.Reader, MachineScope.AnnotationRead);
+        await Machine(deletions.Services()).CheckAccessToProjectAsync(new RoleAccess(AccountRole.None), Organization, Project, AccountRole.Reader, MachineScope.AnnotationRead);
 
         deletions.Reads.ShouldHaveSingleItem().AllowCached.ShouldBeTrue();
     }
@@ -237,7 +237,7 @@ public class DeletedTargetAccessCheckTests
     public async Task ViewCheck_OfAMachine_IsNotFoundWithoutWhoDeletedIt()
     {
         var deletions = new DeletedTargets().View(Organization, Project, View);
-        var request = TestRequests.Machine(services: deletions.Services());
+        var request = Machine(deletions.Services());
 
         await request.CheckAccessToProjectAsync(new RoleAccess(AccountRole.None), Organization, Project, AccountRole.Reader, MachineScope.AnnotationRead);
         var refusal = await Should.ThrowAsync<TargetDeletedException>(() => request.EnsureViewActiveAsync(Organization, Project, $" {View} "));
@@ -262,7 +262,7 @@ public class DeletedTargetAccessCheckTests
         await user.EnsureViewActiveAsync(Organization, Project, View);
         (await Should.ThrowAsync<TargetDeletedException>(() => user.EnsureViewActiveAsync(Organization, "other", View))).ErrorCode.ShouldBe(ErrorCodes.ViewDeleted);
         (await Should.ThrowAsync<TargetDeletedException>(() => user.EnsureViewActiveAsync(Organization, "gone", View))).ErrorCode.ShouldBe(ErrorCodes.ProjectDeleted);
-        await Should.ThrowAsync<SecurityTokenException>(() => TestRequests.Machine(services: deletions.Services()).EnsureViewActiveAsync(Organization, "gone", View));
+        await Should.ThrowAsync<SecurityTokenException>(() => Machine(deletions.Services()).EnsureViewActiveAsync(Organization, "gone", View));
 
         deletions.Reads.ShouldBe(
         [
@@ -282,7 +282,7 @@ public class DeletedTargetAccessCheckTests
         await Should.ThrowAsync<InvalidOperationException>(
             () => TestRequests.User(services: services).CheckAccessToProjectAsync(new RoleAccess(AccountRole.Owner), Organization, Project, AccountRole.Reader, MachineScope.AnnotationRead));
         await Should.ThrowAsync<InvalidOperationException>(
-            () => TestRequests.Machine(services: services).CheckAccessToProjectAsync(new RoleAccess(AccountRole.None), Organization, Project, AccountRole.Reader, MachineScope.AnnotationRead));
+            () => Machine(services).CheckAccessToProjectAsync(new RoleAccess(AccountRole.None), Organization, Project, AccountRole.Reader, MachineScope.AnnotationRead));
         await Should.ThrowAsync<InvalidOperationException>(
             () => TestRequests.User(services: services).EnsureViewActiveAsync(Organization, Project, View));
     }
@@ -307,5 +307,11 @@ public class DeletedTargetAccessCheckTests
 
         reader.ShouldBeOfType<CosmosDeletionStateReader>();
         provider.GetRequiredService<IDeletionStateReader>().ShouldBeSameAs(reader);
+    }
+
+    // A machine whose credentials were issued for the project (424-241).
+    private static TestHttpRequestData Machine(IServiceProvider services, string organization = Organization, string project = Project)
+    {
+        return TestRequests.Machine(services: services, organization: organization, project: project);
     }
 }

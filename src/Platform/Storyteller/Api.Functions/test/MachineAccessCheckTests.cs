@@ -3,6 +3,7 @@ using System.Reflection;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Api;
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.KeyValues.Protection;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -949,9 +950,11 @@ public class MachineAccessCheckTests
 
         public Task<KeyValuePolicy> GetCurrentAsync(string organization, string project, CancellationToken cancellationToken = default) => throw Refused();
 
+        public Task<KeyValueScope> GetScopeAsync(string organization, string project, CancellationToken cancellationToken = default) => throw Refused();
+
         public Task<KeyValuePolicy> SetAsync(string organization, string project, KeyValuePolicy policy, AccessCaller caller, CancellationToken cancellationToken = default) => throw Refused();
 
-        public Task<IReadOnlyList<(string Organization, string Project, KeyValuePolicy Policy)>> ListAsync(CancellationToken cancellationToken = default) => throw Refused();
+        public Task<IReadOnlyList<(string Organization, string Project, KeyValuePolicy Policy, KeyValueScope Scope)>> ListAsync(CancellationToken cancellationToken = default) => throw Refused();
 
         private static InvalidOperationException Refused() => new("No key/value policy is read here.");
     }

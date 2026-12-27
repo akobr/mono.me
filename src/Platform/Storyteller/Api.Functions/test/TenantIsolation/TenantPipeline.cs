@@ -108,7 +108,7 @@ internal static partial class TenantPipeline
             .Replace("{organization}", target.Organization, StringComparison.Ordinal)
             .Replace("{project}", target.Project, StringComparison.Ordinal)
             .Replace("{key}", target.Key, StringComparison.Ordinal)
-            .Replace("{view}", route.View ?? target.View, StringComparison.Ordinal)
+            .Replace("{view}", target.ViewOn(route), StringComparison.Ordinal)
             .Replace("{userB}", TenantWorld.UserB, StringComparison.Ordinal);
     }
 
@@ -124,7 +124,7 @@ internal static partial class TenantPipeline
             {
                 "organization" => target.Organization,
                 "project" => target.Project,
-                "view" => route.View ?? target.View,
+                "view" => target.ViewOn(route),
                 "key" when route.Address == TenantAddress.Key => target.Key,
                 "key" => TenantRoutes.AnnotationKey,
                 "id" when route.Function == nameof(V1.CertificatesHttp.PostRenewCertificate) => (caller is { } who ? TenantWorld.MachineIdOf(who) : null) ?? "0b7c5d0e-3a5f-4f52-9a3e-6d1e2f3a4b5c",
