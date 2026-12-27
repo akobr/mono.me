@@ -4,7 +4,7 @@ Linear: [424-390](https://linear.app/424fun/issue/424-390/delete-an-organization
 
 ## Overview
 
-Phase 7 (§21, §22) of [2026-12-06 Delete an Organization, a Project or a View with a Restore Window and a Background Purge](../2026-12-06%20Delete%20an%20Organization,%20a%20Project%20or%20a%20View%20with%20a%20Restore%20Window%20and%20a%20Background%20Purge.md): the documentation, the purge settings in the deployment templates and the CI workflow of the backend suites. Phase 6 (§20, the automation cases) shipped with Phases 4 and 5 (see their reviews). Commits `8a1b7d530` (deployment), `4d3609396` (CI) and `9563abfb3` (docs). The three Bicep entry points and their parameter files build with `az bicep build` and `build-params`; the workflow parses; the 87 relative links the docs added resolve.
+Phase 7 (§21, §22) of [2026-12-06 Delete an Organization, a Project or a View with a Restore Window and a Background Purge](../2026-12-06%20Delete%20an%20Organization,%20a%20Project%20or%20a%20View%20with%20a%20Restore%20Window%20and%20a%20Background%20Purge.md): the documentation, the purge settings in the deployment templates and the CI workflow of the backend suites. Phase 6 (§20, the automation cases) shipped with Phases 4 and 5 (see their reviews). Commits `ab68b3832` (deployment), `28d27f4da` (CI) and `3d03b4b39` (docs). The three Bicep entry points and their parameter files build with `az bicep build` and `build-params`; the workflow parses; the 87 relative links the docs added resolve.
 
 ## What Was Done
 

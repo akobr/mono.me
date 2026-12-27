@@ -64,7 +64,7 @@ The docs promise that the instance that served a change forgets its copy at once
 - **The organization filter of the purge's queries** (Grok 4). `/Organization` is the first level of the partition key: Cosmos DB refuses a document whose value differs from its key, `OrganizationKeys.Key` refuses an empty one, and `OrganizationQueryGuard` fails a query without the filter.
 - **The key names with an instance** (Grok 5). `KeyValueScope` has no default for the instance, so a caller that misses it does not compile, and an envelope is opened with the key id stored in it. The change of the SDK is in its README.
 - **The nits:**
-  - `DeletionHttp` takes the registered `IDeletionProtection` since `f321da725`.
+  - `DeletionHttp` takes the registered `IDeletionProtection` since `34015ff4e`.
   - `confirm` is the key in lower case, as the spec and the OpenAPI document say; `sform` and the admin UI send it so.
   - `CanRestore` promises the restore window only; that the API still accepts a restore until the purge claims the job is decision D17.
   - The delete of a machine takes no cancellation token, but each call of a provider ends after 100 seconds, the cursor is saved before each delete, and a run that resumes counts a machine once.
