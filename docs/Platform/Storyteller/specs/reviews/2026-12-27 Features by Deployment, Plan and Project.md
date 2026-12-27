@@ -106,7 +106,22 @@ Independent readers looked for defects in each part, and others tried to refute 
 - The reasons of disabled kinds and levels, a refusal in **New organization** and the end of the switch reach a screen reader.
 - The mock of the admin UI refuses an import and a changed policy in the order of the API.
 
+**Fixed after the review of the pull request (CodeRabbit)**
+
+- A new machine with a feature of the plan could be created before the last known plan was recorded, when another request read the plan again in between. The answer and whether it is recorded now come from the same read.
+- The end of a plan is an end like the one of a feature: the plan is read again when it is reached, and the free plan that follows is recorded before a new machine.
+- A policy that keeps a kind without asking the plan, because the project has it already, is stored only while the project still has it. Before, a save could bring back a kind that was turned off meanwhile and isn't in the plan.
+- A save keeps a kind that was turned off when the client read the policy, also when the deployment offers it again since. The client sends it back in `TurnedOffCredentialKinds`.
+- A secret level that is turned on or off during a resolve leaves no manifest, so no `304` can answer for the wrong state.
+- The admin UI counts such a kind when it warns that the secrets of the project lose their last kind of machine.
+- The mock of the admin UI lets no plan decide before the plans are introduced, and keeps the ends of a last known plan.
+- The dialog **New machine** of the automated tests skips a test whose preselected kind can't be used, and fails or skips at once when the API refuses the machine.
+- The test of the data set `plans` makes the operator's change that its name promises, and the tests of the days in the admin UI pass in every time zone.
+- The documents say when a call of an existing machine asks the plan (last), what a rollback without the operator can miss, and that a last known plan keeps its ends.
+
 **Not changed, on purpose**
+
+- Protecting several secrets at once is refused as a whole when the level isn't in the plan, also when some of them have it already. The policy of the project decides in the same way.
 
 - Several requests that need the plan of one organization at the same moment each read it. The reads are two point reads, and the result is the same.
 - A policy has one place for an open re-wrap, and a rotation by hand overwrites it. This is older than this change. While a level is off, its open re-wrap also holds back the one of another level.
