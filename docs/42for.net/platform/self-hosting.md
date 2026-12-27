@@ -24,7 +24,7 @@ Just curious? [Try it on your computer first](#try-it-on-your-computer-first).
 | **Where the data is** | Azure in Sweden | The Azure region you choose |
 | **Who can reach the data** | You, and we as the operator | You, not we |
 | **Sign-in** | WorkOS AuthKit (USA) | WorkOS AuthKit, Microsoft Entra ID or Keycloak |
-| **Machines** | API keys and federated tokens | The same. After some setup also certificates (mTLS) and, with WorkOS AuthKit, client credentials |
+| **Machines** | API keys, federated tokens and certificates (mTLS) | The same, certificates after some setup. With WorkOS AuthKit also client credentials |
 | **AI assistants** | We decide which apps may write | You decide |
 | **Updates, backups, monitoring** | We do them | You do them |
 | **Agreements** | Our [license and data processing agreements](https://42for.software/legal/) | None with us, only the MIT License |

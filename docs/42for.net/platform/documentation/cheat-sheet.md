@@ -22,7 +22,7 @@ The configuration provider, Hosting, the C# SDK, `sform`, the GitHub Action and 
 | Kind | Variables |
 | --- | --- |
 | API key | `STORYTELLER_API_KEY` |
-| Certificate (mTLS), not on the hosted platform yet | `STORYTELLER_CLIENT_CERTIFICATE` (a `.pfx`) and `STORYTELLER_CLIENT_CERTIFICATE_PASSWORD`; alone or with an API key |
+| Certificate (mTLS) | `STORYTELLER_CLIENT_CERTIFICATE` (a `.pfx`) and `STORYTELLER_CLIENT_CERTIFICATE_PASSWORD`; alone or with an API key |
 | Client credentials | `STORYTELLER_CLIENT_ID`, `STORYTELLER_CLIENT_SECRET`, usually `STORYTELLER_TOKEN_URL` and `STORYTELLER_TOKEN_SCOPE` |
 | Federation | `STORYTELLER_CLIENT_ID` and `STORYTELLER_TOKEN_FILE`, or just `STORYTELLER_CLIENT_ID` in a GitHub Actions job with `id-token: write` |
 | A bearer token in a file | `STORYTELLER_TOKEN_FILE` alone |
@@ -89,7 +89,7 @@ Machines have no role; their scopes decide. [Authentication of machines](../auth
 | `403` with `AnnotationRestricted` | The machine is restricted to another annotation | Restrict it to the key you read, or to an ancestor of it |
 | `404` | The key doesn't exist, or it's in another project or view | Check `STORYTELLER_KEY`, organization, project and view included |
 | `X-2S-Secrets-Withheld: federation-required` | The machine may read secrets, but the project gives them only to federated machines | Use a federated machine, or ask an Administrator to change **Only these machines get secrets** |
-| `X-2S-Secrets-Withheld: mtls-required` | The same, but the project gives them only to machines with a certificate, or to these and federated ones | Use a federated machine if the project also ticks **Federated machines**. The hosted platform has no certificates yet, so otherwise ask an Administrator to change the setting: `sform story kv policy set --secrets-for federated` limits the secrets to federated machines (the project has to [enable that kind](/cli/github-action#set-up-a-federated-machine) first), and `--secrets-for any` gives them to every machine with a Secrets scope |
+| `X-2S-Secrets-Withheld: mtls-required` | The same, but the project gives them only to machines with a certificate, or to these and federated ones | Use a machine with a certificate, or a federated one if the project also ticks **Federated machines**. Otherwise ask an Administrator to change the setting: `sform story kv policy set --secrets-for federated` limits the secrets to federated machines (the project has to [enable that kind](/cli/github-action#set-up-a-federated-machine) first), and `--secrets-for any` gives them to every machine with a Secrets scope |
 | Values that still start with `@` | The caller may not read secrets, so secret bindings stay unresolved | Create a machine with `-r --scope secrets-read`, or store a reference that [your app resolves](key-vault) instead |
 | `Status.IsDegraded` and `Origin` is `Cache` | It started from the last-known-good copy while the platform was away | Nothing: it catches up on its own |
 | `OptionsValidationException` for a customer in a worker | That customer has no subscription right now | Catch it per customer; the `Removed` event follows |

@@ -80,7 +80,7 @@ steps:
   - run: docker compose --env-file "$RUNNER_TEMP/billing.env" up --detach
 ```
 
-A **certificate machine** works only where your deployment offers that kind; the hosted platform does not yet. See [Set up a certificate machine](#set-up-a-certificate-machine). The job writes its `.pfx` file from a secret under `$RUNNER_TEMP`:
+A **certificate machine** works only where your deployment offers that kind. See [Set up a certificate machine](#set-up-a-certificate-machine). The job writes its `.pfx` file from a secret under `$RUNNER_TEMP`:
 
 ``` yaml
 - run: printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/storyteller.pfx"
@@ -127,7 +127,7 @@ When the project leaves the machine out, the API withholds the secrets, and the 
 | Reason | What it means | What helps |
 |---|---|---|
 | `federation-required` | The project gives its secrets only to federated machines | Use a federated machine |
-| `mtls-required` | The project gives its secrets only to machines with a certificate, or to these and to federated machines. Older projects may still have this limit | Use a machine the setting names. When your deployment offers no certificates, as the hosted platform, an Administrator changes the setting |
+| `mtls-required` | The project gives its secrets only to machines with a certificate, or to these and to federated machines. Older projects may still have this limit | Use a machine the setting names. When your deployment offers no certificates, an Administrator changes the setting |
 
 A withheld secret inside a longer expression, such as `@[Password=@db.password]`, fails the read itself (`422`). The action stops with exit code `2` then too, but the message names the path of that value and not the reason.
 
@@ -168,7 +168,7 @@ Whoever has the key can use it until the machine is reset or deleted. `-a` keeps
 
 ### Set up a certificate machine
 
-This works only where your deployment offers certificates; the hosted platform refuses the kind for now. `sform account machine create` without `-k` creates the default kind of the project, which is an API key unless an Administrator changed it. So a certificate machine takes `-k certificate`, and the project enables the kind first. Once:
+This works only where your deployment offers certificates. `sform account machine create` without `-k` creates the default kind of the project, which is an API key unless an Administrator changed it. So a certificate machine takes `-k certificate`, and the project enables the kind first. Once:
 
 1. An Administrator enables `Certificate` for the project. `sform account machine machine-auth` prints the policy. With `-k` it sets the whole policy, so name the kinds it printed, the default kind first, add `-k certificate`, and add `-l` when the project has a certificate lifetime of its own.
 2. A user with the `ContributorWithSecrets` role creates the machine with `Secrets.Read` and writes its certificate to a file. `machine create` prints the password of the certificate once. Where the platform turns on its recent sign-in (by default under AuthKit), creating the machine needs one of that user (the last 10 minutes by default): an older session ends with exit code `44` and `StepUpRequired`, and [Sign in](/cli/sform#sign-in) says how to sign in again.

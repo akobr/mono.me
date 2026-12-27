@@ -10,14 +10,14 @@ Machines belong to a **project**. A machine has no role; it has a list of single
 | --- | --- | --- | --- | --- |
 | **Federated** | Nothing of ours. The system it runs on vouches for it | Each 2S token 15 minutes | Yes, once an Administrator enables it | Yes |
 | **API key** | A long random key | Until you replace or delete it | Yes, the default | Yes |
-| **Certificate** (mTLS) | A certificate with its private key | 365 days, or 1 to 3650 if you choose | Not yet | Yes, after some setup |
-| **Certificate and API key** | Both, and both are checked | As above | Not yet | Yes, after some setup |
+| **Certificate** (mTLS) | A certificate with its private key | 365 days, or 1 to 3650 if you choose | Yes, once an Administrator enables it | Yes, after some setup |
+| **Certificate and API key** | Both, and both are checked | As above | Yes, once an Administrator enables it | Yes, after some setup |
 | **Client credentials** | An id and a secret of your identity provider | The provider decides | No | With WorkOS AuthKit |
 
 **Our advice:** use a **federated** machine wherever your code runs on a system that can vouch for it: GitHub Actions, Kubernetes, Azure, AWS, Google Cloud, Vercel, or another one that issues OpenID Connect tokens. There is no key to store, to leak or to replace. Take an **API key** where that isn't possible, or to try things out.
 
 ::: info What you read when you sign up
-"No stored passwords, no long-lived keys waiting to leak. A machine proves who it is with its own mTLS certificate or a federated token from the system it runs on, and gets exactly the access its scopes allow." On the hosted platform that is true once you use federated machines. Certificates don't work there yet, and a new project starts with API keys, which are long-lived. So please enable **Federated** first and turn API keys off when you don't need them.
+"No stored passwords, no long-lived keys waiting to leak. A machine proves who it is with its own mTLS certificate or a federated token from the system it runs on, and gets exactly the access its scopes allow." On the hosted platform that is true once you use federated machines or certificates. A new project starts with API keys, which are long-lived. So please enable **Federated** first and turn API keys off when you don't need them.
 :::
 
 ### The rules of your project
@@ -185,9 +185,7 @@ Put it into the secret store of your system, and give it to your service as `STO
 
 ## Certificates (mTLS)
 
-::: warning Not on the hosted platform yet
-The hosted platform doesn't accept certificates today, and its projects can't enable them. This section is for [your own deployment](self-hosting), where they have to be switched on first.
-:::
+A new project doesn't accept certificates until an Administrator [enables them](#the-rules-of-your-project). In [your own deployment](self-hosting), they have to be switched on for the whole deployment first.
 
 With **mTLS** both sides of a connection show a certificate: the server to the client, as on every website, and the client to the server. The machine proves that it holds the private key without ever sending it, so nobody can copy it from a request or a log. That is stronger than any key or token that travels with each request.
 
@@ -205,8 +203,8 @@ But whoever copies an API key can act as the machine until somebody replaces the
 | --- | --- | --- |
 | Nothing | Every machine with the scope | Yes, the default |
 | **Federated machines** | Only machines that sign in with a token of the system they run on | Yes, once your project [accepts them](#the-rules-of-your-project) |
-| **Machines with a certificate** | Only machines that show their certificate, with or without an API key | Not yet |
-| Both | These two kinds, and no others | Not yet |
+| **Machines with a certificate** | Only machines that show their certificate, with or without an API key | Yes, once your project accepts them |
+| Both | These two kinds, and no others | Yes, once your project accepts them |
 
 **We recommend Federated machines**, once everything that reads your secrets is one: a copied API key then reads no secret. Open the project's **Settings**, go to **Secrets**, tick the box under **Only these machines get secrets**, choose **Save secrets policy**, and confirm when it asks. Or run:
 
@@ -278,7 +276,7 @@ Lost a key, or not sure where it went? **Delete the machine.** That is the faste
 | Turn a kind off in the project's policy | Within a minute, for all machines of that kind |
 | Change a rule of a federated machine | For new tokens at once. A token it already has works to its end, up to 15 minutes |
 | Change or remove a trusted issuer | For new tokens within a minute: a removed issuer gives none, a changed one follows its new rules. A token that a machine already has works to its end, up to 15 minutes. To stop the machine now, delete it |
-| Revoke a shared certificate (only in your own deployment) | Within 5 minutes |
+| Revoke a shared certificate | Within 5 minutes |
 
 Creating, resetting and deleting a machine, and every change of its rules, of a trusted issuer or of the policies, is recorded in the [access audit log](security#audit-logs) with the person who did it.
 

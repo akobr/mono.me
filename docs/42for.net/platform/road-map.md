@@ -27,7 +27,7 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 **Access**
 
 - Organizations, projects, roles from Reader to Owner, and invitations.
-- Machines with API keys, client credentials, certificates (mTLS) and federated tokens from GitHub Actions, Kubernetes, Vercel, Azure, AWS and Google Cloud; each with its own scopes. On the hosted platform, machines use API keys and federated tokens so far.
+- Machines with API keys, client credentials, certificates (mTLS) and federated tokens from GitHub Actions, Kubernetes, Vercel, Azure, AWS and Google Cloud; each with its own scopes. The hosted platform has all of them except client credentials.
 - A recent sign-in for secrets and access changes, and an append-only audit log of every change of access.
 - Sign-in through WorkOS AuthKit, as on the hosted platform. A deployment of your own may use Microsoft Entra ID or Keycloak instead, one provider per deployment: the API and the MCP server accept all three, `sform` signs in with AuthKit or Entra ID, and the admin UI with AuthKit.
 
