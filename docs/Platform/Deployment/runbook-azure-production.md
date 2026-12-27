@@ -609,11 +609,11 @@ A rollback changes the code only. Before you go back past a change, check what i
     SELECT c.Key, c.PersonalAccountId FROM c WHERE c.PartitionKey = 'access' AND c.Type = 'Personal'
     ```
 
-    After an automatic rollback, run it at once. It misses the organizations that the older build has written since. The records of the access audit in the same container still name these, whatever build runs, until they expire (`AccessAudit:RetentionDays`, two years by default; for older ones only a note or a restored backup from before the rollback helps). The last record of an organization counts:
+    After an automatic rollback, run it at once. It misses the organizations that the older build has written since. The records of the access audit in the same container still name these, whatever build runs, until they expire (`AccessAudit:RetentionDays`, two years by default; for older ones only a note or a restored backup from before the rollback helps). The last record of an organization counts, and its `Target` is the account:
 
     ```sql
-    SELECT c.Organization, c.Action, c.Detail, c.NewValue FROM c WHERE c.PartitionKey = 'access'
-    AND NOT IS_DEFINED(c.Project) AND (c.Detail = 'Type: Personal' OR c.Action = 'OrganizationTypeChanged') ORDER BY c.id
+    SELECT c.Organization, c.Action, c.Detail, c.NewValue, c.Target FROM c WHERE c.PartitionKey = 'access'
+    AND NOT IS_DEFINED(c.Project) AND c.Action IN ('AccessPointCreated', 'OrganizationTypeChanged') ORDER BY c.id
     ```
   - **Were the plans on?** Set `plansEnabled = false` before the next upgrade and run `main.bicep` (in a hurry the app setting `Plans__Enabled` = `false`); the older build ignores it. Otherwise the upgraded build takes an organization that lost its type for a commercial one without a plan: it refuses new federated machines at once (`409`), and the existing ones get `403` once 60 days (`plansGraceDays`) have passed since `plansIntroducedAt` and since the last change of the definitions or of the organization's plan. When those days are over already, that is from the first request on. Upgrade, put the types back, then turn the plans on again with a new day, as after every pause ([turning the plans on](#turning-the-plans-on)).
   - **After the next upgrade**, run `2sInitDb organization type <organization> Personal --account '<user_01…>'` for each of them, also for those that still say `Personal` ([the type of an organization](#the-type-of-an-organization)). It puts the type back, and names the organization on its account again when only the account lost it. The [access audit](../Storyteller/access-audit.md) also says which were personal: the record of the creation names the type, and `OrganizationTypeChanged` each change. The last known plan comes back by itself. A plan that was assigned to an earlier organization of the same name counts again, because the creation time is gone: look at `usg.<organization>.storyteller` if you ever deleted one.
