@@ -461,13 +461,13 @@ public class AnnotationToolsTests
     }
 
     [Theory]
-    [InlineData("rst", null, "crm", null, null, "nameQuery=^(?i)crm$")]
-    [InlineData("sbt", "northwind", null, null, null, "nameQuery=^(?i)northwind$")]
+    [InlineData("rst", null, "crm", null, null, @"nameQuery=^(?i)crm\z")]
+    [InlineData("sbt", "northwind", null, null, null, @"nameQuery=^(?i)northwind\z")]
     [InlineData("unt", null, "^crm", null, null, "responsibilityNameQuery=^crm")]
-    [InlineData("usg", "northwind", "crm", null, null, "responsibilityNameQuery=^(?i)crm$ subjectNameQuery=^(?i)northwind$")]
-    [InlineData("CNT", "northwind", null, " ^prod ", null, "subjectNameQuery=^(?i)northwind$ nameQuery=^prod")]
-    [InlineData("exe", "northwind", "crm", "prod", null, "responsibilityNameQuery=^(?i)crm$ subjectNameQuery=^(?i)northwind$ contextNameQuery=^(?i)prod$")]
-    [InlineData("uxe", "northwind", "crm", "prod", "billing", "responsibilityNameQuery=^(?i)crm$ unitNameQuery=^(?i)billing$ subjectNameQuery=^(?i)northwind$ contextNameQuery=^(?i)prod$")]
+    [InlineData("usg", "northwind", "crm", null, null, @"responsibilityNameQuery=^(?i)crm\z subjectNameQuery=^(?i)northwind\z")]
+    [InlineData("CNT", "northwind", null, " ^prod ", null, @"subjectNameQuery=^(?i)northwind\z nameQuery=^prod")]
+    [InlineData("exe", "northwind", "crm", "prod", null, @"responsibilityNameQuery=^(?i)crm\z subjectNameQuery=^(?i)northwind\z contextNameQuery=^(?i)prod\z")]
+    [InlineData("uxe", "northwind", "crm", "prod", "billing", @"responsibilityNameQuery=^(?i)crm\z unitNameQuery=^(?i)billing\z subjectNameQuery=^(?i)northwind\z contextNameQuery=^(?i)prod\z")]
     [InlineData("uxe", null, null, null, "^bill", "responsibilityNameQuery= unitNameQuery=^bill subjectNameQuery= contextNameQuery=")]
     [InlineData("exe", " ", null, "", null, "responsibilityNameQuery= subjectNameQuery= contextNameQuery=")]
     public async Task FindAnnotations_SendsTheFiltersAsTheApisNameQueries(string type, string? subject, string? responsibility, string? context, string? unit, string queries)
@@ -483,9 +483,9 @@ public class AnnotationToolsTests
     }
 
     [Theory]
-    [InlineData(" northwind ", "^(?i)northwind$")]
-    [InlineData("a.b+c", @"^(?i)a\.b\+c$")]
-    [InlineData("north wind", @"^(?i)north\ wind$")]
+    [InlineData(" northwind ", @"^(?i)northwind\z")]
+    [InlineData("a.b+c", @"^(?i)a\.b\+c\z")]
+    [InlineData("north wind", @"^(?i)north\ wind\z")]
     [InlineData(" ^prod ", "^prod")]
     [InlineData("prod$", "prod$")]
     [InlineData("(?i)^prod$", "(?i)^prod$")]
@@ -503,6 +503,7 @@ public class AnnotationToolsTests
     [InlineData("northwind", "NorthWind", true)]
     [InlineData("northwind", "northwind2", false)]
     [InlineData("northwind", "old-northwind", false)]
+    [InlineData("northwind", "northwind\n", false)]
     [InlineData("a.b+c", "A.B+C", true)]
     [InlineData("a.b+c", "aXbbc", false)]
     public async Task FindAnnotations_ExactName_MatchesOnTheApisEngine_TheNameInAnyCase_AndNothingElse(string filter, string name, bool matches)
@@ -517,21 +518,21 @@ public class AnnotationToolsTests
     }
 
     [Theory]
-    [InlineData("a", 250)]
-    [InlineData(".", 125)]
-    public async Task FindAnnotations_ExactNameWhosePatternTheApiTakes_IsSent(string character, int count)
+    [InlineData("a", 249, 256)]
+    [InlineData(".", 124, 255)]
+    public async Task FindAnnotations_ExactNameWhosePatternTheApiTakes_IsSent(string character, int count, int length)
     {
         var calls = TypedLists((_, _) => ApiPage(null));
 
         await Tools.FindAnnotations(Organization, Project, "sbt", subject: string.Concat(Enumerable.Repeat(character, count)));
 
-        // the API's longest pattern, 256 characters
-        calls.ShouldHaveSingleItem().Queries.Length.ShouldBe("nameQuery=".Length + 256);
+        // the API's longest pattern has 256 characters
+        calls.ShouldHaveSingleItem().Queries.Length.ShouldBe("nameQuery=".Length + length);
     }
 
     [Theory]
-    [InlineData("a", 251)]
-    [InlineData(".", 126)]
+    [InlineData("a", 250)]
+    [InlineData(".", 125)]
     public async Task FindAnnotations_ExactNameWhosePatternIsLongerThanTheApiTakes_IsRefused_WithoutACall(string character, int count)
     {
         var calls = TypedLists((_, _) => ApiPage(null));
