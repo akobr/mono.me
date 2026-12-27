@@ -108,7 +108,7 @@ Orleans-based actor (grain) framework with Azure Storage backing.
 - `Events.Volume.*/` — volume events (Azure Blob Storage): `AddVolumeEvents()` polls each volume with one grain in the cluster and starts the crumbs of new blobs, for a synchronised crumb also of changed ones, by the time span of a sweep instead of a record per blob; integration tests on Azurite in `Events.Volume.AzureStorageBlobs.Orleans/testint`
 - `Events.Message.*/` — message events (Azure Storage Queues): `AddMessageEvents()` polls the queues on each silo, retries only the crumbs that failed and has a poison queue; integration tests on Azurite in `Events.Message.AzureStorageQueue.Orleans/testint`
 - `Events.Time.*/` — time events: `AddTimeEvents()` starts crumbs on a CRON schedule, with one scheduler in the cluster on an Orleans reminder
-- `Journal.AzureStorageTables/` — event journaling
+- `Journal.AzureStorageTables/` — the journal of the crumb executions, in Azure Table Storage
 - `Playground/` — local Aspire-hosted demo
 
 ### c0ded0c (`src/c0ded0c/`)

@@ -1,6 +1,6 @@
 # Crumble: current state and next steps
 
-State as of 2026-12-26. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
+State as of 2026-12-27. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
 
 ## Summary
 

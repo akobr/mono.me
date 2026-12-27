@@ -57,8 +57,8 @@ public class ScheduleTests
     }
 
     /// <summary>
-    /// The scheduler waits for an event that is registered by hand. A silo that waited for the scheduler would not start:
-    /// its call fails after 30 seconds, which is longer than this test waits.
+    /// The scheduler waits for the delegate of an event that is registered by hand. A silo that waited for the scheduler
+    /// would not start: its call fails after 30 seconds, which is longer than this test waits.
     /// </summary>
     [Fact]
     public async Task A_silo_joins_while_a_tick_is_in_progress()

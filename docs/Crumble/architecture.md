@@ -1,6 +1,6 @@
 # Crumble: architecture overview
 
-This document describes how Crumble is built today: the code in `src/Crumble/` as of 2026-12-26. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
+This document describes how Crumble is built today: the code in `src/Crumble/` as of 2026-12-27. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
 
 ## In one paragraph
 
@@ -488,7 +488,7 @@ A silo does not start with a setting that cannot work. So a crumb starts at the 
 
 What to know before you use it:
 
-- **Nothing waits for the crumbs or tries them again**, as with time events. The starts wait in the memory of the silo that has the grain until each crumb has its turn, so more silos do not make them faster: 10,000 blobs whose crumb needs 100 ms take 45 seconds on 24 processors. A crash loses the ones that still wait, and so does the stop of the last silo. To lose as little as possible, let the crumb only send a message to a queue. Such crumbs hardly wait, and the [message event](#messages) spreads the work over all silos and tries it again. The crumb that gets the message [names the volume](#volume-clients) of the path. A start that is lost before it has sent its message is still lost. When that must never happen, the application that stores the blob has to send the message itself, and to send it later when it stopped between the two.
+- **Nothing waits for the crumbs or tries them again**, as with time events. The starts wait in the memory of the silo that has the grain until each crumb has its turn, so more silos do not make them faster: 10,000 blobs whose crumb needs 100 ms take 45 seconds on 24 processors. A crash loses the ones that still wait, and so does the stop of the last silo. To lose as little as possible, let the crumb only send a message to a queue. Such crumbs hardly wait, and the [polling of the queue](#messages) spreads the work over all silos and tries it again. The crumb that gets the message [names the volume](#volume-clients) of the path. A start that is lost before it has sent its message is still lost. When that must never happen, the application that stores the blob has to send the message itself, and to send it later when it stopped between the two.
 - **A blob that is created empty and filled later** can start a default crumb while it is still empty. This is so for append blobs, asynchronous copies, `OpenWriteAsync` of the SDK, and uploads over SFTP or the Data Lake API. A crumb with `IsSingleAndSynchronized` can start for the empty blob too, but it starts again after the last change. So it must cope with an unfinished blob.
 - **A blob that keeps changing** starts a synchronised crumb only at a sweep that finds it unchanged for the settling time. A crumb that changes its own blob starts itself again.
 - **In an account with blob versioning** an overwritten blob has a new time of creation, so it starts every crumb again.
@@ -575,7 +575,7 @@ All paths of this client are below its `RootPath`, and the ones that `GetItems` 
 
 What to know before you use it:
 
-- **A crumb with a file of its own names the volume of it**, also when that is `default`. With a plain client the same crumb writes into the volume `scans` when an event of `scans` has started its chain, and into `default` when a timer has.
+- **A crumb with a file of its own names the volume of it**, also when that is `default`. With a plain client the same crumb writes into the volume `scans` when a volume event of `scans` has started its chain, and into `default` when a time event has.
 - **A path in a message has lost its volume.** A crumb with a message event works in `default`, or in the volume of its context. So a volume context goes with the advice to do the work of a [volume event](#volumes) in such a crumb:
 
   ```csharp
