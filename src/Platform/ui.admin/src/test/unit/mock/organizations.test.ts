@@ -281,6 +281,39 @@ describe('the features of an organization', () => {
     expect((await getOrganizationFeatures('acme')).Plan!.Name).toBe('CommercialFree')
   })
 
+  it('are decided by no plan before the plans are introduced', async () => {
+    setPlan({ Plan: 'CommercialFree', IntroducedAt: inDays(1) })
+    const answer = await getOrganizationFeatures('acme')
+    expect(answer.Plan).toEqual({ State: 'None' })
+    expect(states(answer.Features).Certificates!.State).toBe('Available')
+  })
+
+  it('keep the ends of the last known plan, which never becomes the free one', async () => {
+    makePersonal()
+    setPlan({
+      Plan: 'PersonalPlus',
+      ExpiresAt: inDays(-5),
+      AddOns: { Byok: { ExpiresAt: inDays(5) } },
+      State: 'LastKnown',
+      IntroducedAt: inDays(-90),
+    })
+    const ended = await getOrganizationFeatures('acme')
+    expect(ended.Plan).toEqual({ State: 'LastKnown', Name: 'PersonalPlus', Title: 'Plus' })
+    // the free plan of the type includes them
+    const { FederatedMachines, Byok } = states(ended.Features)
+    expect(FederatedMachines).toMatchObject({ State: 'NotInPlan', IsAddOn: false })
+    expect(Math.round((Date.parse(FederatedMachines!.WorksUntil!) - Date.now()) / day)).toBe(55)
+    // it was in the plan and added, so it ends with the later of the two
+    expect(Byok).toMatchObject({ State: 'Available', ExpiresAt: loadDb().plans!.acme!.AddOns!.Byok!.ExpiresAt })
+
+    // the type changed while no plan could be read
+    change((db) => (db.accessPoints.acme!.Type = 'Commercial'))
+    setPlan({ Plan: 'PersonalPlus', State: 'LastKnown' })
+    const switched = await getOrganizationFeatures('acme')
+    expect(switched.Plan!.Name).toBe('PersonalPlus')
+    expect(states(switched.Features).Certificates!.State).toBe('Available')
+  })
+
   it('say what a plan that can not be read leaves unknown', async () => {
     setPlan({ Plan: 'CommercialBusiness', ExpiresAt: inDays(100), State: 'LastKnown' })
     const lastKnown = await getOrganizationFeatures('acme')

@@ -2,6 +2,7 @@ import { ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
   getKeyValuePolicy,
+  getMachineAuthentication,
   hasErrorCode,
   setKeyValuePolicy,
   setMachineAuthentication,
@@ -106,6 +107,21 @@ export function useMachineAuthenticationSave() {
     }
   }
 
+  /**
+   * The turned-off kinds that the deployment offers again since the page read them: they are saved too, so their
+   * machines work after the save. When the policy can't be read, they count as still turned off.
+   */
+  async function offeredAgain(projectKey: string, turnedOff: readonly MachineCredentialKind[]) {
+    if (turnedOff.length === 0) {
+      return []
+    }
+    const still = await getMachineAuthentication(projectKey).then(
+      (policy) => policy.TurnedOffCredentialKinds ?? [],
+      () => turnedOff,
+    )
+    return turnedOff.filter((kind) => !still.includes(kind))
+  }
+
   async function run(
     org: string,
     project: string,
@@ -114,7 +130,11 @@ export function useMachineAuthenticationSave() {
     turnedOff: readonly MachineCredentialKind[],
     opener: Element | null,
   ): Promise<boolean> {
-    const after = policy.EnabledCredentialKinds ?? []
+    const asked = policy.EnabledCredentialKinds ?? []
+    const askedAnd = (kinds: readonly MachineCredentialKind[]) =>
+      credentialKinds.filter((kind) => asked.includes(kind) || kinds.includes(kind))
+    /** The kinds whose machines work after the save. */
+    let after = asked
     let ticked: SecretDeliveryKind[] = []
     let change: LostDelivery | undefined
     let answer: 'untick' | 'keep' = 'keep'
@@ -129,6 +149,7 @@ export function useMachineAuthenticationSave() {
     // this save turns off, and ticked its box, since the page read both.
     if (boxesWithoutKind(secretDeliveryKinds, after).length > 0) {
       try {
+        after = askedAnd(await offeredAgain(`${org}.${project}`, turnedOff))
         const current = await getKeyValuePolicy(org, project)
         ticked = deliveryKindsOf(current)
         change = lostDelivery(ticked, before, after, current)
@@ -157,7 +178,7 @@ export function useMachineAuthenticationSave() {
     try {
       await setMachineAuthentication(`${org}.${project}`, {
         ...policy,
-        EnabledCredentialKinds: credentialKinds.filter((kind) => after.includes(kind) || turnedOff.includes(kind)),
+        EnabledCredentialKinds: askedAnd(turnedOff),
       })
     } catch (error) {
       const unanswered = isUnanswered(error)
@@ -202,9 +223,9 @@ export function useMachineAuthenticationSave() {
 
   /**
    * `before` are the enabled kinds as the page knows them until this save. `turnedOff` are the kinds of the project that
-   * the deployment turned off (424-458): they are saved again, so none is lost when it is offered again meanwhile, but
-   * no machine uses them now. False when the API gave no answer: the kinds may be saved or not, so the form has to show
-   * the stored ones, which were read again.
+   * the deployment turned off (424-458): they are saved again, so none is lost when it is offered again meanwhile, and
+   * until then no machine uses them. False when the API gave no answer: the kinds may be saved or not, so the form has
+   * to show the stored ones, which were read again.
    */
   async function save(
     policy: MachineAuthenticationPolicy,

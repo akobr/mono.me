@@ -84,11 +84,17 @@ export interface MockPlan {
   Plan?: PlanName
   ExpiresAt?: string
   AddOns?: Partial<Record<PlannedFeature, { ExpiresAt?: string }>>
-  /** When the plans were introduced: the machines of a feature that it never had work for 60 days from then. */
+  /**
+   * When the plans were introduced: no plan decides before, and the machines of a feature that the organization never
+   * had work for 60 days from then.
+   */
   IntroducedAt: string
   /** When a feature ended that the organization had before. */
   EndedAt?: Partial<Record<PlannedFeature, string>>
-  /** The plan can't be read: the last known one decides, or nothing is known about the organization. */
+  /**
+   * The plan can't be read: this one is the last known plan, which decides with the ends it had and never becomes the
+   * free one, or nothing is known about the organization.
+   */
   State?: 'LastKnown' | 'Unknown'
 }
 
@@ -115,7 +121,7 @@ const organizationOf = (accessPointKey: string) => accessPointKey.split('.')[0]!
 /** The plan of an organization now; undefined for one without: no plan decides, and it has every feature. */
 function evaluatePlan(db: MockDb, organization: string): EvaluatedPlan | undefined {
   const plan = db.plans?.[organization]
-  if (!plan) {
+  if (!plan || !hasPassed(plan.IntroducedAt)) {
     return undefined
   }
   const type = organizationTypeOf(db, organization)
@@ -127,12 +133,12 @@ function evaluatePlan(db: MockDb, organization: string): EvaluatedPlan | undefin
     }
   }
 
+  const isLastKnown = plan.State === 'LastKnown'
   const named: PlanDefinition | undefined = plan.Plan && planDefinitions[plan.Plan]
-  const assigned = named?.OrganizationType === type ? named : undefined
-  const isAssigned = assigned !== undefined && !hasPassed(plan.ExpiresAt)
+  const assigned = isLastKnown || named?.OrganizationType === type ? named : undefined
+  const isAssigned = assigned !== undefined && (isLastKnown || !hasPassed(plan.ExpiresAt))
   const current = isAssigned ? assigned : free
   const planEnd = isAssigned ? plan.ExpiresAt : undefined
-  const isLastKnown = plan.State === 'LastKnown'
 
   return {
     state: {
@@ -142,7 +148,7 @@ function evaluatePlan(db: MockDb, organization: string): EvaluatedPlan | undefin
       ExpiresAt: isLastKnown ? undefined : planEnd,
     },
     features: byFeature((name) => {
-      const inPlan = current.Included.includes(name)
+      const inPlan = current.Included.includes(name) && !hasPassed(planEnd)
       const added = plan.AddOns?.[name]
       const isAdded = added !== undefined && !hasPassed(added.ExpiresAt)
       if (inPlan || isAdded) {
