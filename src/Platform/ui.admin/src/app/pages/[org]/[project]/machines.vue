@@ -42,6 +42,8 @@ import type { OneTimeSecret } from '@/components/access/OneTimeSecretDialog.vue'
 // role is read only while the context has the project: the context guard clears it before the next page loads, and
 // the page must not flash No access on the way out. New machine credentials need a recent sign-in (424-264): New machine
 // asks the person to confirm it is them first when the sign-in is about to be too old, before the dialog is filled in.
+// Machines of a kind that the plan of the organization doesn't include any more work for a while: a notice above the list
+// says until when (424-458).
 const context = useContextStore()
 const session = useSessionStore()
 const queryClient = useQueryClient()
@@ -157,6 +159,7 @@ useHashScroll(
       <div class="space-y-6">
         <section class="space-y-2">
           <h2 class="text-xs font-semibold text-muted uppercase">Machine access</h2>
+          <MachinePlanNotice :machines="machines.data.value ?? []" />
           <ErrorState v-if="context.projectKey && !canManage" :error="noAccess" @retry="session.loadAccount(true)" />
           <LoadingState v-else-if="machines.isPending.value" />
           <ErrorState v-else-if="machines.isError.value" :error="machines.error.value" @retry="machines.refetch()" />

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
 import {
   createMachineAccess,
   type MachineAccess,
@@ -8,7 +9,9 @@ import {
   type MachineScope,
 } from '@42for.net/2splatform.sdk'
 import { useGetFederatedIssuers } from '@42for.net/2splatform.sdk/vue-query'
+import { useOrganizationFeatures } from '@/composables/useOrganizationFeatures'
 import { useDirtySource } from '@/composables/useUnsavedChanges'
+import { invalidateMachineAuthentication } from '@/queries/invalidation'
 import { useCatalogStore } from '@/stores/catalog'
 import { useContextStore } from '@/stores/context'
 import { errorMessage } from '@/utils/errors'
@@ -32,6 +35,7 @@ import {
   withImpliedReads,
   type ScopePreset,
 } from '@/utils/machines'
+import { featureReason, isFeatureRefusal, isRestricted } from '@/utils/organization-features'
 
 /**
  * New machine access (spec section 13): its scopes, an optional annotation restriction, the credential kind (one of
@@ -47,7 +51,8 @@ import {
  * from Runtime reader. A write scope comes with its read scope, as the API stores it. As in the API, management scopes
  * are disabled below Administrator and secrets scopes below ContributorWithSecrets, and so are the presets with one.
  * A machine with a Secrets scope of a kind the project gives no secrets to gets a hint (424-480), and a project without
- * an enabled kind gets no machine: the dialog says so instead of sending a kind nobody enabled.
+ * an enabled kind gets no machine: the dialog says so instead of sending a kind nobody enabled. An enabled kind that the
+ * deployment doesn't offer or the plan of the organization doesn't include can't be picked and says why (424-458).
  */
 const props = defineProps<{ policy?: MachineAuthenticationPolicy }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -55,6 +60,7 @@ const emit = defineEmits<{ created: [machine: MachineAccess] }>()
 
 const context = useContextStore()
 const catalog = useCatalogStore()
+const queryClient = useQueryClient()
 const role = useRole()
 const canAdmin = useCan('manageAccess')
 const canGiveSecrets = useCan('secrets')
@@ -74,12 +80,44 @@ const failure = ref<string>()
 /** Set while the dialog closes through 'Add a trusted issuer' (see closeAutoFocus). */
 let followingIssuersLink = false
 
-const kindItems = computed(() =>
+const enabledKinds = computed(() =>
   credentialKinds.filter((value) => props.policy?.EnabledCredentialKinds?.includes(value)),
 )
+const { kindState } = useOrganizationFeatures(() => context.projectKey)
+const isUsable = (value: MachineCredentialKind) => !isRestricted(kindState(value))
+const usableKinds = computed(() => enabledKinds.value.filter(isUsable))
+const kindItems = computed(() =>
+  enabledKinds.value.map((value) => ({
+    label: value,
+    value,
+    ...(isUsable(value)
+      ? {}
+      : {
+          disabled: true,
+          description: featureReason(kindState(value)),
+          ui: { itemDescription: 'text-clip whitespace-normal' },
+        }),
+  })),
+)
+/** "Federated: The plan of the organization doesn't include it.", one per enabled kind that can't be picked. */
+const kindReasons = computed(() =>
+  enabledKinds.value.filter((value) => !isUsable(value)).map((value) => `${value}: ${featureReason(kindState(value))}`),
+)
+/** The default of the project, or the first kind that a new machine can have. */
+function preselectedKind() {
+  const byDefault = props.policy?.CredentialKind ?? enabledKinds.value[0]
+  return byDefault && isUsable(byDefault) ? byDefault : (usableKinds.value[0] ?? byDefault)
+}
 
 // The deployment turned off every kind the project enabled.
 const noKinds = computed(() => props.policy?.EnabledCredentialKinds?.length === 0)
+// The project enables kinds, but no new machine can have any of them.
+const noUsableKind = computed(() => enabledKinds.value.length > 0 && usableKinds.value.length === 0)
+const kindAdvice = computed(() =>
+  canAdmin.value
+    ? 'Enable another kind in Settings, under Machine authentication.'
+    : 'Ask an Administrator of the project to enable another one.',
+)
 
 const federated = computed(() => isFederated(kind.value))
 // Contributors read the trusted issuers to write rules; only Administrators add them.
@@ -96,7 +134,7 @@ watch(open, (value) => {
     followingIssuersLink = false
     // Every open starts from Runtime reader: a grant of the previous machine must not carry over to the next one.
     applyPreset(scopePresets[0]!)
-    kind.value = props.policy?.CredentialKind ?? kindItems.value[0]
+    kind.value = preselectedKind()
     lifetime.value = props.policy?.CertificateLifetimeDays ?? 365
     defaultKind.value = kind.value
     defaultLifetime.value = lifetime.value
@@ -140,24 +178,22 @@ watch(() => issuers.data.value, preselectIssuer)
 
 // The policy may arrive, or change, after the dialog opened: preselect its kind when none is picked yet (the lifetime
 // field shows only once a kind is picked, so it has not been edited either), and replace a picked kind the policy no
-// longer enables. A picked kind that stays enabled is kept.
-watch(
-  () => props.policy,
-  (policy) => {
-    if (!open.value || !policy) {
-      return
-    }
-    if (!kind.value) {
-      kind.value = policy.CredentialKind ?? kindItems.value[0]
-      lifetime.value = policy.CertificateLifetimeDays ?? lifetime.value
-      defaultKind.value = kind.value
-      defaultLifetime.value = lifetime.value
-    } else if (!kindItems.value.includes(kind.value)) {
-      kind.value = policy.CredentialKind ?? kindItems.value[0]
-      defaultKind.value = kind.value
-    }
-  },
-)
+// longer enables. A picked kind that stays enabled is kept. So may the features of the organization: a kind that turns
+// out not to be usable makes way for one that is.
+watch([() => props.policy, () => usableKinds.value.join()], ([policy]) => {
+  if (!open.value || !policy) {
+    return
+  }
+  if (!kind.value) {
+    kind.value = preselectedKind()
+    lifetime.value = policy.CertificateLifetimeDays ?? lifetime.value
+    defaultKind.value = kind.value
+    defaultLifetime.value = lifetime.value
+  } else if (!usableKinds.value.includes(kind.value)) {
+    kind.value = preselectedKind()
+    defaultKind.value = kind.value
+  }
+})
 
 const sharedCertificate = computed(() => kind.value === 'CertificateAndApiKey' && useSharedCertificate.value)
 const ownCertificate = computed(() => issuesCertificates(kind.value) && !sharedCertificate.value)
@@ -165,6 +201,7 @@ const noIssuers = computed(() => federated.value && issuers.isSuccess.value && !
 const canCreate = computed(
   () =>
     !noKinds.value &&
+    !noUsableKind.value &&
     runtime.value.length > 0 &&
     (!federated.value || (!noIssuers.value && rules.value.length > 0 && rules.value.every(isRuleComplete))),
 )
@@ -237,6 +274,10 @@ async function create() {
     emit('created', machine)
   } catch (error) {
     failure.value = errorMessage(error)
+    if (isFeatureRefusal(error)) {
+      // The deployment or the plan changed since the page read them: the kinds show what can be picked now.
+      await invalidateMachineAuthentication(queryClient, context.org!, context.project!)
+    }
   } finally {
     saving.value = false
   }
@@ -311,8 +352,28 @@ async function create() {
               : 'Ask an Administrator of the project to enable one.'
           }`"
         />
+        <UAlert
+          v-if="noUsableKind"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          title="No new machine can have an enabled credential kind"
+        >
+          <template #description>
+            <p v-for="reason in kindReasons" :key="reason">{{ reason }}</p>
+            <p class="mt-1">{{ kindAdvice }}</p>
+          </template>
+        </UAlert>
+        <!-- the prop makes the help describe the select, the slot shows it -->
         <UFormField v-if="kind" label="Credential kind" :help="credentialKindDescriptions[kind]">
           <USelect v-model="kind" :items="kindItems" :disabled="kindItems.length < 2" class="w-full" />
+          <template #help>
+            <p>{{ credentialKindDescriptions[kind] }}</p>
+            <!-- the alert above says them already when no kind can be used -->
+            <template v-if="!noUsableKind">
+              <p v-for="reason in kindReasons" :key="reason" class="mt-1">{{ reason }}</p>
+            </template>
+          </template>
         </UFormField>
         <!-- always there, so its text is announced; without one it takes no room -->
         <div role="status" class="empty:absolute">

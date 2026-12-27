@@ -18,6 +18,7 @@ import { keyValuePolicyValue, recordAccessChange } from './access-audit'
 import { mockActor, stamp } from './audit'
 import type { MockDb } from './db'
 import { diffTexts } from './diff'
+import { levelNotInPlan, levelNotOffered, type FeatureRefusal } from './features'
 import { errorResponse, requireRole, withDb } from './handlers'
 import {
   policyAnswer,
@@ -63,6 +64,8 @@ const referencePattern =
   /^(kv:\/\/[a-z0-9-]+\/[A-Za-z0-9-]+(\/[a-f0-9]{32})?|https:\/\/[a-z0-9-]+\.vault\.azure\.net\/secrets\/[A-Za-z0-9-]+(\/[a-f0-9]{32})?)\/?$/i
 
 const notFound = (view: string, key: string) => errorResponse(404, `The key '${key}' does not exist in view '${view}'.`, 'KeyValueNotFound')
+
+const featureError = (refusal: FeatureRefusal) => errorResponse(refusal.status, refusal.message, refusal.code)
 
 const hasSecretRights = (db: MockDb, projectKey: string) => !requireRole(db, projectKey, 'ContributorWithSecrets')
 
@@ -115,12 +118,18 @@ function validateWrite(
   protection: KeyValueProtection,
   value: string,
   contentType: string | undefined,
+  isNew: boolean,
 ): { error?: Response; recipients?: string[] } {
   const projectKey = `${scope.org}.${scope.project}`
   const policy = policyOf(db, projectKey)
 
   if (!keyPattern.test(key) || key.length > 128) {
     return { error: errorResponse(400, `The key '${key}' is not valid.`, 'InvalidKey') }
+  }
+  // The deployment first, then the plan for a new secret of the level, and then the project, as in the API (424-458).
+  const refused = levelNotOffered(db, protection) ?? (isNew ? levelNotInPlan(db, projectKey, protection) : undefined)
+  if (refused) {
+    return { error: featureError(refused) }
   }
   if (!(policy.AllowedProtections ?? []).includes(protection)) {
     return {
@@ -223,6 +232,13 @@ const projectHandlers: HttpHandler[] = [
         const removed = (policy.AllowedProtections ?? []).filter((level) => !allowed.includes(level))
         const added = allowed.filter((level) => !(policy.AllowedProtections ?? []).includes(level))
         changes.push(...added.map((level) => `+${level}`), ...removed.map((level) => `-${level}`))
+        // The deployment is asked about every new level before the plan, as in the API.
+        const refused =
+          added.map((level) => levelNotOffered(db, level)).find((refusal) => refusal) ??
+          added.map((level) => levelNotInPlan(db, projectKey, level)).find((refusal) => refusal)
+        if (refused) {
+          return featureError(refused)
+        }
         // the stores of the project's views are seeded on first use; count them all
         for (const view of new Set(['default', ...(db.views[projectKey] ?? []).map((entry) => entry.Name ?? 'default')])) {
           storeOf(db, { org: params.org, project: params.project, view })
@@ -335,6 +351,10 @@ const projectHandlers: HttpHandler[] = [
         return denied
       }
       const policy = policyOf(db, projectKey)
+      const refused = levelNotOffered(db, 'Byok')
+      if (refused) {
+        return featureError(refused)
+      }
       if (!policy.Byok) {
         return errorResponse(409, 'No customer key is set.', 'ByokNotConfigured')
       }
@@ -358,6 +378,10 @@ const projectHandlers: HttpHandler[] = [
         return denied
       }
       const body = (await request.json()) as KeyValueRotateRequest
+      const refused = body.Protection ? levelNotOffered(db, body.Protection) : undefined
+      if (refused) {
+        return featureError(refused)
+      }
       const policy = policyOf(db, projectKey)
       const key = body.Protection === 'Standard' ? policy.Standard : body.Protection === 'Hsm' ? policy.Hsm?.Key : undefined
       if (!key) {
@@ -602,6 +626,10 @@ const viewHandlers: HttpHandler[] = [
         if (stepUpWithheld(db, projectKey)) {
           return stepUpResponse()
         }
+        const turnedOff = levelNotOffered(db, current.Protection)
+        if (turnedOff) {
+          return featureError(turnedOff)
+        }
         recordAudit(db, projectKey, { Operation: 'Reveal', View: params.view, Key: stored.Key, Version: current.Version, Protection: current.Protection })
       }
       return HttpResponse.json(toKeyValue(stored, current, reveal))
@@ -643,7 +671,8 @@ const viewHandlers: HttpHandler[] = [
       if ((isSecret(protection) || isSecret(active?.Versions.at(-1)?.Protection)) && stepUpWithheld(db, projectKey)) {
         return stepUpResponse()
       }
-      const checked = validateWrite(db, scope, params.key, protection, write.Value ?? '', write.ContentType ?? undefined)
+      const isNew = active?.Versions.at(-1)?.Protection !== protection
+      const checked = validateWrite(db, scope, params.key, protection, write.Value ?? '', write.ContentType ?? undefined, isNew)
       if (checked.error) {
         return checked.error
       }
@@ -777,6 +806,10 @@ const viewHandlers: HttpHandler[] = [
       if (refused) {
         return refused
       }
+      const notUsable = levelNotOffered(db, target) ?? levelNotInPlan(db, projectKey, target)
+      if (notUsable) {
+        return featureError(notUsable)
+      }
       const policy = policyOf(db, projectKey)
       if (!(policy.AllowedProtections ?? []).includes(target)) {
         return errorResponse(409, `The protection level '${target}' is not allowed in this project.`, 'ProtectionNotAllowed')
@@ -796,6 +829,10 @@ const viewHandlers: HttpHandler[] = [
         }
         if (current.Protection === target) {
           return { Key: stored.Key, Outcome: 'Unchanged', Version: current.Version }
+        }
+        const turnedOff = levelNotOffered(db, current.Protection)
+        if (turnedOff) {
+          return { Key: stored.Key, Outcome: 'Failed', ErrorCode: turnedOff.code, Message: turnedOff.message }
         }
         writeVersion(store, stored.Key, { Protection: target, Value: current.Value, ContentType: current.ContentType }, mockActor(db))
         recordAudit(db, projectKey, { Operation: 'Reprotect', View: params.view, Key: stored.Key, Version: latest(stored).Version, Protection: target, Detail: `${current.Protection} -> ${target}` })
@@ -846,6 +883,10 @@ const viewHandlers: HttpHandler[] = [
         if (stepUpWithheld(db, projectKey)) {
           return stepUpResponse()
         }
+        const turnedOff = levelNotOffered(db, version.Protection!)
+        if (turnedOff) {
+          return featureError(turnedOff)
+        }
         recordAudit(db, projectKey, { Operation: 'Reveal', View: params.view, Key: stored.Key, Version: version.Version, Protection: version.Protection, Detail: `version ${version.Version}` })
       }
       return HttpResponse.json(toKeyValue(stored, version, reveal))
@@ -864,6 +905,7 @@ const viewHandlers: HttpHandler[] = [
       const to = Number(params.version)
       const from = params.from === undefined ? to - 1 : Number(params.from)
       const refused = machineRefusal(db, projectKey, request, 'SecretsRead')
+      let turnedOff: FeatureRefusal | undefined
       const text = (version: number): string | undefined => {
         if (version === 0) {
           return ''
@@ -884,6 +926,7 @@ const viewHandlers: HttpHandler[] = [
         if (isSecret(entry.Protection) && stepUpWithheld(db, projectKey)) {
           throw new Error('step-up')
         }
+        turnedOff ??= levelNotOffered(db, entry.Protection)
         return entry.Value
       }
       try {
@@ -891,6 +934,9 @@ const viewHandlers: HttpHandler[] = [
         const after = text(to)
         if (before === undefined || after === undefined) {
           return errorResponse(404, `A version of the key '${params.key}' does not exist.`, 'KeyValueNotFound')
+        }
+        if (turnedOff) {
+          return featureError(turnedOff)
         }
         // like the API: each secret version of the diff is a reveal, recorded once both sides resolved, in one request
         const correlationId = crypto.randomUUID()
@@ -936,6 +982,12 @@ const viewHandlers: HttpHandler[] = [
         return stepUpResponse()
       }
       const pairs = listPairs(db, scopeOf(params), 'Active', body.KeyPrefix ?? null, (body.Protections as string[] | undefined) ?? null)
+      const turnedOff = body.IncludeSecrets
+        ? pairs.map((stored) => levelNotOffered(db, latest(stored).Protection)).find((refusal) => refusal)
+        : undefined
+      if (turnedOff) {
+        return featureError(turnedOff)
+      }
       const document: KeyValueDocument = {
         Format: '2s.key-values.v1',
         Items: pairs.map((stored) => {
@@ -1003,7 +1055,8 @@ const viewHandlers: HttpHandler[] = [
         const level = (item.Protection ?? 'Public') as KeyValueProtection
         const existing = store.pairs[id]
         const current = existing ? latest(existing) : undefined
-        const fail = (code: string, message: string) => invalid.push({ Key: key, Protection: level, Action: 'Create', ErrorCode: code, Message: message })
+        const action = existing && !existing.Deleted ? 'Update' : 'Create'
+        const fail = (code: string, message: string) => invalid.push({ Key: key, Protection: level, Action: action, ErrorCode: code, Message: message })
 
         if (seen.has(id)) {
           fail('ImportInvalid', 'The key appears twice.')
@@ -1020,7 +1073,10 @@ const viewHandlers: HttpHandler[] = [
           }
           continue
         }
-        const checked = validateWrite(db, scope, key, level, item.Value, item.ContentType ?? undefined)
+        // The plan is asked for a new secret of the level and for one that changes to it, as in the API. A level that the
+        // project doesn't allow has no pair, because the project can't turn off a level that it uses.
+        const isNew = !existing || !!existing.Deleted || current!.Protection !== level
+        const checked = validateWrite(db, scope, key, level, item.Value, item.ContentType ?? undefined, isNew)
         if (checked.error) {
           const body = (await checked.error.json()) as { Message: string; ErrorCode?: string }
           fail(body.ErrorCode ?? 'ImportInvalid', body.Message)
@@ -1030,7 +1086,7 @@ const viewHandlers: HttpHandler[] = [
         plan.push({
           Key: existing?.Key ?? key.trim(),
           Protection: level,
-          Action: unchanged ? 'Unchanged' : existing && !existing.Deleted ? 'Update' : 'Create',
+          Action: unchanged ? 'Unchanged' : action,
           Version: unchanged ? current?.Version : undefined,
           value: item.Value,
           contentType: item.ContentType ?? undefined,

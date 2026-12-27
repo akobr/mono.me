@@ -31,6 +31,7 @@ const actionLabels: Record<AccessAuditEntryAction, string> = {
   SharedCertificateIssued: 'Shared certificate issued',
   SharedCertificateRevoked: 'Shared certificate revoked',
   MachineCertificateRenewed: 'Machine certificate renewed',
+  OrganizationTypeChanged: 'Organization type changed',
   AccessPointDeleted: 'Organization or project deleted',
   AccessPointRestored: 'Organization or project restored',
   AccessPointPurged: 'Organization or project purged',

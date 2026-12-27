@@ -1,5 +1,10 @@
 import { setupWorker } from 'msw/browser'
-import type { MachineAccess, MachineCredentialKind, ProjectSettingsMergePatch } from '@42for.net/2splatform.sdk'
+import type {
+  KeyValueProtection,
+  MachineAccess,
+  MachineCredentialKind,
+  ProjectSettingsMergePatch,
+} from '@42for.net/2splatform.sdk'
 import { getStorytellerMock } from '@42for.net/2splatform.sdk/msw'
 import { clearCatalogSnapshots } from '@/stores/catalog'
 import { mockAgreements } from './agreements'
@@ -15,6 +20,7 @@ import {
 } from './db'
 import { getDocument, latest, putVersion, type ScopeRef } from './documents'
 import { mockHandlers } from './all-handlers'
+import type { MockPlan } from './features'
 import { setStaleSignIn } from './step-up'
 import {
   invalidSettingsMessage,
@@ -36,6 +42,10 @@ declare global {
        * empty list offers every kind again. A test opens the page again.
        */
       turnOffCredentialKinds: (kinds: MachineCredentialKind[]) => void
+      /** Turns secret levels off for the whole deployment, as KeyValues:DisabledProtections does (424-458). */
+      turnOffProtections: (levels: KeyValueProtection[]) => void
+      /** Gives an organization a plan as the operator does, or none with null: nothing limits it then (424-458). */
+      setPlan: (organization: string, plan: MockPlan | null) => void
       /** Sets the exhibition, or none with null; onboarding asks for it once per page load (E2E onboarding flows). */
       setExhibition: (value: MockExhibition | null) => void
       /**
@@ -97,6 +107,21 @@ export async function startMockApi(): Promise<void> {
     turnOffCredentialKinds: (kinds) => {
       const db = loadDb()
       db.turnedOffCredentialKinds = kinds
+      saveDb(db)
+    },
+    turnOffProtections: (levels) => {
+      const db = loadDb()
+      db.turnedOffProtections = levels
+      saveDb(db)
+    },
+    setPlan: (organization, plan) => {
+      const db = loadDb()
+      const plans = (db.plans ??= {})
+      if (plan) {
+        plans[organization] = plan
+      } else {
+        delete plans[organization]
+      }
       saveDb(db)
     },
     setExhibition: (value) => {

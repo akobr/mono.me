@@ -30,7 +30,7 @@ The sidebar always lists the pages of the view, project and organization you las
 
 The browser remembers this context, and the address `/` opens it again.
 
-The overview of an organization has a card for each of its projects you are a member of: the name, your role, the key and the first two lines of the project's description. Hover the description for the whole text. **New project** there (Owner of the organization) asks for the name and an optional description, and **New organization** on Organizations asks for an optional project description with the first project. A description takes at most 500 characters.
+The overview of an organization has a card for each of its projects you are a member of: the name, your role, the key and the first two lines of the project's description. Hover the description for the whole text. **New project** there (Owner of the organization) asks for the name and an optional description, and **New organization** on Organizations asks for the [type of the organization](#the-type-and-the-plan-of-an-organization), and for an optional project description with the first project. A description takes at most 500 characters.
 
 While you are no member of the platform's exhibition, **Organizations** ends with its card, **The exhibition**: **Join the exhibition** makes you a **Reader** of the demo project and opens it, as the onboarding step does. A platform without an exhibition shows no card, and the card goes once you joined. To leave the exhibition, or any other project, use **Leave project** on its Settings.
 
@@ -73,6 +73,28 @@ The account page lists every acceptance under **Agreements**, newest first: the 
 - A business account reads **To change to a private person, ask the operator of the platform.**: only the operator changes it.
 
 The card says **You haven't accepted the agreements yet.** while the platform asks for agreements and your account has accepted none. A platform that asks for no agreements shows neither the question nor the card, unless your account accepted some before.
+
+### The type and the plan of an organization
+
+An organization is **Personal**, for yourself outside any business, or **Commercial**, for a company, a sole trader, or your employer. You can have one personal organization, and any number of commercial ones. Its overview shows the type next to the name.
+
+**New organization** on Organizations asks for the **Type**, with **Commercial** selected. If you signed up as a private person, you can create only a personal organization: **Commercial** is disabled, and a link below it leads to your account page, where you [switch your account to business](#the-agreements) first. When you have a personal organization already, the dialog says so and creates nothing. The organization you create with your account gets the type of your answer there: personal for a private person, commercial for a business.
+
+**Switch to commercial**, on the overview of a personal organization, is for its Owner. A confirmation says what happens: the organization becomes a commercial one, and its personal plan, if it has one, ends. It gets the free commercial plan then, which can include less than the personal one: nothing new can use what is missing, and machines of a missing kind stop working after a while. Only the operator of the platform can change it back. A private person sees a link to the account page instead of the button.
+
+Not every organization can use everything. **Plan and features**, below the projects, shows every member the plan of the organization, the day it ends if it has one, and a line for each feature, such as federated machines, machines with a certificate, or BYOK secrets:
+
+| Status | Meaning |
+| --- | --- |
+| **Included** | The plan has it. |
+| **Add-on** | The operator of the platform added it to the plan. |
+| **Not in the plan** | You can't create anything new with it. **Can be added** says that the operator can add it, and **Existing machines work until** names the last day of the machines you have. |
+| **Not offered** | This platform doesn't have it, whatever the plan. |
+
+A feature with an end shows the day it ends. To change the plan or to add a feature, ask the operator of the platform.
+
+- On a platform without plans, the section is called **Features**: every organization can use everything that the platform offers, and a feature is **Available** or **Not offered**.
+- When the plan can't be read, the section says what counts until it can: the last known plan, or, without one, the free plan for anything new, while what exists keeps working.
 
 ## The catalog
 
@@ -411,13 +433,20 @@ The CLI does the same with `sform story export` and `sform story import` (see [C
 | Settings | Everyone (description, policies, time zone, date format and types: Administrator) | The description of the project, the project settings (the default time zone of new annotations, the date format, the names, colors and icons of the annotation types), the machine authentication policy, the CA certificate download and, in the **Secrets** section, how the key values of the project are protected and which machines get secrets. **Leave project**, under the Project card, removes your own membership after you confirm it, whatever your role; the only Owner of the project cannot leave, and its button says why. You come back only through a new invitation, or, for the exhibition, by joining it again on Organizations. The **Danger zone** at the end, for the Owners of the project and of its organization, deletes the project (see [Deleting projects, organizations and views](#deleting-projects-organizations-and-views)). |
 | Organization settings | Owner of the organization | **Recently deleted**: the deleted projects of the organization, with **Restore** and **Delete now**; and the **Danger zone** with **Delete organization**. The menu shows the entry to the organization's Owners only; anyone else who opens the page by its address sees **Owners only**. |
 | Monitor | Administrator | The **Usage** of the key values (totals, estimated charges, a daily chart) and the **Audit** trail of secrets and of changes of the project settings, one tab each. |
-| Audit (organization) | Administrator of the organization | The access audit of the organization and its projects, newest first: who granted, changed or removed a role, who joined through an invitation, who created a project or changed its description, who created, reset or deleted a machine or changed its federation rules, which machine renewed its certificate, who changed the machine authentication, the protection of secrets, a trusted issuer or a shared certificate, and who deleted or restored a project, the organization or a view, and when the purge removed it. Each record names its project (or the organization), the account, machine, issuer, certificate or view it changed, the value before and after (a long value or JSON opens in full from the button at its end), the person (with "via mcp" when the MCP server acted for them, followed by "(client …)" with the id of the client app they used it from, such as Claude or VS Code, when the API recorded one; a long id wraps) and the first characters of the correlation id, with a copy button. Filter by project, action, the exact id of a target, and a range of dates; **Load more** shows older records. Records are kept for two years by default; the deployment sets the retention in `AccessAudit:RetentionDays`, from 1 to 3650 days. In a deployment that existed before the audit, the records of members, projects and policies expire only after DbCreator has run once. Below Administrator of the organization itself (a role on a project is not enough) the page shows **Administrators only**. |
+| Audit (organization) | Administrator of the organization | The access audit of the organization and its projects, newest first: who granted, changed or removed a role, who joined through an invitation, who created a project or changed its description, who made a personal organization commercial, who created, reset or deleted a machine or changed its federation rules, which machine renewed its certificate, who changed the machine authentication, the protection of secrets, a trusted issuer or a shared certificate, and who deleted or restored a project, the organization or a view, and when the purge removed it. Each record names its project (or the organization), the account, machine, issuer, certificate or view it changed, the value before and after (a long value or JSON opens in full from the button at its end), the person (with "via mcp" when the MCP server acted for them, followed by "(client …)" with the id of the client app they used it from, such as Claude or VS Code, when the API recorded one; a long id wraps) and the first characters of the correlation id, with a copy button. Filter by project, action, the exact id of a target, and a range of dates; **Load more** shows older records. Records are kept for two years by default; the deployment sets the retention in `AccessAudit:RetentionDays`, from 1 to 3650 days. In a deployment that existed before the audit, the records of members, projects and policies expire only after DbCreator has run once. Below Administrator of the organization itself (a role on a project is not enough) the page shows **Administrators only**. |
 
 Role changes, removing someone else, invitations, new machines, resets, new federation rules, replacing a trusted issuer, shared certificates, and deleting, restoring and purging a project, an organization or a view need a recent sign-in: an older one asks you to [confirm it's you](#signing-in-again-to-confirm) first. Leaving a project and deleting a machine do not.
 
 The **Project** card on Settings shows the description of the project to every member, or **No description**. Administrators edit it there instead: **Save description** stores the text trimmed, and saving an empty text removes the description. The organization overview shows the same text.
 
 **Machine authentication** on Settings (Administrator) enables the credential kinds the project's machines may use: API keys, client certificates (mTLS), both together, client credentials of the identity provider, or federated tokens. It also sets the default kind and the default certificate lifetime of new machines. **New machine** on Machines preselects both, and lets you pick any other enabled kind and lifetime. Machines keep the kind they were created with; disabling a kind stops every machine that uses it until it is enabled again. The machine list and detail name the kind in words (`API key`, `Certificate and API key`, `Federated`), and the detail shows the certificate lifetime and when the certificate expires.
+
+A kind can't be enabled when the platform doesn't offer it, or when [the plan of the organization](#the-type-and-the-plan-of-an-organization) doesn't include it. Its box is disabled then, and the text below it says why. Two kinds stay ticked in a project that has them already:
+
+- **A kind that left the plan** can only be turned off: after you turn it off and save, you can't turn it on again. While it is on, its machines work until the day that Settings names. **Machines** and the detail of such a machine name the day too. After it, they say since when the machines don't work.
+- **A kind that the platform turned off** stays in the project, and its box can't be changed. Its machines don't work now, and they work again once the platform offers the kind again. Until then none of them can be reset: the message says why.
+
+**New machine** lists a kind that left the plan as disabled, with the reason, and doesn't list a kind that the platform turned off. When no enabled kind is left for a new machine, the dialog says so, and **Create** is disabled. **Issue certificate** under **Shared certificates** follows the kind **CertificateAndApiKey** in the same way.
 
 **New machine** gives a machine its scopes, in two groups. **Runtime scopes** read and write single documents. **Management scopes** add bulk and structural work, on top of the runtime scope of the operation:
 
@@ -502,6 +531,17 @@ New credentials (API keys, certificates with their password, client secrets) are
 **Only these machines get secrets**, a group in the **Secrets** section of Settings (Administrator), has two boxes: **Machines with a certificate** and **Federated machines**. Nothing is ticked at first, so every machine with a secrets scope gets the secrets of the project. With a box ticked, only machines of that kind read and write them; people are never affected. A box can be ticked only when the project enables a kind of machine for it under Machine authentication and the platform offers that kind; otherwise it is disabled and says why. Saving asks first when more kinds of machines would get the secrets, and when machines would lose them.
 
 Turning off the last kind of machine of a ticked box under Machine authentication never opens the secrets to other machines by itself. Saving asks what you want. When no other box is ticked: **Open secrets to every machine**, **Keep them closed** or **Cancel**. When the other box stays ticked: **Untick the box**, **Keep it ticked** or **Cancel**; nothing opens to other machines then. While a box stays ticked without a kind, no machine gets the secrets through that box, and the Secrets section shows a warning.
+
+### Which levels secrets can have
+
+**Allowed levels**, in the **Secrets** section of Settings (Administrator), turns on the levels that the secrets of the project can have. **HSM**, **BYOK** and **HYOK** can't be turned on when the platform doesn't offer them, or when [the plan of the organization](#the-type-and-the-plan-of-an-organization) doesn't include them, and the text below each level says why. When the project allows such a level already, you can only turn it off, once no secret has it: after you save, you can't turn it on again. What counts for its secrets until then:
+
+| Level | Secrets that have it | New secrets, and secrets of another level |
+| --- | --- | --- |
+| Not in the plan | They work as before. You can reveal them and set new values. | They can't get it. |
+| Not offered | They are kept, but nobody can read or write them now. You can set a new value with another level. | They can't get it. |
+
+Wherever you choose a level in the **Values store**, such a level is disabled and says why. A secret that has a level outside the plan keeps it when you set a new value. An import also lets you pick such a level, because a secret of the file may have it already: **Check** and **Import** name the keys that the platform refuses, with the reason, and nothing is written then. The BYOK key and the HYOK recipients of the project stay on Settings, with a note that no new secret can use them.
 
 ## Version and what's new
 

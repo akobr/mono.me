@@ -104,7 +104,12 @@ describe('the description of a new project', () => {
     await vi.waitFor(() => expect(open.value).toBe(false))
 
     expect(bodies).toEqual([
-      { Organization: 'globex', Project: 'portal', ProjectDescription: 'The customer portal of Globex.' },
+      {
+        Organization: 'globex',
+        OrganizationType: 'Commercial',
+        Project: 'portal',
+        ProjectDescription: 'The customer portal of Globex.',
+      },
     ])
     expect(loadDb().accessPoints['globex.portal']?.Description).toBe('The customer portal of Globex.')
     expect(loadDb().accessPoints.globex).not.toHaveProperty('Description')

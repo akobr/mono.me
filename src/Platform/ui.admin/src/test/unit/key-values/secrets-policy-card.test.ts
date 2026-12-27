@@ -14,6 +14,7 @@ import {
 import SecretsPolicyCard from '@/components/secrets/SecretsPolicyCard.vue'
 import { mockHandlers } from '@/mock/all-handlers'
 import { loadDb, saveDb, type MockDb } from '@/mock/db'
+import type { MockPlan } from '@/mock/features'
 import { policyOf } from '@/mock/key-values'
 import { useKeyValuePolicy } from '@/queries/scope'
 import { useContextStore } from '@/stores/context'
@@ -656,5 +657,118 @@ describe('Save', () => {
 
     expect(certificate().disabled).toBe(false)
     expect(ticked(federated())).toBe(true)
+  })
+})
+
+// The levels by the deployment and the plan of the organization (424-458).
+describe('Allowed levels', () => {
+  const plan = (value: MockPlan) => change((db) => (db.plans = { acme: value }))
+  const free = () => plan({ IntroducedAt: new Date().toISOString() })
+  const level = (label: string) => document.querySelector<HTMLButtonElement>(`[aria-label="Allow ${label}"]`)!
+  const isOn = (label: string) => level(label).getAttribute('aria-checked') === 'true'
+  const notIncluded = "The plan of the organization doesn't include it."
+  const keepsWorking = `${notIncluded} Its secrets keep working, but no new secret can have it.`
+  const notAgain = "If you turn it off and save, you can't turn it on again."
+
+  it('can not be allowed without the plan or the deployment, and says why', async () => {
+    change((db) => {
+      policyOf(db, key).AllowedProtections = ['Public', 'Standard']
+      db.turnedOffProtections = ['Hyok']
+    })
+    plan({ Plan: 'CommercialBusiness', IntroducedAt: new Date().toISOString() })
+    await mountCard()
+
+    expect(level('HSM').disabled).toBe(true)
+    expect(note(level('HSM'))).toBe(
+      "The plan of the organization doesn't include it, but the operator of the platform can add it.",
+    )
+    expect(level('HYOK').disabled).toBe(true)
+    expect(note(level('HYOK'))).toBe("This deployment doesn't offer it.")
+    expect(level('BYOK').disabled).toBe(false)
+    expect(note(level('BYOK'))).toBeUndefined()
+  })
+
+  it('stay allowed without the plan until someone switches them off', async () => {
+    free()
+    await mountCard()
+    // billing allows HSM and HYOK
+    expect([isOn('HSM'), isOn('HYOK'), isOn('BYOK')]).toEqual([true, true, false])
+    expect(level('HSM').disabled).toBe(false)
+    expect(note(level('HSM'))).toBe(`${keepsWorking} ${notAgain}`)
+    expect(note(level('BYOK'))).toBe(notIncluded)
+
+    // until the save it can be switched on again
+    await click(level('HYOK'))
+    expect(level('HYOK').disabled).toBe(false)
+    await click(level('HYOK'))
+    expect(isOn('HYOK')).toBe(true)
+
+    change((db) => (db.keyValues = {}))
+    await click(level('HYOK'))
+    await save()
+    expect(updates[0]!.AllowedProtections).toEqual(['Public', 'Standard', 'Hsm'])
+  })
+
+  it('keep the saved default pickable after another one was picked, also without the plan', async () => {
+    change((db) => (policyOf(db, key).DefaultSecretProtection = 'Hsm'))
+    free()
+    const view = await mountCard()
+    const select = () => view.host.findComponent({ name: 'Select' })
+    const disabled = () =>
+      (select().props('items') as { value: string; disabled?: boolean }[]).filter((item) => item.disabled).map((item) => item.value)
+    expect(select().props('modelValue')).toBe('Hsm')
+    expect(disabled()).toEqual(['Hyok'])
+
+    select().vm.$emit('update:modelValue', 'Standard')
+    await settle(4)
+    expect(select().props('modelValue')).toBe('Standard')
+    expect(disabled()).toEqual(['Hyok'])
+  })
+
+  it('are saved unchanged with something else', async () => {
+    free()
+    change((db) => (db.turnedOffProtections = ['Hyok']))
+    await mountCard()
+    expect(note(level('HYOK'))).toBe(
+      `This deployment doesn't offer it. Its secrets are kept, but none can be read or written now. ${notAgain}`,
+    )
+    await click(federated())
+    await save()
+    await click(button('Give them secrets'))
+
+    await vi.waitFor(() => expect(updates).toHaveLength(1))
+    expect(updates[0]!.AllowedProtections).toEqual(['Public', 'Standard', 'Hsm', 'Hyok'])
+    await vi.waitFor(() => expect(text()).toContain('Secrets policy saved'))
+  })
+
+  it('warn a reader of what works, and tell only an Administrator what to do', async () => {
+    free()
+    await mountCard('Reader')
+
+    expect(note(level('HSM'))).toBe(keepsWorking)
+    expect(note(level('BYOK'))).toBeUndefined()
+    expect(level('BYOK').disabled).toBe(true)
+  })
+
+  it('show what changed when the API refuses one that could be allowed before', async () => {
+    await mountCard()
+    await click(level('BYOK'))
+    free()
+    await save()
+
+    await vi.waitFor(() => expect(alerts().join()).toContain("doesn't include the protection level 'Byok'"))
+    await vi.waitFor(() => expect(note(level('BYOK'))).toBe(notIncluded))
+    await click(level('BYOK'))
+    expect(level('BYOK').disabled).toBe(true)
+  })
+
+  it.each([404, 500])('are as free as before when the features answer %i', async (status) => {
+    server.use(http.get('*/features', () => HttpResponse.json({ Message: 'No.' }, { status })))
+    await mountCard()
+
+    for (const label of ['Standard', 'HSM', 'BYOK', 'HYOK']) {
+      expect(level(label).disabled).toBe(false)
+      expect(note(level(label))).toBeUndefined()
+    }
   })
 })

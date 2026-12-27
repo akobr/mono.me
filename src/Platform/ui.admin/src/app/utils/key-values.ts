@@ -135,6 +135,25 @@ export function parseProtectionInUse(error: unknown): ProtectionInUse | undefine
 
 // --- import ---
 
+/** An item of an import that the API refused, and why. */
+export interface RefusedImportItem {
+  key: string
+  message: string
+}
+
+/** The refused items of a 400 ImportInvalid, which writes nothing (Details: Key, ErrorCode, Message); else none. */
+export function refusedImportItems(error: unknown): RefusedImportItem[] {
+  if (!isStorytellerError(error) || error.errorCode !== 'ImportInvalid') {
+    return []
+  }
+  const details = (error.body as { Details?: unknown } | undefined)?.Details
+  return (Array.isArray(details) ? details : [])
+    .filter((detail): detail is { Key?: unknown; Message?: unknown } => !!detail && typeof detail === 'object')
+    .flatMap(({ Key, Message }) =>
+      typeof Key === 'string' && typeof Message === 'string' ? [{ key: Key, message: Message }] : [],
+    )
+}
+
 export interface ImportItem {
   key: string
   value: string

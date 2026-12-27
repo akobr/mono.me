@@ -171,10 +171,15 @@ describe('the credential kinds that the deployment turns off', () => {
     expect(await getMachineAuthentication(key)).toMatchObject({
       EnabledCredentialKinds: ['Federated'],
       CredentialKind: 'Federated',
+      TurnedOffCredentialKinds: ['ApiKey'],
     })
-    await expect(enable('ApiKey', 'Federated')).rejects.toMatchObject({
-      status: 400,
-      message: 'The machine credential kind ApiKey is turned off in this deployment.',
+    // the project has the kind already, so it is saved again; one it doesn't have is refused (424-458)
+    expect(await enable('ApiKey', 'Federated')).toMatchObject({ EnabledCredentialKinds: ['Federated'] })
+    turnOff('ApiKey', 'Certificate')
+    await expect(enable('Certificate', 'Federated')).rejects.toMatchObject({
+      status: 409,
+      errorCode: 'FeatureNotOffered',
+      message: "This deployment doesn't offer machines with a certificate (Certificate).",
     })
   })
 

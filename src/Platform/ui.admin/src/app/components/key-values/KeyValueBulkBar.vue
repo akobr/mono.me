@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import {
   deleteKeyValue,
   protectKeyValues,
@@ -9,6 +9,7 @@ import {
   type KeyValueProtection,
 } from '@42for.net/2splatform.sdk'
 import { hasStepUpItems, useStepUpStore } from '@/composables/useStepUp'
+import { useUsableLevels } from '@/composables/useUsableLevels'
 import { useContextStore } from '@/stores/context'
 import { errorMessage, writeFailureTitle } from '@/utils/errors'
 import { levelMeta, serverSideLevels } from '@/utils/key-values'
@@ -17,7 +18,8 @@ import { levelMeta, serverSideLevels } from '@/utils/key-values'
  * Actions for the selected keys (spec 29.2): Delete and Change protection in the Active state, Restore and Purge
  * in the Deleted state. One bulk call each; the outcome is reported per key and the failed keys stay selected. A
  * selection of active and deleted keys (the All state of the list) has no actions, as a bulk call takes one state.
- * Keys refused for a stale sign-in (StepUpRequired) ask the person to confirm it is them (424-264).
+ * Keys refused for a stale sign-in (StepUpRequired) ask the person to confirm it is them (424-264). A level that no new
+ * secret can have is no target of Change protection, and says why (424-458).
  */
 const props = defineProps<{ keys: string[]; state: 'Active' | 'Deleted' | 'Mixed'; allowedLevels: KeyValueProtection[]; retentionDays?: number }>()
 const emit = defineEmits<{ done: [failed: string[]] }>()
@@ -26,6 +28,7 @@ const context = useContextStore()
 const toast = useToast()
 const confirm = useConfirm()
 const stepUp = useStepUpStore()
+const { restriction, reasonsOf } = useUsableLevels()
 const canSecrets = useCan('secrets')
 const canAdmin = useCan('manageAccess')
 
@@ -145,11 +148,17 @@ async function purge() {
   await run(async () => report(`${count.value} key(s) purged`, await inBatches((keys) => purgeKeyValues(org, project, view, { Keys: keys }))))
 }
 
+const protectLevels = computed(() => serverSideLevels.filter((level) => props.allowedLevels.includes(level)))
 const protectItems = computed(() =>
-  serverSideLevels
-    .filter((level) => props.allowedLevels.includes(level))
-    .map((level) => ({ label: levelMeta[level].label, icon: levelMeta[level].icon, onSelect: () => protect(level) })),
+  protectLevels.value.map((level) => ({
+    label: levelMeta[level].label,
+    icon: levelMeta[level].icon,
+    onSelect: () => protect(level),
+    ...restriction(level),
+  })),
 )
+const protectReasons = computed(() => reasonsOf(protectLevels.value).join(' '))
+const protectReasonsId = useId()
 </script>
 
 <template>
@@ -157,9 +166,21 @@ const protectItems = computed(() =>
     <span class="font-medium">{{ count }} selected</span>
     <template v-if="state === 'Active'">
       <UButton label="Delete" icon="i-lucide-trash-2" color="error" variant="soft" size="sm" :loading="busy" @click="remove" />
-      <UDropdownMenu v-if="canSecrets && protectItems.length" :items="protectItems">
-        <UButton label="Change protection" icon="i-lucide-arrow-right-left" color="neutral" variant="soft" size="sm" :loading="busy" />
-      </UDropdownMenu>
+      <template v-if="canSecrets && protectItems.length">
+        <UDropdownMenu :items="protectItems">
+          <UButton
+            label="Change protection"
+            icon="i-lucide-arrow-right-left"
+            color="neutral"
+            variant="soft"
+            size="sm"
+            :loading="busy"
+            :aria-describedby="protectReasons ? protectReasonsId : undefined"
+          />
+        </UDropdownMenu>
+        <!-- the menu shows the reasons, but reads none to a screen reader -->
+        <span v-if="protectReasons" :id="protectReasonsId" class="sr-only">{{ protectReasons }}</span>
+      </template>
     </template>
     <span v-else-if="state === 'Mixed'" class="text-muted">Select only active or only deleted keys for bulk actions.</span>
     <template v-else>

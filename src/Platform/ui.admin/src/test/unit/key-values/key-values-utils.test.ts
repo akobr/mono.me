@@ -8,6 +8,7 @@ import {
   markMatching,
   parseImportText,
   parseProtectionInUse,
+  refusedImportItems,
   toDocument,
   valuePreview,
 } from '@/utils/key-values'
@@ -42,6 +43,18 @@ describe('key/value helpers', () => {
 
     expect(parseProtectionInUse(error)).toEqual({ level: 'Hsm', counts: [{ view: 'default', count: 3 }, { view: 'staging', count: 1 }] })
     expect(parseProtectionInUse(new Error('other'))).toBeUndefined()
+  })
+
+  it('reads the refused items of an ImportInvalid error, and nothing of another one', () => {
+    const refusal = (errorCode: string, Details?: unknown) =>
+      new StorytellerError({ status: 400, message: 'No.', errorCode, body: { Message: 'No.', Details } })
+    const item = { Key: 'api.token', Action: 'Create', ErrorCode: 'FeatureNotInPlan', Message: 'Not in the plan.' }
+    expect(refusedImportItems(refusal('ImportInvalid', [item, null, 'x', { Key: 'db.host' }]))).toEqual([
+      { key: 'api.token', message: 'Not in the plan.' },
+    ])
+    expect(refusedImportItems(refusal('ImportInvalid'))).toEqual([])
+    expect(refusedImportItems(refusal('InvalidKey', [item]))).toEqual([])
+    expect(refusedImportItems(new Error('other'))).toEqual([])
   })
 })
 

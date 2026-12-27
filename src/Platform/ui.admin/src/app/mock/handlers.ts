@@ -26,6 +26,12 @@ import { checkSignUp } from './agreements'
 import { stamp } from './audit'
 import { loadDb, saveDb, type MockDb } from './db'
 import { deletedView, isDeletedKey, mayManageDeletion } from './deletion'
+import {
+  newOrganizationType,
+  organizationTypeOf,
+  otherOrganizationType,
+  type MockOrganizationType,
+} from './organization-types'
 import { mockStepUpConfiguration } from './step-up'
 import { projectSettingsOf } from './project-settings'
 
@@ -111,9 +117,16 @@ export function peekDb<T>(read: (db: MockDb) => T): Promise<T> {
 
 const namePattern = /^[a-z0-9][a-z0-9-]{1,62}$/
 
-/** An access point as the API answers it: a project with its settings, the defaults when they were never set (424-266). */
-export const pointOf = (db: MockDb, point: AccessPoint): AccessPoint =>
-  point.Key?.includes('.') ? { ...point, Settings: projectSettingsOf(db, point.Key) } : point
+/**
+ * An access point as the API answers it: a project with its settings, the defaults when they were never set (424-266),
+ * and an organization with its type (424-458).
+ */
+export const pointOf = (db: MockDb, point: AccessPoint): AccessPoint => {
+  const key = point.Key ?? ''
+  return key.includes('.')
+    ? { ...point, Settings: projectSettingsOf(db, key) }
+    : { ...point, Type: organizationTypeOf(db, key) }
+}
 
 /** The description of a project as the API stores it: trimmed, and a blank one is none. */
 const normalizeDescription = (description: string | undefined | null) => description?.trim() || undefined
@@ -145,8 +158,17 @@ function recordCreated(db: MockDb, key: string) {
     Action: 'AccessPointCreated',
     Target: accountTarget(db.user.id, db.user.name),
     NewValue: 'Owner',
-    Detail: db.accessPoints[key]?.Description,
+    Detail: key.includes('.') ? db.accessPoints[key]?.Description : `Type: ${organizationTypeOf(db, key)}`,
   })
+}
+
+/** A new organization of the signed-in user, with its record; a personal one is the one the account may have. */
+function createOrganization(db: MockDb, organization: string, type: MockOrganizationType) {
+  db.accessPoints[organization] = { Key: organization, Type: type, AccessMap: { [db.user.id]: 'Owner' } }
+  if (type === 'Personal') {
+    db.personalOrganization = organization
+  }
+  recordCreated(db, organization)
 }
 
 export const accessHandlers: HttpHandler[] = [
@@ -182,6 +204,10 @@ export const accessHandlers: HttpHandler[] = [
       if (db.accessPoints[body.Organization!]) {
         return errorResponse(409, `The organization ${body.Organization} already exists.`, 'AccessPointExists')
       }
+      const resolved = newOrganizationType(db, body.OrganizationType, checked?.acceptance.SignedUpAs ?? undefined)
+      if ('refusal' in resolved) {
+        return errorResponse(resolved.refusal.status, resolved.refusal.message, resolved.refusal.code)
+      }
 
       const projectKey = `${body.Organization}.${body.Project}`
       db.account = {
@@ -192,14 +218,13 @@ export const accessHandlers: HttpHandler[] = [
         Agreements: checked ? [checked.acceptance] : [],
         ...(checked ? { SignedUpAs: checked.acceptance.SignedUpAs } : {}),
       }
-      db.accessPoints[body.Organization!] = { Key: body.Organization, AccessMap: { [db.user.id]: 'Owner' } }
+      createOrganization(db, body.Organization!, resolved.type)
       // Only the project gets the description.
       db.accessPoints[projectKey] = {
         Key: projectKey,
         AccessMap: { [db.user.id]: 'Owner' },
         Description: normalizeDescription(body.ProjectDescription),
       }
-      recordCreated(db, body.Organization!)
       recordCreated(db, projectKey)
       return HttpResponse.json(db.account, { status: 201 })
     }),
@@ -235,17 +260,24 @@ export const accessHandlers: HttpHandler[] = [
           ? deletedTargetResponse(deletion, 409)
           : errorResponse(409, `The project ${projectKey} already exists.`, 'AccessPointExists')
       }
-      if (db.accessPoints[projectKey]) {
-        return errorResponse(409, `The project ${projectKey} already exists.`, 'AccessPointExists')
-      }
       if (db.accessPoints[org] && roleOf(db, org) !== 'Owner') {
         return errorResponse(409, `The organization ${org} already exists.`, 'AccessPointExists')
+      }
+      const otherType = otherOrganizationType(db, body)
+      if (otherType) {
+        return errorResponse(otherType.status, otherType.message, otherType.code)
+      }
+      if (db.accessPoints[projectKey]) {
+        return errorResponse(409, `The project ${projectKey} already exists.`, 'AccessPointExists')
       }
 
       // The first project of a new organization creates two access points, and records two.
       if (!db.accessPoints[org]) {
-        db.accessPoints[org] = { Key: org, AccessMap: { [db.user.id]: 'Owner' } }
-        recordCreated(db, org)
+        const resolved = newOrganizationType(db, body.OrganizationType, db.account?.SignedUpAs ?? undefined)
+        if ('refusal' in resolved) {
+          return errorResponse(resolved.refusal.status, resolved.refusal.message, resolved.refusal.code)
+        }
+        createOrganization(db, org, resolved.type)
       }
       // Only the project gets the description.
       db.accessPoints[projectKey] = {

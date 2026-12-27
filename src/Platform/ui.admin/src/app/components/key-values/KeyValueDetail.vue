@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
   getKeyValue,
@@ -14,6 +14,7 @@ import {
 import { encryptForRecipients, getHyokPlace } from '@42for.net/2splatform.sdk/hyok'
 import { useRevealedValue } from '@/composables/useRevealedValue'
 import { hasStepUpItems, useStepUpStore, type RevealTarget } from '@/composables/useStepUp'
+import { useUsableLevels } from '@/composables/useUsableLevels'
 import { invalidateKeyValues } from '@/queries/invalidation'
 import { useKeyValue, useKeyValuePolicy, useRecipients } from '@/queries/scope'
 import { useContextStore } from '@/stores/context'
@@ -36,6 +37,8 @@ import {
  * with Reveal for a server-side secret, the recipients of a HYOK value, and Set new value. Saves send ExpectedVersion.
  * A Reveal and a secret's new value need a recent sign-in (424-264): the Reveal that asked for it is repeated once
  * after the return, and Set new value asks first when the sign-in is about to be too old.
+ * A secret keeps a level that left the plan of the organization, but no other secret can get it (424-458). A value of a
+ * level that the deployment doesn't offer now can't be read; a new value with another level replaces it.
  */
 const props = defineProps<{ keyName: string }>()
 
@@ -141,10 +144,18 @@ async function startNewValue() {
 const allowedLevels = computed(
   () => (policy.data.value?.AllowedProtections ?? ['Public', 'Standard']) as KeyValueProtection[],
 )
+const { isOffered, restriction, reasonsOf } = useUsableLevels()
 const levelItems = computed(() =>
   levels
     .filter((entry) => allowedLevels.value.includes(entry))
-    .map((entry) => ({ label: levelMeta[entry].label, value: entry })),
+    .map((entry) => ({ label: levelMeta[entry].label, value: entry, ...restriction(entry, level.value) })),
+)
+const levelReasons = computed(() => reasonsOf(allowedLevels.value, level.value))
+/** The deployment doesn't offer the level of the secret now, so nobody reads or changes its value. */
+const locked = computed(() => secret.value && !isOffered(level.value))
+/** Set new value with a level that takes none. */
+const levelBlocked = computed(
+  () => settingNew.value && !!newLevel.value && !!restriction(newLevel.value, level.value).disabled,
 )
 const enabledRecipients = computed(() => (recipients.data.value ?? []).filter((recipient) => recipient.IsEnabled !== false))
 
@@ -155,7 +166,7 @@ async function refresh() {
 }
 
 async function save(options: { overwrite?: boolean } = {}) {
-  if (!context.scope || saving.value) {
+  if (!context.scope || saving.value || levelBlocked.value) {
     return
   }
   const { org, project, view } = context.scope
@@ -267,11 +278,19 @@ async function restore() {
 }
 
 const expiresIn = computed(() => daysUntil(pair.data.value?.ExpiresAt))
-const protectTargets = computed(() =>
-  serverSideLevels
-    .filter((entry) => entry !== level.value && allowedLevels.value.includes(entry))
-    .map((entry) => ({ label: `Move to ${levelMeta[entry].label}`, icon: levelMeta[entry].icon, onSelect: () => changeProtection(entry) })),
+const targetLevels = computed(() =>
+  serverSideLevels.filter((entry) => entry !== level.value && allowedLevels.value.includes(entry)),
 )
+const protectTargets = computed(() =>
+  targetLevels.value.map((entry) => ({
+    label: `Move to ${levelMeta[entry].label}`,
+    icon: levelMeta[entry].icon,
+    onSelect: () => changeProtection(entry),
+    ...restriction(entry),
+  })),
+)
+const targetReasons = computed(() => reasonsOf(targetLevels.value).join(' '))
+const targetReasonsId = useId()
 </script>
 
 <template>
@@ -293,9 +312,20 @@ const protectTargets = computed(() =>
         <dt class="text-muted">Level</dt>
         <dd class="flex flex-wrap items-center gap-2">
           <KeyValueLevelBadge :level="level" :reference="pair.data.value.IsReference" />
-          <UDropdownMenu v-if="canSecrets && !deleted && isSecretLevel(level) && !clientEncrypted && protectTargets.length" :items="protectTargets">
-            <UButton label="Change protection" icon="i-lucide-arrow-right-left" color="neutral" variant="ghost" size="xs" />
-          </UDropdownMenu>
+          <template v-if="canSecrets && !deleted && isSecretLevel(level) && !clientEncrypted && !locked && protectTargets.length">
+            <UDropdownMenu :items="protectTargets">
+              <UButton
+                label="Change protection"
+                icon="i-lucide-arrow-right-left"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                :aria-describedby="targetReasons ? targetReasonsId : undefined"
+              />
+            </UDropdownMenu>
+            <!-- the menu shows the reasons, but reads none to a screen reader -->
+            <span v-if="targetReasons" :id="targetReasonsId" class="sr-only">{{ targetReasons }}</span>
+          </template>
         </dd>
         <dt class="text-muted">Version</dt>
         <dd class="font-mono text-xs">v{{ pair.data.value.Version }}</dd>
@@ -327,6 +357,15 @@ const protectTargets = computed(() =>
           <CopyButton :value="binding" />
         </dd>
       </dl>
+
+      <UAlert
+        v-if="locked"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-lock"
+        :title="`This deployment doesn't offer ${levelMeta[level!].label} now`"
+        :description="`The value is kept, but it can't be read until the level is offered again.${canWrite ? ' You can set a new value with another level.' : ''}`"
+      />
 
       <!-- public value -->
       <template v-if="!secret">
@@ -360,6 +399,7 @@ const protectTargets = computed(() =>
                 color="neutral"
                 variant="outline"
                 size="sm"
+                :disabled="locked"
                 :loading="revealed.loading.value"
                 @click="reveal()"
               />
@@ -393,7 +433,8 @@ const protectTargets = computed(() =>
       <div v-if="secret && canSecrets && !deleted" class="space-y-3">
         <UButton v-if="!settingNew" label="Set new value" icon="i-lucide-pencil" color="neutral" variant="outline" size="sm" @click="startNewValue()" />
         <template v-else>
-          <UFormField label="New level">
+          <!-- the prop makes the help describe the select, the slot shows it -->
+          <UFormField label="New level" :help="levelReasons.join(' ') || undefined">
             <USelect v-model="newLevel" :items="levelItems" class="w-48" aria-label="New protection level" />
             <template #help>
               <span v-if="newLevel && newLevel !== level">
@@ -401,6 +442,7 @@ const protectTargets = computed(() =>
                 <span v-if="newLevel === 'Public'">The secret becomes public for every reader.</span>
               </span>
               <span v-else-if="clientEncrypted">Encrypted in your browser for {{ enabledRecipients.length }} recipient(s).</span>
+              <p v-for="reason in levelReasons" :key="reason">{{ reason }}</p>
             </template>
           </UFormField>
           <UFormField label="New value">
@@ -426,7 +468,7 @@ const protectTargets = computed(() =>
       <div v-if="canWrite" class="flex flex-wrap items-center justify-end gap-2">
         <span v-if="dirty" class="text-xs text-muted">Unsaved changes</span>
         <UButton v-if="settingNew" label="Cancel" color="neutral" variant="ghost" @click="((settingNew = false), (newValue = ''))" />
-        <UButton label="Save" icon="i-lucide-save" :disabled="!dirty" :loading="saving" @click="save()" />
+        <UButton label="Save" icon="i-lucide-save" :disabled="!dirty || levelBlocked" :loading="saving" @click="save()" />
       </div>
     </template>
   </div>

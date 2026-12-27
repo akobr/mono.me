@@ -4,6 +4,7 @@ import { z } from 'zod'
 export const namePattern = /^[a-z0-9][a-z0-9-]{1,62}$/
 
 export const reservedOrganizationNames: ReadonlySet<string> = new Set([
+  '42',
   'access',
   'auth',
   'login',

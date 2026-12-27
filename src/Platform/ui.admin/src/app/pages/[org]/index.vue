@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
+import { useOrganizationFeatures } from '@/composables/useOrganizationFeatures'
+import { useCan } from '@/composables/useRole'
 import { useProjectSummaries } from '@/queries/projects'
 import { useContextStore } from '@/stores/context'
 import { useSessionStore } from '@/stores/session'
+import { returnFocus } from '@/utils/focus'
 import { groupMemberships } from '@/utils/memberships'
+import { organizationTypes } from '@/utils/organization-features'
 
 const context = useContextStore()
 const session = useSessionStore()
@@ -13,6 +17,24 @@ const organization = computed(() => groupMemberships(session.accessMap).find((en
 const projects = useProjectSummaries()
 const descriptionOf = (key: string) => projects.summaryOf(key)?.Description
 const creating = ref(false)
+
+// The type, the plan and the features (424-458) are read with a key the user has a role on: the organization's, else the
+// one of a project.
+const { features, type, plan } = useOrganizationFeatures(() =>
+  organization.value?.role ? organization.value.name : organization.value?.projects[0]?.key,
+)
+const isOwner = useCan('owner', 'org')
+
+// The switch to commercial goes once the type that is read again is not personal any more, and its button had the
+// focus: the name of the organization takes it, so nobody starts again at the top of the page.
+const heading = useTemplateRef<HTMLElement>('heading')
+const switched = ref<string>()
+watch(type, (value) => {
+  if (switched.value && switched.value === context.org && value !== 'Personal') {
+    switched.value = undefined
+    void returnFocus(heading.value)
+  }
+})
 </script>
 
 <template>
@@ -33,11 +55,23 @@ const creating = ref(false)
 
     <template #body>
       <div class="space-y-6">
-        <div class="flex flex-wrap items-center gap-3">
-          <UIcon name="i-lucide-building-2" class="size-6 text-muted" />
-          <h1 class="text-xl font-semibold text-highlighted">{{ context.org }}</h1>
-          <RoleBadge v-if="organization?.role" :role="organization.role" />
-          <UBadge v-else label="Member of some projects" color="neutral" variant="outline" size="sm" />
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center gap-3">
+            <UIcon name="i-lucide-building-2" class="size-6 text-muted" />
+            <h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-highlighted outline-none">
+              {{ context.org }}
+            </h1>
+            <UBadge v-if="type" :label="organizationTypes[type].label" color="neutral" variant="subtle" size="sm" />
+            <RoleBadge v-if="organization?.role" :role="organization.role" />
+            <UBadge v-else label="Member of some projects" color="neutral" variant="outline" size="sm" />
+          </div>
+          <OrganizationTypeSwitch
+            v-if="context.org && type === 'Personal' && isOwner"
+            :key="context.org"
+            :organization="context.org"
+            :plan="plan"
+            @reread="switched = context.org"
+          />
         </div>
 
         <section class="space-y-3">
@@ -70,6 +104,8 @@ const creating = ref(false)
             </UCard>
           </div>
         </section>
+
+        <OrganizationPlan :features="features" />
 
         <UAlert
           v-if="!organization?.role"

@@ -49,7 +49,8 @@ import {
   tooManyIssuersMessage,
 } from './federation'
 import { errorResponse, requireRole, roleOf, withDb } from './handlers'
-import { deploymentLifetime, effectivePolicy, effectivePolicyOf, policyError } from './machine-authentication'
+import { kindNotInPlan, kindNotOffered } from './features'
+import { deploymentLifetime, effectivePolicyOf, kindsRefusal, policyError, policyToStore } from './machine-authentication'
 import { requireRecentSignIn } from './step-up'
 
 // Members, invitations, the exhibition (424-267), machines, shared certificates, the machine policy, the trusted
@@ -618,11 +619,15 @@ export const accessManagementHandlers: HttpHandler[] = [
         return denied
       }
       const policy = (await request.json()) as MachineAuthenticationPolicy
-      const invalid = policyError(policy, db.turnedOffCredentialKinds)
+      const invalid = policyError(policy)
       if (invalid) {
         return errorResponse(400, invalid)
       }
-      const stored = { ...effectivePolicy(policy), CertificateLifetimeDays: policy.CertificateLifetimeDays }
+      const refused = kindsRefusal(db, params.key, policy)
+      if (refused) {
+        return errorResponse(refused.status, refused.message, refused.code)
+      }
+      const stored = policyToStore(db, params.key, policy)
       const before = db.accessPoints[params.key]?.MachineAuthentication
       db.accessPoints[params.key] = { ...db.accessPoints[params.key], MachineAuthentication: stored }
       recordAccessChange(db, params.key, {
@@ -685,6 +690,10 @@ export const accessManagementHandlers: HttpHandler[] = [
         return notAllowed
       }
       const policy = effectivePolicyOf(db, key)
+      const notOffered = body.CredentialKind ? kindNotOffered(db, body.CredentialKind) : undefined
+      if (notOffered) {
+        return errorResponse(notOffered.status, notOffered.message, notOffered.code)
+      }
       const kind = body.CredentialKind ?? policy.CredentialKind
       if (!kind) {
         return errorResponse(
@@ -692,6 +701,10 @@ export const accessManagementHandlers: HttpHandler[] = [
           `The project ${key} enables no machine credential kind that this deployment offers.`,
           machineAccessNotSupported,
         )
+      }
+      const notInPlan = kindNotInPlan(db, key, kind)
+      if (notInPlan) {
+        return errorResponse(notInPlan.status, notInPlan.message, notInPlan.code)
       }
       if (!policy.EnabledCredentialKinds!.includes(kind)) {
         return errorResponse(
@@ -777,6 +790,10 @@ export const accessManagementHandlers: HttpHandler[] = [
       }
       // A reset follows the kind the machine was created with, as the API does.
       const kind = stored.CredentialKind ?? 'ApiKey'
+      const notOffered = kindNotOffered(db, kind)
+      if (notOffered) {
+        return errorResponse(notOffered.status, notOffered.message, notOffered.code)
+      }
       if (kind === 'Federated') {
         return errorResponse(400, resetNotSupportedMessage, machineAccessNotSupported)
       }
@@ -999,6 +1016,10 @@ export const accessManagementHandlers: HttpHandler[] = [
         return denied
       }
       // Shared certificates follow CertificateAndApiKey, as in the API.
+      const refused = kindNotOffered(db, 'CertificateAndApiKey') ?? kindNotInPlan(db, key, 'CertificateAndApiKey')
+      if (refused) {
+        return errorResponse(refused.status, refused.message, refused.code)
+      }
       if (
         !effectivePolicyOf(db, key).EnabledCredentialKinds!.includes('CertificateAndApiKey')
       ) {
