@@ -240,7 +240,7 @@ namespace _42.Monorepo.Cli.Operations
             }
 
             if (informationalVersionElement is not null
-                && SemVersion.TryParse(informationalVersionElement.Value, out var parsedSemVersion))
+                && VersionText.TryParse(informationalVersionElement.Value, out var parsedSemVersion))
             {
                 informationalVersion = parsedSemVersion;
             }
@@ -250,7 +250,7 @@ namespace _42.Monorepo.Cli.Operations
             }
 
             if (packageVersionElement is not null
-                && SemVersion.TryParse(packageVersionElement.Value, out parsedSemVersion))
+                && VersionText.TryParse(packageVersionElement.Value, out parsedSemVersion))
             {
                 packageVersion = parsedSemVersion;
             }
@@ -281,7 +281,7 @@ namespace _42.Monorepo.Cli.Operations
                 oracle.PublicRelease = publicRelease;
             }
 
-            var packageVersion = SemVersion.TryParse(oracle.SemVer2, out var parsedVersion)
+            var packageVersion = VersionText.TryParse(oracle.SemVer2, out var parsedVersion)
                 ? parsedVersion
                 : oracle.Version.ToSemVersion();
 
@@ -347,7 +347,7 @@ namespace _42.Monorepo.Cli.Operations
                 var stringVersion = xReference.Attribute("Version")?.Value;
 
                 if (name is not null && stringVersion is not null
-                                     && SemVersion.TryParse(stringVersion, out var version))
+                                     && VersionText.TryParse(stringVersion, out var version))
                 {
                     map[name] = new ExternalDependency(name, version)
                     {

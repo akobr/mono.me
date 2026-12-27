@@ -7,7 +7,6 @@ using _42.Monorepo.Cli.Model;
 using _42.Monorepo.Cli.Templates;
 using Alba.CsConsoleFormat.Fluent;
 using McMaster.Extensions.CommandLineUtils;
-using Semver;
 
 namespace _42.Monorepo.Cli.Commands.New
 {
@@ -98,18 +97,13 @@ namespace _42.Monorepo.Cli.Commands.New
             if (_featureProvider.IsEnabled(FeatureNames.GitVersion)
                 && Console.Confirm("Do you want to prepare new version file"))
             {
-                var inputVersion = Console.Input<string>("What is the initial version", Constants.DEFAULT_INITIAL_VERSION);
+                var inputVersion = Console.AskForVersionTemplate("What is the initial version", Constants.DEFAULT_INITIAL_VERSION);
                 var hierarchical = Console.Confirm("Should the version be hierarchical");
-
-                if (!SemVersion.TryParse(inputVersion, out _))
-                {
-                    inputVersion = Constants.DEFAULT_INITIAL_VERSION;
-                }
 
                 // version.json
                 var versionTemplate = new VersionJsonT4(new VersionJsonModel
                 {
-                    Version = inputVersion,
+                    Version = inputVersion.Template,
                     IsHierarchical = hierarchical,
                 });
 

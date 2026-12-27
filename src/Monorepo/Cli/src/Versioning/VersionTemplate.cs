@@ -9,7 +9,7 @@ namespace _42.Monorepo.Cli.Versioning
         public VersionTemplate(string template)
         {
             Template = template;
-            Version = SemVersion.Parse(template);
+            Version = VersionText.Parse(template);
         }
 
         public VersionTemplate(SemVersion version)
@@ -35,7 +35,7 @@ namespace _42.Monorepo.Cli.Versioning
 
         public static bool TryParse(string template, [MaybeNullWhen(false)] out VersionTemplate model)
         {
-            if (!SemVersion.TryParse(template, out var version))
+            if (!VersionText.TryParse(template, out var version))
             {
                 model = null;
                 return false;

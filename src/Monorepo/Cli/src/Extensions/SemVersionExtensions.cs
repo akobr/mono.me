@@ -13,14 +13,14 @@ namespace _42.Monorepo.Cli.Extensions
                 : $"{@this.Major}.{@this.Minor}-{@this.Prerelease}";
         }
 
-        public static Version ToVersion(this SemVersion @this)
+        /// <summary>
+        /// Gets the numbers of the version. The method <see cref="SemVersion.ToVersion"/> of Semver throws for a prerelease and for metadata.
+        /// </summary>
+        public static Version ToNumericVersion(this SemVersion @this)
         {
-            if (!int.TryParse(@this.Metadata, NumberStyles.Integer, CultureInfo.InvariantCulture, out var revision))
-            {
-                revision = -1;
-            }
-
-            return new Version((int)@this.Major, (int)@this.Minor, (int)@this.Patch, revision);
+            return int.TryParse(@this.Metadata, NumberStyles.None, CultureInfo.InvariantCulture, out var revision)
+                ? new Version((int)@this.Major, (int)@this.Minor, (int)@this.Patch, revision)
+                : new Version((int)@this.Major, (int)@this.Minor, (int)@this.Patch);
         }
 
         public static SemVersion ToSemVersion(this Version @this)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using _42.Monorepo.Cli.Model.Records;
+using _42.Monorepo.Cli.Versioning;
 using LibGit2Sharp;
 using Semver;
 
@@ -110,7 +111,7 @@ namespace _42.Monorepo.Cli.Model
         {
             if (segment.StartsWith("v.", StringComparison.OrdinalIgnoreCase))
             {
-                return SemVersion.TryParse(segment[2..], out version);
+                return VersionText.TryParse(segment[2..], out version);
             }
 
             version = new SemVersion(0);

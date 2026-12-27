@@ -12,7 +12,6 @@ using _42.Monorepo.Cli.Model.Items;
 using _42.Monorepo.Cli.Templates;
 using McMaster.Extensions.CommandLineUtils;
 using Microsoft.Extensions.Options;
-using Semver;
 
 namespace _42.Monorepo.Cli.Commands.New
 {
@@ -173,17 +172,12 @@ namespace _42.Monorepo.Cli.Commands.New
             if (_featureProvider.IsEnabled(FeatureNames.GitVersion)
                 && Console.Confirm("Do you want to set a custom versioning for this project"))
             {
-                var inputVersion = Console.Input<string>("What is the initial version", Constants.DEFAULT_INITIAL_VERSION);
-
-                if (!SemVersion.TryParse(inputVersion, out _))
-                {
-                    inputVersion = Constants.DEFAULT_INITIAL_VERSION;
-                }
+                var inputVersion = Console.AskForVersionTemplate("What is the initial version", Constants.DEFAULT_INITIAL_VERSION);
 
                 // version.json
                 var versionTemplate = new VersionJsonT4(new VersionJsonModel
                 {
-                    Version = inputVersion,
+                    Version = inputVersion.Template,
                     IsHierarchical = false,
                 });
                 var versionFilePath = _fileSystem.Path.Combine(path, FileNames.VersionJson);

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
 using _42.Monorepo.Cli.Extensions;
 using _42.Monorepo.Cli.NuGet;
+using _42.Monorepo.Cli.Versioning;
 using McMaster.Extensions.CommandLineUtils;
 using Semver;
 using Sharprompt;
@@ -135,7 +136,7 @@ namespace _42.Monorepo.Cli.Commands.Update
             var possibleVersions = await nugetManager.GetPossibleVersionsAsync(packageId);
 
             if (string.IsNullOrWhiteSpace(packageVersion)
-                || !SemVersion.TryParse(packageVersion, out var semVersion))
+                || !VersionText.TryParse(packageVersion, out var semVersion))
             {
                 if (possibleVersions.Count < 1)
                 {

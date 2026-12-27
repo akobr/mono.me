@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
+using _42.Monorepo.Cli.Versioning;
 using Semver;
 
 namespace _42.Monorepo.Cli.NuGet
@@ -47,11 +48,11 @@ namespace _42.Monorepo.Cli.NuGet
 
             var versions = _usePrereleases
                 ? versionInfo.Versions
-                    .Where(v => SemVersion.TryParse(v, out _))
-                    .Select(v => SemVersion.Parse(v))
+                    .Where(v => VersionText.TryParse(v, out _))
+                    .Select(v => VersionText.Parse(v))
                 : versionInfo.Versions
-                    .Where(v => SemVersion.TryParse(v, out var ver) && string.IsNullOrEmpty(ver.Prerelease))
-                    .Select(v => SemVersion.Parse(v));
+                    .Where(v => VersionText.TryParse(v, out var ver) && string.IsNullOrEmpty(ver.Prerelease))
+                    .Select(v => VersionText.Parse(v));
 
             return new SortedSet<SemVersion>(versions, new LatestFirstVersionComparer());
         }

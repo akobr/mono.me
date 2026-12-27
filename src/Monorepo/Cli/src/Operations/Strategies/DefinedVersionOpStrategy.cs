@@ -43,9 +43,12 @@ namespace _42.Monorepo.Cli.Operations.Strategies
             {
                 var versionDocument = await _fileCache.GetOrLoadJsonContentAsync(filePath, cancellationToken);
                 var rootElement = versionDocument.RootElement;
-                versionString = rootElement
-                    .GetProperty(Constants.VERSION_PROPERTY_NAME)
-                    .GetString();
+
+                // A file that inherits can leave the version to a parent.
+                if (rootElement.TryGetProperty(Constants.VERSION_PROPERTY_NAME, out var versionElement))
+                {
+                    versionString = versionElement.GetString();
+                }
             }
             catch (JsonException exception)
             {
