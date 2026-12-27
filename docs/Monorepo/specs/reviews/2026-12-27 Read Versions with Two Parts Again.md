@@ -46,7 +46,7 @@ As planned, for `new version` and `update version`.
 
 ### 6. Tests
 
-`src/Monorepo/Cli/test` with 96 tests. 55 of them run the commands on a real git repository, with the services of `Startup` and a console that answers from a script.
+`src/Monorepo/Cli/test` with 109 tests. 68 of them run the commands on a real git repository, with the services of `Startup` and a console that answers from a script.
 
 - The tool keeps the root of its repository in a static field. The tests set it by reflection and put it back, and they do not run in parallel.
 - The tests for the additions above were also run on the code without them: all of them fail there.
@@ -59,11 +59,11 @@ As planned, for `new version` and `update version`.
 
 | Check | Result |
 |---|---|
-| Unit and command tests on Windows | 96 passed |
-| The same on Linux (Ubuntu 22.04 in WSL, Release build) | 96 passed |
+| Unit and command tests on Windows | 109 passed |
+| The same on Linux (Ubuntu 22.04 in WSL, Release build) | 109 passed |
 | The nine steps of the issue in a pseudo-terminal | Before: all fail as described. After: all pass |
 | 54 more scenarios in a pseudo-terminal: releases with two and three parts, prereleases, public branches, six releases in a row with `release tag`, wrong texts, a `version.json` that is missing, not committed or has comments | All pass |
-| Together with [PR 288](https://github.com/akobr/mono.me/pull/288) (424-179), all tests of the CLI one after another | 560: 557 passed, 3 skipped (POSIX shells) |
+| Together with [PR 288](https://github.com/akobr/mono.me/pull/288) (424-179), all tests of the CLI one after another | 573: 570 passed, 3 skipped (POSIX shells) |
 
 The merge with PR 288 has one conflict, in the line about `Cli/` in `CLAUDE.md`. The line needs the texts of both.
 
@@ -75,7 +75,7 @@ Three reviewers checked the code, the behaviour of the built tool, and the tests
 
 A second round checked these fixes. It found one regression: the release commit left out a `version.json` that was written but not committed. It is fixed and has a test.
 
-Another reviewer tried to show that a point of the issue is not met, with 414 scenarios on the final build: releases, first releases and `update version` in the root, a workstead and a project, on public and other branches. None failed, and every point is met.
+Another reviewer tried to show that a point of the issue is not met, with 414 scenarios on the build before the review of the PR: releases, first releases and `update version` in the root, a workstead and a project, on public and other branches. None failed, and every point is met.
 
 ### Found and not fixed
 
@@ -84,7 +84,29 @@ All of these are older than this change or outside of the issue:
 | Problem | Example |
 |---|---|
 | `release` ignores a `version.json` that is ahead of the last tag | `2.0.0` in the file and the tag `v.1.0.3`: a feature offers `1.1.0`, and Enter lowers the file. A first release always offers `0.1-alpha` |
-| `update version` and `release` replace a version with `{height}` | `1.0.0-beta.{height}`: `update version` offers `0.1-alpha`. Before, both crashed. The user sees the version and must confirm it |
+| `update version` and `release` replace a version with `{height}` | `1.0.0-beta.{height}`: `update version` offers `0.1-alpha`, or the version of the parent. Before, both crashed. The user sees the version and must confirm it. `new version` next to such a file also names the other version |
+| A `version.json` that `System.Text.Json` cannot read ends `release` and `update version` with "Total mayhem", after all questions | `{ 'version': '1.0' }`, which the version library reads. Nothing is written and no branch is created |
 | A new `version.json` always has `"inherit": true` | `new project` and `new workstead` in a repository without a `version.json` in the root create a file that the version library refuses |
 | Releases named only in the annotation of a tag are not found | The tag `v.1.0.0` with the text `Shop/v.1.4.0`: `release` in `src/Shop` says "There is no release yet" |
 | With two parts in the file, the patch number of a build differs from the tag of the release | Named in the issue under "Decide after the fix" |
+
+### Review of PR #293 by CodeRabbit and Grok
+
+Every finding was checked first, with the built tool where the tool shows it. Two reviewers then tried to refute the verdicts and looked for regressions in the fixes. Five findings led to a change, one of them only in part. Of the 13 new test cases, 12 fail without the fixes. The other one guards a case that already worked.
+
+| Finding | Verdict |
+|---|---|
+| CodeRabbit: an empty version, `mrepo update version " "` or `new version " "`, starts the questions | **Right, fixed.** A script with an empty variable waited for an answer. The commands now refuse every text that is no version, with exit code 2 |
+| CodeRabbit and Grok: the version after `1.0.2147483647` is too high for the tool | True, not changed. It needs a tag with exactly this number, because every higher one is refused. The conversion to `int` in `ToNumericVersion` is safe: all its versions come from `VersionText` or from `System.Version` |
+| Grok: no workflow runs these tests, so merge together with PR 288 | True, no change needed. The order does not matter: both ways give the one conflict in `CLAUDE.md`, and `Cli.UnitTests.csproj` and `42.mono.slnx` are the same in both |
+| Grok: a `version` that is no text is read in two ways | **Right in part, fixed.** `null` crashed `update version` and `release`, and a version without quotes crashed `update version`. Both places read it in the same way now. `show versions` and `release` still crash for `"version": 1.0`, because the version library refuses such a file |
+| Grok: `ReadVersionText` should return `null` for a file that it cannot read | Declined. `null` means that the version comes from the parent. A release would compare the parent's version and could leave the broken file without a word |
+| Grok: `update version` writes the file again when nothing changed, and drops its comments | **Right, fixed** in `ReleaseHelper.UpdateVersionFile` |
+| Grok: `update version 2.0` shows a wrong current version for `1.0-beta.{height}` | **Right, fixed.** It showed the version of the parent, or "unknown". It shows the text of the file now |
+| Grok: the result of `UpdateVersionFile` is ignored | True, but harmless. It is only false for a file with the content `null`, and the commands crash before they get there, as they did before |
+| Grok: "There are only unknown changes [0]", "processed", and `1.0.0` for `1.0` in `new version` | **Right, fixed.** All three are older than this change |
+| Grok: `ItemOpsStrategy` is not used | True, but older and not part of this issue |
+| Grok: the release commit always takes `version.json` | Intended, see "What Was Done", section 3 |
+| Grok: a `GitSandbox` takes at most 59 commits, and leaves its folder when the constructor fails | True, but no test comes close: the largest has a handful of commits |
+| Grok: `NuGetFeedManager` reads each version twice | True, but older and without an effect |
+| Grok: build metadata of a typed version is in the tag, the branch and the path of the notes | True, and it works: `release`, `release tag` and the next release with `1.0+build.1` pass. The version is written as typed |
