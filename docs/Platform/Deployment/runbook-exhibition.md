@@ -761,7 +761,7 @@ The playground holds no data of its own but the view `stage`. Removing it, with 
 3. **The DNS record** `exhibition.2s` goes before the Static Web App does: a CNAME that points at a deleted app's host name can be taken over by whoever gets that name.
 4. **The resource group:** `az group delete -n prod-2sx-eusec-rg`. It takes the apps, the environment, the identities, the workspace, the Static Web App, the role assignments and the budget. `az deployment sub delete --name prod-2sx-main` removes the deployment's record.
 5. **The machines and the issuer:** `sform account machine delete <id> -p fourth-wall.toons-and-tyrants` for the five, `sform account machine issuer delete entra -p fourth-wall.toons-and-tyrants`, and the policy back to what it was (`sform account machine machine-auth -k api-key -p fourth-wall.toons-and-tyrants`).
-6. **The view:** `sform story views delete stage -p fourth-wall.toons-and-tyrants` (restorable for 14 days, then purged with everything in it).
+6. **The view:** `sform story views delete stage -p fourth-wall.toons-and-tyrants` (restorable until its purge starts, 14 days later; the purge removes everything in it).
 7. **The Entra applications:** `az ad app delete --id <2S Exhibition Deployment>`, and `az ad app delete --id <2S Platform Machine Federation>` only if no other machine uses it.
 8. **WorkOS:** remove the redirect URI, the sign-out URI and the CORS origin of step 8.
 9. **The API's CORS origin:** `additionalCorsOrigins = []` in `parameters/prod.bicepparam`, a pull request, and a run of `main.bicep` (the what-if shows the origin removed).

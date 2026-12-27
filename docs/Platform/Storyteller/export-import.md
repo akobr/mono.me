@@ -510,7 +510,7 @@ The routes are below `v1/{organization}/{project}/{view}`, with the tag `Transfe
 - `Security/ViewTransferScopes.cs`: the machine scopes per kind and direction;
 - `Security/HttpRequestDataExtensions.cs`: the project access, with the scope `Configuration.Transfer` of machines, and the scopes a machine may use in the request (`GetGrantedMachineScopes`).
 
-`exports` and `imports` are literal segments after the view, and `views` is a reserved view name, so they meet no other route. The routes of the first spec below `…/configurations/` (`StartConfigurationExport` and its siblings, with the tag `Configurations`) are removed without a redirect; they were never released.
+`exports` and `imports` are literal segments after the view, and they meet no route of a [view](access.md#views), whose names `views` is reserved for. The routes of the first spec below `…/configurations/` (`StartConfigurationExport` and its siblings, with the tag `Configurations`) are removed without a redirect; they were never released.
 
 ### Routes
 

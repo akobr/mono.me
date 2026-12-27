@@ -263,7 +263,7 @@ FUNC_HOST=$(az functionapp show -g "$RG" -n "$FUNC" --query defaultHostName -o t
 echo "$FUNC_HOST"
 ```
 
-- 512 MB instances, at most 10 (a cap on cost), **no always-ready instance** (nothing is billed when idle; cold starts of a few seconds are accepted for the MVP).
+- 512 MB instances, at most 10 (a cap on cost), **no always-ready instance** (almost nothing is billed when idle: only the purge's timer runs, every minute, within the [free grant](#18-costs-to-expect); cold starts of a few seconds are accepted for the MVP).
 - The CLI names the Flex plan itself. The Bicep templates later name it `prod-2s-api-asp`.
 - Incoming client certificates stay **off** (the default): mTLS comes in a later phase.
 
@@ -345,12 +345,12 @@ az functionapp config appsettings set -g "$RG" -n "$FUNC" --settings \
 
 The [step-up](../Storyteller/authentication.md#recent-sign-in-step-up) needs no setting: under AuthKit, secrets, role changes and machine credentials need a sign-in of the last 10 minutes. `Auth__StepUp__MaxAge` (a `TimeSpan`, e.g. `00:15:00`) changes the window, and `Auth__StepUp__Enabled=false` turns it off when a client cannot satisfy it; the templates set them through `stepUpMaxAgeSeconds` (60 to 86400, written as the `TimeSpan`) and `stepUpEnabled` ([decisions](decisions.md#can-change-any-time-no-need-to-decide-now)).
 
-The [deletion](../Storyteller/access.md#deletion) of organizations, projects and views needs no setting either: a deleted target stays restorable for 14 days, then a purge in the background (the timer `DeletionTimer`, every minute) removes it and spends at most 200 of the free tier's 1000 RU/s while it runs. Two settings change that, and the API does not start with a value out of range:
+The [deletion](../Storyteller/access.md#deletion) of organizations, projects and views needs no setting either: a deleted target stays restorable until its purge starts, 14 days after the delete or within minutes after "Delete now"; the purge runs in the background (the timer `DeletionTimer`, every minute) and spends at most 200 of the free tier's 1000 RU/s while it runs. Two settings change that, and the API does not start with a value out of range:
 
 | Setting | Default | Range | Why |
 | --- | --- | --- | --- |
 | `Deletion__RetentionDays` | `14` | 0–365 | the restore window; a new value applies to later deletions only |
-| `Deletion__MaxRequestUnitsPerSecond` | `200` | 1–10000 | the purge's share of the account's throughput, for the whole deployment (one purge runs at a time) |
+| `Deletion__MaxRequestUnitsPerSecond` | `200` | 50–10000 | the purge's share of the account's throughput, for the whole deployment (one purge runs at a time) |
 
 The templates set them through `deletionRetentionDays` and `deletionMaxRequestUnitsPerSecond` ([decisions](decisions.md#can-change-any-time-no-need-to-decide-now)). Operating the purge is in the runbook, [Operating the purge](runbook-azure-production.md#operating-the-purge). The API's identity deletes the keys of a purged project in the vault; Key Vault Crypto Officer (step 7) allows it.
 
@@ -741,7 +741,7 @@ Check: `curl -s -i -X POST https://mcp.2s.42for.net/mcp` answers `401` with `WWW
 | Item | Monthly |
 | --- | --- |
 | Cosmos DB (free tier, autoscale up to 1000 RU/s, under 25 GB) | 0 |
-| Flex Consumption (within 100,000 GB-s and 250,000 executions) | 0 |
+| Flex Consumption (within the free 100,000 GB-s and 250,000 executions; the purge's timer alone takes about 43,000 executions and, at the least billed time of 1 second each, 22,000 GB-s with 512 MB instances, 86,000 with 2,048 MB) | 0 |
 | Static Web App Free | 0 |
 | Storage account | under 1 USD |
 | Key Vault (keys and operations; HSM keys only when a project allows them) | under 1 USD |

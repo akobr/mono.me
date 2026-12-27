@@ -599,7 +599,7 @@ A rollback changes the code only. Before you go back past a change, check what i
   - **After the next upgrade**, set the boxes again: `sform story kv policy set --secrets-for federated -p <organization>.<project>`, or `certificate,federated` for both. For a project that got its first secret meanwhile, use `--secrets-for any`.
 - **Deleted organizations, projects and views**: a build from before 424-390 knows no deletion. While it runs, every deleted target is open again to its members and machines, also one whose purge is half done, and no purge runs.
   - **It undoes the deletion for good.** Every write of a deleted target's access point (a member, the project settings, a policy, the build's own daily check of the project's keys) drops the stamp, the tombstones of its deleted views, and the `CreatedAt` and `Instance` that a project created again under a purged name needs. After the next upgrade the purge finds no stamp and closes the job as `Restored`, also one that was `Purging`.
-  - **Before the rollback**, list the open jobs ([Operating the purge](#operating-the-purge)) and let a `Purging` one finish. With open deletions, prefer a fix forward. Tell the Owners to delete nothing meanwhile: the older build has no route for it.
+  - **Before the rollback**, list the open jobs ([Operating the purge](#operating-the-purge)) and let a `Purging` or `Failed` one finish: both have removed part of their target already. A `Failed` one goes on only once the cause in its `LastError` is fixed. With open deletions, prefer a fix forward. Tell the Owners to delete nothing meanwhile: the older build has no route for it.
   - **After the next upgrade**, compare the jobs that became `Restored` with the `AccessPointDeleted` and `ViewDeleted` records of the [access audit](../Storyteller/access-audit.md), and have the targets that nobody restored deleted again.
 - **The stored data**: a build older than a change of the stored data (such as the shared `organizations` container of 424-230) can't read it.
 
@@ -827,7 +827,7 @@ Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Re
    - A build of 424-449 or later runs: `curl.exe -s https://api.2s.42for.net/api/v1/health/build`. An older build refuses the settings of step 3 and stops.
    - The configuration and its annotation schema of `exe.42.storyteller.system` are stored in `42dotnet.main`, view `default` (`sform story config exe.42.storyteller.system -p 42dotnet.main -v default`): `Clients.Sform` and `Clients.AdminUi` with `SentryDsn`, `PostHogProjectToken` and `PostHogHost`, and `Exhibition` with the project.
    - The members of `42dotnet.main` are the operators only, and the project has no writing machine: every writer of the configuration's chain chooses the clients' telemetry and the exhibition's project ([trust](../Storyteller/own-configuration.md#trust)).
-   - Nobody deletes `42dotnet` or `42dotnet.main` from now on, nor `42dotnet.deploy-check`, from which every deployment reads its smoke secret: nothing refuses it. Without the first two, new instances start without their configuration; without the smoke secret, every deployment fails its check and is rolled back. A deleted project is restored within its 14 days (`sform account points restore 42dotnet.main`).
+   - Nobody deletes `42dotnet` or `42dotnet.main` from now on, nor `42dotnet.deploy-check`, from which every deployment reads its smoke secret: nothing refuses it. Without the first two, new instances start without their configuration; without the smoke secret, every deployment fails its check and is rolled back. Restore a deleted project at once (`sform account points restore 42dotnet.main`): that works until its purge starts, 14 days after the delete, or within minutes after "Delete now" (`sform account points deleted` shows it).
    - An `sform` built from this repository (`dotnet run --project src/Platform/Cli/src -- …`, or a local pack): the published 1.0.3 refuses `--max-lifetime 86700` ("60 to 86400").
 1. **The identity's assignment.** "2S Platform Machine Federation" (`8e6538ee-d6cf-49f6-9663-efbcebd0b12f`, `ownConfigurationAppId` of `prod.bicepparam`) requires an assignment since the exhibition playground's identities got theirs, so `prod-2s-api-mi` gets no token for it until it has one. As an Application Administrator, from the repository root:
 
@@ -908,17 +908,20 @@ To stop asking for agreements, remove the four parameters, the two dates and the
 
 ## Operating the purge
 
-Tracked in [424-390](https://linear.app/424fun/issue/424-390/delete-an-organization-a-project-or-a-view-api-routes-with-a-restore). Owners delete organizations and projects, and Administrators views, with `sform` or the admin UI; a deleted target stays restorable for `Deletion__RetentionDays` (14 days), then the API purges it in the background ([deletion](../Storyteller/access.md#deletion)). Nothing needs an operator in the normal case. The purge is the timer function `DeletionTimer` of `prod-2s-api-fa`, every minute: one run at a time for the whole deployment, at most 4 minutes each, at most `Deletion__MaxRequestUnitsPerSecond` (200 RU/s) of Cosmos DB. Its jobs are the items `del.{id}` of the container `core`, partition `access`. The settings change through `deletionRetentionDays` and `deletionMaxRequestUnitsPerSecond` of `parameters/prod.bicepparam` (see [Later](#later)).
+Tracked in [424-390](https://linear.app/424fun/issue/424-390/delete-an-organization-a-project-or-a-view-api-routes-with-a-restore). Owners delete organizations and projects, and Administrators views, with `sform` or the admin UI; a deleted target stays restorable until its purge starts, `Deletion__RetentionDays` (14 days) after the delete or within minutes after "Delete now"; the API purges it in the background ([deletion](../Storyteller/access.md#deletion)). Nothing needs an operator in the normal case. The purge is the timer function `DeletionTimer` of `prod-2s-api-fa`, every minute: one run at a time for the whole deployment, at most 4 minutes each, at most `Deletion__MaxRequestUnitsPerSecond` (200 RU/s) of Cosmos DB; what its runs take of the free grant is in the [costs](cookbook-azure-production.md#18-costs-to-expect). Its jobs are the items `del.{id}` of the container `core`, partition `access`. The settings change through `deletionRetentionDays` and `deletionMaxRequestUnitsPerSecond` of `parameters/prod.bicepparam` (see [Later](#later)).
 
 **Watching it.** In Application Insights (`prod-2s-api-appi`, **Logs**):
 
 ```kusto
-// The purge's runs, starts, pauses, failures and ends, newest first; never a value.
-traces
+// The purge's runs, starts, pauses, failures and ends, newest first; never a value. A message logged with its error is in
+// the table exceptions, where the message is the error's own.
+union traces, exceptions
 | where timestamp > ago(7d)
-| where message startswith "The purge" or message startswith "The deletion" or message startswith "The previous run of the purge"
-    or message startswith "The purged organization" or message startswith "The name of the purged" or message startswith "Cosmos DB throttled a batch of the purge"
-| project timestamp, severityLevel, message
+| extend text = coalesce(tostring(customDimensions.FormattedMessage), message, outerMessage)
+| where text startswith "The purge" or text startswith "The deletion" or text startswith "The previous run of the purge"
+    or text startswith "The purged organization" or text startswith "The name of the purged" or text startswith "Releasing the names of purged"
+    or text startswith "Cosmos DB throttled a batch of the purge"
+| project timestamp, severityLevel, text, error = outerMessage
 | order by timestamp desc
 ```
 
@@ -927,7 +930,8 @@ traces
 | `The purge run worked on … deletions and spent … RU in … s.` | A run that had work; a run without work logs nothing |
 | `The purge … of the … runs from the stage ….` / `… paused at the stage … at the end of its slice.` | A purge starts or goes on; it continues in the next minute's run |
 | `The purge … is done: … machines, … credentials, … items, … keys, … archives, … invitations, … accounts, … RU.` | A purge ended; the deletion is `Purged` with this report, and the name is free 6 minutes later |
-| `The purge … failed at the stage … (… in a row); it is tried again at ….` (Warning) | A failed attempt: see below |
+| `The purge … failed at the stage … (… in a row); it is tried again at ….` (Warning) | A failed attempt, with its error: see below |
+| `The purge … of … stopped without saving its state.` (Error) | A run could not write its job, so the job keeps its last checkpoint; it is taken over like a crashed run |
 | `The previous run of the purge … did not finish (… in a row) …` (Warning) | A run crashed or the instance went away; the next run took the job over after its 5-minute lease |
 | `The purge … waits: the deployment protects its target.` (Warning) | The exhibition's organization or project was deleted: see below |
 | `The purged organization … is bound to a dedicated Managed HSM …` (Warning) | Its name stays reserved: see below |
@@ -946,12 +950,12 @@ WHERE c.PartitionKey = 'access' AND STARTSWITH(c.id, 'del.') AND IS_DEFINED(c.De
 
 Only read there: every change of a job, an access point or a tombstone goes through the API, which writes them together in one transactional batch with their ETags.
 
-**A failed purge** (`Failed`) goes on by itself from its checkpoint: 1, 5, 15 and 60 minutes after a failure, then every 6 hours, until it succeeds. Nothing is lost meanwhile, and the target cannot be restored any more (`409 DeletionInProgress`); "Delete now" does not hurry it. `LastError` says why; fix the cause and wait for `NextAttemptAt`:
+**A failed purge** (`Failed`) goes on by itself from its checkpoint: 1, 5, 15 and 60 minutes after a failure, then every 6 hours, until it succeeds. The purge loses no progress meanwhile, but what its finished stages removed is gone for good, so the target cannot be restored any more (`409 DeletionInProgress`); "Delete now" does not hurry it. The Owners read `LastError` too, so it names no resource of the deployment: it is the platform's own message, or the stage and the HTTP status of the service that refused, such as "Deleting the encryption keys failed (HTTP 403).". The error itself is in Application Insights: in the query above, the line of the failure (`error`), or `exceptions | where tostring(customDimensions.FormattedMessage) contains "<DeletionId>"` with its stack. Fix the cause and wait for `NextAttemptAt`:
 
 - "ClientCredentials machine access is not configured for this deployment.": a machine of the kind `ClientCredentials` whose provider (Entra ID, Keycloak or the AuthKit machine organization) the deployment no longer configures. The purge never leaves a registration at the identity provider behind, so it waits until the provider is configured again.
-- A `403` of the vault at the stage `Keys`: the API's identity may not delete keys. On the vault it needs **Key Vault Crypto Officer** (`modules/keyvault.bicep` assigns it; it allows the delete, and purge protection keeps anyone from purging). In a Managed HSM it needs the local role **Managed HSM Crypto User**, which allows the delete (the local **Managed HSM Crypto Officer** recovers and purges deleted keys, and deletes none).
-- A failure at the stage `Archives`: the identity's **Storage Blob Data Owner** on the storage account (`modules/storage.bicep` assigns it), which deletes the export and import archives.
-- `429` beyond the retries: the account is busy; the purge's own budget is `Deletion__MaxRequestUnitsPerSecond`, so a lower value leaves more of the free tier's 1000 RU/s to the API.
+- "Deleting the encryption keys failed (HTTP 403).": the API's identity may not delete keys. On the vault it needs **Key Vault Crypto Officer** (`modules/keyvault.bicep` assigns it; it allows the delete, and purge protection keeps anyone from purging). In a Managed HSM it needs the local role **Managed HSM Crypto User**, which allows the delete (the local **Managed HSM Crypto Officer** recovers and purges deleted keys, and deletes none).
+- "Deleting the export and import archives failed (HTTP 403).": the identity's **Storage Blob Data Owner** on the storage account (`modules/storage.bicep` assigns it), which deletes the export and import archives.
+- `HTTP 429`, beyond the retries: the account is busy; the purge's own budget is `Deletion__MaxRequestUnitsPerSecond`, so a lower value (50 at least) leaves more of the free tier's 1000 RU/s to the API.
 
 **A job that does not move.** A `Purging` job whose run crashed is taken over once its lease (`LeaseUntil`) has passed, and counts as a failure. A job of a project or a view waits while a job of its organization (and a view's job while its project's) runs or is due; the organization's purge then finishes it as `Purged` with `SupersededBy`. A `Pending` job whose `LastError` is "The exhibition uses this target." belongs to the exhibition's organization or project, deleted before the `Exhibition__*` settings, or the project of the [API's own configuration](#the-apis-own-configuration), named it: the purge leaves it `Pending` (restorable) and looks again a day later. Either restore the target, or take it out of whatever names it (the exhibition parameters, as in [Turning the exhibition on](#turning-the-exhibition-on), with the own configuration on also `Exhibition` in its document) and let the purge run. "The project of the organization's exhibition is not known yet …" belongs to another project of the pinned organization whose purge was due right after a start: the next look, 5 minutes later, goes on by itself.
 
@@ -968,7 +972,7 @@ Only read there: every change of a job, an access point or a tombstone goes thro
 
 - Every later infrastructure change: what-if, then create, from an up-to-date checkout, with the two `PLATFORM_OWNER_*` variables. The template owns the app settings: add a setting to `modules/functions.bicep`, never in the portal.
 - The step-up window or its escape hatch: `stepUpMaxAgeSeconds` (60 to 86400; the build refuses anything else) and `stepUpEnabled` in `parameters/prod.bicepparam`, through a pull request, what-if (only `Auth__StepUp__*` in `prod-2s-api-fa/appsettings`), then create.
-- The restore window of deleted targets or the purge's budget: `deletionRetentionDays` (0 to 365) and `deletionMaxRequestUnitsPerSecond` (1 to 10000) in `parameters/prod.bicepparam`, through a pull request, what-if (only `Deletion__*` in `prod-2s-api-fa/appsettings`), then create. A new window applies to later deletions only ([Operating the purge](#operating-the-purge)).
+- The restore window of deleted targets or the purge's budget: `deletionRetentionDays` (0 to 365) and `deletionMaxRequestUnitsPerSecond` (50 to 10000) in `parameters/prod.bicepparam`, through a pull request, what-if (only `Deletion__*` in `prod-2s-api-fa/appsettings`), then create. A new window applies to later deletions only ([Operating the purge](#operating-the-purge)).
 - Rotating the Cosmos DB key: cookbook, step 7.
 - A new version of an agreement: [Publishing a new version of an agreement](#publishing-a-new-version-of-an-agreement).
 - A workflow for the infrastructure replaces phases 2–8 later (spec, section 10); the API (phase 11.1) deploys from its workflow already.
