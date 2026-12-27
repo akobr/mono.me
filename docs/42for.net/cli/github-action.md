@@ -129,13 +129,15 @@ When the project leaves the machine out, the API withholds the secrets, and the 
 | `federation-required` | The project gives its secrets only to federated machines | Use a federated machine |
 | `mtls-required` | The project gives its secrets only to machines with a certificate, or to these and to federated machines. Older projects may still have this limit | Use a machine the setting names. When your deployment offers no certificates, as the hosted platform, an Administrator changes the setting |
 
+A withheld secret inside a longer expression, such as `@[Password=@db.password]`, fails the read itself (`422`). The action stops with exit code `2` then too, but the message names the path of that value and not the reason.
+
 A machine without `Secrets.Read` gets the expressions of the secret bindings, such as `@db.password`, and the action stops the same way. `allow-unresolved: true` exports such expressions as they are; withheld secrets always stop the action. A configuration without secret bindings needs no `Secrets.Read`.
 
 ### Set up a federated machine
 
 The project trusts GitHub, and the rule of the machine names the repository and the environment that may sign in. In this example, `acme.billing` is the project of the platform and `acme/billing` the repository on GitHub. Every step also works in the admin UI; the commands need the `sform` of [Until sform is published](#until-sform-is-published).
 
-1. An Administrator enables the kind, as a new project enables API keys only: **Settings → Machine authentication**, or `sform account machine machine-auth`, which prints the policy. With `-k` it sets the whole policy, so name the kinds it printed, the default kind first, and add `-k federated`.
+1. An Administrator enables the kind, as a new project enables API keys only: **Settings → Machine authentication**, or `sform account machine machine-auth`, which prints the policy. With `-k` it sets the whole policy, so name the kinds it printed, the default kind first, add `-k federated`, and add `-l` when the project has a certificate lifetime of its own.
 2. An Administrator adds GitHub as a trusted issuer: **Machines → Add trusted issuer** with the template of GitHub Actions. The claim `repository_owner_id` lets in only the repositories of your own organization or account.
 3. A user with the `ContributorWithSecrets` role creates the machine with its rule: **Machines → New machine** with the preset **Runtime with secrets** and the kind **Federated**. The audience is the token endpoint of the project, exactly and in the same case as the `endpoint` and the `project` of the job. The subject names the environment of the job. This needs a [recent sign-in](/cli/sform#sign-in), of the last 10 minutes.
 4. The job gets the id of the machine as `client-id`, `permissions: id-token: write` and the same `environment`.
@@ -144,7 +146,7 @@ The project trusts GitHub, and the rule of the machine names the repository and 
 gh api repos/acme/billing --jq '.owner.id, .id'              # the ids of the owner and the repository, here 65 and 74
 sform account set -p acme.billing
 sform account machine machine-auth                           # the enabled kinds, the default kind and the lifetime
-sform account machine machine-auth -k api-key -k federated   # the kinds it printed, and federated
+sform account machine machine-auth -k api-key -k federated   # the kinds it printed, and federated; add -l to keep a lifetime of its own
 sform account machine issuer set github --issuer https://token.actions.githubusercontent.com --require-claim repository_owner_id=65
 sform account machine create -r --scope secrets-read -a exe.northwind.invoicing.production --issuer github \
   --audience https://api.2s.42for.net/api/v1/acme/billing/access/token \

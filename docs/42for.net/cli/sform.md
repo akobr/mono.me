@@ -292,7 +292,7 @@ In one run, with one resolved and one effective read, `sform`:
 sform account machine create -r --scope secrets-read -k api-key -a exe.northwind.invoicing.production
 
 # a federated machine for GitHub Actions: no key to store
-sform account machine machine-auth -k api-key -k federated    # the kinds the project uses, and federated (Administrator)
+sform account machine machine-auth -k api-key -k federated    # the kinds the project uses, and federated; add -l to keep a lifetime of its own (Administrator)
 sform account machine issuer set github --issuer https://token.actions.githubusercontent.com --require-claim repository_owner_id=65
 sform account machine create -r --scope secrets-read -a exe.northwind.invoicing.production --issuer github \
   --audience https://api.2s.42for.net/api/v1/acme/billing/access/token \
