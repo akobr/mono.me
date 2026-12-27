@@ -153,10 +153,6 @@ public class TemplateHttp
             var outputModel = await _templates.CreateOrUpdateTemplateAsync(organization, project, view, annotationType, inputModel, request.GetAuditActor());
             return new OkObjectResult(outputModel);
         }
-        catch (TemplateConcurrencyException ex)
-        {
-            return new ConflictObjectResult(new ErrorResponse(ex.Message));
-        }
         catch (JsonPatchException ex)
         {
             // A failed test operation answers 412, any other patch failure 400.
@@ -231,10 +227,6 @@ public class TemplateHttp
         {
             return new NotFoundObjectResult(new ErrorResponse(ex.Message));
         }
-        catch (TemplateConcurrencyException ex)
-        {
-            return new ConflictObjectResult(new ErrorResponse(ex.Message));
-        }
         catch (JsonPatchException ex)
         {
             // A failed test operation answers 412, any other patch failure 400.
@@ -277,15 +269,8 @@ public class TemplateHttp
             return badRequestResult;
         }
 
-        try
-        {
-            var deleted = await _templates.DeleteTemplateAsync(organization, project, view, annotationType);
-            return deleted ? new OkResult() : new NotFoundResult();
-        }
-        catch (TemplateConcurrencyException ex)
-        {
-            return new ConflictObjectResult(new ErrorResponse(ex.Message));
-        }
+        var deleted = await _templates.DeleteTemplateAsync(organization, project, view, annotationType);
+        return deleted ? new OkResult() : new NotFoundResult();
     }
 
     [Function(nameof(GetTemplateVersions))]
@@ -402,10 +387,6 @@ public class TemplateHttp
         {
             // an unknown or expired version answers 404 VersionNotFound
             return ErrorResponseMapping.ToActionResult(ex);
-        }
-        catch (TemplateConcurrencyException ex)
-        {
-            return new ConflictObjectResult(new ErrorResponse(ex.Message) { ErrorCode = ErrorCodes.Conflict });
         }
     }
 

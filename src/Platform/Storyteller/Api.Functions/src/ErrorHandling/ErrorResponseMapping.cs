@@ -19,6 +19,7 @@ public static class ErrorResponseMapping
             StepUpRequiredException e => (HttpStatusCode.Unauthorized, e.ErrorCode),
             NotFoundException e => (HttpStatusCode.NotFound, e.ErrorCode),
             ConflictException e => (HttpStatusCode.Conflict, e.ErrorCode),
+            SchemaConcurrencyException or TemplateConcurrencyException => (HttpStatusCode.Conflict, ErrorCodes.Conflict),
             InvalidInputException e => (HttpStatusCode.BadRequest, e.ErrorCode),
             MachineAccessNotSupportedException e => (HttpStatusCode.BadRequest, e.ErrorCode),
             KeyValueImportInvalidException e => (HttpStatusCode.BadRequest, e.ErrorCode),
