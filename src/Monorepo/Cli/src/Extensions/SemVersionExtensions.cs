@@ -6,11 +6,33 @@ namespace _42.Monorepo.Cli.Extensions
 {
     public static class SemVersionExtensions
     {
-        public static string ToTemplate(this SemVersion @this)
+        public static string ToTemplate(this SemVersion @this, bool withPatch = false)
         {
+            var numbers = withPatch
+                ? $"{@this.Major}.{@this.Minor}.{@this.Patch}"
+                : $"{@this.Major}.{@this.Minor}";
+
             return string.IsNullOrEmpty(@this.Prerelease)
-                ? $"{@this.Major}.{@this.Minor}"
-                : $"{@this.Major}.{@this.Minor}-{@this.Prerelease}";
+                ? numbers
+                : $"{numbers}-{@this.Prerelease}";
+        }
+
+        public static SemVersion GetNextMajor(this SemVersion @this)
+        {
+            return new SemVersion(@this.Major + 1, 0);
+        }
+
+        public static SemVersion GetNextMinor(this SemVersion @this)
+        {
+            return new SemVersion(@this.Major, @this.Minor + 1);
+        }
+
+        /// <summary>
+        /// Gets the next patch version, which stays a prerelease when this one is: '1.0.1-beta.1' after '1.0.0-beta.1'.
+        /// </summary>
+        public static SemVersion GetNextPatch(this SemVersion @this)
+        {
+            return @this.WithPatch(@this.Patch + 1).WithoutMetadata();
         }
 
         /// <summary>
