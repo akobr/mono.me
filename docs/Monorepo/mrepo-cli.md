@@ -27,8 +27,8 @@ The full list of available commands:
   - `build`: build, clear, restore, test, pack or run current location
 - versioning
   - `show versions`: show details about all versions of a current location
-  - `new version`: create a new version definition file
-  - `update version`: update a version specified in version.json
+  - `new version [version]`: create a new version definition file, with the given version or the one you type
+  - `update version [version]`: update a version specified in version.json, to the given version or the next one by the git history
 - releasing
   - `release`: prepare a release for current location
   - `release tag`: prepare a release tag from the last release commit

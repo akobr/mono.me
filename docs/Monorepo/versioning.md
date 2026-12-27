@@ -21,6 +21,21 @@ NuGet package manager GUI, or the NuGet package manager console:
 Install-Package 42.Monorepo.GitVersioning
 ```
 
+## Version with two or three parts
+
+The `version` in `version.json` has two or three parts and can end with a prerelease:
+
+| Version | Patch number | Next fix | Next feature | Next breaking change |
+| -- | -- | -- | -- | -- |
+| `1.0` | counted by git from the number of commits | `1.0` | `1.1` | `2.0` |
+| `1.0.3` | the one in the file | `1.0.4` | `1.1.0` | `2.0.0` |
+| `1.0-beta.1` | counted by git from the number of commits | `1.0-beta.1` | `1.1` | `2.0` |
+| `1.0.3-beta.1` | the one in the file | `1.0.4-beta.1` | `1.1.0` | `2.0.0` |
+
+- `mrepo release` and `mrepo update version` offer the next version with as many parts as the file already has. Any other version can be typed instead, and it is written as it was typed.
+- A release always has three parts: with `1.0` in the file, the fix after the tag `v.1.0.3` is released as `v.1.0.4`. A tag with two parts, such as `v.1.0`, is read as `v.1.0.0`.
+- Everything else, such as `2`, `v1.0` or `1.0.0.1`, is not a version for `mrepo`.
+
 ## Global version settings for entire mono-repository
 
 To define one version for all unversioned projects or create shared configuration, e.g. cloud build settings, add `version.json` file to the root of the mono-repository.

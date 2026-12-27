@@ -95,7 +95,7 @@ When you make changes in Storyteller, keep the documentation in `docs/Platform/S
 
 ### Monorepo (`src/Monorepo/`)
 The `mrepo` dotnet tool for monorepo management (build, release, versioning, conventional commits).
-- `Cli/` — `mrepo` CLI entry point
+- `Cli/` — `mrepo` CLI entry point; `src/Versioning/VersionText.cs` is the only place that reads a version from a text (two or three parts); unit tests in `Cli/test` (xUnit v3 with Shouldly), its command tests run the tool on a real git repository with a scripted console
 - `Repo.Generator/` — scaffold new repos/projects
 
 ### Crumble (`src/Crumble/`)
