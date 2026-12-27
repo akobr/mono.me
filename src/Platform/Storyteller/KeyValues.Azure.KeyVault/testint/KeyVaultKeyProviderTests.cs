@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues.Protection;
 using Azure.Core.Pipeline;
 using Azure.Security.KeyVault.Keys;
@@ -149,7 +150,7 @@ public class KeyVaultKeyProviderTests(LowkeyVaultFixture vault)
     {
         var standard = KeyVaultKeyProvider.CreateStandard(vault.CreateClient(), Options());
         var hsm = KeyVaultKeyProvider.CreateHsm(vault.CreateClient(), new Dictionary<string, KeyClient>(), Options());
-        using var protector = new EnvelopeValueProtector([standard, hsm], new InMemoryPolicyStore(), Options());
+        using var protector = new EnvelopeValueProtector([standard, hsm], new InMemoryPolicyStore(), Options(), new AppSettingsAvailability());
         var identity = new KeyValueIdentity("org-tests", $"project-{Guid.NewGuid():N}", "default", "db.password", 3);
 
         var stored = await protector.ProtectAsync(identity, KeyValueProtection.Standard, "hunter2", "text/plain");

@@ -3,12 +3,12 @@ using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Azure.Functions.Worker.Middleware;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace _42.Platform.Storyteller.Api.Security;
 
@@ -33,10 +33,10 @@ public class MachineAuthenticationMiddleware : IFunctionsWorkerMiddleware
             return;
         }
 
-        var options = context.InstanceServices.GetRequiredService<IOptions<MachineAuthenticationOptions>>().Value;
+        var availability = context.InstanceServices.GetRequiredService<IDeploymentAvailability>();
 
         // Extract optional certificate header.
-        var certificate = TryExtractCertificate(httpReqData, options, out var certError);
+        var certificate = TryExtractCertificate(httpReqData, availability.Current.MachineAuthentication, out var certError);
 
         if (certError)
         {
@@ -192,7 +192,8 @@ public class MachineAuthenticationMiddleware : IFunctionsWorkerMiddleware
         }
 
         var policyStore = context.InstanceServices.GetRequiredService<IMachineAuthenticationPolicyStore>();
-        var policy = await policyStore.GetEffectiveAsync(organization, project, options);
+        var offered = await availability.GetForAsync(kind, context.CancellationToken);
+        var policy = await policyStore.GetEffectiveAsync(organization, project, offered.MachineAuthentication);
 
         if (!policy.IsEnabled(kind) || !kind.IsSatisfiedBy(hasCert, hasApiKey))
         {

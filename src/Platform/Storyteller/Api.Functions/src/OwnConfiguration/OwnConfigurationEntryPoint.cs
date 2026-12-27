@@ -1,5 +1,6 @@
 using _42.Platform.Storyteller.Api.Clients;
 using _42.Platform.Storyteller.Api.Exhibitions;
+using _42.Platform.Storyteller.Api.Features;
 using _42.Platform.Storyteller.Sdk.Configuring;
 using _42.Platform.Storyteller.Sdk.Credentials;
 using Microsoft.Extensions.Configuration;
@@ -30,7 +31,11 @@ public static class OwnConfigurationEntryPoint
     //
     // Clients holds public settings of sform and the admin UI: a writer of the chain could send their anonymous telemetry
     // to a project of their own, and nothing more.
-    public static readonly IReadOnlyList<string> Sections = [ExhibitionOptions.SectionName, ClientsOptions.SectionName];
+    //
+    // Availability only turns machine credential kinds and secret levels off, never on, and never the kinds that the API
+    // needs to read this document again (PlatformAvailability). A writer of the chain could stop the machines and the
+    // secrets of those kinds and levels until the document is right again; nothing is lost by it.
+    public static readonly IReadOnlyList<string> Sections = [ExhibitionOptions.SectionName, ClientsOptions.SectionName, AvailabilitySection.SectionName];
 
     // The app settings that pin the exhibition outside Development, by the names of the environment. They sit above the
     // platform's source, so with both set a writer of the chain can choose only the project: one of the operator's
@@ -105,7 +110,7 @@ public static class OwnConfigurationEntryPoint
         return services;
     }
 
-    // The sections the source takes: both in Development, and elsewhere the exhibition only with both of its pins set.
+    // The sections the source takes: all in Development, and elsewhere the exhibition only with both of its pins set.
     public static IReadOnlyList<string> SectionsFor(IHostEnvironment environment, Func<string, string?> getVariable)
     {
         ArgumentNullException.ThrowIfNull(environment);
@@ -113,7 +118,7 @@ public static class OwnConfigurationEntryPoint
 
         return environment.IsDevelopment() || IsExhibitionPinned(getVariable)
             ? Sections
-            : [ClientsOptions.SectionName];
+            : [ClientsOptions.SectionName, AvailabilitySection.SectionName];
     }
 
     // Both pins are set, as Exhibition__Organization or Exhibition:Organization (the environment variables provider takes

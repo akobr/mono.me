@@ -1,5 +1,6 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -125,7 +126,7 @@ public class MachineResetTests
             new ApiKeyMachineAccessService(_hashStore.Object),
             null!,
             Mock.Of<IMachineAuthenticationPolicyStore>(MockBehavior.Strict),
-            Options.Create(TestCertificateHelper.DefaultOptions),
+            new AppSettingsAvailability(TestCertificateHelper.DefaultOptions),
             NullLogger<PolicyAwareMachineAccessService>.Instance);
     }
 }

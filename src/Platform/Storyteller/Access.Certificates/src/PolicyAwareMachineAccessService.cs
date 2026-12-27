@@ -1,8 +1,8 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace _42.Platform.Storyteller;
 
@@ -13,7 +13,7 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
     private readonly ApiKeyMachineAccessService _apiKeyService;
     private readonly CertificateMachineAccessService _certificateService;
     private readonly IMachineAuthenticationPolicyStore _policyStore;
-    private readonly IOptions<MachineAuthenticationOptions> _options;
+    private readonly IDeploymentAvailability _availability;
     private readonly ILogger<PolicyAwareMachineAccessService> _logger;
     private readonly IIdentityProviderMachineAccessService? _identityProviderService;
     private readonly IFederatedMachineAccessService? _federatedService;
@@ -22,7 +22,7 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
         ApiKeyMachineAccessService apiKeyService,
         CertificateMachineAccessService certificateService,
         IMachineAuthenticationPolicyStore policyStore,
-        IOptions<MachineAuthenticationOptions> options,
+        IDeploymentAvailability availability,
         ILogger<PolicyAwareMachineAccessService> logger,
         IIdentityProviderMachineAccessService? identityProviderService = null,
         IFederatedMachineAccessService? federatedService = null)
@@ -30,7 +30,7 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
         _apiKeyService = apiKeyService;
         _certificateService = certificateService;
         _policyStore = policyStore;
-        _options = options;
+        _availability = availability;
         _logger = logger;
         _identityProviderService = identityProviderService;
         _federatedService = federatedService;
@@ -39,14 +39,25 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
     // The machine picks one of the kinds its project enables (the project default when it names none).
     // A certificate gets the requested lifetime, else the project default. A CertificateAndApiKey machine
     // that uses a shared certificate gets no certificate of its own, so no lifetime either.
-    // Only a Federated machine has federation rules.
+    // Only a Federated machine has federation rules. The deployment is asked before the project, so a kind that it turned
+    // off is refused as such, also where the project enabled it.
     public async Task<MachineAccess> CreateMachineAccessAsync(MachineAccessCreate model)
     {
-        var policy = await _policyStore.GetEffectiveAsync(model.Organization, model.Project, _options.Value);
+        if (model.CredentialKind is { } requestedKind)
+        {
+            await _availability.EnsureOfferedAsync(requestedKind);
+        }
+
+        var policy = await _policyStore.GetEffectiveAsync(model.Organization, model.Project, _availability.Current.MachineAuthentication);
 
         // A project whose kinds are all turned off by the deployment has no default kind either.
         var credentialKind = model.CredentialKind ?? policy.CredentialKind ?? throw new MachineAccessNotSupportedException(
             $"The project {model.Organization}.{model.Project} enables no machine credential kind that this deployment offers.");
+
+        if (model.CredentialKind is null)
+        {
+            await _availability.EnsureOfferedAsync(credentialKind);
+        }
 
         if (!policy.IsEnabled(credentialKind))
         {
@@ -107,9 +118,12 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
 
     // Routed by the kind the access was created with: the project policy may have changed since.
     // A Federated machine never reaches the API key or certificate services. A Certificate machine has no key,
-    // so it is refused before the API key service, which would find no hash.
+    // so it is refused before the API key service, which would find no hash. A machine of a kind that the deployment turned
+    // off gets no new credentials, which wouldn't sign it in.
     public async Task<string?> ResetMachineAccessAsync(MachineAccess existingAccess, string organization, string project)
     {
+        await _availability.EnsureOfferedAsync(existingAccess.CredentialKind);
+
         return existingAccess.CredentialKind switch
         {
             MachineCredentialKind.ClientCredentials => await RequireIdentityProviderService().ResetMachineAccessAsync(existingAccess, organization, project),

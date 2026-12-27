@@ -1,5 +1,6 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -81,7 +82,7 @@ public class PolicyAwareDeleteTests
             new ApiKeyMachineAccessService(_hashStore.Object),
             new CertificateMachineAccessService(_authority.Object, options),
             Mock.Of<IMachineAuthenticationPolicyStore>(),
-            options,
+            new AppSettingsAvailability(options.Value),
             NullLogger<PolicyAwareMachineAccessService>.Instance);
     }
 }

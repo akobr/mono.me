@@ -8,6 +8,7 @@ using _42.Platform.Storyteller.Api.ConditionalReads;
 using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Api.ErrorReporting;
 using _42.Platform.Storyteller.Api.Exhibitions;
+using _42.Platform.Storyteller.Api.Features;
 using _42.Platform.Storyteller.Api.Health;
 using _42.Platform.Storyteller.Api.Json;
 using _42.Platform.Storyteller.Api.OpenApi;
@@ -71,8 +72,9 @@ var host = new HostBuilder()
         }
 
         // The API's own configuration from the platform, with OwnConfiguration__Enabled=true: only its sections (the
-        // settings of the clients, and the exhibition, outside Development only with its organization and owner pinned in
-        // the app settings), below every other source, and deferred, so the API never waits for its own answer.
+        // settings of the clients, what the deployment turns off, and the exhibition, outside Development only with its
+        // organization and owner pinned in the app settings), below every other source, and deferred, so the API never
+        // waits for its own answer.
         configuration.AddOwnConfiguration(context.HostingEnvironment);
     })
     .ConfigureServices((context, services) =>
@@ -128,6 +130,10 @@ var host = new HostBuilder()
 
         // Add persistant and logic layer
         services.AddCosmosDbAnnotations(context.Configuration, "cosmos");
+
+        // What this deployment offers: MachineAuth:DisabledCredentialKinds and KeyValues:DisabledProtections, narrowed while
+        // the API runs by the section Availability of its own configuration.
+        services.AddPlatformAvailability(context.HostingEnvironment);
 
         // ETag and If-None-Match on the configuration reads, and the dependency manifests that answer a resolved read with bindings without
         // evaluating it; ConditionalReads:EntityTagKey shares the tags over volatile bindings between instances.

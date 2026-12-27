@@ -1,6 +1,7 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
 using _42.Platform.Storyteller.Deleting;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -25,7 +26,7 @@ public sealed class FederatedTokenExchangeServiceTests : IDisposable
     private readonly Mock<IFederatedIssuerStore> _issuers = new();
     private readonly CountingSigningKeyStore _signingKeys = new();
     private readonly FederationOptions _options = new() { Issuer = "urn:storyteller:2s.test", Audience = "urn:storyteller:2s.test:api" };
-    private readonly MachineAuthenticationOptions _machineOptions = new();
+    private readonly Mock<IDeploymentAvailability> _availability = new();
     private readonly TokenSigningKeyProvider _keyProvider;
     private readonly StateReader _deletion = new();
     private readonly FederatedTokenExchangeService _exchange;
@@ -42,10 +43,11 @@ public sealed class FederatedTokenExchangeServiceTests : IDisposable
             verifier,
             new StorytellerTokenIssuer(_keyProvider, options, _time),
             options,
-            Options.Create(_machineOptions),
+            _availability.Object,
             NullLogger<FederatedTokenExchangeService>.Instance,
             _deletion);
 
+        SetDeployment(new MachineAuthenticationOptions());
         SetPolicy(MachineCredentialKind.ApiKey, MachineCredentialKind.Federated);
         SetIssuers(GitHubIssuer());
         _access.Setup(service => service.GetMachineAccessAsync(Organization, Project, MachineId)).ReturnsAsync(Machine());
@@ -276,8 +278,21 @@ public sealed class FederatedTokenExchangeServiceTests : IDisposable
 
         ShouldBeNotAccepted(await _exchange.ExchangeAsync(Request()));
 
-        _machineOptions.DefaultCredentialKind = MachineCredentialKind.Federated;
+        SetDeployment(new MachineAuthenticationOptions { DefaultCredentialKind = MachineCredentialKind.Federated });
         (await _exchange.ExchangeAsync(Request())).Succeeded.ShouldBeTrue();
+    }
+
+    // The app settings can turn Federated off (the platform can't); the anonymous endpoint says no more than for any project
+    // without the kind.
+    [Fact]
+    public async Task DeploymentWithoutFederatedMachines_IsNotAccepted_WithoutReadingIssuersOrTheMachine()
+    {
+        SetDeployment(new MachineAuthenticationOptions { DisabledCredentialKinds = [MachineCredentialKind.Federated] });
+
+        ShouldBeNotAccepted(await _exchange.ExchangeAsync(Request()));
+
+        _issuers.Verify(store => store.ListAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        VerifyNoMachineRead();
     }
 
     [Fact]
@@ -522,6 +537,12 @@ public sealed class FederatedTokenExchangeServiceTests : IDisposable
         DeletedBy = AuditActor.Account("ada"),
         PurgeAfter = DateTimeOffset.UnixEpoch.AddDays(14),
     };
+
+    private void SetDeployment(MachineAuthenticationOptions options)
+    {
+        _availability.Setup(availability => availability.GetForAsync(MachineCredentialKind.Federated, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DeploymentAvailability(options));
+    }
 
     private void SetPolicy(params MachineCredentialKind[] kinds)
     {

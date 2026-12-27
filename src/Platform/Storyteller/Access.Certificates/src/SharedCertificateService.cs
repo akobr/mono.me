@@ -1,7 +1,7 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace _42.Platform.Storyteller;
 
@@ -10,28 +10,30 @@ public class SharedCertificateService
     private readonly IClientCertificateAuthority _authority;
     private readonly ISharedCertificateStore _store;
     private readonly IMachineAuthenticationPolicyStore _policyStore;
-    private readonly IOptions<MachineAuthenticationOptions> _options;
+    private readonly IDeploymentAvailability _availability;
     private readonly ILogger<SharedCertificateService> _logger;
 
     public SharedCertificateService(
         IClientCertificateAuthority authority,
         ISharedCertificateStore store,
         IMachineAuthenticationPolicyStore policyStore,
-        IOptions<MachineAuthenticationOptions> options,
+        IDeploymentAvailability availability,
         ILogger<SharedCertificateService> logger)
     {
         _authority = authority;
         _store = store;
         _policyStore = policyStore;
-        _options = options;
+        _availability = availability;
         _logger = logger;
     }
 
-    // Shared certificates follow CertificateAndApiKey: MachineAccessNotSupportedException when the project does not enable it.
-    // Listing and revoking stay open, to clean up. IssueAsync checks it too.
+    // Shared certificates follow CertificateAndApiKey: FeatureNotOffered when the deployment turned it off, and
+    // MachineAccessNotSupportedException when the project does not enable it. Listing and revoking stay open, to clean up.
+    // IssueAsync checks it too.
     public async Task EnsureIssuableAsync(string organization, string project)
     {
-        var policy = await _policyStore.GetEffectiveAsync(organization, project, _options.Value);
+        await _availability.EnsureOfferedAsync(MachineCredentialKind.CertificateAndApiKey);
+        var policy = await _policyStore.GetEffectiveAsync(organization, project, _availability.Current.MachineAuthentication);
 
         if (!policy.AllowsSharedCertificates())
         {
@@ -47,7 +49,7 @@ public class SharedCertificateService
         int? requestedLifetimeDays,
         AccessCaller caller)
     {
-        var opts = _options.Value;
+        var opts = _availability.Current.MachineAuthentication;
         await EnsureIssuableAsync(organization, project);
 
         var lifetimeDays = Math.Clamp(

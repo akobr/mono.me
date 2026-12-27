@@ -1,6 +1,7 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -174,7 +175,7 @@ public class PolicyAwareFederatedTests
             null!,
             null!,
             _policyStore.Object,
-            Options.Create(TestCertificateHelper.DefaultOptions),
+            new AppSettingsAvailability(TestCertificateHelper.DefaultOptions),
             NullLogger<PolicyAwareMachineAccessService>.Instance,
             identityProviderService: null,
             federatedService: withFederated ? _federated.Object : null);

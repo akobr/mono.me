@@ -91,7 +91,7 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
                 throw new ConflictException($"The machine authentication policy of '{organization}.{project}' was changed concurrently, try again.", ErrorCodes.Conflict);
             }
 
-            if (expected is not null && !(entity.KeyValues ?? KeyValuePolicyDefaults.Create()).SecretDeliveryKinds.SequenceEqual(expected.SecretDeliveryKinds))
+            if (expected?.SecretDeliveryKinds is { } delivery && !(entity.KeyValues ?? KeyValuePolicyDefaults.Create()).SecretDeliveryKinds.SequenceEqual(delivery))
             {
                 throw new ConflictException($"The machines that get the secrets of '{organization}.{project}' were changed concurrently, try again.", ErrorCodes.Conflict);
             }

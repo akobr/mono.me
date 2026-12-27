@@ -342,14 +342,76 @@ public class MachineAuthenticationPoliciesTests
         }
     }
 
+    // A turned-off kind is no mistake in the policy: FindNotOffered refuses it, with its own error code (424-458).
     [Fact]
-    public void Validate_ATurnedOffKind_IsRefused()
+    public void Validate_ATurnedOffKind_IsWellFormed()
     {
         var policy = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.CertificateAndApiKey] };
 
-        MachineAuthenticationPolicies.Validate(policy, CertificatesTurnedOff())
-            .ShouldBe("The machine credential kind CertificateAndApiKey is turned off in this deployment.");
+        MachineAuthenticationPolicies.Validate(policy, CertificatesTurnedOff()).ShouldBeNull();
         MachineAuthenticationPolicies.Validate(policy, _options).ShouldBeNull();
+    }
+
+    [Fact]
+    public void FindNotOffered_IsTheTurnedOffKindTheProjectDoesNotHave()
+    {
+        var requested = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.CertificateAndApiKey] };
+        var options = CertificatesTurnedOff();
+
+        MachineAuthenticationPolicies.FindNotOffered(requested, null, options).ShouldBe(MachineCredentialKind.CertificateAndApiKey);
+        MachineAuthenticationPolicies.FindNotOffered(requested, new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.Certificate] }, options)
+            .ShouldBe(MachineCredentialKind.CertificateAndApiKey, "another certificate kind");
+        MachineAuthenticationPolicies.FindNotOffered(requested, null, _options).ShouldBeNull("nothing is turned off");
+    }
+
+    // A client sends back what it read, which may be older than the switch.
+    [Fact]
+    public void FindNotOffered_AKindTheProjectHas_MayBeNamed()
+    {
+        var policy = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.CertificateAndApiKey] };
+
+        MachineAuthenticationPolicies.FindNotOffered(policy, policy, CertificatesTurnedOff()).ShouldBeNull();
+        MachineAuthenticationPolicies.FindNotOffered(policy, new MachineAuthenticationPolicy { CredentialKind = MachineCredentialKind.CertificateAndApiKey }, CertificatesTurnedOff())
+            .ShouldBeNull("a legacy policy enables its one kind");
+    }
+
+    [Fact]
+    public void KeepTurnedOff_AddsTheKindsThatNoClientSees()
+    {
+        var stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.Certificate, MachineCredentialKind.Federated] };
+        var requested = MachineAuthenticationPolicies.Normalize(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey] });
+
+        var kept = MachineAuthenticationPolicies.KeepTurnedOff(requested, stored, CertificatesTurnedOff());
+
+        kept.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.Certificate], "Federated was offered, so leaving it out disables it");
+        kept.CredentialKind.ShouldBe(MachineCredentialKind.ApiKey);
+        MachineAuthenticationPolicies.KeepTurnedOff(requested, stored, _options).ShouldBeSameAs(requested, "nothing is turned off");
+        MachineAuthenticationPolicies.KeepTurnedOff(requested, null, CertificatesTurnedOff()).ShouldBeSameAs(requested);
+    }
+
+    // The kinds come back with the deployment's switch, since the stored policy never lost them.
+    [Fact]
+    public void Resolve_NamesTheKindsOfTheProjectThatAreTurnedOff()
+    {
+        var stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.CertificateAndApiKey, MachineCredentialKind.ApiKey, MachineCredentialKind.Certificate] };
+
+        MachineAuthenticationPolicies.Resolve(stored, CertificatesTurnedOff()).TurnedOffCredentialKinds
+            .ShouldBe([MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey]);
+        MachineAuthenticationPolicies.Resolve(stored, _options).TurnedOffCredentialKinds.ShouldBeNull();
+        MachineAuthenticationPolicies.Resolve(null, CertificatesTurnedOff()).TurnedOffCredentialKinds.ShouldBeNull("the project asked for none of them");
+    }
+
+    // An answer only: a client that sends back what it read must not store it.
+    [Fact]
+    public void Normalize_DropsTheTurnedOffKindsOfAnAnswer()
+    {
+        var policy = new MachineAuthenticationPolicy
+        {
+            EnabledCredentialKinds = [MachineCredentialKind.ApiKey],
+            TurnedOffCredentialKinds = [MachineCredentialKind.Certificate],
+        };
+
+        MachineAuthenticationPolicies.Normalize(policy).TurnedOffCredentialKinds.ShouldBeNull();
     }
 
     [Fact]

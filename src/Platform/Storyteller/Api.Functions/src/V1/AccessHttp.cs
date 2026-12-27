@@ -9,6 +9,7 @@ using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.OpenApi;
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Policy;
 using Microsoft.AspNetCore.Mvc;
@@ -28,7 +29,7 @@ public class AccessHttp
     private readonly ICertificateAuthorityProvider? _caProvider;
     private readonly IMachineAuthenticationPolicyStore? _policyStore;
     private readonly IUserProfileResolver? _profileResolver;
-    private readonly MachineAuthenticationOptions _machineOptions;
+    private readonly IDeploymentAvailability _availability;
     private readonly FederationOptions _federationOptions;
     private readonly UserAuthenticationOptions _authOptions;
     private readonly IOptionsMonitor<AgreementsOptions>? _agreementsOptions;
@@ -43,7 +44,7 @@ public class AccessHttp
         ICertificateAuthorityProvider? caProvider = null,
         IMachineAuthenticationPolicyStore? policyStore = null,
         IUserProfileResolver? profileResolver = null,
-        IOptions<MachineAuthenticationOptions>? machineOptions = null,
+        IDeploymentAvailability? availability = null,
         IOptions<FederationOptions>? federationOptions = null,
         IOptions<UserAuthenticationOptions>? authOptions = null,
         IOptionsMonitor<AgreementsOptions>? agreementsOptions = null,
@@ -55,7 +56,7 @@ public class AccessHttp
         _caProvider = caProvider;
         _policyStore = policyStore;
         _profileResolver = profileResolver;
-        _machineOptions = machineOptions?.Value ?? new MachineAuthenticationOptions();
+        _availability = availability ?? new AppSettingsAvailability();
         _federationOptions = federationOptions?.Value ?? new FederationOptions();
         _authOptions = authOptions?.Value ?? new UserAuthenticationOptions();
         _agreementsOptions = agreementsOptions;
@@ -615,7 +616,7 @@ public class AccessHttp
     {
         // This endpoint is unauthenticated — the CA public certificate is not a secret. So it only reads: issuing the
         // first certificate creates the authority, never this call.
-        if (_caProvider is null || !_machineOptions.AllowsCertificates())
+        if (_caProvider is null || !_availability.Current.MachineAuthentication.AllowsCertificates())
         {
             return new NotFoundObjectResult(new ErrorResponse("This deployment doesn't use client certificates, so it has no certificate authority.")
             {
@@ -664,7 +665,7 @@ public class AccessHttp
 
         // The stored policy, not an instance's cached copy: the settings show it next to which machines get secrets.
         var stored = _policyStore is null ? null : await _policyStore.GetCurrentAsync(organization, project);
-        return new OkObjectResult(MachineAuthenticationPolicies.Resolve(stored, _machineOptions));
+        return new OkObjectResult(MachineAuthenticationPolicies.Resolve(stored, _availability.Current.MachineAuthentication));
     }
 
     [Function(nameof(PutMachineAuthentication))]
@@ -704,16 +705,28 @@ public class AccessHttp
             return invalidBody;
         }
 
-        if (MachineAuthenticationPolicies.Validate(policy, _machineOptions) is { } invalid)
+        if (MachineAuthenticationPolicies.Validate(policy, _availability.Current.MachineAuthentication) is { } invalid)
         {
             return new BadRequestObjectResult(new ErrorResponse(invalid));
         }
 
         // Validate refuses a missing policy, so there is one here.
         var normalized = MachineAuthenticationPolicies.Normalize(policy!);
-        var compared = await EnsureActorMayEnableMachinesAsync(request, organization, project, _policyStore, normalized);
-        await _policyStore.SetAsync(organization, project, normalized, request.GetAccessCaller(), compared);
-        return new OkObjectResult(MachineAuthenticationPolicies.Resolve(normalized, _machineOptions));
+        var offered = (await _availability.GetForAsync(normalized.EnabledCredentialKinds!, request.FunctionContext.CancellationToken)).MachineAuthentication;
+        var stored = await _policyStore.GetCurrentAsync(organization, project);
+
+        if (MachineAuthenticationPolicies.FindNotOffered(normalized, stored, offered) is { } notOffered)
+        {
+            throw FeatureErrors.NotOffered(notOffered);
+        }
+
+        // The kinds of the project that the deployment has turned off stay stored, whatever the body says about them. What
+        // was read for that must still be stored then, or a change made meanwhile would be undone.
+        var updated = MachineAuthenticationPolicies.KeepTurnedOff(normalized, stored, offered);
+        var compared = await EnsureActorMayEnableMachinesAsync(request, organization, project, stored, updated, offered)
+            ?? (MachineAuthenticationPolicies.GetTurnedOffKinds(stored, offered).Count > 0 ? new MachineAuthenticationPrecondition(stored!) : null);
+        await _policyStore.SetAsync(organization, project, updated, request.GetAccessCaller(), compared);
+        return new OkObjectResult(MachineAuthenticationPolicies.Resolve(updated, offered));
     }
 
     // The creator of a machine can use its credentials, so whatever gives them out or redirects them (reset, the
@@ -789,20 +802,21 @@ public class AccessHttp
         HttpRequestData request,
         string organization,
         string project,
-        IMachineAuthenticationPolicyStore policyStore,
-        MachineAuthenticationPolicy requested)
+        MachineAuthenticationPolicy? storedPolicy,
+        MachineAuthenticationPolicy requested,
+        MachineAuthenticationOptions options)
     {
         if (!request.HasActorRestriction(ActorRestrictions.NoSecretReveal))
         {
             return null;
         }
 
-        var stored = await policyStore.GetCurrentAsync(organization, project) ?? new MachineAuthenticationPolicy();
-        var current = MachineAuthenticationPolicies.Resolve(stored, _machineOptions);
+        var stored = storedPolicy ?? new MachineAuthenticationPolicy();
+        var current = MachineAuthenticationPolicies.Resolve(stored, options);
         var delivery = _keyValuePolicies is null
             ? []
             : (await _keyValuePolicies.GetCurrentAsync(organization, project, request.FunctionContext.CancellationToken)).SecretDeliveryKinds;
-        var gained = MachineAuthenticationPolicies.Resolve(requested, _machineOptions).EnabledCredentialKinds!
+        var gained = MachineAuthenticationPolicies.Resolve(requested, options).EnabledCredentialKinds!
             .Where(kind => !current.IsEnabled(kind) && SecretDelivery.Accepts(delivery, kind))
             .ToHashSet();
         var compared = new MachineAuthenticationPrecondition(stored, delivery);

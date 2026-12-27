@@ -1,6 +1,7 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -155,7 +156,7 @@ public class PolicyAwareScopesTests
             new ApiKeyMachineAccessService(_hashStore),
             new CertificateMachineAccessService(_authority.Object, options),
             _policyStore.Object,
-            options,
+            new AppSettingsAvailability(options.Value),
             NullLogger<PolicyAwareMachineAccessService>.Instance,
             _identityProvider.Object,
             _federated.Object);

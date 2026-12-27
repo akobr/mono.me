@@ -1,5 +1,6 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -202,14 +203,15 @@ public class PolicyAwareCredentialKindTests
     [Theory]
     [InlineData(MachineCredentialKind.Certificate)]
     [InlineData(MachineCredentialKind.CertificateAndApiKey)]
-    public async Task Create_AKindTheDeploymentTurnsOff_IsNotSupported(MachineCredentialKind kind)
+    public async Task Create_AKindTheDeploymentTurnsOff_IsNotOffered(MachineCredentialKind kind)
     {
         var service = CreateService([MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey]);
 
-        var exception = await Should.ThrowAsync<MachineAccessNotSupportedException>(
+        var exception = await Should.ThrowAsync<ConflictException>(
             () => service.CreateMachineAccessAsync(Model(kind)));
 
-        exception.Message.ShouldBe($"The credential kind {kind} is not enabled in the project org1.proj1.");
+        exception.ErrorCode.ShouldBe(ErrorCodes.FeatureNotOffered);
+        exception.Message.ShouldBe(FeatureErrors.NotOffered(kind).Message);
         _authority.VerifyNoOtherCalls();
     }
 
@@ -267,7 +269,7 @@ public class PolicyAwareCredentialKindTests
             new ApiKeyMachineAccessService(_hashStore.Object),
             new CertificateMachineAccessService(_authority.Object, options),
             _policyStore.Object,
-            options,
+            new AppSettingsAvailability(options.Value),
             NullLogger<PolicyAwareMachineAccessService>.Instance);
     }
 }

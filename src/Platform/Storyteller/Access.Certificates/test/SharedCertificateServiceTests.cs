@@ -1,5 +1,6 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -33,7 +34,7 @@ public class SharedCertificateServiceTests
             authority,
             storeMock.Object,
             PolicyStore(MachineCredentialKind.CertificateAndApiKey),
-            Options.Create(_options),
+            new AppSettingsAvailability(_options),
             NullLogger<SharedCertificateService>.Instance);
 
         var result = await service.IssueAsync("org1", "proj1", "my-service", 365, Caller);
@@ -67,7 +68,7 @@ public class SharedCertificateServiceTests
             authority,
             storeMock.Object,
             PolicyStore(MachineCredentialKind.CertificateAndApiKey),
-            Options.Create(_options),
+            new AppSettingsAvailability(_options),
             NullLogger<SharedCertificateService>.Instance);
 
         var result = await service.IssueAsync("org1", "proj1", "my-service", 365, Caller);
@@ -88,7 +89,7 @@ public class SharedCertificateServiceTests
             authorityMock.Object,
             storeMock.Object,
             PolicyStore(MachineCredentialKind.CertificateAndApiKey),
-            Options.Create(_options),
+            new AppSettingsAvailability(_options),
             NullLogger<SharedCertificateService>.Instance);
 
         var result = await service.RevokeAsync("org1", "proj1", "THUMBPRINT", Caller);
@@ -107,7 +108,7 @@ public class SharedCertificateServiceTests
             authorityMock.Object,
             storeMock.Object,
             PolicyStore(MachineCredentialKind.ApiKey, MachineCredentialKind.Certificate),
-            Options.Create(_options),
+            new AppSettingsAvailability(_options),
             NullLogger<SharedCertificateService>.Instance);
 
         var exception = await Should.ThrowAsync<MachineAccessNotSupportedException>(
@@ -119,7 +120,7 @@ public class SharedCertificateServiceTests
     }
 
     [Fact]
-    public async Task IssueAsync_CertificateAndApiKeyTurnedOffByTheDeployment_IsNotSupported()
+    public async Task IssueAsync_CertificateAndApiKeyTurnedOffByTheDeployment_IsNotOffered()
     {
         var storeMock = new Mock<ISharedCertificateStore>();
         var authorityMock = new Mock<IClientCertificateAuthority>();
@@ -130,12 +131,13 @@ public class SharedCertificateServiceTests
             authorityMock.Object,
             storeMock.Object,
             PolicyStore(MachineCredentialKind.ApiKey, MachineCredentialKind.CertificateAndApiKey),
-            Options.Create(options),
+            new AppSettingsAvailability(options),
             NullLogger<SharedCertificateService>.Instance);
 
-        await Should.ThrowAsync<MachineAccessNotSupportedException>(
+        var exception = await Should.ThrowAsync<ConflictException>(
             () => service.IssueAsync("org1", "proj1", "my-service", 365, Caller));
 
+        exception.ErrorCode.ShouldBe(ErrorCodes.FeatureNotOffered);
         authorityMock.VerifyNoOtherCalls();
         storeMock.VerifyNoOtherCalls();
     }
@@ -150,7 +152,7 @@ public class SharedCertificateServiceTests
             new Mock<IClientCertificateAuthority>().Object,
             storeMock.Object,
             PolicyStore(MachineCredentialKind.ApiKey),
-            Options.Create(_options),
+            new AppSettingsAvailability(_options),
             NullLogger<SharedCertificateService>.Instance);
 
         (await service.RevokeAsync("org1", "proj1", "THUMBPRINT", Caller)).ShouldBeTrue();
@@ -169,7 +171,7 @@ public class SharedCertificateServiceTests
             new LocalCertificateAuthority(caProviderMock.Object, Options.Create(_options), NullLogger<LocalCertificateAuthority>.Instance),
             store,
             PolicyStore(MachineCredentialKind.CertificateAndApiKey),
-            Options.Create(_options),
+            new AppSettingsAvailability(_options),
             NullLogger<SharedCertificateService>.Instance);
 
         var issued = await service.IssueAsync("org1", "proj1", "my-service", 365, Caller);
@@ -188,7 +190,7 @@ public class SharedCertificateServiceTests
             new Mock<IClientCertificateAuthority>().Object,
             store,
             PolicyStore(MachineCredentialKind.CertificateAndApiKey),
-            Options.Create(_options),
+            new AppSettingsAvailability(_options),
             NullLogger<SharedCertificateService>.Instance);
 
         (await service.RevokeAsync("org1", "proj1", "THUMBPRINT", AccessCaller.System)).ShouldBeTrue();

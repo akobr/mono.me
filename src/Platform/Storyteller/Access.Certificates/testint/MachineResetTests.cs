@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.Entities.Access;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -779,7 +780,7 @@ public class MachineResetTests(CosmosFixture fixture)
             new ApiKeyMachineAccessService(hashStore),
             fixture.Services.GetRequiredService<CertificateMachineAccessService>(),
             fixture.Services.GetRequiredService<IMachineAuthenticationPolicyStore>(),
-            fixture.Services.GetRequiredService<IOptions<MachineAuthenticationOptions>>(),
+            fixture.Services.GetRequiredService<IDeploymentAvailability>(),
             NullLogger<PolicyAwareMachineAccessService>.Instance,
             fixture.Services.GetRequiredService<IIdentityProviderMachineAccessService>()));
     }

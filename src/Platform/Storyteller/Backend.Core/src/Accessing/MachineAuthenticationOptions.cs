@@ -34,4 +34,12 @@ public class MachineAuthenticationOptions
     public int RenewalOverlapDays { get; set; } = 7;
 
     public CertificateAuthorityOptions Authority { get; set; } = new();
+
+    // These settings with more kinds turned off. A copy: the settings of the process stay as they are.
+    public MachineAuthenticationOptions WithDisabledKinds(IEnumerable<MachineCredentialKind> kinds)
+    {
+        var copy = (MachineAuthenticationOptions)MemberwiseClone();
+        copy.DisabledCredentialKinds = DisabledCredentialKinds.Union(kinds).Order().ToArray();
+        return copy;
+    }
 }

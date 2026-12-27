@@ -205,7 +205,8 @@ public partial class ConfigurationHttp
         // resolved one and is answered without evaluating; with bindings the tag is an input of the d tag. The format is
         // one of the inputs, so the manifests of two formats never meet.
         var representation = ConfigurationEntityTags.RepresentationOf(format);
-        var effectiveTag = ConfigurationEntityTags.ForResolved(fullKey, configurationModel, rights, representation);
+        var turnedOff = request.GetDisabledProtections();
+        var effectiveTag = ConfigurationEntityTags.ForResolved(fullKey, configurationModel, rights, representation, turnedOff);
         var entityTag = effectiveTag;
         var manifests = request.GetDependencyManifests();
         var caller = DependencyManifests.CallerOf(rights);
@@ -232,7 +233,7 @@ public partial class ConfigurationHttp
             {
                 // the body can change while the inputs do not (the clock, a binding that does not record), so only its own digest names it
                 _logger.LogDebug("The resolved read of {Configuration} is tagged by its body: {Reason}", fullKey, dependencies.VolatileReason);
-                entityTag = ConfigurationEntityTags.ForResolvedBindings(fullKey, configurationModel, rights, request.GetEntityTagKey(), representation);
+                entityTag = ConfigurationEntityTags.ForResolvedBindings(fullKey, configurationModel, rights, request.GetEntityTagKey(), representation, turnedOff);
             }
             else
             {

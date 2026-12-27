@@ -1,5 +1,6 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Features;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -103,7 +104,7 @@ public class PolicyAwareClientCredentialsTests
             null!,
             null!,
             _policyStore.Object,
-            Options.Create(options),
+            new AppSettingsAvailability(options),
             NullLogger<PolicyAwareMachineAccessService>.Instance,
             withIdentityProvider ? _identityProvider.Object : null);
     }

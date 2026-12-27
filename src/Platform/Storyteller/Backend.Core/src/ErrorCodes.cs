@@ -80,6 +80,12 @@ public static class ErrorCodes
     // machine's kind does not have, such as the reset of a Certificate machine (400).
     public const string MachineAccessNotSupported = "MachineAccessNotSupported";
 
+    // A feature that exists but can't be used here (409): the deployment turned it off (FeatureNotOffered), or the plan of
+    // the organization and its add-ons don't include it (FeatureNotInPlan). The second one is also a 403: a machine whose
+    // kind left the plan, once the time its machines go on working is over.
+    public const string FeatureNotOffered = "FeatureNotOffered";
+    public const string FeatureNotInPlan = "FeatureNotInPlan";
+
     // The deployment lacks the configuration a machine operation needs: a ClientCredentials or Federated provider, the
     // AuthKit machine organization, a permission or app role of a scope, or the Entra ID service principal (501).
     public const string MachineAccessNotConfigured = "MachineAccessNotConfigured";
