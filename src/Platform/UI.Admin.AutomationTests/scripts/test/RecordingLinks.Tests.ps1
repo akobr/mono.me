@@ -44,8 +44,10 @@ BeforeAll {
 
     # What the player reads from the address: the object of parseLink, or $null for an address that is no link.
     function Read-Link([string] $Address) {
-        $code = "const { parseLink } = await import(process.argv[1]); console.log(JSON.stringify(parseLink(new URL(process.argv[2]).hash)))"
-        $json = & $script:Node --input-type=module -e $code ([uri] (Resolve-Path $script:Reader).Path).AbsoluteUri $Address
+        # Node makes the address of the module: on Linux [uri] takes a path like /home/… for a relative one, without an AbsoluteUri.
+        $code = "import { pathToFileURL } from 'node:url'; const { parseLink } = await import(pathToFileURL(process.argv[1])); " +
+            'console.log(JSON.stringify(parseLink(new URL(process.argv[2]).hash)))'
+        $json = & $script:Node --input-type=module -e $code (Resolve-Path $script:Reader).Path $Address
         $LASTEXITCODE | Should -Be 0 -Because 'Node reads the link'
         $json | ConvertFrom-Json
     }
