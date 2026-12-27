@@ -12,21 +12,21 @@ using Orleans.TestingHost;
 namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 
 /// <summary>
-/// A cluster whose silos have what the trigger grains need: a default grain storage, reminders, and clients of Azure
+/// A cluster whose silos have what the grains of the events need: a default grain storage, reminders, and clients of Azure
 /// Storage. The clients are mocks, whose queues are empty and whose volume is in memory, so that these tests need no Docker.
 /// </summary>
-public sealed class TriggerClusterFixture : CrumbClusterFixture
+public sealed class EventClusterFixture : CrumbClusterFixture
 {
     /// <summary>The name of the queue of each poll. The silos run in this process.</summary>
     public static readonly ConcurrentQueue<string> Polls = new();
 
-    /// <summary>The volumes of the triggers, which have the same entities.</summary>
+    /// <summary>The volumes of the events, which have the same entities.</summary>
     internal static TestVolume Volume { get; } = CreateVolume();
 
     protected override void Configure(TestClusterBuilder builder)
     {
         base.Configure(builder);
-        builder.AddSiloBuilderConfigurator<TriggerConfigurator>();
+        builder.AddSiloBuilderConfigurator<EventConfigurator>();
     }
 
     private static QueueServiceClient CreateEmptyQueues()
@@ -54,7 +54,7 @@ public sealed class TriggerClusterFixture : CrumbClusterFixture
         return volume;
     }
 
-    private sealed class TriggerConfigurator : ISiloConfigurator
+    private sealed class EventConfigurator : ISiloConfigurator
     {
         public void Configure(ISiloBuilder siloBuilder)
         {

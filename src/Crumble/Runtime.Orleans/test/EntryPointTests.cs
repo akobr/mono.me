@@ -30,7 +30,7 @@ public class EntryPointTests
     }
 
     [Fact]
-    public void The_trigger_registry_is_empty_without_triggers()
+    public void The_event_registry_is_empty_without_events()
     {
         using var services = new ServiceCollection().AddCrumble().BuildServiceProvider(validateScopes: true);
 
@@ -38,7 +38,7 @@ public class EntryPointTests
     }
 
     [Fact]
-    public void A_trigger_registry_of_the_application_stays()
+    public void An_event_registry_of_the_application_stays()
     {
         var own = Mock.Of<IEventRegistry>();
         using var services = new ServiceCollection().AddSingleton(own).AddCrumble().BuildServiceProvider();

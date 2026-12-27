@@ -14,7 +14,7 @@ public record SchedulerState(
     [property: Id(0)] DateTime? LastSchedulingAt);
 
 /// <summary>
-/// Starts the crumbs of the time triggers. At each tick of its reminder it starts what was due since the last tick, and
+/// Starts the crumbs of the time events. At each tick of its reminder it starts what was due since the last tick, and
 /// does not wait for the crumbs. After an outage of the cluster it goes on with the last interval.
 /// </summary>
 public class TimeEventsSchedulerGrain(
@@ -109,7 +109,7 @@ public class TimeEventsSchedulerGrain(
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Unable to write the last tick of the time triggers, trying it once more.");
+            logger.LogWarning(exception, "Unable to write the last tick of the time events, trying it once more.");
 
             // the write can have succeeded without an answer, and the next one needs the version of what is stored
             await persistence.ReadStateAsync();
@@ -152,7 +152,7 @@ public class TimeEventsSchedulerGrain(
 
         if (last > tick + period)
         {
-            logger.LogWarning("The last tick of the time triggers was at {LastTick:u}, which is after the one of {Tick:u}. A clock was wrong.", last, tick);
+            logger.LogWarning("The last tick of the time events was at {LastTick:u}, which is after the one of {Tick:u}. A clock was wrong.", last, tick);
             return previousTick;
         }
 
@@ -168,7 +168,7 @@ public class TimeEventsSchedulerGrain(
             return last;
         }
 
-        logger.LogWarning("Time triggers that were due after {LastTick:u} and not after {Start:u} are skipped, because the scheduler did not tick.", last, limit);
+        logger.LogWarning("Time events that were due after {LastTick:u} and not after {Start:u} are skipped, because the scheduler did not tick.", last, limit);
         return limit;
     }
 
@@ -189,38 +189,38 @@ public class TimeEventsSchedulerGrain(
 
     private Task StartCrumbsAsync(DateTime start, DateTime end)
     {
-        var triggers = registry.GetEvents<TimeEventAttribute, DateTime>();
-        return Task.WhenAll(triggers.Select(trigger => StartOccurrencesAsync(trigger, start, end)));
+        var events = registry.GetEvents<TimeEventAttribute, DateTime>();
+        return Task.WhenAll(events.Select(model => StartOccurrencesAsync(model, start, end)));
     }
 
-    private async Task StartOccurrencesAsync(EventModel<TimeEventAttribute, DateTime> trigger, DateTime start, DateTime end)
+    private async Task StartOccurrencesAsync(EventModel<TimeEventAttribute, DateTime> model, DateTime start, DateTime end)
     {
-        foreach (var occurrence in GetOccurrences(trigger, start, end))
+        foreach (var occurrence in GetOccurrences(model, start, end))
         {
-            await StartCrumbAsync(trigger, occurrence);
+            await StartCrumbAsync(model, occurrence);
         }
     }
 
-    private IEnumerable<DateTime> GetOccurrences(EventModel<TimeEventAttribute, DateTime> trigger, DateTime start, DateTime end)
+    private IEnumerable<DateTime> GetOccurrences(EventModel<TimeEventAttribute, DateTime> model, DateTime start, DateTime end)
     {
-        var timeZoneId = trigger.Event.TimeZone ?? "UTC";
+        var timeZoneId = model.Event.TimeZone ?? "UTC";
 
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var timeZone))
         {
-            logger.LogWarning("Unable to find time zone '{TimeZoneId}' for crumb of key '{CrumbKey}'.", timeZoneId, trigger.CrumbKey);
+            logger.LogWarning("Unable to find time zone '{TimeZoneId}' for crumb of key '{CrumbKey}'.", timeZoneId, model.CrumbKey);
             return [];
         }
 
-        if (!CronExpression.TryParse(trigger.Event.Cron, CronFormat.Standard, out var cron))
+        if (!CronExpression.TryParse(model.Event.Cron, CronFormat.Standard, out var cron))
         {
-            logger.LogWarning("Unable to parse cron expression '{Cron}' for crumb of key '{CrumbKey}'.", trigger.Event.Cron, trigger.CrumbKey);
+            logger.LogWarning("Unable to parse cron expression '{Cron}' for crumb of key '{CrumbKey}'.", model.Event.Cron, model.CrumbKey);
             return [];
         }
 
         return cron.GetOccurrences(start, end, timeZone, fromInclusive: false, toInclusive: true);
     }
 
-    private async Task StartCrumbAsync(EventModel<TimeEventAttribute, DateTime> trigger, DateTime occurrenceUtc)
+    private async Task StartCrumbAsync(EventModel<TimeEventAttribute, DateTime> model, DateTime occurrenceUtc)
     {
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.event", ActivityKind.Producer);
 
@@ -234,12 +234,12 @@ public class TimeEventsSchedulerGrain(
 
         try
         {
-            await trigger.Executor(serviceProvider, occurrenceUtc);
+            await model.Executor(serviceProvider, occurrenceUtc);
             outcome = "success";
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Unable to start crumb of key '{CrumbKey}' that is due at {Occurrence:u}.", trigger.CrumbKey, occurrenceUtc);
+            logger.LogError(exception, "Unable to start crumb of key '{CrumbKey}' that is due at {Occurrence:u}.", model.CrumbKey, occurrenceUtc);
             activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
             outcome = "failure";
         }

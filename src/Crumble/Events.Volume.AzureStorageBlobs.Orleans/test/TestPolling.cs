@@ -13,7 +13,7 @@ namespace _42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.UnitTests;
 
 /// <summary>
 /// The polling of the volume <c>documents</c> with mocks around it. The test sends the ticks of its reminder and runs
-/// the turns of its timer, and the polling keeps what the triggers start.
+/// the turns of its timer, and the polling keeps what the events start.
 /// </summary>
 internal sealed class TestPolling
 {
@@ -23,7 +23,7 @@ internal sealed class TestPolling
     private Mock<IPersistentState<VolumeEventPoolingState>> _state = null!;
     private VolumeEventPoolingGrain _grain = null!;
 
-    public TestPolling(params EventModel<VolumeEventAttribute, string>[] triggers)
+    public TestPolling(params EventModel<VolumeEventAttribute, string>[] events)
     {
         Reminders
             .Setup(static it => it.GetReminder(It.IsAny<GrainId>(), It.IsAny<string>()))
@@ -37,7 +37,7 @@ internal sealed class TestPolling
             })
             .ReturnsAsync(Mock.Of<IGrainReminder>());
 
-        Restart(triggers);
+        Restart(events);
     }
 
     public TestVolume Volume { get; } = new("documents");
@@ -57,7 +57,7 @@ internal sealed class TestPolling
     /// <summary>Gets the writes and reads of the state and the registrations of the reminder, in their order.</summary>
     public ConcurrentQueue<string> Calls { get; } = new();
 
-    /// <summary>Gets or sets what happens when a trigger starts its crumb.</summary>
+    /// <summary>Gets or sets what happens when an event starts its crumb.</summary>
     public Func<Task> OnStart { get; set; } = static () => Task.CompletedTask;
 
     /// <summary>Gets or sets what happens before the state is stored.</summary>
@@ -81,19 +81,19 @@ internal sealed class TestPolling
         };
     }
 
-    /// <summary>Another silo takes the grain, with the triggers of its version of the application.</summary>
-    public void Restart(params EventModel<VolumeEventAttribute, string>[] triggers) => Restart(Volume.Client, triggers);
+    /// <summary>Another silo takes the grain, with the events of its version of the application.</summary>
+    public void Restart(params EventModel<VolumeEventAttribute, string>[] events) => Restart(Volume.Client, events);
 
-    public void Restart(BlobServiceClient? client, params EventModel<VolumeEventAttribute, string>[] triggers)
+    public void Restart(BlobServiceClient? client, params EventModel<VolumeEventAttribute, string>[] events)
     {
         EventModel<VolumeEventAttribute, string>[] models =
         [
-            .. triggers.Select(trigger => trigger with
+            .. events.Select(model => model with
             {
                 Executor = async (_, path) =>
                 {
                     await OnStart();
-                    _starts.Enqueue($"{trigger.CrumbKey} {path}");
+                    _starts.Enqueue($"{model.CrumbKey} {path}");
                 },
             }),
         ];

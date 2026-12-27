@@ -4,7 +4,7 @@ using Xunit;
 
 namespace _42.Crumble.Events.Time.Orleans.UnitTests;
 
-/// <summary>The scheduler does not fail with a crumb that cannot be started, so only the span of the trigger can show it.</summary>
+/// <summary>The scheduler does not fail with a crumb that cannot be started, so only the span of the event can show it.</summary>
 public class TimeEventSpanTests
 {
     [Fact]

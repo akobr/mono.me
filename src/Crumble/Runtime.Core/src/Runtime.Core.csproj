@@ -10,7 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
 
     <IsPackable>true</IsPackable>
-    <Description>The part of the Crumble runtime that does not depend on a host: execution context, middleware, tracing, journal and triggers.</Description>
+    <Description>The part of the Crumble runtime that does not depend on a host: execution context, middleware, tracing, journal and events.</Description>
     <PackageTags>$(PackageTags);crumble</PackageTags>
   </PropertyGroup>
 

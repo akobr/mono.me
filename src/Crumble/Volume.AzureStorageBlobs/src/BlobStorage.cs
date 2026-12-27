@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace _42.Crumble;
 
-/// <summary>What the volumes in Azure Blob Storage and their trigger have to know about it.</summary>
+/// <summary>What the volumes in Azure Blob Storage and the polling of their events have to know about it.</summary>
 internal static partial class BlobStorage
 {
     /// <summary>What the name of a container needs, for a message.</summary>

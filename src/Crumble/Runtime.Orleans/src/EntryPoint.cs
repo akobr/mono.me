@@ -18,7 +18,7 @@ public static class EntryPoint
         @this.TryAddSingleton<ICrumbToGrainProvider>(
             services => services.GetRequiredService<CrumbToGrainRegistry>());
 
-        // triggers declared on crumbs, which the trigger grains look up
+        // events declared on crumbs, which the grains of the events look up
         @this.TryAddSingleton<IEventRegistry, EventRegistry>();
 
         // crumbs execution

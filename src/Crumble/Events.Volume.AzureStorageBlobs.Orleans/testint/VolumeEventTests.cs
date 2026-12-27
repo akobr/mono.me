@@ -6,10 +6,10 @@ using Xunit;
 namespace _42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.IntegrationTests;
 
 /// <summary>
-/// The volume trigger on clusters whose blobs are in Azurite. The tests are in one class, because each cluster polls the
+/// The volume event on clusters whose blobs are in Azurite. The tests are in one class, because each cluster polls the
 /// volumes of all crumbs and so only one can run at a time.
 /// </summary>
-public class VolumeTriggerTests(AzuriteFixture azurite) : IClassFixture<AzuriteFixture>
+public class VolumeEventTests(AzuriteFixture azurite) : IClassFixture<AzuriteFixture>
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 

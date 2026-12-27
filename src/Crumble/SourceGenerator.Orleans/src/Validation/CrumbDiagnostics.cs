@@ -48,9 +48,9 @@ internal static class CrumbDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
-    public static readonly DiagnosticDescriptor TriggerMismatch = new(
+    public static readonly DiagnosticDescriptor EventMismatch = new(
         "CRUMB0006",
-        "Trigger does not match the crumb",
+        "Event does not match the crumb",
         "The crumb '{0}' has [{1}], so it must take a single parameter of type {2}",
         "Crumble",
         DiagnosticSeverity.Error,
@@ -144,7 +144,7 @@ internal static class CrumbDiagnostics
             "CRUMB0003" => UnsupportedMethod,
             "CRUMB0004" => UnsupportedClass,
             "CRUMB0005" => DuplicateKey,
-            "CRUMB0006" => TriggerMismatch,
+            "CRUMB0006" => EventMismatch,
             "CRUMB0007" => MissingSerializer,
             "CRUMB0008" => NonLiteralArgument,
             "CRUMB0009" => NoPreCompilationPhase,

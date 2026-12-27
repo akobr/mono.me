@@ -57,7 +57,7 @@ public class ScheduleTests
     }
 
     /// <summary>
-    /// The scheduler waits for a trigger that is registered by hand. A silo that waited for the scheduler would not start:
+    /// The scheduler waits for an event that is registered by hand. A silo that waited for the scheduler would not start:
     /// its call fails after 30 seconds, which is longer than this test waits.
     /// </summary>
     [Fact]

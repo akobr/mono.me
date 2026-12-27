@@ -4,7 +4,7 @@ namespace _42.Crumble;
 /// <remarks>
 /// <para>
 /// A path is the name of an entity in the volume, with <c>/</c> between its parts: <c>in/2026/a.txt</c>. It is taken as it
-/// is, so a path from a volume trigger or from <see cref="GetItems"/> opens its own entity. The context key of the crumb
+/// is, so a path from a volume event or from <see cref="GetItems"/> opens its own entity. The context key of the crumb
 /// does not change it. A path that would lead somewhere else is an <see cref="ArgumentException"/>: one with a <c>\</c>, or
 /// with a part that ends with a <c>.</c>, such as <c>..</c>.
 /// </para>

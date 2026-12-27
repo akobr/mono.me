@@ -6,7 +6,7 @@ namespace _42.Crumble.Testing;
 /// <summary>
 /// Keeps what a counter of Crumble adds in the flow of the test that created the recorder. The counters are static, so
 /// tests that run at the same time add to the same ones, but a counter calls its listeners in the flow that adds.
-/// The tests of the triggers link this file.
+/// The tests of the events link this file.
 /// </summary>
 internal sealed class MetricRecorder : IDisposable
 {

@@ -6,7 +6,7 @@ namespace _42.Crumble.SourceGenerator.Emit;
 
 /// <summary>
 /// Writes what exists once per assembly. These files use no type as written by the user except in the registration
-/// of triggers, which go through the fully qualified executors, so they do not depend on the using directives of a file.
+/// of events, which go through the fully qualified executors, so they do not depend on the using directives of a file.
 /// </summary>
 internal static class CrumbAssemblyEmitter
 {
@@ -180,7 +180,7 @@ internal static class CrumbAssemblyEmitter
     {
         if (crumb.InputType is null)
         {
-            // a trigger always passes its input, CRUMB0006 reports a crumb that takes none
+            // an event always passes its input, CRUMB0006 reports a crumb that takes none
             return;
         }
 
@@ -188,7 +188,7 @@ internal static class CrumbAssemblyEmitter
         string inputType;
         string initializer;
 
-        // a trigger only starts its crumb and does not wait for it, a call through the executor would
+        // an event only starts its crumb and does not wait for it, a call through the executor would
         var service = "global::_42.Crumble.IFlowClient";
         var call = $"StartCrumbAsync({GeneratedCode.Literal(crumb.Key)}, input)";
 

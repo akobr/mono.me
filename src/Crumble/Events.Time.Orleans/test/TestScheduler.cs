@@ -10,7 +10,7 @@ using Orleans.Timers;
 namespace _42.Crumble.Events.Time.Orleans.UnitTests;
 
 /// <summary>
-/// The scheduler of the time triggers with mocks around it. It keeps what the triggers start, and the test sends the
+/// The scheduler of the time events with mocks around it. It keeps what the events start, and the test sends the
 /// ticks of its reminder. All times are UTC.
 /// </summary>
 internal sealed class TestScheduler
@@ -20,15 +20,15 @@ internal sealed class TestScheduler
     private readonly Mock<IManagementGrain> _management = new();
     private readonly TimeEventsSchedulerGrain _grain;
 
-    /// <summary>Creates a scheduler with a trigger for each of <paramref name="crons"/>, whose crumb has the CRON as its key.</summary>
-    /// <param name="crons">The CRON expressions of the triggers.</param>
+    /// <summary>Creates a scheduler with an event for each of <paramref name="crons"/>, whose crumb has the CRON as its key.</summary>
+    /// <param name="crons">The CRON expressions of the events.</param>
     public TestScheduler(params string[] crons)
         : this([.. crons.Select(static cron => new TimeEventAttribute(cron))])
     {
         // no operation
     }
 
-    public TestScheduler(params TimeEventAttribute[] triggers)
+    public TestScheduler(params TimeEventAttribute[] events)
     {
         _state.SetupProperty(static it => it.State, new SchedulerState(null));
         _state.Setup(static it => it.WriteStateAsync()).Returns(() =>
@@ -54,7 +54,7 @@ internal sealed class TestScheduler
             .Returns(() => Task.FromResult(ClusterUpSince.Select(static time => new MembershipEntry { StartTime = time }).ToArray()));
 
         _grain = new TimeEventsSchedulerGrain(
-            Mock.Of<IEventRegistry>(registry => registry.GetEvents<TimeEventAttribute, DateTime>() == triggers.Select(CreateModel).ToArray()),
+            Mock.Of<IEventRegistry>(registry => registry.GetEvents<TimeEventAttribute, DateTime>() == events.Select(CreateModel).ToArray()),
             Reminders.Object,
             _state.Object,
             Mock.Of<IGrainContext>(),
@@ -76,7 +76,7 @@ internal sealed class TestScheduler
     /// <summary>Gets the writes and reads of the state and the registrations of the reminder, in their order.</summary>
     public ConcurrentQueue<string> Calls { get; } = new();
 
-    /// <summary>Gets or sets what happens when a trigger starts its crumb.</summary>
+    /// <summary>Gets or sets what happens when an event starts its crumb.</summary>
     public Func<string, Task> OnStart { get; set; } = static _ => Task.CompletedTask;
 
     public Func<Task> OnWrite { get; set; } = static () => Task.CompletedTask;
@@ -124,16 +124,16 @@ internal sealed class TestScheduler
         return _grain.ReceiveReminder("TimeEventsScheduling", new TickStatus(time - (every * 1000), every, time + late));
     }
 
-    private EventModel<TimeEventAttribute, DateTime> CreateModel(TimeEventAttribute trigger)
+    private EventModel<TimeEventAttribute, DateTime> CreateModel(TimeEventAttribute timeEvent)
     {
         return new()
         {
-            CrumbKey = trigger.Cron,
-            Event = trigger,
+            CrumbKey = timeEvent.Cron,
+            Event = timeEvent,
             Executor = (_, occurrence) =>
             {
-                _starts.Enqueue((trigger.Cron, occurrence));
-                return OnStart(trigger.Cron);
+                _starts.Enqueue((timeEvent.Cron, occurrence));
+                return OnStart(timeEvent.Cron);
             },
         };
     }

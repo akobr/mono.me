@@ -4,15 +4,15 @@ namespace _42.Crumble;
 internal static class Volumes
 {
     /// <summary>The crumbs of each volume, by its key.</summary>
-    /// <exception cref="InvalidOperationException">The filter of a trigger cannot match any entity.</exception>
+    /// <exception cref="InvalidOperationException">The filter of an event cannot match any entity.</exception>
     public static ILookup<string, VolumeCrumb> GetVolumes(this IEventRegistry registry)
     {
         return registry
             .GetEvents<VolumeEventAttribute, string>()
-            .GroupBy(static trigger => (VolumeKey: trigger.Event.VolumeKey ?? VolumeKeys.Default, trigger.CrumbKey))
+            .GroupBy(static model => (VolumeKey: model.Event.VolumeKey ?? VolumeKeys.Default, model.CrumbKey))
             .ToLookup(
-                static triggers => triggers.Key.VolumeKey,
-                static triggers => new VolumeCrumb(triggers.First(), [.. triggers.Select(CreateFilter)]));
+                static events => events.Key.VolumeKey,
+                static events => new VolumeCrumb(events.First(), [.. events.Select(CreateFilter)]));
     }
 
     /// <summary>The prefixes that a listing needs to find all entities of the crumbs, each entity below one of them only.</summary>
@@ -38,15 +38,15 @@ internal static class Volumes
         }
     }
 
-    private static VolumeFilter CreateFilter(EventModel<VolumeEventAttribute, string> trigger)
+    private static VolumeFilter CreateFilter(EventModel<VolumeEventAttribute, string> model)
     {
         try
         {
-            return new VolumeFilter(trigger.Event.PathFilter);
+            return new VolumeFilter(model.Event.PathFilter);
         }
         catch (ArgumentException exception)
         {
-            throw new InvalidOperationException($"The volume trigger of the crumb '{trigger.CrumbKey}' cannot be used. {exception.Message}", exception);
+            throw new InvalidOperationException($"The volume event of the crumb '{model.CrumbKey}' cannot be used. {exception.Message}", exception);
         }
     }
 }

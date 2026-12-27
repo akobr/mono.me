@@ -4,9 +4,9 @@ public class EventBasedCrumbs(IVolumeClient volume)
 {
     [TimeEvent("*/5 * * * *", TimeZone = "UTC")] // Every 5 minutes
     [Crumb]
-    public void Timed(DateTime triggerUtcTime)
+    public void Timed(DateTime eventUtcTime)
     {
-        Console.WriteLine($"Timed based crumb executed at {DateTime.UtcNow} and triggered at {triggerUtcTime} (UTC).");
+        Console.WriteLine($"Timed based crumb executed at {DateTime.UtcNow} for the event at {eventUtcTime} (UTC).");
     }
 
     [MessageEvent]
@@ -41,7 +41,7 @@ public class EventBasedCrumbs(IVolumeClient volume)
         throw new InvalidOperationException("This crumb always fails.");
     }
 
-    /// <summary>The client works in the volume of the trigger, so the path is enough to open the file.</summary>
+    /// <summary>The client works in the volume of the event, so the path is enough to open the file.</summary>
     [VolumeEvent]
     [Crumb]
     public async Task Filed(string filePath)

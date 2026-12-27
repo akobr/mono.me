@@ -26,7 +26,7 @@ internal sealed class VolumeEventsBootstrap(IEventRegistry registry, IGrainFacto
 
         foreach (var volume in volumes)
         {
-            Volumes.ThrowIfNotContainerName(volume.Key, volume.First().Trigger.CrumbKey);
+            Volumes.ThrowIfNotContainerName(volume.Key, volume.First().Event.CrumbKey);
         }
 
         // the grain does without it, because it can be on a silo that has no volume events
