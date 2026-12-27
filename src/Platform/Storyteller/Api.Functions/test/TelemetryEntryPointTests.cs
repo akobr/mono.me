@@ -65,15 +65,11 @@ public class TelemetryEntryPointTests
         var channel = new RecordingChannel();
         await using var provider = BuildProvider(channel, ("Logging:LogLevel:Default", value));
 
-        foreach (var service in provider.GetServices<IHostedService>().OfType<TelemetryWarnings>())
-        {
-            await service.StartAsync(TestContext.Current.CancellationToken);
-        }
-
+        await StartWarningsAsync(provider);
         provider.GetRequiredService<ILoggerFactory>().CreateLogger("Azure.Core").LogInformation("information");
 
         var trace = channel.Items.OfType<TraceTelemetry>().ShouldHaveSingleItem();
-        trace.Message.ShouldBe("Logging:LogLevel:Default is not a log level; it is ignored.");
+        trace.Message.ShouldBe("The value of Logging:LogLevel:Default is not valid; it is ignored.");
         trace.SeverityLevel.ShouldBe(SeverityLevel.Warning);
     }
 
@@ -85,6 +81,24 @@ public class TelemetryEntryPointTests
 
         levels.ShouldBeEmpty();
         invalid.ShouldBeEmpty();
+    }
+
+    // User secrets as JSON have the category with periods, local.settings.json the nested one; the sources don't decide.
+    [Theory]
+    [InlineData("Logging:LogLevel:Microsoft.AspNetCore", "Logging:LogLevel:Microsoft:AspNetCore")]
+    [InlineData("Logging:LogLevel:Microsoft:AspNetCore", "Logging:LogLevel:Microsoft.AspNetCore")]
+    public void ReadLogLevels_ACategoryInBothSpellings_TheNestedOneWins(string lowerSource, string higherSource)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection([KeyValuePair.Create(lowerSource, LevelOf(lowerSource))])
+            .AddInMemoryCollection([KeyValuePair.Create(higherSource, LevelOf(higherSource))])
+            .Build();
+
+        var (levels, _) = TelemetryEntryPoint.ReadLogLevels(configuration.GetSection(TelemetryEntryPoint.LogLevelSection));
+
+        levels[^1].ShouldBe(KeyValuePair.Create<string?, LogLevel>("Microsoft.AspNetCore", LogLevel.Information));
+
+        static string? LevelOf(string key) => key.Contains('.') ? "Error" : "Information";
     }
 
     // Error reporting documents that Logging:Sentry is ignored, and Sentry's own filter decides what it gets.
@@ -129,17 +143,24 @@ public class TelemetryEntryPointTests
     }
 
     [Theory]
-    [InlineData("false", 0)]
-    [InlineData("true", 2)]
-    [InlineData("no", 2)]
-    public async Task AddTelemetry_TheSwitchOfTheSdk_TurnsTheSamplingOff(string value, int samplers)
+    [InlineData("false", 0, false)]
+    [InlineData("true", 2, false)]
+    [InlineData(" ", 2, false)]
+    [InlineData("no", 2, true)]
+    [InlineData("0", 2, true)]
+    public async Task AddTelemetry_TheSwitchOfTheSdk_TurnsTheSamplingOff(string value, int samplers, bool isWarned)
     {
-        await using var provider = BuildProvider(new RecordingChannel(), ("ApplicationInsights:EnableAdaptiveSampling", value));
+        var channel = new RecordingChannel();
+        await using var provider = BuildProvider(channel, ("ApplicationInsights:EnableAdaptiveSampling", value));
 
         provider.GetRequiredService<TelemetryConfiguration>().DefaultTelemetrySink.TelemetryProcessors
             .OfType<AdaptiveSamplingTelemetryProcessor>()
             .Count()
             .ShouldBe(samplers);
+
+        await StartWarningsAsync(provider);
+        channel.Items.OfType<TraceTelemetry>().Select(trace => trace.Message)
+            .ShouldBe(isWarned ? ["The value of ApplicationInsights:EnableAdaptiveSampling is not valid; it is ignored."] : []);
     }
 
     [Fact]
@@ -188,6 +209,14 @@ public class TelemetryEntryPointTests
         provider.GetRequiredService<ILoggerFactory>().CreateLogger(category).Log(level, "a message");
 
         return channel.Items.OfType<TraceTelemetry>().Any(trace => trace.Message == "a message");
+    }
+
+    private static async Task StartWarningsAsync(IServiceProvider provider)
+    {
+        foreach (var service in provider.GetServices<IHostedService>().OfType<TelemetryWarnings>())
+        {
+            await service.StartAsync(TestContext.Current.CancellationToken);
+        }
     }
 
     // The modules collect in the background (live metrics, performance counters, outgoing calls); the tests need none.

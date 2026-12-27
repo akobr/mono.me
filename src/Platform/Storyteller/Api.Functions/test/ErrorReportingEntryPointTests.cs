@@ -1,7 +1,10 @@
 using _42.Platform.Storyteller.Api.ErrorReporting;
+using _42.Platform.Storyteller.Api.Telemetry;
 
+using Microsoft.ApplicationInsights.Extensibility;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -259,6 +262,39 @@ public class ErrorReportingEntryPointTests
             var providers = provider.GetServices<ILoggerProvider>().Select(logger => logger.GetType().Name).ToList();
             providers.ShouldContain("ApplicationInsightsLoggerProvider");
             providers.ShouldContain("SentryLoggerProvider");
+        }
+        finally
+        {
+            SentrySdk.Close();
+        }
+    }
+
+    // The levels of Application Insights are not Sentry's: an operator who silences the logs still gets the errors.
+    [Fact]
+    public async Task AddErrorReporting_WithTheLogsTurnedOff_StillReportsAnError()
+    {
+        var transport = new RecordingTransport();
+        var configuration = Configuration(
+            ErrorReportingHarness.Dsn,
+            ("Logging:LogLevel:Default", "None"),
+            ("Logging:LogLevel:_42", "None"));
+        var services = new ServiceCollection();
+        services.AddSingleton(configuration);
+        services.AddTelemetry(configuration);
+        services.RemoveAll<ITelemetryModule>();
+        services.AddErrorReporting(
+            configuration,
+            new TestHostEnvironment("Production"),
+            ErrorReportingHarness.ConfigureForTests(transport));
+
+        await using var provider = services.BuildServiceProvider();
+
+        try
+        {
+            provider.GetRequiredService<ILoggerFactory>().CreateLogger("_42.Platform.Storyteller.Api.Test").LogError("an error");
+            await provider.GetRequiredService<IHub>().FlushAsync(TimeSpan.FromSeconds(10));
+
+            transport.Events.Count.ShouldBe(1);
         }
         finally
         {
