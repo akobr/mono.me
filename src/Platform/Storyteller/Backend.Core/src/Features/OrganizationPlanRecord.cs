@@ -17,6 +17,9 @@ public sealed record OrganizationPlanRecord
     // The features it had before and lost, with the time.
     public IReadOnlyDictionary<string, DateTimeOffset> EndedAt { get; init; } = new Dictionary<string, DateTimeOffset>();
 
+    // A document assigned the plan or an add-on. When it is gone later, nothing says when that was.
+    public bool IsAssigned { get; init; }
+
     // When this was recorded. A later change of a document, or of the type of the organization, is when a feature ended.
     public DateTimeOffset SeenAt { get; init; }
 
@@ -25,6 +28,7 @@ public sealed record OrganizationPlanRecord
     {
         return other is not null
             && string.Equals(Plan, other.Plan, StringComparison.Ordinal)
+            && IsAssigned == other.IsAssigned
             && (Features ?? []).ToHashSet(StringComparer.Ordinal).SetEquals(other.Features ?? [])
             && IsSame(ExpiresAt, other.ExpiresAt)
             && IsSame(EndedAt, other.EndedAt);

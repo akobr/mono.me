@@ -41,7 +41,7 @@ The section `Plans` of the app settings. The API reads it at the start only, and
 | `Plans:Project` | `Plans__Project` | `42dotnet.main` | The project that holds the definitions and the plans of the organizations |
 | `Plans:View` | `Plans__View` | `default` | The view of that project |
 
-Don't move `Plans:IntroducedAt` once it has passed. The [60 days](#the-60-days) of many machines start there.
+Don't move `Plans:IntroducedAt` while the plans are on and it has passed. The [60 days](#the-60-days) of many machines start there. After a pause, set a new date, so that the machines get their 60 days.
 
 `main.bicep` has the parameters `plansEnabled`, `plansIntroducedAt` and `plansGraceDays`. The steps for production are in the runbook: [Turning the plans on](../Deployment/runbook-azure-production.md#turning-the-plans-on).
 
@@ -212,7 +212,7 @@ The existing machines of `FederatedMachines` and `Certificates` go on for `Plans
 - the end of the plan or of the add-on that had the feature;
 - when somebody took the feature away: the change of the definitions, of the organization's plan, or of [its type](access.md#the-type-of-an-organization). A document that was deleted doesn't say when, so the moment the API notices it counts.
 
-When the API can't tell what an organization had before, such as the first time it looks, it takes the last change of the plan or the type. So a doubt gives a machine more days, never fewer.
+When the API can't tell what an organization had before, such as the first time it looks, it takes the last change of the definitions, the plan or the type. So a doubt gives a machine more days, never fewer.
 
 A plan that gets the feature back ends the countdown.
 

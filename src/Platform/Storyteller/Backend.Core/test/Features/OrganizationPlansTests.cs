@@ -248,6 +248,24 @@ public class OrganizationPlansTests
         _log.Entries.Count(entry => entry.Level == LogLevel.Information).ShouldBe(2);
     }
 
+    // The client of the store retries for longer than a failure is kept, so the failure counts from the end of the read.
+    [Fact]
+    public async Task AReadThatFailsSlowly_IsNotRepeatedAtOnce()
+    {
+        _source.DocumentFailure = new InvalidOperationException("down");
+        _source.OnDefinitionsRead = () => _time.Advance(OrganizationPlans.FailureCacheExpiration * 1.2);
+        var plans = Plans();
+
+        await plans.GetAsync(Org, Cancellation);
+        var reads = _source.Reads;
+        await plans.GetAsync(Org, Cancellation);
+        _source.Reads.ShouldBe(reads);
+
+        _time.Advance(OrganizationPlans.FailureCacheExpiration);
+        await plans.GetAsync(Org, Cancellation);
+        _source.Reads.ShouldBeGreaterThan(reads);
+    }
+
     // The access points and the documents are in two containers, so one can be out of reach alone.
     [Fact]
     public async Task AnOrganizationThatCantBeRead_KeepsItsPlan()
@@ -376,6 +394,8 @@ public class OrganizationPlansTests
 
         public Exception? SaveFailure { get; set; }
 
+        public Action? OnDefinitionsRead { get; set; }
+
         public int RefusedSaves { get; set; }
 
         public int Reads { get; private set; }
@@ -387,6 +407,7 @@ public class OrganizationPlansTests
         public async Task<PlanDocument?> ReadDefinitionsAsync(CancellationToken cancellationToken = default)
         {
             DefinitionReads++;
+            OnDefinitionsRead?.Invoke();
             await ReadAsync(DocumentFailure, cancellationToken);
             return new PlanDocument(Read(Definitions), Start);
         }

@@ -46,16 +46,20 @@ On the hosted 2S Platform (`general.baseUrl` is `https://api.2s.42for.net/api`),
 
 # Organization acme
   Type: Commercial
-  Plan: Business, until 2027-12-31 01:00
+  Plan: Starter, until 2027-12-31 01:00
   Not available:
+   - Machine kind Certificate: not in the plan; existing machines work until 2027-02-25 01:00
+   - Machine kind CertificateAndApiKey: not in the plan; existing machines work until 2027-02-25 01:00
    - Machine kind ClientCredentials: not offered by this deployment
-   - Machine kind Federated: not in the plan; existing machines work until 2027-02-25 01:00
-   - Secret level Byok: not in the plan, but an add-on can include it; existing secrets go on
+   - Secret level Byok: not in the plan; existing secrets go on
+   - Secret level Hyok: not in the plan; existing secrets go on
+   - External stores: not offered by this deployment
+   - Single sign-on: not offered by this deployment
   From an add-on:
    - Secret level Hsm, until 2027-03-01 01:00
 ```
 
-- "Features: all available" stands in place of the list when nothing is missing.
+- External stores and single sign-on don't exist yet, so every platform lists them as not offered.
 - A platform without plans shows no plan. When the platform can't read the plan at the moment, `sform` says so, and whether the last known plan decides.
 - Dates are in the local time of your computer.
 - An older platform doesn't answer the plan and the features: `sform` then lists the members as before.
@@ -707,7 +711,7 @@ A program that runs `sform account` and confirms the code itself, such as an aut
 
 Every command ends with one of these codes. A refusal or a failure of the API is never a crash: `sform` prints the server's message and, when the response has one, its error code (`Error code: AccessDenied`), and ends with the code of the status. A refusal without a message of the server prints "You are not authorized to execute the command or you don't have access to requested resources.", any other status without one "The request failed with N Status.". `story export` and `story import` print the message of a refused start or download without the error code.
 
-A feature that you can't use here has one of two codes, and `sform` adds a line on what helps, whatever the command:
+A feature that you can't use here has one of two codes, and `sform` adds a line on what helps, whatever the command. An import that is refused as a whole (`ImportInvalid`) names each such key with its reason:
 
 - `FeatureNotOffered`: this platform doesn't offer it now. Its operator decides that, not your project.
 - `FeatureNotInPlan`: the plan of your organization doesn't include it. An Administrator sees the plan with [`sform account points get`](#sign-in). Every plan includes machines with an API key and secrets of the level `Standard`.

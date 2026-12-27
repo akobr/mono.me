@@ -155,16 +155,17 @@ public class PlanEvaluationTests
 
     // Nobody asked for the plan of the organization before it changed, so nothing says what it had until then.
     [Theory]
-    [InlineData("2027-04-01", null, "2027-04-01")]
-    [InlineData(null, "2027-04-10", "2027-04-10")]
-    [InlineData("2027-04-01", "2027-04-10", "2027-04-10")]
-    [InlineData("2027-01-05", "2027-01-10", "2027-02-01")]
-    public void WithoutARecord_AFeatureEndedWithTheLastChange(string? typeChanged, string? assigned, string endedAt)
+    [InlineData("2027-04-01", null, null, "2027-04-01")]
+    [InlineData(null, "2027-04-10", null, "2027-04-10")]
+    [InlineData(null, null, "2027-04-20", "2027-04-20")]
+    [InlineData("2027-04-01", "2027-04-10", "2027-04-05", "2027-04-10")]
+    [InlineData("2027-01-05", "2027-01-10", "2027-01-15", "2027-02-01")]
+    public void WithoutARecord_AFeatureEndedWithTheLastChange(string? typeChanged, string? assigned, string? defined, string endedAt)
     {
         var facts = new OrganizationPlanFacts(OrganizationTypes.Commercial, null, typeChanged is null ? null : Day(typeChanged));
         var subscription = assigned is null ? PlanSubscription.None : Subscription("CommercialFree", Day(assigned));
 
-        Evaluation.Evaluate(Org, facts, Catalog(), subscription, Day("2027-05-01"))
+        Evaluation.Evaluate(Org, facts, Catalog(defined is null ? null : Day(defined)), subscription, Day("2027-05-01"))
             .Find(PlatformFeatures.FederatedMachines)!.WorksUntil.ShouldBe(Day(endedAt).AddDays(60));
     }
 
@@ -184,7 +185,7 @@ public class PlanEvaluationTests
     [InlineData("2027-02-20", null, "2027-04-20")] // an old change can't be the reason
     public void ATakenAwayFeature_EndedWithTheChange(string? subscriptionChanged, string? definitionsChanged, string endedAt)
     {
-        var record = new OrganizationPlanRecord { Plan = "CommercialStarter", Features = [PlatformFeatures.FederatedMachines], SeenAt = Day("2027-03-01") };
+        var record = new OrganizationPlanRecord { Plan = "CommercialStarter", Features = [PlatformFeatures.FederatedMachines], IsAssigned = true, SeenAt = Day("2027-03-01") };
         var subscription = subscriptionChanged is null ? PlanSubscription.None : Subscription("CommercialFree", Day(subscriptionChanged));
 
         var result = Evaluation.Evaluate(Org, Commercial(record), Catalog(definitionsChanged is null ? null : Day(definitionsChanged)), subscription, Day("2027-04-20"));
@@ -202,6 +203,21 @@ public class PlanEvaluationTests
 
         (result.Name, result.Includes(PlatformFeatures.FederatedMachines)).ShouldBe(("CommercialStarter", false));
         result.Find(PlatformFeatures.FederatedMachines)!.WorksUntil.ShouldBe(Day("2027-04-12").AddDays(60));
+    }
+
+    // Nothing was assigned, so no document can be gone: the definitions say when.
+    [Theory]
+    [InlineData(false, "2027-04-12")]
+    [InlineData(true, "2027-04-20")] // an add-on that is gone, which may have been this feature
+    public void AFeatureThatLeftTheFreePlan_EndedWithTheDefinition(bool isAssigned, string endedAt)
+    {
+        var record = new OrganizationPlanRecord { Plan = "PersonalFree", Features = [PlatformFeatures.FederatedMachines], IsAssigned = isAssigned, SeenAt = Day("2027-03-01") };
+        var smaller = PlanCatalog.Parse(Read(Definitions.Replace(""" "IsFree": true, "Features": { "FederatedMachines": "Included" }""", """ "IsFree": true, "Features": {}""")), Day("2027-04-12"));
+
+        var result = Evaluation.Evaluate(Org, new OrganizationPlanFacts(OrganizationTypes.Personal, Record: record), smaller, PlanSubscription.None, Day("2027-04-20"));
+
+        (result.Name, result.Includes(PlatformFeatures.FederatedMachines)).ShouldBe(("PersonalFree", false));
+        result.Find(PlatformFeatures.FederatedMachines)!.WorksUntil.ShouldBe(Day(endedAt).AddDays(60));
     }
 
     // The recorded end passed, but the document said something else by then.
@@ -253,6 +269,8 @@ public class PlanEvaluationTests
             pair => pair.Plan.ShouldBe("CommercialStarter"),
             pair => pair.Features.ShouldBe([PlatformFeatures.FederatedMachines]));
         first.ExpiresAt.ShouldBeEmpty();
+        first.IsAssigned.ShouldBeTrue();
+        Record(facts, PlanSubscription.None, "2027-03-02").IsAssigned.ShouldBeFalse();
         ended.Features.ShouldBeEmpty();
         ended.EndedAt[PlatformFeatures.FederatedMachines].ShouldBe(Day("2027-04-01"));
         again.EndedAt.ShouldNotContainKey(PlatformFeatures.FederatedMachines);
@@ -261,6 +279,7 @@ public class PlanEvaluationTests
 
         first.SaysTheSameAs(first with { SeenAt = Day("2028-01-01") }).ShouldBeTrue();
         first.SaysTheSameAs(ended).ShouldBeFalse();
+        first.SaysTheSameAs(first with { IsAssigned = false }).ShouldBeFalse();
         first.SaysTheSameAs(null).ShouldBeFalse();
     }
 
@@ -274,6 +293,7 @@ public class PlanEvaluationTests
             Features = [PlatformFeatures.Byok, PlatformFeatures.Hsm],
             ExpiresAt = new Dictionary<string, DateTimeOffset> { [PlatformFeatures.Hsm] = Day("2027-04-01") },
             EndedAt = new Dictionary<string, DateTimeOffset> { [PlatformFeatures.Certificates] = Day("2027-03-05").AddTicks(7) },
+            IsAssigned = true,
             SeenAt = Day("2027-03-10"),
         };
 

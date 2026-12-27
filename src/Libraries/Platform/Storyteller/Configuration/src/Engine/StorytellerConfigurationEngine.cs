@@ -1217,8 +1217,9 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
                 var snapshot = await CreateSnapshotAsync(identity, changed.Document, changed.ETag, changed.CacheControl, StorytellerConfigurationOrigin.Platform, scope).ConfigureAwait(false);
                 snapshot = snapshot with { WritesCache = true };
 
-                // A new tag with the same keys and values, as after an unconditional poll: nothing to reload.
-                if (!isSwitch && DocumentEntry.HasSameData(snapshot.Data, previous.Data))
+                // A new tag with the same keys and values, as after an unconditional poll: nothing to reload. After a
+                // rollback there is: a listener may have kept what it read of the rejected document.
+                if (!isSwitch && !previous.IsRolledBack && DocumentEntry.HasSameData(snapshot.Data, previous.Data))
                 {
                     snapshot = snapshot with { Data = previous.Data };
                 }
@@ -1293,7 +1294,7 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
                     CacheControl = notModified.CacheControl,
                     Origin = origin,
                     Substitution = refreshed,
-                    Data = DocumentEntry.HasSameData(data, previous.Data) ? previous.Data : data,
+                    Data = previous.RejectedData is null && DocumentEntry.HasSameData(data, previous.Data) ? previous.Data : data,
                     RejectedData = null,
                 };
 

@@ -14,6 +14,8 @@ namespace _42.Platform.Cli.Output;
 // Tables and messages of the key/value commands. Secret values are never printed by a listing.
 public static class KeyValueConsoleExtensions
 {
+    private const string ImportInvalid = "ImportInvalid";
+
     public static void WriteKeyValues(this IExtendedConsole @this, KeyValuesResponse response, bool includeValues, bool showDeleted, DateTimeOffset now, ProjectDisplay? display = null)
     {
         var items = response.Items ?? [];
@@ -272,7 +274,28 @@ public static class KeyValueConsoleExtensions
             @this.WriteLine(hint);
         }
 
+        if (string.Equals(errorCode, ImportInvalid, StringComparison.Ordinal))
+        {
+            @this.WriteInvalidItems(exception);
+        }
+
         return ExitCodeOf(status);
+    }
+
+    // The items of an import that was refused as a whole (Details: Key, ErrorCode, Message), and what helps with them.
+    private static void WriteInvalidItems(this IExtendedConsole @this, ApiException exception)
+    {
+        var items = (ProjectSettingsConsoleExtensions.ReadDetails(exception) as JArray ?? []).OfType<JObject>().ToList();
+
+        foreach (var item in items)
+        {
+            var problem = Text(item, nameof(KeyValueImportItemResult.Message)) ?? Text(item, nameof(KeyValueImportItemResult.ErrorCode));
+            @this.WriteLine($" - {Text(item, nameof(KeyValueImportItemResult.Key))}: {problem}");
+        }
+
+        @this.WriteFeatureHints(items.Select(item => Text(item, nameof(KeyValueImportItemResult.ErrorCode))));
+
+        static string? Text(JObject item, string name) => ProjectSettingsConsoleExtensions.Text(item, name);
     }
 
     // The line of a failed API call: the server's message, else for a 401 or a 403 the general sentence that Program.Main

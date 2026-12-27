@@ -89,12 +89,45 @@ public class FeatureRefusalTests
         _console.Lines[^1].ShouldBe(NotInPlanHint);
     }
 
+    // The API refuses an import with such an item as a whole, also as a dry run, and names the items in the details.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARefusedImport_NamesItsItems_AndAddsTheHintOnce(bool isDryRun)
+    {
+        const string body = """
+            {
+              "Message": "3 item(s) of the import are not valid; nothing was written.",
+              "ErrorCode": "ImportInvalid",
+              "Details": [
+                { "Key": "db.password", "Protection": 3, "Action": 0, "ErrorCode": "FeatureNotInPlan", "Message": "The plan doesn't include the protection level 'Byok'." },
+                { "Key": "api.token", "Protection": "Byok", "Action": "Create", "ErrorCode": "FeatureNotInPlan" },
+                { "Key": "a b", "ErrorCode": "InvalidKey", "Message": "The key is not valid." }
+              ]
+            }
+            """;
+        var client = new KeyValuesApiClient(new HttpClient(new ScriptedHttpHandler().Respond(HttpStatusCode.BadRequest, body)));
+
+        var refusal = await Should.ThrowAsync<ApiException>(() => client.ImportKeyValuesAsync("org1", "proj1", "default", new KeyValueDocument(), dryRun: isDryRun));
+        _console.Object.WriteApiError(refusal).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+
+        _console.Lines.ShouldBe([
+            "! 3 item(s) of the import are not valid; nothing was written.",
+            "Error code: ImportInvalid",
+            " - db.password: The plan doesn't include the protection level 'Byok'.",
+            " - api.token: FeatureNotInPlan",
+            " - a b: The key is not valid.",
+            NotInPlanHint,
+        ]);
+    }
+
+    // An item can also fail while the others are written.
     [Fact]
-    public void AnImport_AddsTheHint()
+    public void AnIncompleteImport_AddsTheHint()
     {
         var result = new KeyValueImportResult
         {
-            IsDryRun = true,
+            IsComplete = false,
             Items =
             [
                 new KeyValueImportItemResult { Key = "a", Action = KeyValueImportItemResultAction.Create, ErrorCode = "FeatureNotOffered", Message = "Not offered." },

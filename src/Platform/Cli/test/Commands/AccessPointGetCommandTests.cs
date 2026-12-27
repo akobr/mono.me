@@ -63,6 +63,30 @@ public class AccessPointGetCommandTests
         ]);
     }
 
+    // No platform has the two yet, so the answer of today never says that everything is available.
+    [Fact]
+    public async Task WhatDoesNotExistYet_IsListed()
+    {
+        APoint("acme", "Commercial");
+        Features("acme", new OrganizationFeatures
+        {
+            Organization = "acme",
+            Type = "Commercial",
+            Plan = new OrganizationPlanState { State = "None" },
+            Features = [State("ApiKeys"), State("ExternalStores", "NotOffered"), State("Sso", "NotOffered")],
+            MachineCredentialKinds = [State("ApiKey")],
+            SecretProtections = [State("Standard")],
+        });
+
+        (await Execute("acme")).ShouldBe(ExitCodes.SUCCESS);
+
+        _console.Lines.TakeLast(3).ShouldBe([
+            "  Not available:",
+            "   - External stores: not offered by this deployment",
+            "   - Single sign-on: not offered by this deployment",
+        ]);
+    }
+
     // The key of the read is the project's: a member of one project has no role on the organization.
     [Fact]
     public async Task AProject_ShowsWhatItsOrganizationCannotUse_AndWhatComesFromAnAddOn()
