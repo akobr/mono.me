@@ -40,6 +40,11 @@ namespace _42.Monorepo.Cli.Commands.Update
         // TODO: [P3] refactor this and use services
         protected override async Task<int> ExecuteAsync()
         {
+            if (!string.IsNullOrWhiteSpace(Version))
+            {
+                return await SetVersionAsync(Version);
+            }
+
             using var repo = new Repository(Context.Repository.Record.Path);
             var currentVersion = await Context.Item.TryGetDefinedVersionAsync() ?? new VersionTemplate(Constants.DEFAULT_INITIAL_VERSION);
             var versionFileFullPath = await Context.Item.TryGetVersionFilePathAsync() ?? _fileSystem.Path.Combine(Context.Repository.Record.Path, Constants.VERSION_FILE_NAME);
@@ -140,6 +145,39 @@ namespace _42.Monorepo.Cli.Commands.Update
             if (Console.Confirm($"Do you want to update '{versionFileRepoPath}' version file"))
             {
                 newVersion = Console.AskForVersionTemplate("What is the final version", newVersion);
+                ReleaseHelper.UpdateVersionFile(newVersion.Template, versionFileFullPath, _fileSystem);
+            }
+
+            return ExitCodes.SUCCESS;
+        }
+
+        private async Task<int> SetVersionAsync(string versionText)
+        {
+            if (!VersionTemplate.TryParse(versionText, out var newVersion))
+            {
+                Console.WriteInvalidVersion(versionText);
+                return ExitCodes.ERROR_WRONG_INPUT;
+            }
+
+            var versionFileFullPath = await Context.Item.TryGetVersionFilePathAsync();
+
+            if (versionFileFullPath is null)
+            {
+                Console.WriteImportant("There is no version file in the current location of the mono-repository.");
+                return ExitCodes.WARNING_NO_WORK_NEEDED;
+            }
+
+            var currentVersion = await Context.Item.TryGetDefinedVersionAsync();
+            var versionFileRepoPath = versionFileFullPath.GetRelativePath(Context.Repository.Record.Path);
+
+            Console.WriteImportant(
+                "New version will be ",
+                newVersion.Template.ThemedHighlight(Console.Theme),
+                $" (currently {currentVersion?.Template ?? "unknown"})".ThemedLowlight(Console.Theme));
+            Console.WriteLine();
+
+            if (Console.Confirm($"Do you want to update '{versionFileRepoPath}' version file"))
+            {
                 ReleaseHelper.UpdateVersionFile(newVersion.Template, versionFileFullPath, _fileSystem);
             }
 

@@ -4,7 +4,6 @@ using _42.CLI.Toolkit.Output;
 using _42.Monorepo.Cli.Extensions;
 using _42.Monorepo.Cli.Templates;
 using _42.Monorepo.Cli.Versioning;
-using LibGit2Sharp;
 using McMaster.Extensions.CommandLineUtils;
 
 namespace _42.Monorepo.Cli.Commands.New
@@ -28,7 +27,15 @@ namespace _42.Monorepo.Cli.Commands.New
 
         protected override async Task<int> ExecuteAsync()
         {
-            using var repo = new Repository(Context.Repository.Record.Path);
+            VersionTemplate? inputVersion = null;
+
+            if (!string.IsNullOrWhiteSpace(Version)
+                && !VersionTemplate.TryParse(Version, out inputVersion))
+            {
+                Console.WriteInvalidVersion(Version);
+                return ExitCodes.ERROR_WRONG_INPUT;
+            }
+
             var currentVersion = await Context.Item.TryGetDefinedVersionAsync() ?? new VersionTemplate(Constants.DEFAULT_INITIAL_VERSION);
             var versionFileFullPath = await Context.Item.TryGetVersionFilePathAsync() ?? _fileSystem.Path.Combine(Context.Repository.Record.Path, Constants.VERSION_FILE_NAME);
 
@@ -54,14 +61,7 @@ namespace _42.Monorepo.Cli.Commands.New
                 return ExitCodes.SUCCESS;
             }
 
-            var inputVersion = new VersionTemplate(Constants.DEFAULT_INITIAL_VERSION);
-
-            if (string.IsNullOrWhiteSpace(Version)
-                || !VersionTemplate.TryParse(Version, out _))
-            {
-                inputVersion = Console.AskForVersionTemplate("What is the initial version", currentVersion.Template);
-            }
-
+            inputVersion ??= Console.AskForVersionTemplate("What is the initial version", currentVersion.Template);
             var hierarchical = Console.Confirm("Should the version be hierarchical");
 
             // version.json

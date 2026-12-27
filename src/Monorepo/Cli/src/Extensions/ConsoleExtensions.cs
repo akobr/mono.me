@@ -38,6 +38,11 @@ namespace _42.Monorepo.Cli.Extensions
                 : new VersionTemplate(templateInput);
         }
 
+        public static void WriteInvalidVersion(this IExtendedConsole @this, string? text)
+        {
+            @this.WriteImportant(GetInvalidVersionMessage(text).ThemedError(@this.Theme));
+        }
+
         private static ValidationResult ValidateVersion(object? input)
         {
             var text = input as string;
