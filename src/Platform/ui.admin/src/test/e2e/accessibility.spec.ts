@@ -6,6 +6,7 @@ import { deleteAccessPoint, deleteView, expectAccessible, goto, openApp, openBul
 // light and the dark theme.
 const screens: [string, string][] = [
   ['organizations', '/orgs'],
+  ['organization', '/acme'],
   ['annotations', '/acme/billing/default/annotations'],
   ['annotation detail', '/acme/billing/default/annotations/exe.northwind.invoicing.prod'],
   ['configuration', '/acme/billing/default/configurations/exe.northwind.invoicing.prod'],
@@ -48,6 +49,34 @@ for (const colorScheme of ['light', 'dark'] as const) {
         .fill('northwind.billing\nexe.cyberdyne.invoicing.prod\nrst.invoicing\nusg.northwind.billing\nexe.a.b')
       await expect(dialog.getByRole('button', { name: 'Remove invalid lines' })).toBeVisible()
       await expect(dialog.getByRole('region', { name: 'Review' }).getByRole('row')).toHaveCount(6)
+      await expectAccessible(page)
+    })
+
+    // 424-458: the plan of an organization with an add-on and with features that are not in it.
+    test('the plan of an organization has no serious accessibility violations', async ({ page }) => {
+      await openApp(page, '/gatherly', 'showcase')
+      await expect(page.getByRole('region', { name: 'Plan and features' }).getByRole('listitem')).toHaveCount(9)
+      await expectAccessible(page)
+    })
+
+    // 424-458: the type in "New organization", then the switch of the personal organization to a commercial one.
+    test('the dialogs of the type of an organization have no serious accessibility violations', async ({ page }) => {
+      await openApp(page, '/orgs')
+      // axe checks the colors in the dialog only then (see openCopyDialog)
+      await page.addStyleTag({ content: 'body { min-height: 100vh }' })
+      await page.getByRole('button', { name: 'New organization' }).click()
+      const dialog = page.getByRole('dialog', { name: 'New organization' })
+      await dialog.getByRole('radio', { name: 'Personal', exact: true }).click()
+      await expectAccessible(page)
+
+      await dialog.getByRole('textbox', { name: 'Organization' }).fill('ada-home')
+      await dialog.getByRole('textbox', { name: 'First project' }).fill('garden')
+      await dialog.getByRole('button', { name: 'Create organization' }).click()
+      await expect(page).toHaveURL(/\/ada-home\/garden\//)
+      await goto(page, '/ada-home')
+      await page.addStyleTag({ content: 'body { min-height: 100vh }' })
+      await page.getByRole('button', { name: 'Switch to commercial' }).click()
+      await expect(page.getByRole('dialog', { name: 'Switch to commercial' })).toBeVisible()
       await expectAccessible(page)
     })
 
@@ -399,6 +428,67 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Keep them closed' }).click()
       await expect(page.getByTestId('secret-delivery-summary')).toContainText('no machine gets secrets')
       await expect(page.getByText('Machine policy saved', { exact: true })).toBeVisible()
+      await expectAccessible(page)
+    })
+
+    // 424-458: a plan without federated machines, HSM and HYOK, which the project has, in its settings, its machines and
+    // the dialog of a new one; then a deployment that turned a kind and a level off.
+    test('the kinds and levels that a project can not use have no serious accessibility violations', async ({ page }) => {
+      const colorsInDialogs = () => page.addStyleTag({ content: 'body { min-height: 100vh }' }) // see openCopyDialog
+      await openApp(page, '/acme/billing/settings')
+      await page.evaluate(() =>
+        window.storytellerMock!.setPlan('acme', { Plan: 'CommercialFree', IntroducedAt: new Date().toISOString() }),
+      )
+      await goto(page, '/acme/billing/settings')
+      await expect(page.getByText(/Existing machines work until /)).toBeVisible()
+      await expect(page.getByText('No new secret can use HYOK', { exact: true })).toBeVisible()
+      await expectAccessible(page)
+
+      await goto(page, '/acme/billing/machines')
+      await expect(page.getByTestId('machine-plan-notice')).toBeVisible()
+      await expectAccessible(page)
+      await colorsInDialogs()
+      await page.getByRole('button', { name: 'New machine' }).first().click()
+      const dialog = page.getByRole('dialog', { name: 'New machine access' })
+      await dialog.getByRole('combobox', { name: 'Credential kind' }).click()
+      await expect(page.getByRole('option', { name: 'Federated', exact: true })).toBeDisabled()
+      await expectAccessible(page)
+
+      await page.evaluate(() => {
+        window.storytellerMock!.turnOffCredentialKinds(['ApiKey'])
+        window.storytellerMock!.turnOffProtections(['Hsm'])
+      })
+      await goto(page, '/acme/billing/settings')
+      await expect(page.getByText(/^This deployment turned it off/)).toBeVisible()
+      await expectAccessible(page)
+
+      // The project enables federated machines only, and the plan doesn't include them.
+      await goto(page, '/acme/billing/machines')
+      await colorsInDialogs()
+      await page.getByRole('button', { name: 'New machine' }).first().click()
+      await expect(dialog.getByText('No new machine can have an enabled credential kind', { exact: true })).toBeVisible()
+      await expectAccessible(page)
+
+      await goto(page, '/acme/billing/default/key-values/api.token')
+      await expect(page.getByText("This deployment doesn't offer HSM now", { exact: true })).toBeVisible()
+      await expectAccessible(page)
+    })
+
+    // 424-458: an import with the reasons of the levels and the keys that Check refuses.
+    test('an import with refused keys has no serious accessibility violations', async ({ page }) => {
+      await openApp(page, '/acme/billing/default/key-values')
+      await page.evaluate(() =>
+        window.storytellerMock!.setPlan('acme', { Plan: 'CommercialFree', IntroducedAt: new Date().toISOString() }),
+      )
+      await goto(page, '/acme/billing/default/key-values')
+      await page.addStyleTag({ content: 'body { min-height: 100vh }' }) // see openCopyDialog
+      await page.getByRole('button', { name: 'Import' }).first().click()
+      const dialog = page.getByRole('dialog', { name: 'Import key values' })
+      const item = { Key: 'new.token', Protection: 'Hsm', Value: 'x' }
+      await dialog.locator('textarea').fill(JSON.stringify({ Format: '2s.key-values.v1', Items: [item] }))
+      await dialog.getByRole('button', { name: 'Next' }).click()
+      await dialog.getByRole('button', { name: 'Check' }).click()
+      await expect(dialog.getByRole('list', { name: 'Refused keys' }).getByRole('listitem')).toHaveCount(1)
       await expectAccessible(page)
     })
 

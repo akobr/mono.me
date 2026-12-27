@@ -22,6 +22,7 @@ import { descriptionSchema } from '@/forms/names.schema'
 import { useExhibition } from '@/composables/useExhibition'
 import { showSection } from '@/composables/useHashScroll'
 import { useMachineAuthenticationSave } from '@/composables/useMachineAuthenticationSave'
+import { useOrganizationFeatures } from '@/composables/useOrganizationFeatures'
 import { invalidateProject } from '@/queries/invalidation'
 import { useProjectSettingsQuery } from '@/queries/project-settings'
 import { useProjectSummaries } from '@/queries/projects'
@@ -37,7 +38,8 @@ import {
   removeLegacyProjectSettings,
   type LegacyProjectSettings,
 } from '@/utils/legacy-project-settings'
-import { credentialKindDescriptions, credentialKinds, issuesCertificates } from '@/utils/machines'
+import { credentialKinds, issuesCertificates } from '@/utils/machines'
+import { isRestricted } from '@/utils/organization-features'
 import {
   defaultTimeZone as builtInTimeZone,
   fromApi,
@@ -50,7 +52,8 @@ import { resolveTypeAppearances, type TypeAppearances } from '@/utils/type-appea
 
 // Project settings (spec section 13): the machine authentication policy (Administrator: the enabled credential
 // kinds, the default kind and certificate lifetime of new machines, 424-14; its Save asks what happens to the secrets
-// when the last kind of the only machines that get them goes, 424-480), the CA certificate download (PEM; the
+// when the last kind of the only machines that get them goes, 424-480; a kind that the deployment or the plan of the
+// organization doesn't have can't be enabled and says why, 424-458), the CA certificate download (PEM; the
 // SDK fetcher returns non-JSON bodies as text) and project information with the description of the project (every
 // member reads it, Administrators change it, 424-78). The default time zone of new annotations (424-12), the date
 // format (424-23) and the names, colors and icons of the annotation types (424-13) are the project's settings on the
@@ -377,6 +380,7 @@ const lastOwner = computed(
 
 const secretsPolicy = useKeyValuePolicy()
 const recipients = computed(() => secretsPolicy.data.value?.Recipients ?? [])
+const hyokAllowed = computed(() => !!secretsPolicy.data.value?.AllowedProtections?.includes('Hyok'))
 
 // #secrets (the old Secrets page and the BYOK banner link here) and #machine-authentication (the machines that get
 // secrets link there) scroll once the cards above them have their final size.
@@ -440,21 +444,35 @@ function showStoredPolicy() {
 }
 watch(() => machinePolicy.data.value, showStoredPolicy, { immediate: true })
 
-// The default is one of the enabled kinds; unchecking it moves the default to the first enabled kind.
+const savedKinds = computed(() => machinePolicy.data.value?.EnabledCredentialKinds ?? [])
+/** The kinds that the project has and the deployment turned off (424-458): no save may lose them. */
+const turnedOffKinds = computed(() => machinePolicy.data.value?.TurnedOffCredentialKinds ?? [])
+const { kindState } = useOrganizationFeatures(() => context.projectKey)
+
+// The default is one of the enabled kinds; unchecking it moves the default to the first enabled kind, one that new
+// machines can have when there is any.
 watch(enabledKinds, (kinds) => {
   if (kinds.length > 0 && (!defaultKind.value || !kinds.includes(defaultKind.value))) {
-    defaultKind.value = credentialKinds.find((kind) => kinds.includes(kind))
+    const enabled = credentialKinds.filter((kind) => kinds.includes(kind))
+    defaultKind.value = enabled.find((kind) => !isRestricted(kindState(kind))) ?? enabled[0]
   }
 })
 const noSavedKind = computed(() => machinePolicy.data.value?.EnabledCredentialKinds?.length === 0)
 
 const { save: saveMachineAuthentication, saving, notice: machineNotice } = useMachineAuthenticationSave()
-const kindItems = credentialKinds.map((kind) => ({
-  label: kind,
-  value: kind,
-  description: credentialKindDescriptions[kind],
-}))
-const defaultKindItems = computed(() => credentialKinds.filter((kind) => enabledKinds.value.includes(kind)))
+const defaultKindItems = computed(() =>
+  credentialKinds
+    .filter((kind) => enabledKinds.value.includes(kind))
+    .map((kind) => ({
+      label: kind,
+      value: kind,
+      // The picked default and the saved one stay pickable: the API takes any enabled kind.
+      disabled:
+        isRestricted(kindState(kind)) &&
+        kind !== defaultKind.value &&
+        kind !== machinePolicy.data.value?.CredentialKind,
+    })),
+)
 const anyCertificates = computed(() => enabledKinds.value.some(issuesCertificates))
 
 async function savePolicy() {
@@ -466,9 +484,11 @@ async function savePolicy() {
     {
       EnabledCredentialKinds: credentialKinds.filter((kind) => enabledKinds.value.includes(kind)),
       CredentialKind: defaultKind.value,
-      CertificateLifetimeDays: anyCertificates.value ? lifetime.value : null,
+      CertificateLifetimeDays:
+        anyCertificates.value || turnedOffKinds.value.some(issuesCertificates) ? lifetime.value : null,
     },
-    machinePolicy.data.value?.EnabledCredentialKinds ?? [],
+    savedKinds.value,
+    turnedOffKinds.value,
   )
   if (!answered && context.projectKey === project) {
     // When nothing was stored, the policy that was read again equals the old one, and the watch above does not run.
@@ -823,15 +843,9 @@ async function downloadCa() {
                 variant="subtle"
                 icon="i-lucide-triangle-alert"
                 title="No credential kind is enabled"
-                description="No machine can be created in this project or sign in to it with any kind: this deployment does not offer the kinds that the project enabled. Enable another kind to let machines in."
+                description="No machine can be created in this project or sign in to it with any kind: this deployment turned off the kinds that the project enabled. Enable another kind to let machines in."
               />
-              <UFormField
-                label="Enabled credential kinds"
-                help="Each new machine picks one of these."
-                :error="enabledKinds.length === 0 ? 'Enable at least one kind.' : undefined"
-              >
-                <UCheckboxGroup v-model="enabledKinds" :items="kindItems" />
-              </UFormField>
+              <CredentialKindsField v-model="enabledKinds" :saved="savedKinds" :turned-off="turnedOffKinds" />
               <UFormField label="Default for new machines" help="Preselected when a machine is created.">
                 <USelect
                   v-model="defaultKind"
@@ -915,7 +929,7 @@ async function downloadCa() {
             <SecretsPolicyCard :policy="secretsPolicy.data.value" :editable="canAdmin" />
             <SecretsKeysCard :policy="secretsPolicy.data.value" :editable="canAdmin" />
             <ByokCard :policy="secretsPolicy.data.value" :editable="canAdmin" />
-            <RecipientsCard :recipients="recipients" :editable="canAdmin" />
+            <RecipientsCard :recipients="recipients" :editable="canAdmin" :allowed="hyokAllowed" />
           </template>
         </section>
 

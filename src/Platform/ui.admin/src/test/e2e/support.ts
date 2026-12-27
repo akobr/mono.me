@@ -1,8 +1,22 @@
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { AxeBuilder } from '@axe-core/playwright'
-import type { MachineAccess, MachineCredentialKind, ProjectSettingsMergePatch } from '@42for.net/2splatform.sdk'
+import type {
+  KeyValueProtection,
+  MachineAccess,
+  MachineCredentialKind,
+  ProjectSettingsMergePatch,
+} from '@42for.net/2splatform.sdk'
 
 export type MockScenario = 'default' | 'new-user' | 'invited' | 'large' | 'showcase'
+
+/** The plan of an organization in the mock (MockPlan of app/mock/features.ts, 424-458). */
+export interface MockPlan {
+  Plan?: 'PersonalFree' | 'PersonalPlus' | 'CommercialFree' | 'CommercialStarter' | 'CommercialBusiness'
+  ExpiresAt?: string
+  AddOns?: Partial<Record<'FederatedMachines' | 'Certificates' | 'Hsm' | 'Byok' | 'Hyok', { ExpiresAt?: string }>>
+  IntroducedAt: string
+  State?: 'LastKnown' | 'Unknown'
+}
 
 declare global {
   interface Window {
@@ -13,6 +27,10 @@ declare global {
       addMachine: (projectKey: string, machine: MachineAccess) => void
       /** Turns credential kinds off for the whole deployment (424-480); a test opens the page again. */
       turnOffCredentialKinds: (kinds: MachineCredentialKind[]) => void
+      /** Turns secret levels off for the whole deployment (424-458); a test opens the page again. */
+      turnOffProtections: (levels: KeyValueProtection[]) => void
+      /** Gives an organization a plan, or none with null (424-458); a test opens the page again. */
+      setPlan: (organization: string, plan: MockPlan | null) => void
       /** null turns the exhibition off; onboarding asks for it once per page load, so a test opens the page again. */
       setExhibition: (value: { Organization: string; Project: string } | null) => void
       /** Makes the sign-in stale (false: recent): the guarded operations answer the step-up 401 until the step-up. */

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { importKeyValues, restoreKeyValues, type KeyValueImportResult, type KeyValueProtection } from '@42for.net/2splatform.sdk'
 import { encryptForRecipients, getHyokPlace } from '@42for.net/2splatform.sdk/hyok'
 import { hasStepUpItems, useStepUpStore } from '@/composables/useStepUp'
 import { useDirtySource } from '@/composables/useUnsavedChanges'
+import { useUsableLevels } from '@/composables/useUsableLevels'
 import { useKeyValuePolicy, useRecipients } from '@/queries/scope'
 import { useContextStore, type Scope } from '@/stores/context'
 import { errorMessage } from '@/utils/errors'
@@ -15,9 +16,11 @@ import {
   levels,
   markMatching,
   parseImportText,
+  refusedImportItems,
   toDocument,
   type ImportItem,
   type ParsedImport,
+  type RefusedImportItem,
 } from '@/utils/key-values'
 
 /**
@@ -26,6 +29,9 @@ import {
  * HYOK rows are encrypted in the browser before they leave. Secret rows need a recent sign-in (424-264): Check and
  * Import ask the person to confirm it is them first when the sign-in is about to be too old, and the step-up's
  * confirmation warns that the document is lost.
+ * A level that the deployment doesn't offer can't be picked and says why (424-458). One outside the plan of the
+ * organization says so and can be picked: the secret may have it already, and a document doesn't always name the level.
+ * Check decides, and names the keys that the API refuses.
  */
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ imported: [] }>()
@@ -50,6 +56,8 @@ const plan = ref<KeyValueImportResult>()
 const result = ref<KeyValueImportResult>()
 const busy = ref(false)
 const failure = ref<string>()
+/** The keys that the last Check or Import was refused for. */
+const refusedItems = ref<RefusedImportItem[]>([])
 const confirmReplace = ref(false)
 const undone = ref(false)
 
@@ -62,12 +70,22 @@ watch(open, (isOpen) => {
     items.value = []
     plan.value = undefined
     result.value = undefined
-    failure.value = undefined
+    clearFailure()
     undone.value = false
     mode.value = 'Merge'
     prefix.value = ''
   }
 })
+
+function clearFailure() {
+  failure.value = undefined
+  refusedItems.value = []
+}
+
+function showFailure(error: unknown) {
+  failure.value = errorMessage(error)
+  refusedItems.value = refusedImportItems(error)
+}
 
 // The pasted or read document, in every step: Retry failed and Undo deletes need it too.
 useDirtySource(() => open.value && text.value.trim().length > 0)
@@ -96,16 +114,28 @@ async function scopeAfterCheck(rows: ImportItem[]): Promise<Scope | undefined> {
 }
 
 const allowedLevels = computed(() => (policy.data.value?.AllowedProtections ?? ['Public', 'Standard']) as KeyValueProtection[])
+const { isUsable, isOffered, importRestriction, reasonsOf } = useUsableLevels()
+const pickableLevels = computed(() =>
+  levels.filter((level) => allowedLevels.value.includes(level) && (level === 'Public' || canSecrets.value)),
+)
 const levelItems = computed(() =>
-  levels
-    .filter((level) => allowedLevels.value.includes(level) && (level === 'Public' || canSecrets.value))
-    .map((level) => ({ label: levelMeta[level].label, value: level })),
+  pickableLevels.value.map((level) => ({ label: levelMeta[level].label, value: level, ...importRestriction(level) })),
 )
 const secretLevelItems = computed(() => levelItems.value.filter((item) => isSecretLevel(item.value)))
+const levelReasons = computed(() => reasonsOf(pickableLevels.value))
+const levelReasonsId = useId()
+const hasLevelOutsidePlan = computed(() => pickableLevels.value.some((level) => !isUsable(level) && isOffered(level)))
+// The reason of a level needs more room than the select of a row has.
+const rowMenu = computed(() => (allowedLevels.value.every(isUsable) ? undefined : { content: 'min-w-56' }))
 
+// "Mark keys matching" starts with the default secret level of the project, or the first one that can be used.
 watch(
-  () => policy.data.value?.DefaultSecretProtection,
-  (value) => value && (globLevel.value = value as KeyValueProtection),
+  () => {
+    const usable = secretLevelItems.value.filter((item) => isUsable(item.value)).map((item) => item.value)
+    const byDefault = policy.data.value?.DefaultSecretProtection as KeyValueProtection | undefined
+    return byDefault && !usable.includes(byDefault) ? (usable[0] ?? byDefault) : byDefault
+  },
+  (value) => value && (globLevel.value = value),
   { immediate: true },
 )
 
@@ -118,6 +148,7 @@ async function readFile(event: Event) {
 
 function parse() {
   parseError.value = undefined
+  clearFailure()
   try {
     parsed.value = parseImportText(text.value)
     items.value = parsed.value.items
@@ -155,12 +186,14 @@ async function prepared(scope: Scope): Promise<ImportItem[]> {
 }
 
 async function check() {
+  clearFailure()
   const scope = await scopeAfterCheck(items.value)
   if (!scope) {
     return
   }
   busy.value = true
-  failure.value = undefined
+  // the plan of an earlier Check says nothing about the rows as they are now
+  plan.value = undefined
   try {
     const { org, project, view } = scope
     plan.value = await importKeyValues(org, project, view, toDocument(await prepared(scope)), {
@@ -169,7 +202,7 @@ async function check() {
       keyPrefix: mode.value === 'Replace' && prefix.value ? prefix.value : undefined,
     })
   } catch (error) {
-    failure.value = errorMessage(error)
+    showFailure(error)
   } finally {
     busy.value = false
   }
@@ -185,12 +218,12 @@ function apply() {
 
 async function run(subset: ImportItem[]) {
   confirmReplace.value = false
+  clearFailure()
   const scope = await scopeAfterCheck(subset)
   if (!scope) {
     return
   }
   busy.value = true
-  failure.value = undefined
   try {
     const { org, project, view } = scope
     const document = toDocument(await prepared(scope).then((all) => all.filter((item) => subset.some((wanted) => wanted.key === item.key))))
@@ -206,7 +239,7 @@ async function run(subset: ImportItem[]) {
       void stepUp.ask()
     }
   } catch (error) {
-    failure.value = errorMessage(error)
+    showFailure(error)
   } finally {
     busy.value = false
   }
@@ -297,9 +330,21 @@ const counts = (entries: { Action?: string }[] | undefined) => {
               <UInput v-model="glob" class="w-48 font-mono" placeholder="*password*" />
             </UFormField>
             <UFormField label="as">
-              <USelect v-model="globLevel" :items="secretLevelItems" class="w-36" />
+              <USelect
+                v-model="globLevel"
+                :items="secretLevelItems"
+                class="w-36"
+                :aria-describedby="levelReasons.length ? levelReasonsId : undefined"
+              />
             </UFormField>
-            <UButton label="Mark" color="neutral" variant="outline" @click="mark" />
+            <UButton label="Mark" color="neutral" variant="outline" :disabled="!isOffered(globLevel)" @click="mark" />
+          </div>
+
+          <div v-if="levelReasons.length" :id="levelReasonsId" class="space-y-1 text-sm text-muted">
+            <p v-for="reason in levelReasons" :key="reason">{{ reason }}</p>
+            <p v-if="hasLevelOutsidePlan">
+              A secret that already has a level outside the plan can still get a new value. Check names the keys that are refused.
+            </p>
           </div>
 
           <div class="max-h-72 overflow-auto rounded-md border border-default">
@@ -320,7 +365,9 @@ const counts = (entries: { Action?: string }[] | undefined) => {
                       :items="levelItems"
                       size="xs"
                       class="w-32"
+                      :ui="rowMenu"
                       :aria-label="`Level of ${item.key}`"
+                      :aria-describedby="levelReasons.length ? levelReasonsId : undefined"
                       @update:model-value="(value) => (items[index] = { ...item, protection: value as KeyValueProtection })"
                     />
                   </td>
@@ -359,7 +406,6 @@ const counts = (entries: { Action?: string }[] | undefined) => {
               </li>
             </ul>
           </div>
-          <UAlert v-if="failure" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="failure" />
         </template>
 
         <!-- 3 -->
@@ -379,7 +425,21 @@ const counts = (entries: { Action?: string }[] | undefined) => {
               <span v-if="entry.Message" class="text-error">{{ entry.Message }}</span>
             </li>
           </ul>
-          <UAlert v-if="failure" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="failure" />
+        </template>
+
+        <!-- a refused or failed Check, Import or Retry -->
+        <template v-if="failure && step > 1">
+          <UAlert role="alert" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="failure" />
+          <ul
+            v-if="refusedItems.length"
+            class="max-h-40 space-y-0.5 overflow-auto text-xs"
+            aria-label="Refused keys"
+            tabindex="0"
+          >
+            <li v-for="(item, index) in refusedItems" :key="index">
+              <span class="font-mono">{{ item.key }}</span>: {{ item.message }}
+            </li>
+          </ul>
         </template>
       </div>
     </template>

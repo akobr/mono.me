@@ -13,6 +13,7 @@ import { toApi } from '@/utils/project-settings'
 import { mockAgreements, seededAgreements } from '../agreements'
 import type { AnnotationOverrides, MockDb, MockUser } from '../db'
 import { newDeletionId, noticeOf, purgeAfterOf, viewNoticeOf } from '../deletion'
+import type { MockPlan } from '../features'
 import { personActor } from './history'
 import { people, type PersonaId } from './people'
 import { showcaseOrganizations, showcaseProjects, showcaseScope } from './index'
@@ -20,7 +21,8 @@ import type { Members, ShowcaseProject } from './types'
 
 // The MockDb of the showcase dataset: access points with the settings of each project (424-266) and the account from
 // one table of roles, the registered views, the deletions the default views start with, and two pending invitations.
-// Machines, issuers, certificates and the values store start empty, as in a new project.
+// Machines, issuers, certificates and the values store start empty, as in a new project. Two organizations of the user
+// have a plan (424-458).
 
 const day = 86_400_000
 /** Days a deleted annotation stays restorable (retentionDays of audit.ts, which this module must not import). */
@@ -182,6 +184,16 @@ function seededTargetDeletions(now: number) {
   }
 }
 
+/** Gatherly has a small plan with HSM as an add-on, Ledgerline a big one with an end; no plan limits the others. */
+const seededPlans = (now: number): Record<string, MockPlan> => ({
+  gatherly: {
+    Plan: 'CommercialStarter',
+    AddOns: { Hsm: { ExpiresAt: ago(-120, now) } },
+    IntroducedAt: ago(20, now),
+  },
+  ledgerline: { Plan: 'CommercialBusiness', ExpiresAt: ago(-240, now), IntroducedAt: ago(20, now) },
+})
+
 export function createShowcaseSeed(user: MockUser): MockDb {
   const now = Date.now()
   const accessPoints: Record<string, AccessPoint> = {}
@@ -239,6 +251,7 @@ export function createShowcaseSeed(user: MockUser): MockDb {
     // business (424-357).
     agreements: mockAgreements(),
     accessPoints,
+    plans: seededPlans(now),
     views: Object.fromEntries(
       showcaseProjects.map((project) => [`${project.org}.${project.project}`, viewsOf(project, now)]),
     ),

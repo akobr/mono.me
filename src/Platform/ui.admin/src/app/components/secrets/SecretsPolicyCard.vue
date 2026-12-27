@@ -14,11 +14,13 @@ import {
 } from '@42for.net/2splatform.sdk'
 import { useGetMachineAuthentication } from '@42for.net/2splatform.sdk/vue-query'
 import { showSection } from '@/composables/useHashScroll'
+import { useOrganizationFeatures } from '@/composables/useOrganizationFeatures'
 import { invalidateKeyValuePolicy, invalidateMachineAuthentication } from '@/queries/invalidation'
 import { useContextStore } from '@/stores/context'
 import { errorMessage, isUnanswered, writeFailureTitle } from '@/utils/errors'
 import { returnFocus } from '@/utils/focus'
 import { isSecretLevel, levelMeta, levels, parseProtectionInUse, type ProtectionInUse } from '@/utils/key-values'
+import { allowedLevelText, featureReason, isFeatureRefusal, isRestricted } from '@/utils/organization-features'
 import {
   deliveryAvailability,
   deliveryInWords,
@@ -46,6 +48,8 @@ import {
  * Allowed levels, the default secret level and the machines that get secrets (spec 29.6). Disabling a level that keys
  * still carry shows the counts of the 409 ProtectionInUse with links to the filtered lists; the counts include the
  * deleted keys, so the links open the All state of the Values store (424-159).
+ * A level that the deployment doesn't offer, or that the plan of the organization doesn't include, can't be allowed and
+ * says why (424-458). One that is allowed already stays until someone switches it off, and says what still works.
  * "Only these machines get secrets" (424-480): with nothing ticked, every machine with a Secrets scope gets them. A box
  * that no enabled credential kind belongs to can't be ticked and says why; a ticked one that lost its kinds stays
  * ticked, keeps the secrets closed, and warns. Save asks first when more machines get secrets, and when machines that
@@ -111,8 +115,38 @@ const dirty = computed(
     machinesChanged.value,
 )
 
+const { levelState } = useOrganizationFeatures(() => context.projectKey)
+const levelRows = computed(() =>
+  levels.map((level) => {
+    const state = levelState(level)
+    const on = allowed.value.has(level)
+    // A level that is stored can be switched on again until its removal is saved; the API checks only a new one.
+    const stored = !!props.policy.AllowedProtections?.includes(level)
+    return {
+      level,
+      on,
+      disabled:
+        !props.editable || busy.value || level === 'Public' || (isRestricted(state) && !on && !stored),
+      // Nobody but an Administrator can allow a level, so only they read why one is off; every reader sees a warning.
+      note: stored ? allowedLevelText(state, props.editable) : props.editable ? featureReason(state) : undefined,
+      isWarning: on || stored,
+      noteId: `${id}-level-${level}`,
+    }
+  }),
+)
+
 const defaultItems = computed(() =>
-  levels.filter((level) => isSecretLevel(level) && allowed.value.has(level)).map((level) => ({ label: levelMeta[level].label, value: level })),
+  levels
+    .filter((level) => isSecretLevel(level) && allowed.value.has(level))
+    .map((level) => ({
+      label: levelMeta[level].label,
+      value: level,
+      // The picked default and the saved one stay pickable: the API takes any allowed level.
+      disabled:
+        isRestricted(levelState(level)) &&
+        level !== defaultLevel.value &&
+        level !== props.policy.DefaultSecretProtection,
+    })),
 )
 
 function toggle(level: KeyValueProtection, on: boolean) {
@@ -292,8 +326,9 @@ async function save() {
         color: 'error',
       })
     }
-    if (hasErrorCode(error, 'SecretDeliveryKindNotAvailable')) {
-      // The credential kinds changed since the page read them: the boxes show what can be ticked now.
+    if (hasErrorCode(error, 'SecretDeliveryKindNotAvailable') || isFeatureRefusal(error)) {
+      // The credential kinds, the deployment or the plan changed since the page read them: the card shows what can be
+      // picked now.
       await invalidateMachineAuthentication(queryClient, org, project)
     } else if (isUnanswered(error)) {
       // The change may be stored: the card says who gets secrets by what is stored now.
@@ -316,20 +351,24 @@ async function save() {
     </template>
     <div class="space-y-4">
       <ul class="divide-y divide-default">
-        <li v-for="level in levels" :key="level" class="flex items-start gap-3 py-3">
+        <li v-for="row in levelRows" :key="row.level" class="flex items-start gap-3 py-3">
           <USwitch
-            :model-value="allowed.has(level)"
-            :disabled="!editable || busy || level === 'Public'"
-            :aria-label="`Allow ${levelMeta[level].label}`"
-            @update:model-value="(value) => toggle(level, value)"
+            :model-value="row.on"
+            :disabled="row.disabled"
+            :aria-label="`Allow ${levelMeta[row.level].label}`"
+            :aria-describedby="row.note ? row.noteId : undefined"
+            @update:model-value="(value) => toggle(row.level, value)"
           />
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
-              <KeyValueLevelBadge :level="level" />
-              <span class="text-xs text-muted">{{ levelMeta[level].cost }}</span>
+              <KeyValueLevelBadge :level="row.level" />
+              <span class="text-xs text-muted">{{ levelMeta[row.level].cost }}</span>
             </div>
-            <p class="mt-1 text-sm text-muted">{{ levelMeta[level].description }}</p>
-            <p v-if="levelMeta[level].requirement" class="mt-0.5 text-xs text-muted">Needs: {{ levelMeta[level].requirement }}</p>
+            <p class="mt-1 text-sm text-muted">{{ levelMeta[row.level].description }}</p>
+            <p v-if="levelMeta[row.level].requirement" class="mt-0.5 text-xs text-muted">Needs: {{ levelMeta[row.level].requirement }}</p>
+            <p v-if="row.note" :id="row.noteId" class="mt-1 text-sm" :class="row.isWarning ? 'text-warning' : 'text-muted'">
+              {{ row.note }}
+            </p>
           </div>
         </li>
       </ul>

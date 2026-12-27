@@ -78,6 +78,7 @@ declare global {
   const useMachineAuthenticationSave: typeof import('./composables/useMachineAuthenticationSave').useMachineAuthenticationSave
   const useNavigationContext: typeof import('./composables/useNavigationContext').useNavigationContext
   const useOnboardingEnd: typeof import('./composables/useOnboardingEnd').useOnboardingEnd
+  const useOrganizationFeatures: typeof import('./composables/useOrganizationFeatures').useOrganizationFeatures
   const useOtherViews: typeof import('./composables/useOtherViews').useOtherViews
   const useOverlay: typeof import('../node_modules/@nuxt/ui/dist/runtime/composables/useOverlay').useOverlay
   const usePageMemory: typeof import('./composables/usePageMemory').usePageMemory
@@ -102,6 +103,7 @@ declare global {
   const useTransfersStore: typeof import('./stores/transfers').useTransfersStore
   const useTypeAppearanceStore: typeof import('./stores/type-appearance').useTypeAppearanceStore
   const useUnsavedChanges: typeof import('./composables/useUnsavedChanges').useUnsavedChanges
+  const useUsableLevels: typeof import('./composables/useUsableLevels').useUsableLevels
   const useViewCompare: typeof import('./composables/useViewCompare').useViewCompare
   const useViewCopy: typeof import('./composables/useViewCopy').useViewCopy
   const useViewTransfer: typeof import('./composables/useViewTransfer').useViewTransfer
@@ -140,6 +142,9 @@ declare global {
   // @ts-ignore
   export type { StepUpMode, RevealTarget } from './composables/useStepUp'
   import('./composables/useStepUp')
+  // @ts-ignore
+  export type { LevelRestriction } from './composables/useUsableLevels'
+  import('./composables/useUsableLevels')
   // @ts-ignore
   export type { CompareFile, ViewCompareOptions } from './composables/useViewCompare'
   import('./composables/useViewCompare')

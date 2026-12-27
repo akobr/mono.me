@@ -145,6 +145,14 @@ export async function invalidateMachineAuthentication(
   ])
 }
 
+/**
+ * The type of an organization (424-458): the access points, with their types and the features of the organization and of
+ * its projects (`/v1/access/points/{key}/features`), and its audit below the same path.
+ */
+export function invalidateOrganizationType(client: QueryClient): Promise<void> {
+  return invalidateByPath(client, '/v1/access/points')
+}
+
 /** The description of a project: the caller's projects, the project's access point and the organization's audit. */
 export async function invalidateProject(client: QueryClient, key: string): Promise<void> {
   await Promise.all([

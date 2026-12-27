@@ -7,15 +7,18 @@ import { keyValueFormSchema, type KeyValueForm } from '@/forms/key-value.schema'
 import { toTypedSchema } from '@/forms/typed-schema'
 import { isSignInStale, useStepUpStore } from '@/composables/useStepUp'
 import { useDirtySource } from '@/composables/useUnsavedChanges'
+import { useUsableLevels } from '@/composables/useUsableLevels'
 import { useKeyValuePolicy, useRecipients } from '@/queries/scope'
 import { useContextStore } from '@/stores/context'
 import { errorMessage } from '@/utils/errors'
 import { contentTypes, isClientEncrypted, isSecretLevel, levelMeta, levels, secretReferenceContentType } from '@/utils/key-values'
+import { isFeatureRefusal } from '@/utils/organization-features'
 
 /**
  * New pair (spec 29.3): key, level (from the policy's allowed levels), value and content type. A HYOK value is
  * encrypted in the browser for the enabled recipients before it leaves; the plaintext is never sent. A secret level
- * asks the person to confirm it is them first when the sign-in is about to be too old to save it (424-264).
+ * asks the person to confirm it is them first when the sign-in is about to be too old to save it (424-264). A level
+ * that the deployment doesn't offer or the plan of the organization doesn't include can't be picked (424-458).
  */
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ created: [pair: KeyValue] }>()
@@ -30,9 +33,19 @@ const allowed = computed<KeyValueProtection[]>(() => {
   const fromPolicy = (policy.data.value?.AllowedProtections ?? ['Public', 'Standard']) as KeyValueProtection[]
   return levels.filter((level) => fromPolicy.includes(level) && (level === 'Public' || canSecrets.value))
 })
+const { isUsable, restriction, reasonsOf } = useUsableLevels()
 const levelItems = computed(() =>
-  allowed.value.map((level) => ({ label: levelMeta[level].label, value: level, description: levelMeta[level].description })),
+  allowed.value.map((level) => ({
+    label: levelMeta[level].label,
+    value: level,
+    description: levelMeta[level].description,
+    ...restriction(level),
+  })),
 )
+const levelReasons = computed(() => reasonsOf(allowed.value))
+const secretChoices = computed(() => allowed.value.filter(isSecretLevel))
+/** The project allows secrets, but none of its levels can be used now. */
+const noUsableSecret = computed(() => secretChoices.value.length > 0 && !secretChoices.value.some(isUsable))
 
 const { defineField, errors, handleSubmit, isSubmitting, resetForm, setFieldError, values } = useForm({
   validationSchema: toTypedSchema(keyValueFormSchema),
@@ -42,6 +55,7 @@ const [key, keyAttrs] = defineField('key')
 const [protection] = defineField('protection')
 const [value, valueAttrs] = defineField('value')
 const [contentType] = defineField('contentType')
+const levelDescription = computed(() => levelMeta[(protection.value ?? 'Public') as KeyValueProtection]?.description)
 const formError = ref<string>()
 const secretDefault = ref(false)
 
@@ -56,7 +70,8 @@ watch(open, (isOpen) => {
 // "Secret" picks the project's default secret level; the level select narrows it further.
 watch(secretDefault, (secret) => {
   const fallback = (policy.data.value?.DefaultSecretProtection ?? 'Standard') as KeyValueProtection
-  protection.value = secret ? (allowed.value.includes(fallback) ? fallback : (allowed.value.find(isSecretLevel) ?? 'Public')) : 'Public'
+  const usable = secretChoices.value.filter(isUsable)
+  protection.value = secret ? (usable.includes(fallback) ? fallback : (usable[0] ?? 'Public')) : 'Public'
 })
 
 // The typed key and value, which the step-up's confirmation says its sign-in loses.
@@ -115,6 +130,8 @@ const onSubmit = handleSubmit(async (form) => {
       setFieldError('key', 'This key exists already; open it to change its value.')
     } else if (hasErrorCode(error, 'ProtectionNotAllowed')) {
       setFieldError('protection', `${error.message} Allow it in the Secrets section of Settings.`)
+    } else if (isFeatureRefusal(error)) {
+      setFieldError('protection', errorMessage(error))
     } else if (hasErrorCode(error, 'InvalidContentType')) {
       setFieldError('contentType', error.message)
     } else if (hasErrorCode(error, 'InvalidSecretReference') || hasErrorCode(error, 'InvalidKey') || hasErrorCode(error, 'ValueRequired') || hasErrorCode(error, 'ValueTooLarge')) {
@@ -137,15 +154,26 @@ const onSubmit = handleSubmit(async (form) => {
         </UFormField>
 
         <div class="flex flex-wrap items-end gap-3">
-          <USwitch v-model="secretDefault" label="Secret" description="The project's default secret level." />
+          <USwitch
+            v-model="secretDefault"
+            label="Secret"
+            :disabled="noUsableSecret"
+            :description="
+              noUsableSecret
+                ? 'No secret level of the project can be used now. The levels below say why.'
+                : 'The project\'s default secret level.'
+            "
+          />
         </div>
-        <UFormField label="Level" name="protection" :error="errors.protection">
+        <!-- the prop makes the help describe the select, the slot shows it -->
+        <UFormField label="Level" name="protection" :error="errors.protection" :help="levelDescription">
           <USelect v-model="protection" :items="levelItems" class="w-48" aria-label="Protection level" />
           <template #help>
-            {{ levelMeta[(protection ?? 'Public') as KeyValueProtection]?.description }}
+            {{ levelDescription }}
             <span v-if="isClientEncrypted(protection)">
               Encrypted in your browser for {{ hyokRecipients.length }} recipient(s).
             </span>
+            <p v-for="reason in levelReasons" :key="reason" class="mt-1">{{ reason }}</p>
           </template>
         </UFormField>
 

@@ -12,6 +12,7 @@ import {
 } from '@42for.net/2splatform.sdk'
 import { mockHandlers } from '@/mock/all-handlers'
 import { createSeed, loadDb, saveDb, type MockDb } from '@/mock/db'
+import type { MockPlan } from '@/mock/features'
 import { policyOf } from '@/mock/key-values'
 import SettingsPage from '@/pages/[org]/[project]/settings.vue'
 import { useContextStore } from '@/stores/context'
@@ -104,6 +105,10 @@ const kindBox = (kind: MachineCredentialKind) =>
   document.getElementById(
     [...card().querySelectorAll('label')].find((entry) => entry.textContent?.trim() === kind)!.htmlFor,
   ) as HTMLButtonElement
+const isTicked = (kind: MachineCredentialKind) => kindBox(kind).getAttribute('aria-checked') === 'true'
+/** The text that describes a kind to a screen reader. */
+const note = (kind: MachineCredentialKind) =>
+  document.getElementById(kindBox(kind).getAttribute('aria-describedby') ?? '')?.textContent?.trim()
 const button = (label: string) =>
   [...document.querySelectorAll('button')].find((entry) => entry.textContent?.trim() === label)
 const dialog = () => document.querySelector('[role="dialog"]')
@@ -563,7 +568,8 @@ describe('a project whose kinds the deployment turned off', () => {
 
     expect(clean(card())).toContain('No credential kind is enabled')
     expect(clean(card())).toContain('No machine can be created in this project or sign in to it with any kind')
-    expect(kindBox('ApiKey').getAttribute('aria-checked')).toBe('false')
+    expect(isTicked('ApiKey')).toBe(false)
+    expect(clean(card())).toContain('Enable at least one kind that this deployment offers.')
     expect(button('Save machine policy')!.disabled).toBe(true)
     expect(text()).toContain('Now no machine gets secrets: the project enables no credential kind for its machines.')
 
@@ -571,7 +577,195 @@ describe('a project whose kinds the deployment turned off', () => {
     await click(kindBox('Federated'))
     await click(button('Save machine policy'))
     await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
-    expect(kindUpdates[0]).toMatchObject({ EnabledCredentialKinds: ['Federated'], CredentialKind: 'Federated' })
+    // the kind that the project keeps goes along, so no save loses it (424-458)
+    expect(kindUpdates[0]).toMatchObject({
+      EnabledCredentialKinds: ['Certificate', 'Federated'],
+      CredentialKind: 'Federated',
+    })
+    expect(stored().kinds).toEqual(['Certificate', 'Federated'])
     expect(dialog()).toBeNull()
+  })
+
+  it('keeps such a kind ticked and out of reach, and the save keeps it with its certificate lifetime', async () => {
+    arrange(['ApiKey', 'Certificate'], [], ['Certificate'])
+    change((db) => (db.accessPoints[key]!.MachineAuthentication!.CertificateLifetimeDays = 90))
+    await mountSettings()
+
+    expect(isTicked('Certificate')).toBe(true)
+    expect(kindBox('Certificate').disabled).toBe(true)
+    expect(note('Certificate')).toBe(
+      "This deployment turned it off, so its machines don't work now. The project keeps it, and they work again once it is offered again.",
+    )
+    // it is off for the deployment, so the project can't have it
+    expect(kindBox('CertificateAndApiKey').disabled).toBe(false)
+    expect(clean(card())).not.toContain('No credential kind is enabled')
+
+    await click(kindBox('Certificate'))
+    await click(kindBox('Federated'))
+    await click(button('Save machine policy'))
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+    expect(kindUpdates[0]).toEqual({
+      EnabledCredentialKinds: ['ApiKey', 'Certificate', 'Federated'],
+      CredentialKind: 'ApiKey',
+      CertificateLifetimeDays: 90,
+    })
+    await settle(8)
+    expect(isTicked('Certificate')).toBe(true)
+    expect(isTicked('Federated')).toBe(true)
+  })
+
+  it('asks about the secrets when the last kind goes that still works', async () => {
+    // Certificate is kept, but no machine of it gets in, so nobody else is left to get the secrets
+    arrange(['ApiKey', 'Certificate', 'CertificateAndApiKey'], ['Certificate'], ['Certificate'])
+    await mountSettings()
+    await saveWithout('CertificateAndApiKey')
+
+    expect(clean(dialog())).toContain('No kind for machines with a certificate is left')
+  })
+})
+
+describe('the kinds by the deployment and the plan of the organization (424-458)', () => {
+  const plan = (value: MockPlan) => change((db) => (db.plans = { acme: value }))
+  const today = () => new Date().toISOString()
+  const notIncluded = "The plan of the organization doesn't include it."
+
+  it('can not be enabled without the plan or the deployment, and says why', async () => {
+    arrange(['ApiKey', 'Federated'], [], ['ClientCredentials'])
+    plan({ Plan: 'CommercialStarter', IntroducedAt: today() })
+    await mountSettings()
+
+    for (const kind of ['Certificate', 'CertificateAndApiKey'] as const) {
+      expect(kindBox(kind).disabled).toBe(true)
+      expect(isTicked(kind)).toBe(false)
+      expect(note(kind)).toBe(notIncluded)
+    }
+    expect(kindBox('ClientCredentials').disabled).toBe(true)
+    expect(note('ClientCredentials')).toBe("This deployment doesn't offer it.")
+    for (const kind of ['ApiKey', 'Federated'] as const) {
+      expect(kindBox(kind).disabled).toBe(false)
+      expect(note(kind)).toBeUndefined()
+    }
+  })
+
+  it('leave the project once turned off, and say until when their machines work', async () => {
+    arrange(['ApiKey', 'Federated'], [])
+    plan({ IntroducedAt: '2126-12-01T12:00:00Z' })
+    await mountSettings()
+
+    expect(isTicked('Federated')).toBe(true)
+    expect(kindBox('Federated').disabled).toBe(false)
+    expect(note('Federated')).toBe(
+      `${notIncluded} Existing machines work until 2127-01-30. If you turn it off and save, you can't turn it on again.`,
+    )
+
+    // until the save it can be ticked again
+    await click(kindBox('Federated'))
+    expect(kindBox('Federated').disabled).toBe(false)
+    await click(kindBox('Federated'))
+    expect(isTicked('Federated')).toBe(true)
+
+    await saveWithout('Federated')
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+    await settle(8)
+    expect(isTicked('Federated')).toBe(false)
+    expect(kindBox('Federated').disabled).toBe(true)
+    expect(note('Federated')).toBe(notIncluded)
+  })
+
+  it('say that their machines stopped once the day has passed', async () => {
+    arrange(['ApiKey', 'Federated'], [])
+    plan({ IntroducedAt: '2025-01-01T12:00:00Z' })
+    await mountSettings()
+
+    expect(note('Federated')).toContain('Existing machines stopped working on 2025-03-02.')
+  })
+
+  it('are saved again with another change, also without the plan', async () => {
+    arrange(['ApiKey', 'Certificate', 'Federated'], [])
+    plan({ IntroducedAt: today() })
+    await mountSettings()
+    await click(kindBox('ClientCredentials'))
+    await click(button('Save machine policy'))
+    await vi.waitFor(() => expect(text()).toContain('Machine policy saved'))
+
+    expect(stored().kinds).toEqual(['ApiKey', 'Certificate', 'ClientCredentials', 'Federated'])
+  })
+
+  it('make a kind the default that a new machine can have', async () => {
+    arrange(['ApiKey', 'Certificate', 'Federated'], [])
+    plan({ Plan: 'CommercialStarter', IntroducedAt: today() })
+    await mountSettings()
+    await click(kindBox('ApiKey'))
+    await click(button('Save machine policy'))
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+
+    expect(kindUpdates[0]).toMatchObject({
+      EnabledCredentialKinds: ['Certificate', 'Federated'],
+      CredentialKind: 'Federated',
+    })
+  })
+
+  it('keep the saved default pickable after it was ticked again', async () => {
+    arrange(['Federated', 'ApiKey', 'Certificate'], [])
+    plan({ IntroducedAt: today() })
+    const view = await mountSettings()
+    const select = () =>
+      view.host
+        .findAllComponents({ name: 'Select' })
+        .find((entry) => (entry.props('items') as { value?: string }[]).some((item) => item.value === 'ApiKey'))!
+    const disabled = () =>
+      (select().props('items') as { value: string; disabled?: boolean }[]).filter((item) => item.disabled).map((item) => item.value)
+    expect(select().props('modelValue')).toBe('Federated')
+
+    await click(kindBox('Federated'))
+    expect(select().props('modelValue')).toBe('ApiKey')
+    await click(kindBox('Federated'))
+    // the plan has neither: only the saved default can be the default again
+    expect(disabled()).toEqual(['Certificate'])
+
+    select().vm.$emit('update:modelValue', 'Federated')
+    await settle(4)
+    await click(button('Save machine policy'))
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+    expect(kindUpdates[0]).toMatchObject({ CredentialKind: 'Federated' })
+  })
+
+  it('show what changed when the API refuses one that could be enabled before', async () => {
+    arrange(['ApiKey'], [])
+    await mountSettings()
+    expect(kindBox('Federated').disabled).toBe(false)
+    await click(kindBox('Federated'))
+    plan({ IntroducedAt: today() })
+    await click(button('Save machine policy'))
+
+    await vi.waitFor(() => expect(text()).toContain('The policy was not saved'))
+    expect(text()).toContain("The plan of the organization 'acme' doesn't include federated machines")
+    await vi.waitFor(() => expect(note('Federated')).toBe(notIncluded))
+    // the pick stays, and can be taken back
+    expect(isTicked('Federated')).toBe(true)
+    await click(kindBox('Federated'))
+    expect(kindBox('Federated').disabled).toBe(true)
+  })
+
+  it.each([
+    ['is not there', () => HttpResponse.json({ Message: 'No.' }, { status: 404 })],
+    ['fails', () => HttpResponse.json({ Message: 'Down.' }, { status: 500 })],
+    [
+      'names a state that this build does not know',
+      () =>
+        HttpResponse.json({
+          Organization: 'acme',
+          MachineCredentialKinds: [{ Name: 'Federated', State: 'Paused', IsAddOn: false }],
+        }),
+    ],
+  ])('are as free as before when the answer about the features %s', async (_, answer) => {
+    arrange(['ApiKey'], [])
+    server.use(http.get('*/features', answer))
+    await mountSettings()
+
+    for (const kind of ['ApiKey', 'Certificate', 'CertificateAndApiKey', 'ClientCredentials', 'Federated'] as const) {
+      expect(kindBox(kind).disabled).toBe(false)
+      expect(note(kind)).toBeUndefined()
+    }
   })
 })

@@ -2,20 +2,30 @@
 import { computed, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { getByokSetup, setKeyValuePolicy, verifyByok, type ByokSetupInfo, type KeyValuePolicy } from '@42for.net/2splatform.sdk'
+import { useOrganizationFeatures } from '@/composables/useOrganizationFeatures'
 import { invalidateKeyValuePolicy } from '@/queries/invalidation'
 import { useContextStore } from '@/stores/context'
 import { formatDateTime } from '@/utils/dates'
 import { errorMessage } from '@/utils/errors'
+import { levelCardText } from '@/utils/organization-features'
 
 /**
  * Bring your own key (spec 29.6): the consent link and the role to grant, the key URI and tenant, the verification
- * and the health of the customer key.
+ * and the health of the customer key. While no new secret can use it (424-458), the card says why and keeps showing the
+ * key; without the level in the deployment, the API verifies none.
  */
 const props = defineProps<{ policy: KeyValuePolicy; editable: boolean }>()
 
 const context = useContextStore()
 const queryClient = useQueryClient()
 const toast = useToast()
+
+const { levelState } = useOrganizationFeatures(() => context.projectKey)
+const allowed = computed(() => !!props.policy.AllowedProtections?.includes('Byok'))
+const unavailable = computed(() =>
+  levelCardText(levelState('Byok'), { isAllowed: allowed.value, hasSaved: !!props.policy.Byok }),
+)
+const offered = computed(() => levelState('Byok')?.State !== 'NotOffered')
 
 const setup = ref<ByokSetupInfo>()
 const setupError = ref<string>()
@@ -111,6 +121,14 @@ const healthColor = computed(() => (health.value === 'Healthy' ? 'success' : hea
         Your key stays in your Key Vault and tenant; the platform wraps and unwraps data keys with it through a
         multi-tenant application. Disabling the key makes every BYOK value unreadable within minutes.
       </p>
+      <UAlert
+        v-if="unavailable"
+        :color="allowed ? 'warning' : 'neutral'"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        title="No new secret can use BYOK"
+        :description="unavailable"
+      />
 
       <section class="space-y-2">
         <h4 class="font-medium">1. Consent and role</h4>
@@ -160,7 +178,7 @@ const healthColor = computed(() => (health.value === 'Healthy' ? 'success' : hea
           </template>
         </dl>
         <p v-else class="text-xs text-muted">Save the key first.</p>
-        <UButton v-if="editable && policy.Byok" label="Verify" icon="i-lucide-shield-check" color="neutral" variant="outline" size="sm" :loading="verifying" @click="verify" />
+        <UButton v-if="editable && policy.Byok" label="Verify" icon="i-lucide-shield-check" color="neutral" variant="outline" size="sm" :disabled="!offered" :loading="verifying" @click="verify" />
       </section>
 
       <UAlert v-if="failure" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="failure" />

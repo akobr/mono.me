@@ -55,7 +55,10 @@ const submitValues = handleSubmit(async (values) => {
   try {
     await props.submit(values)
   } catch (error) {
-    if (isConflict(error)) {
+    if (hasErrorCode(error, 'BusinessAccountRequired') || hasErrorCode(error, 'PersonalOrganizationExists')) {
+      // The name is fine, the type of the organization is not (424-458): the API says what to do.
+      formError.value = errorMessage(error)
+    } else if (isConflict(error)) {
       setFieldError('organization', 'This organization already exists, or you are not its owner.')
     } else if (hasErrorCode(error, 'InvalidName')) {
       setFieldError(error.message.includes('project') ? 'project' : 'organization', error.message)
@@ -112,7 +115,14 @@ function onSubmit(event: Event) {
     </UFormField>
     <!-- The page's own fields, above the buttons: the onboarding wizard asks how the person signs up. -->
     <slot name="fields" />
-    <UAlert v-if="formError" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="formError" />
+    <UAlert
+      v-if="formError"
+      role="alert"
+      color="error"
+      variant="subtle"
+      icon="i-lucide-circle-alert"
+      :description="formError"
+    />
     <div class="flex justify-end gap-2">
       <slot name="actions" />
       <UButton type="submit" :label="submitLabel" :loading="isSubmitting" :disabled="disabled" />

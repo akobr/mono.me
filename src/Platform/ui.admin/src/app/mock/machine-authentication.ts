@@ -6,6 +6,7 @@ import type {
   SecretDeliveryOption,
 } from '@42for.net/2splatform.sdk'
 import type { MockDb } from './db'
+import { kindNotInPlan, kindNotOffered, type FeatureRefusal } from './features'
 
 // The credential kinds of a project's machines (424-14) and the machines that get its secrets (424-480), with the rules
 // of the API: MachineAuthenticationPolicies and SecretDelivery of Backend.Core.
@@ -28,10 +29,20 @@ const requestedKinds = (policy: MachineAuthenticationPolicy | undefined): Machin
       ? [policy.CredentialKind]
       : []
 
+/** The kinds of a stored policy that the deployment turns off, in enum order. */
+const turnedOffKinds = (
+  stored: MachineAuthenticationPolicy | undefined,
+  turnedOff: readonly MachineCredentialKind[],
+): MachineCredentialKind[] => {
+  const asked = requestedKinds(stored)
+  return credentialKinds.filter((kind) => asked.includes(kind) && turnedOff.includes(kind))
+}
+
 /**
  * The policy as the API resolves it (424-14): the enabled kinds in enum order without the ones the deployment turns
  * off, a default among them, a lifetime. Only a project that asked for no kind gets the deployment's default; one whose
- * kinds are all turned off gets none and no default (424-480).
+ * kinds are all turned off gets none and no default (424-480). The kinds of the project that are turned off are named
+ * apart (424-458).
  */
 export function effectivePolicy(
   stored: MachineAuthenticationPolicy | undefined,
@@ -40,8 +51,10 @@ export function effectivePolicy(
   const asked = requestedKinds(stored)
   const listed = asked.length ? asked : ['ApiKey' as const]
   const enabled = credentialKinds.filter((kind) => listed.includes(kind) && !turnedOff.includes(kind))
+  const kept = turnedOffKinds(stored, turnedOff)
   return {
     EnabledCredentialKinds: enabled,
+    ...(kept.length ? { TurnedOffCredentialKinds: kept } : {}),
     CredentialKind:
       stored?.CredentialKind && enabled.includes(stored.CredentialKind)
         ? stored.CredentialKind
@@ -58,23 +71,16 @@ export const effectivePolicyOf = (db: MockDb, key: string) =>
   effectivePolicy(db.accessPoints[key]?.MachineAuthentication, db.turnedOffCredentialKinds)
 
 /** The 400 messages of PUT …/machine-authentication. */
-export function policyError(
-  policy: MachineAuthenticationPolicy,
-  turnedOff: readonly MachineCredentialKind[] = [],
-): string | undefined {
+export function policyError(policy: MachineAuthenticationPolicy): string | undefined {
   const kinds = requestedKinds(policy)
   // Found by its place, because an empty name is unknown too.
   const unknown = kinds.findIndex((kind) => !credentialKinds.includes(kind))
-  const off = kinds.find((kind) => turnedOff.includes(kind))
   const days = policy.CertificateLifetimeDays
   if (kinds.length === 0) {
     return 'Enable at least one machine credential kind.'
   }
   if (unknown >= 0) {
     return `The machine credential kind ${kinds[unknown]} doesn't exist.`
-  }
-  if (off) {
-    return `The machine credential kind ${off} is turned off in this deployment.`
   }
   if (policy.CredentialKind && !kinds.includes(policy.CredentialKind)) {
     return `The default credential kind ${policy.CredentialKind} is not one of the enabled kinds.`
@@ -83,6 +89,43 @@ export function policyError(
     return `The certificate lifetime must be between ${deploymentLifetime.min} and ${deploymentLifetime.max} days.`
   }
   return undefined
+}
+
+/**
+ * The 409 of a kind that the project doesn't have yet and can't enable (424-458): the deployment turned it off, or the
+ * plan of the organization leaves it out. A kind the project has is saved again.
+ */
+export function kindsRefusal(
+  db: MockDb,
+  key: string,
+  policy: MachineAuthenticationPolicy,
+): FeatureRefusal | undefined {
+  const stored = requestedKinds(db.accessPoints[key]?.MachineAuthentication)
+  const added = requestedKinds(policy).filter((kind) => !stored.includes(kind))
+  // A project without a policy has the deployment's default already.
+  const paid = stored.length ? added : added.filter((kind) => kind !== 'ApiKey')
+  return (
+    added.map((kind) => kindNotOffered(db, kind)).find((refusal) => refusal) ??
+    paid.map((kind) => kindNotInPlan(db, key, kind)).find((refusal) => refusal)
+  )
+}
+
+/**
+ * The policy as it is stored: what was asked for, and the kinds that the project has and the deployment turned off. No
+ * client sees them as enabled, so without this any save would drop them (424-458).
+ */
+export function policyToStore(
+  db: MockDb,
+  key: string,
+  policy: MachineAuthenticationPolicy,
+): MachineAuthenticationPolicy {
+  const { EnabledCredentialKinds: asked = [], CredentialKind } = effectivePolicy(policy)
+  const kept = turnedOffKinds(db.accessPoints[key]?.MachineAuthentication, db.turnedOffCredentialKinds ?? [])
+  return {
+    EnabledCredentialKinds: credentialKinds.filter((kind) => asked!.includes(kind) || kept.includes(kind)),
+    CredentialKind,
+    CertificateLifetimeDays: policy.CertificateLifetimeDays,
+  }
 }
 
 type DeliveryKind = 'Certificate' | 'Federated'

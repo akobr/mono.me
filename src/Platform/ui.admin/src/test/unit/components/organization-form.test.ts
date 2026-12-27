@@ -83,6 +83,24 @@ describe('OrganizationForm (VeeValidate + Zod)', () => {
     wrapper.unmount()
   })
 
+  it.each(['BusinessAccountRequired', 'PersonalOrganizationExists'])(
+    'shows the message of the API for a 409 %s: it is about the type, not the name',
+    async (errorCode) => {
+      const submit = vi.fn(async () => {
+        throw new StorytellerError({ status: 409, message: 'The API says what to do.', errorCode })
+      })
+      const { wrapper, organization, project } = mountForm(submit)
+
+      await organization.setValue('acme')
+      await project.setValue('billing')
+      await wrapper.find('form').trigger('submit')
+
+      await vi.waitFor(() => expect(wrapper.text()).toContain('The API says what to do.'))
+      expect(wrapper.text()).not.toContain('This organization already exists')
+      wrapper.unmount()
+    },
+  )
+
   // The dialog of "New organization" opens with the cursor in the first field; the onboarding wizard moves the focus
   // itself and focuses nothing on its first load (424-267).
   it('focuses the first field by default', async () => {

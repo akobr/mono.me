@@ -6,6 +6,7 @@ import { configurationHandlers } from './configuration-handlers'
 import { deletionGate, deletionHandlers } from './deletion-handlers'
 import { keyValueHandlers } from './key-value-handlers'
 import { accessHandlers, bindingHandlers, viewHandlers } from './handlers'
+import { organizationHandlers } from './organization-handlers'
 import { projectSettingsHandlers } from './project-settings-handlers'
 import { transferHandlers } from './transfer-handlers'
 import { templateSchemaHandlers } from './template-schema-handlers'
@@ -16,6 +17,7 @@ export const mockHandlers: HttpHandler[] = [
   ...deletionGate,
   ...deletionHandlers,
   ...accessHandlers,
+  ...organizationHandlers,
   ...agreementHandlers,
   ...accessManagementHandlers,
   ...projectSettingsHandlers,

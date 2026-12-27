@@ -13,6 +13,8 @@ import { invalidateMachineAuthentication } from '@/queries/invalidation'
 import { useContextStore } from '@/stores/context'
 import { describeError, errorMessage, isUnanswered, writeFailureTitle } from '@/utils/errors'
 import { returnFocus } from '@/utils/focus'
+import { credentialKinds } from '@/utils/machines'
+import { isFeatureRefusal } from '@/utils/organization-features'
 import {
   boxesWithoutKind,
   deliveryInWords,
@@ -109,6 +111,7 @@ export function useMachineAuthenticationSave() {
     project: string,
     policy: MachineAuthenticationPolicy,
     before: readonly MachineCredentialKind[],
+    turnedOff: readonly MachineCredentialKind[],
     opener: Element | null,
   ): Promise<boolean> {
     const after = policy.EnabledCredentialKinds ?? []
@@ -152,7 +155,10 @@ export function useMachineAuthenticationSave() {
 
     saving.value = true
     try {
-      await setMachineAuthentication(`${org}.${project}`, policy)
+      await setMachineAuthentication(`${org}.${project}`, {
+        ...policy,
+        EnabledCredentialKinds: credentialKinds.filter((kind) => after.includes(kind) || turnedOff.includes(kind)),
+      })
     } catch (error) {
       const unanswered = isUnanswered(error)
       toast.add({
@@ -163,6 +169,10 @@ export function useMachineAuthenticationSave() {
         description: errorMessage(error),
         color: 'error',
       })
+      if (isFeatureRefusal(error)) {
+        // The deployment or the plan changed since the page read them: the kinds show what can be enabled now.
+        await invalidateMachineAuthentication(queryClient, org, project)
+      }
       if (unanswered) {
         // The page shows the kinds that are stored now, and says that the answer about the secrets was not used.
         if (change) {
@@ -191,12 +201,15 @@ export function useMachineAuthenticationSave() {
   }
 
   /**
-   * `before` are the enabled kinds as the page knows them until this save. False when the API gave no answer: the kinds
-   * may be saved or not, so the form has to show the stored ones, which were read again.
+   * `before` are the enabled kinds as the page knows them until this save. `turnedOff` are the kinds of the project that
+   * the deployment turned off (424-458): they are saved again, so none is lost when it is offered again meanwhile, but
+   * no machine uses them now. False when the API gave no answer: the kinds may be saved or not, so the form has to show
+   * the stored ones, which were read again.
    */
   async function save(
     policy: MachineAuthenticationPolicy,
     before: readonly MachineCredentialKind[],
+    turnedOff: readonly MachineCredentialKind[] = [],
   ): Promise<boolean> {
     const { org, project } = context
     if (!org || !project || running) {
@@ -206,7 +219,7 @@ export function useMachineAuthenticationSave() {
     saving.value = true
     notice.value = undefined
     try {
-      return await run(org, project, policy, before, document.activeElement)
+      return await run(org, project, policy, before, turnedOff, document.activeElement)
     } finally {
       running = false
       saving.value = false

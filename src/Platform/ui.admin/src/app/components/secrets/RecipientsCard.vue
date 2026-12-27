@@ -2,22 +2,35 @@
 import { computed, ref } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { addRecipient, removeRecipient, updateRecipient, type ClientEncryptionRecipient } from '@42for.net/2splatform.sdk'
+import { useOrganizationFeatures } from '@/composables/useOrganizationFeatures'
 import { useDirtySource } from '@/composables/useUnsavedChanges'
 import { invalidateKeyValuePolicy } from '@/queries/invalidation'
 import { useContextStore } from '@/stores/context'
 import { formatDateTime } from '@/utils/dates'
 import { errorMessage } from '@/utils/errors'
+import { levelCardText } from '@/utils/organization-features'
 
 /**
  * The recipients of client-encrypted values (spec 29.6): name, id, key size and state; add by pasting a PEM or JWK
- * public key; disable or remove, with the warnings about re-encryption.
+ * public key; disable or remove, with the warnings about re-encryption. While no new secret can use HYOK (424-458), the
+ * card says why and keeps the recipients.
  */
-defineProps<{ recipients: ClientEncryptionRecipient[]; editable: boolean }>()
+const props = defineProps<{
+  recipients: ClientEncryptionRecipient[]
+  editable: boolean
+  /** Whether the project allows HYOK, so it may have secrets of the level. */
+  allowed: boolean
+}>()
 
 const context = useContextStore()
 const queryClient = useQueryClient()
 const toast = useToast()
 const confirm = useConfirm()
+
+const { levelState } = useOrganizationFeatures(() => context.projectKey)
+const unavailable = computed(() =>
+  levelCardText(levelState('Hyok'), { isAllowed: props.allowed, hasSaved: props.recipients.length > 0 }),
+)
 
 const adding = ref(false)
 const name = ref('')
@@ -126,6 +139,14 @@ const canAdd = computed(() => name.value.trim().length > 0 && publicKey.value.tr
         The RSA public keys (3072 bits or more) your applications encrypt client-side values for. The platform never
         holds a private key.
       </p>
+      <UAlert
+        v-if="unavailable"
+        :color="allowed ? 'warning' : 'neutral'"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        title="No new secret can use HYOK"
+        :description="unavailable"
+      />
 
       <p v-if="recipients.length === 0" class="text-muted">No recipients yet.</p>
       <div v-else class="overflow-x-auto rounded-md border border-default">

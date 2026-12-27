@@ -14,6 +14,8 @@ describe('name rules (mirror of NameRules)', () => {
 
   it('rejects reserved words per kind', () => {
     expect(organizationSchema.safeParse({ organization: 'orgs', project: 'billing' }).success).toBe(false)
+    // the platform itself, among the organizations whose plans it keeps (424-458)
+    expect(organizationSchema.safeParse({ organization: '42', project: 'billing' }).success).toBe(false)
     expect(organizationSchema.safeParse({ organization: 'views', project: 'billing' }).success).toBe(true)
     expect(viewNameSchema.safeParse('settings').success).toBe(false)
   })

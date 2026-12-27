@@ -4,18 +4,21 @@ import { useQueryClient } from '@tanstack/vue-query'
 import { useNow } from '@vueuse/core'
 import { issueSharedCertificate, revokeSharedCertificate, type SharedCertificate } from '@42for.net/2splatform.sdk'
 import { useGetMachineAuthentication, useGetSharedCertificates } from '@42for.net/2splatform.sdk/vue-query'
+import { useOrganizationFeatures } from '@/composables/useOrganizationFeatures'
 import { useDirtySource } from '@/composables/useUnsavedChanges'
 import { invalidateAccess } from '@/queries/invalidation'
 import { useContextStore } from '@/stores/context'
 import { formatDate } from '@/utils/dates'
 import { errorMessage } from '@/utils/errors'
 import { allowsSharedCertificates } from '@/utils/machines'
+import { featureReason, worksUntilText } from '@/utils/organization-features'
 import type { OneTimeSecret } from '@/components/access/OneTimeSecretDialog.vue'
 
 // Shared certificates of the project (Administrator, spec section 13), on the Machines page since 424-35: issue
 // (shown once), revoke by typing the first 8 characters of the thumbprint, and a warning when one expires within 30
 // days. Shared certificates follow the CertificateAndApiKey kind of the machine authentication policy: without it they
-// can't be issued and don't sign in, while listing and revoking stay available.
+// can't be issued and don't sign in, while listing and revoking stay available. While the plan of the organization
+// doesn't include the kind, no new one can be issued, and the existing ones sign in for a while (424-458).
 const context = useContextStore()
 const queryClient = useQueryClient()
 const toast = useToast()
@@ -32,6 +35,21 @@ const policy = useGetMachineAuthentication(() => context.projectKey ?? '', {
 })
 // Unknown while the policy loads: keep issuing available, the API refuses it anyway.
 const disabled = computed(() => !!policy.data.value && !allowsSharedCertificates(policy.data.value))
+const turnedOff = computed(() => !!policy.data.value?.TurnedOffCredentialKinds?.includes('CertificateAndApiKey'))
+const { kindState } = useOrganizationFeatures(() => context.projectKey)
+const restriction = computed(() => {
+  const state = kindState('CertificateAndApiKey')
+  return [featureReason(state), worksUntilText(state)].filter(Boolean).join(' ')
+})
+/** Settings can enable the kind only while the deployment and the plan have it. */
+const disabledText = computed(() => {
+  const reason = featureReason(kindState('CertificateAndApiKey'))
+  const notEnabled =
+    'Shared certificates belong to the CertificateAndApiKey credential kind, which the machine authentication policy of this project does not enable.'
+  return reason
+    ? `${notEnabled} ${reason} New ones can't be issued and existing ones no longer sign in.`
+    : `${notEnabled} New ones can't be issued and existing ones no longer sign in; enable the kind in Settings to use them again.`
+})
 
 const issuing = ref(false)
 const label = ref('')
@@ -90,15 +108,36 @@ async function revoke() {
 <template>
   <div class="ph-no-capture space-y-2">
     <div class="flex justify-end">
-      <UButton label="Issue certificate" icon="i-lucide-plus" :disabled="disabled" @click="issuing = true" />
+      <UButton
+        label="Issue certificate"
+        icon="i-lucide-plus"
+        :disabled="disabled || !!restriction"
+        @click="issuing = true"
+      />
     </div>
     <UAlert
-      v-if="disabled"
+      v-if="turnedOff"
+      color="info"
+      variant="subtle"
+      icon="i-lucide-shield-off"
+      title="Shared certificates are turned off"
+      description="Shared certificates belong to the CertificateAndApiKey credential kind, which this deployment turned off. New ones can't be issued and existing ones don't sign in until the kind is offered again."
+    />
+    <UAlert
+      v-else-if="disabled"
       color="info"
       variant="subtle"
       icon="i-lucide-shield-off"
       title="Shared certificates are disabled"
-      description="Shared certificates belong to the CertificateAndApiKey credential kind, which the machine authentication policy of this project does not enable. New ones can't be issued and existing ones no longer sign in; enable the kind in Settings to use them again."
+      :description="disabledText"
+    />
+    <UAlert
+      v-else-if="restriction"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-triangle-alert"
+      title="No new shared certificate can be issued"
+      :description="`Shared certificates belong to the CertificateAndApiKey credential kind. ${restriction}`"
     />
     <LoadingState v-if="certificates.isPending.value" />
     <ErrorState

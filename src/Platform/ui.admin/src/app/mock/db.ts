@@ -11,6 +11,7 @@ import type {
   Invitation,
   KeyValueAuditEvent,
   KeyValuePolicy,
+  KeyValueProtection,
   MachineAccess,
   MachineCredentialKind,
   SharedCertificate,
@@ -20,6 +21,7 @@ import type {
 import type { KeyValueScopeStore } from './key-values'
 import { mockAgreements, seededAgreements } from './agreements'
 import { generateAnnotations, type ScopeSeed } from './annotations'
+import type { MockPlan } from './features'
 import { showcaseScope } from './showcase'
 import { peopleDirectory } from './showcase/people'
 import { createShowcaseSeed } from './showcase/seed'
@@ -75,6 +77,12 @@ export interface MockDb {
   machines?: Record<string, MachineAccess[]>
   /** The credential kinds the deployment turns off (MachineAuth:DisabledCredentialKinds); none in the datasets. */
   turnedOffCredentialKinds?: MachineCredentialKind[]
+  /** The secret levels the deployment turns off (KeyValues:DisabledProtections); none in the datasets. */
+  turnedOffProtections?: KeyValueProtection[]
+  /** The plan per organization (424-458, features.ts); no plan limits an organization without one. */
+  plans?: Record<string, MockPlan>
+  /** The personal organization of the signed-in user, which counts while it is personal (424-458). */
+  personalOrganization?: string
   /** Shared certificates per project key. */
   certificates?: Record<string, SharedCertificate[]>
   /** Trusted issuers of Federated machines per project key (424-46). */
@@ -106,8 +114,9 @@ export const scenarios: MockScenario[] = ['default', 'new-user', 'invited', 'lar
 // machines, 424-79; 3: the exhibition, 424-267; 4: the agreements and the account's acceptance of them, 424-279, without
 // which the stored account would be asked to accept them; 5: how the account signed up and the privacy policy, 424-357,
 // without which the stored acceptance would have no capacity and the account no SignedUpAs; 6: deleted organizations,
-// projects and views, 424-390).
-export const storageKey = '2s-admin:mock-db:6'
+// projects and views, 424-390; 7: the types and the plans of organizations, 424-458, which a stored showcase would not
+// have).
+export const storageKey = '2s-admin:mock-db:7'
 const scenarioKey = '2s-admin:mock-scenario'
 /** The dataset the build was started with when the session last started (VITE_MOCK_DATASET). */
 const launchKey = '2s-admin:mock-launch'

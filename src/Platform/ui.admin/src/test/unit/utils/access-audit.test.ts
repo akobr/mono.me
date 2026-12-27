@@ -52,6 +52,10 @@ describe('access audit labels', () => {
     expect(accessAuditActionLabel('MachineCertificateRenewed')).toBe('Machine certificate renewed')
   })
 
+  it('names the change of an organization to a commercial one', () => {
+    expect(accessAuditActionLabel('OrganizationTypeChanged')).toBe('Organization type changed')
+  })
+
   it('names what a created access point is', () => {
     expect(accessAuditEntryLabel({ Action: 'AccessPointCreated', AccessPointKey: 'acme' })).toBe('Organization created')
     expect(accessAuditEntryLabel({ Action: 'AccessPointCreated', AccessPointKey: 'acme.billing' })).toBe(
