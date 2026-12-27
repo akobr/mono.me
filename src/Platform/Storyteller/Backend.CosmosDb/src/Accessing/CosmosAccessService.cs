@@ -12,6 +12,8 @@ using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities.Access;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Permission = _42.Platform.Storyteller.Accessing.Model.Permission;
 
@@ -31,19 +33,22 @@ public class CosmosAccessService : IAccessService
     private readonly IMachineAccessService? _machineAccessService;
     private readonly AccessAuditRecords _audit;
     private readonly TimeProvider _timeProvider;
+    private readonly ILogger<CosmosAccessService> _logger;
 
     public CosmosAccessService(
         IContainerRepositoryProvider repositoryProvider,
         IOptions<JsonSerializerOptions> serializerOptions,
         IMachineAccessService? machineAccessService = null,
         AccessAuditRecords? audit = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ILogger<CosmosAccessService>? logger = null)
     {
         _repositoryProvider = repositoryProvider;
         _machineAccessService = machineAccessService;
         _serializerOptions = serializerOptions.Value;
         _audit = audit ?? AccessAuditRecords.Default;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _logger = logger ?? NullLogger<CosmosAccessService>.Instance;
     }
 
     private IMachineAccessService MachineAccessService =>
@@ -635,7 +640,7 @@ public class CosmosAccessService : IAccessService
 
         // The caller's role was decided before the call. Before any credential exists at a provider: no machine is added
         // to a deleted project or a project of a deleted organization.
-        await EnsureActiveAsync(model.Organization, model.Project);
+        var stateBefore = await EnsureActiveAsync(model.Organization, model.Project);
 
         var machineAccess = await MachineAccessService.CreateMachineAccessAsync(model);
 
@@ -682,6 +687,17 @@ public class CosmosAccessService : IAccessService
 
         try
         {
+            // Again right before the write: a provider that is slow or throttled can take longer than the settling time of a
+            // deletion (DeletionTiming.SettlingTime), so the project may have been purged since the first check, and even
+            // created again. A document written then would leave the credential at the provider, or give the machine to
+            // the new project. A project deleted after this check is purged when the document is there.
+            var state = await EnsureActiveAsync(model.Organization, model.Project);
+
+            if (!state.IsSameProjectAs(stateBefore))
+            {
+                throw new NotFoundException($"The project '{model.Organization}.{model.Project}' doesn't exist any more.");
+            }
+
             using var response = await repository.Container.CreateTransactionalBatch(partitionKey)
                 .UpsertItem(entity)
                 .CreateItem(record)
@@ -690,14 +706,22 @@ public class CosmosAccessService : IAccessService
         }
         catch
         {
-            // Compensate: remove the hash entity stored by the machine access service
+            // Compensate: remove the credential at its provider and the hash entity stored by the machine access service.
             try
             {
                 await MachineAccessService.DeleteMachineAccessAsync(machineAccess, model.Organization, model.Project);
             }
-            catch
+            catch (Exception exception)
             {
-                // Best-effort compensation.
+                // Best effort, but never silent: nothing else knows the credential.
+                _logger.LogError(
+                    exception,
+                    "The credential {ObjectId} ({CredentialKind}) of the machine {MachineId}, which was not stored in {Organization}.{Project}, could not be deleted; delete it by hand.",
+                    machineAccess.ObjectId,
+                    machineAccess.CredentialKind,
+                    machineAccess.Id,
+                    model.Organization,
+                    model.Project);
             }
 
             throw;
@@ -1410,8 +1434,8 @@ public class CosmosAccessService : IAccessService
         return DeletedAccessPoints.EnsureActiveAsync(_repositoryProvider.GetCore().Container, point, _serializerOptions);
     }
 
-    // The same for a project addressed by its names (the points are read fresh, in one ReadMany).
-    private async Task EnsureActiveAsync(string organization, string project)
+    // The same for a project addressed by its names (the points are read fresh, in one ReadMany); the state it read.
+    private async Task<DeletionState> EnsureActiveAsync(string organization, string project)
     {
         var state = await CosmosDeletionStateReader.ReadStateAsync(
             _repositoryProvider.GetCore().Container,
@@ -1420,6 +1444,7 @@ public class CosmosAccessService : IAccessService
             _serializerOptions,
             CancellationToken.None);
         state.EnsureActive();
+        return state;
     }
 
     private async Task<Dictionary<string, AccountProfile>> GetAccountProfilesAsync(IEnumerable<string> accountIds)

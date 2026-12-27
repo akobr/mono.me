@@ -59,6 +59,16 @@ public sealed record class DeletionState(
             && (ProjectCreatedAt is null || ProjectCreatedAt <= recordedAt);
     }
 
+    // Whether the project of this state is still the one of an earlier state: its point exists, and no other project of the
+    // same name was created since (after a purge that ended in between). True when the earlier state had no point.
+    public bool IsSameProjectAs(DeletionState earlier)
+    {
+        ArgumentNullException.ThrowIfNull(earlier);
+
+        return !earlier.ProjectExists
+            || (ProjectExists && ProjectInstance == earlier.ProjectInstance && ProjectCreatedAt == earlier.ProjectCreatedAt);
+    }
+
     // Throws TargetDeletedException (404, or 409 with asConflict) when the target is deleted.
     public void EnsureActive(string? view = null, bool asConflict = false)
     {
