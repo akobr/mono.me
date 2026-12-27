@@ -73,7 +73,7 @@ flowchart TB
 | `Events.Time.Orleans` | `AddTimeEvents()`: a scheduler grain on an Orleans reminder, with CRON expressions and time zones by Cronos. |
 | `Events.Message.AzureStorageQueue.Orleans` | Polls Azure Storage queues on each silo, retries the crumbs that failed, and has a poison queue. |
 | `Events.Volume.AzureStorageBlobs.Orleans` | `AddVolumeEvents()`: a polling grain for each volume that starts the crumbs of new blobs, with a glob filter. |
-| `Journal.AzureStorageTables` | `IJournalClient` that writes execution records to Azure Table Storage. |
+| `Journal.AzureStorageTables` | `AddTableJournal()`: an `IJournalClient` that writes execution records to Azure Table Storage, and inputs and outputs to Azure Blob Storage. `TablesJournalReader` reads them. |
 | `OpenTelemetry` | `AddCrumbleMetrics()` and `AddCrumbleTracing()`, which also listens to the Orleans calls between crumbs. |
 | `Volume.AzureStorageBlobs` | `AddBlobVolumes()`: the volume clients on Azure Blob Storage. |
 | `Events.*.Abstractions` | Unused. They redefine event attributes that already live in `Abstractions`. |
@@ -611,7 +611,7 @@ What to know before you use it:
 | Traces | `ActivitySource` named `42.Crumble` | Spans for context creation, instantiation, execution and events |
 | Metrics | `Meter` named `42.Crumble` | `crumble.crumbs` and `crumble.events` count each run of a crumb and of an event once, with the tag `outcome`. `crumble.crumb.duration` has a phase tag |
 | Logs | `ICrumbTracer` (`DefaultCrumbTracer`) | Exceptions, also the ones of the journal, with crumb key, execution id and context key |
-| Journal | `IJournalClient` | Optional, per execution; Azure Tables provider records state and duration |
+| Journal | `IJournalClient` | Optional, per execution; the [provider for Azure Storage](#the-journal) records state, duration and event, and the inputs and outputs when this is on |
 
 **The outcome of a run** is `failure` when `context.Exception` is set at its end, and `success` otherwise. The journal uses the same rule.
 
@@ -634,6 +634,118 @@ What to know before you use it:
 
 **Crumbs that call each other are one trace** when the silos and the client use the Orleans `AddActivityPropagation()` and the application `AddCrumbleTracing()`. Orleans passes a trace on only while something listens to its source `Microsoft.Orleans.Application`, which `AddCrumbleTracing()` adds. With the source `42.Crumble` alone, each span of a crumb starts a trace of its own.
 
+## The journal
+
+`AddTableJournal()` records each run of a crumb in the table `Crumbs` of an Azure storage account. In the full store mode it also stores all inputs and outputs, as blobs of JSON in the private container `crumble-journal`:
+
+```csharp
+builder.Services.AddSingleton(new TableServiceClient(connection)); // or builder.AddAzureTableServiceClient() of Aspire
+builder.Services.AddSingleton(new BlobServiceClient(connection));  // only for the full store mode
+builder.Services.AddCrumble().AddCrumbs().AddTableJournal(static settings =>
+{
+    settings.IsFullStoreEnabled = true;
+});
+```
+
+| `TableJournalSettings` | Default | Meaning |
+|---|---|---|
+| `IsFullStoreEnabled` | `false` | Stores the inputs and outputs of all crumbs |
+| `MaxPayloadSize` | `null` | The largest input or output that is stored, in bytes of its JSON. Each is measured alone. `null` is no limit of the size, but the [time](#how-long-an-upload-can-take) is limited |
+| `SerializerOptions` | Already configured | How an input and an output become JSON. Add to the options, for example a converter |
+
+> **The full store mode stores everything**, also personal data and secrets that are in an input or an output. Nothing is found or hidden. The development team is responsible for this data: for who can read the storage account, for how long it is kept, and for what goes into the models. `[JsonIgnore]` on a property keeps it out of the journal.
+
+**The host creates the table and the container** when it starts, before its silo runs a crumb. When this fails, it is a warning in the log, and the host starts all the same, after 30 seconds at most. Then it is tried again every 30 seconds for 15 minutes. A wrong setting, or the full store mode without a `BlobServiceClient`, does stop the host.
+
+**The rights.** The application writes rows and blobs (`Storage Table Data Contributor`, `Storage Blob Data Contributor`). Without the right to create a table or a container, create both yourself. The warning at the start then stays and means nothing.
+
+### What a row has
+
+| Column | Content |
+|---|---|
+| `PartitionKey` | The day in the id of the run, in UTC, such as `2026-12-27`. A start can wait, so the run itself can be later |
+| `RowKey` | The id of the run, which `StartCrumbAsync` returns and the log has for a failure |
+| `CrumbKey`, `ContextKey` | Which crumb ran, and under which context key |
+| `VolumeKey` | The volume that started the chain of crumbs, or nothing. A path in the input is right only in it |
+| `EventType`, `EventId` | The event that started the chain, or nothing. All crumbs of a chain have the same |
+| `State` | `1` while the run goes on, `2` completed, `3` failed |
+| `ExecutionStartedUtc`, `ExecutionDuration` | The duration includes the record of the beginning, but not the output |
+| `InputState`, `InputType`, `InputSize` | What became of the input, its .NET type, and the bytes of its JSON. The same three are there for the output |
+
+| Event | `EventType` | `EventId` |
+|---|---|---|
+| Time | `time` | Key of the crumb with the event, and the time that was due: `Reports.Send/2026-12-27T10:15:00.0000000Z` |
+| Message | `message` | Queue and id of the message: `orders/5f1c…` |
+| Volume | `volume` | Volume and path of the blob: `documents/in/a.txt` |
+
+| `CrumbPayloadState` | Meaning |
+|---|---|
+| `0` `None` | The crumb has no input or output, the value was `null`, or the run has not completed |
+| `1` `NotEnabled` | There was one, and the full store mode was off |
+| `2` `Stored` | It is in the blob `{day}/{id}/input.json` or `{day}/{id}/output.json` |
+| `3` `TooLarge` | It is larger than `MaxPayloadSize`. Nothing of it is stored |
+| `4` `NotSerializable` | It cannot become JSON. The log has the reason |
+| `5` `Failed` | The storage did not take it in time. The log has the reason. In rare cases the blob is there all the same |
+
+- **The input is taken before the middleware and the crumb run**, because both can change it.
+- **A failed run has no output**, also when a middleware failed after the crumb had one.
+- **A payload never costs the record of its run.** Whatever happens to it, the row is written.
+- **To find runs in a tool** such as the Azure Storage Explorer, filter by the day and then by the crumb or the event: `PartitionKey eq '2026-12-27' and EventId eq 'orders/5f1c…'`.
+
+### Reading a run, and starting it again
+
+`TablesJournalReader` finds a run by its id, or lists the runs of a day. `AddTableJournal()` registers it. A host that only reads calls `AddTableJournalReader()` instead, which creates and records nothing.
+
+```csharp
+var run = await journal.FindRunAsync(id) ?? throw new KeyNotFoundException($"The run {id} is not in the journal.");
+var input = await journal.ReadInputAsync<Order>(run);
+```
+
+- `FindRunAsync` returns `null` when the run has not started yet, when its beginning was not recorded, or when the id is wrong.
+- Reading an input or an output is an `InvalidOperationException` when it is not there: for any state but `Stored` and `None`, for a blob that was deleted, and for the output of a run that has not completed. With `None` it is the default of the type.
+- It is also one when a part would be lost, for example in a property with a private setter. JSON shows such a property but cannot set it. `ReadInputAsync<JsonElement?>` gives any document as it is.
+
+**To start a crumb again with the same input**, start it under the same context key and in the same volume, outside of a crumb:
+
+```csharp
+if (run.VolumeKey is not null)
+{
+    OrleansCrumbExecutionContext.FromRequestContext().Properties[VolumeKeys.PropertyName] = run.VolumeKey;
+}
+
+var flow = new OrleansFlowClient(grains, crumbs, CrumbExecutionContextProvider.FromContextKey(run.ContextKey));
+await flow.StartCrumbAsync(run.CrumbKey, input);
+```
+
+`grains` is the `IGrainFactory` and `crumbs` the `ICrumbToGrainProvider` of the host. This is a new run with a new id, and it does all its work again. Only the application knows whether this is safe. The input does not bring everything back: private members and what has `[JsonIgnore]`, the comparer of a dictionary or a set, the order of a `Stack<T>`, and the type of a value that is declared as `object`. The journal does not have the other flags and properties of the context.
+
+### What cannot be stored
+
+These inputs and outputs are `NotSerializable`:
+
+- An object in a list or a property that is of a **derived class**, when its base class does not list it with `[JsonDerivedType]`. The JSON would miss what the class adds. The input itself can be of a derived class.
+- Objects that refer to each other in a circle, more than 64 levels, streams, dictionaries with a class or a tuple as the key, and a class with a field and a property of the same name.
+
+Some types become JSON without all of their content, and nothing reports it when it is stored: `BigInteger`, `NameValueCollection`, and what a class adds to the collection that it derives from. Add a converter for them.
+
+An output that is computed when it is read, such as an `IEnumerable<T>` of LINQ, is computed for the journal too. Nothing limits this time.
+
+By default the JSON is made with reflection. To do it without, set `SerializerOptions.TypeInfoResolver` to your `JsonSerializerContext`. It must know the type of each input and output, also `DateTime`, `MessageModel` and the collections that callers use. A resolver in place of the default one also drops the check for derived classes.
+
+### How long an upload can take
+
+An upload can take half of `JournalGuard.Timeout`, so 2.5 seconds by default. The row has the other half. Within this time 20 MB need a connection of about 64 Mbit/s for each upload.
+
+- An upload that takes longer is given up, and the state is `Failed`. For the time of `JournalGuard.Pause`, the next ones are not tried. Inputs and outputs of more than 1 MB have a pause of their own, so a large one that is slow does not stop the small ones.
+- For large payloads, give the guard a longer `Timeout`, or keep them out with `MaxPayloadSize`. The timeout is also how long a crumb waits for a table that hangs, so it should stay well below the response timeout of Orleans, 30 seconds by default.
+- When the row fails after a slow upload, the pause is the one of the rows too.
+
+### How much it costs and how much fits
+
+- **Each run is two writes of a row, and each input and output is one write of a blob.** The crumb waits for them one after the other. 10,000 writes of blobs cost about 0.05 USD, those of rows much less. A blob of more than 4 MB is one write for each 4 MB, and one more.
+- **A storage account records about 1,000 runs a second**, for all silos together: the runs of a day are in one partition of the table, which takes about 2,000 writes a second.
+- **Nothing deletes old runs.** For the blobs, add a [lifecycle rule](https://learn.microsoft.com/azure/storage/blobs/lifecycle-management-overview) to the storage account with the prefix `crumble-journal/` and `daysAfterCreationGreaterThan`. A table has no such rule: delete the rows by their day.
+
 ## Local development
 
 `Playground/Aspire.Host` is the entry point:
@@ -646,9 +758,9 @@ dotnet run --project src/Crumble/Playground/Aspire.Host/src
 flowchart LR
     Aspire["Aspire.Host"]
     Redis[("Redis<br/>clustering, grain storage, reminders")]
-    Storage[("Azurite<br/>queues of the message events,<br/>container of the volume events")]
+    Storage[("Azurite<br/>queues of the message events,<br/>container of the volume events,<br/>journal")]
     Silo["Orleans.Silo<br/>3 replicas, Orleans dashboard"]
-    Dev["Development<br/>web client, GET /dev, POST /dev/messages,<br/>POST /dev/files"]
+    Dev["Development<br/>web client, GET /dev, POST /dev/messages,<br/>POST /dev/files, GET /dev/runs"]
 
     Aspire --> Redis
     Aspire --> Storage
@@ -657,7 +769,7 @@ flowchart LR
     Silo --> Redis
     Dev --> Redis
     Dev -- "grain calls" --> Silo
-    Dev -- "messages, files" --> Storage
+    Dev -- "messages, files, runs" --> Storage
     Silo <--> Storage
 ```
 
@@ -665,6 +777,7 @@ flowchart LR
 - `POST /dev/messages` sends the body of the request to the queue `messages`, which has two crumbs.
 - `POST /dev/messages/failing` sends it to `failing-messages`. One of its crumbs succeeds and never runs again. The other one always fails, and the message is in the queue `failing-messages-poison` after about a minute.
 - `POST /dev/files/{path}` saves the body as a blob in the container `default`. Its crumb starts within about a minute, and prints the content.
+- `GET /dev/runs` lists the runs of today from the journal, and `GET /dev/runs/{id}` shows one with its input and output. The silos write the journal in the full store mode.
 
 ## Extension points
 
@@ -672,6 +785,7 @@ flowchart LR
 |---|---|
 | Cross-cutting behaviour around crumbs | `IMiddlewaresProvider` |
 | Where execution records go | `IJournalClient` |
+| What the journal stores of a run | `TableJournalSettings` |
 | How long crumbs wait for the journal | `JournalGuard` |
 | How executions are logged | `ICrumbTracerFactory`, `ICrumbTracer` |
 | Which storage a volume uses | `IVolumeClientFactory`, `IVolumeClient`. `VolumeKeys` and `VolumePaths` have the rules for volumes and paths |

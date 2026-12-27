@@ -73,7 +73,14 @@ string executionId = await flow.StartCrumbAsync(CrumbKeys.MyCrumbs.Process, data
 
 A major focus is on observability and the potential for reverse-engineering. In event-driven systems, this is one of the most important aspects, not just to understand what is happening right now, but also to check the process that happened a couple of days ago. For these reasons, there is native integration with OpenTelemetry, everything is detailedly logged, and many metrics are reported. Everything around crumbs, their orchestration, and initial events.
 
-When more is needed, it is possible to enable **a journal** that will report and store details of the processing, including all input and output models. This is extremely handy for reverse engineering and for replaying any job history. The journal can be stored in your favorite persistent storage. The only requirement is to reference or implement a desired provider. A crumb waits a moment for the journal, but a record that fails never fails the crumb, it is only logged.
+When more is needed, it is possible to enable **a journal** that will report and store details of the processing: the state, the duration, and the event that started it. With the setting `IsFullStoreEnabled` it also stores all input and output models. This is extremely handy for reverse engineering, and for starting a crumb again with the same input. The journal can be stored in your favorite persistent storage. The only requirement is to reference or implement a desired provider. A crumb waits a moment for the journal, but a record that fails never fails the crumb, it is only logged.
+
+```csharp
+// needs a TableServiceClient, and a BlobServiceClient for the inputs and outputs
+services.AddTableJournal(settings => settings.IsFullStoreEnabled = true);
+```
+
+The inputs and outputs are stored completely, with all personal data and secrets that are in them. You are responsible for who can read them and for how long they are kept.
 
 ## Syncronization of a crumb
 
