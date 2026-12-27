@@ -170,8 +170,9 @@ public sealed class OrganizationPlans : IOrganizationPlans
         var validUntil = now + (isWhole ? CacheExpiration : FailureCacheExpiration);
         _entries[organization] = entry with
         {
-            // The definitions may have been read before, for another organization.
-            ValidUntil = validUntil < definitions.ValidUntil ? validUntil : definitions.ValidUntil,
+            // The definitions may have been read before, for another organization. A failure is kept for its own time
+            // from the end of these reads, which may have taken longer than the definitions are valid.
+            ValidUntil = isWhole && definitions.ValidUntil < validUntil ? definitions.ValidUntil : validUntil,
             NextEnd = plan.Features.Where(feature => feature is { IsIncluded: true, ExpiresAt: not null }).Min(feature => feature.ExpiresAt),
         };
         return (plan, entry.IsRecorded);

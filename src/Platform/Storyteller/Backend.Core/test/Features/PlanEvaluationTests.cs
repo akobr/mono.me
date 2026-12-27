@@ -205,7 +205,7 @@ public class PlanEvaluationTests
         result.Find(PlatformFeatures.FederatedMachines)!.WorksUntil.ShouldBe(Day("2027-04-12").AddDays(60));
     }
 
-    // Nothing was assigned, so no document can be gone: the definitions say when.
+    // Nothing was assigned when the plan was recorded, so the definitions say when and not a document that is gone.
     [Theory]
     [InlineData(false, "2027-04-12")]
     [InlineData(true, "2027-04-20")] // an add-on that is gone, which may have been this feature

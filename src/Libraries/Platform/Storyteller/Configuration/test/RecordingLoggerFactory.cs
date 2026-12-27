@@ -19,6 +19,9 @@ internal sealed class RecordingLoggerFactory : ILoggerFactory
         }
     }
 
+    // Called on the thread that logs, so a test can act between two steps of the engine.
+    public Action<LogEntry>? OnEntry { get; set; }
+
     public ILogger CreateLogger(string categoryName)
     {
         return new Logger(this, categoryName);
@@ -59,10 +62,14 @@ internal sealed class RecordingLoggerFactory : ILoggerFactory
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
+            var entry = new LogEntry(_category, logLevel, formatter(state, exception), exception);
+
             lock (_owner._lock)
             {
-                _owner._entries.Add(new LogEntry(_category, logLevel, formatter(state, exception), exception));
+                _owner._entries.Add(entry);
             }
+
+            _owner.OnEntry?.Invoke(entry);
         }
     }
 }

@@ -566,6 +566,51 @@ public sealed class RefreshTests : IDisposable
         ReadCacheEntry().ShouldNotBeNull().ETag.ShouldBe(EngineFixture.Tag(3));
     }
 
+    // The same, but the run swaps its document in after the rollback and before the pass of the rollback, so the providers
+    // still show the rejected values. The root that rejected them is there, so they are tried and rolled back again.
+    [Fact]
+    public async Task TheRejectedDocumentUnderANewTag_SwappedInBeforeTheRollbackIsNotified_IsRolledBackToo()
+    {
+        _fixture.RespondDocument("one", EngineFixture.Tag(1));
+        var (root, engine) = _fixture.Build();
+        using var container = CreateContainer(root);
+        var monitor = container.GetRequiredService<IOptionsMonitor<AppOptions>>();
+        monitor.CurrentValue.Port.ShouldBe(80);
+        var gate = new GatedResponse(() => EngineFixture.Document("two", EngineFixture.Tag(3), version: 5, port: 0));
+        Task<bool>? second = null;
+        var isSwappedIn = false;
+
+        _fixture.Track(ChangeToken.OnChange(root.GetReloadToken, () =>
+        {
+            if (root["App:Port"] == "0" && second is null)
+            {
+                second = engine.TryRefreshAsync();
+                gate.Entered.GetAwaiter().GetResult();
+            }
+        }));
+        _fixture.Logs.OnEntry = entry =>
+        {
+            if (!isSwappedIn && entry.Message.Contains("did not bind;", StringComparison.Ordinal))
+            {
+                gate.Release();
+                isSwappedIn = SpinWait.SpinUntil(() => engine.Snapshot.ETag == EngineFixture.Tag(3), EngineFixture.Patience);
+            }
+        };
+
+        _fixture.RespondDocument("two", EngineFixture.Tag(2), version: 4, port: 0);
+        _fixture.Http.Respond(gate.RespondAsync);
+
+        (await engine.TryRefreshAsync().WaitAsync(EngineFixture.Patience)).ShouldBeFalse();
+        await second.ShouldNotBeNull().WaitAsync(EngineFixture.Patience);
+
+        isSwappedIn.ShouldBeTrue();
+        root["App:Port"].ShouldBe("80");
+        monitor.CurrentValue.Port.ShouldBe(80);
+        engine.Snapshot.ETag.ShouldBe(EngineFixture.Tag(3));
+        engine.Status.IsRolledBack.ShouldBeTrue();
+        engine.Status.TotalFailures.ShouldBe(2);
+    }
+
     // The last root goes while "two" is notified, and a new root restarts the engine. It loaded "two", so a rejected
     // document rolls back to "two".
     [Fact]
