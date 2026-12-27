@@ -6,7 +6,7 @@ To create an event-driven job, unit of work, function, or whatever you want to c
 Crumbs & three events: time, volume, and message.
 :::
 
-The runtime supports three events, no more are needed. `[TimeEvent]` can follow a schedule defined by a CRON expression and be combined with a time zone. `[VolumeEvent]` represents a change in a data source or file source. `[MessageEvent]` is an asynchronous event with or without a payload on the input or output side.
+The runtime supports three events, no more are needed. `[TimeEvent]` can follow a schedule defined by a CRON expression and be combined with a time zone. `[VolumeEvent]` represents a new entity in a data source or file source. `[MessageEvent]` is an asynchronous event with or without a payload on the input or output side.
 
 ::: tip
 The most flexible way is to connect your crumble orchestration to the [2S platform](/platform/introduction) and make the events fully configurable from within, without needing to change code or redeploy your application when an event is modified, added, or removed.

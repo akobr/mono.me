@@ -5,7 +5,7 @@ using static _42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.UnitTests.TestP
 
 namespace _42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.UnitTests;
 
-/// <summary>Each start of a volume event is in the metric <c>crumble.events</c> once.</summary>
+/// <summary>Each start of a crumb by its volume event is in the metric <c>crumble.events</c> once.</summary>
 public sealed class VolumeEventCountTests : IDisposable
 {
     private readonly MetricRecorder _runs = new(Telemetry.Events);
