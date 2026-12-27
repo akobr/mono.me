@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics.CodeAnalysis;
 using Semver;
 
@@ -13,11 +14,23 @@ public static class VersionText
 
     public static SemVersion Parse(string text)
     {
-        return SemVersion.Parse(text, STYLE);
+        return TryParse(text, out var version)
+            ? version
+            : throw new FormatException($"'{text}' is not a version.");
     }
 
     public static bool TryParse([NotNullWhen(true)] string? text, [NotNullWhen(true)] out SemVersion? version)
     {
-        return SemVersion.TryParse(text, STYLE, out version);
+        if (SemVersion.TryParse(text, STYLE, out version)
+            && version.Major <= int.MaxValue
+            && version.Minor <= int.MaxValue
+            && version.Patch <= int.MaxValue)
+        {
+            return true;
+        }
+
+        // Semver has no limit for the numbers, but the version library reads them as int and crashes for a greater one.
+        version = null;
+        return false;
     }
 }
