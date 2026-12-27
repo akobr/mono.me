@@ -4,10 +4,10 @@ using Xunit;
 
 namespace _42.Crumble.Events.Time.Orleans.UnitTests;
 
-/// <summary>Each start of a crumb by its time trigger is in the metric <c>crumble.actions</c> once.</summary>
+/// <summary>Each start of a crumb by its time trigger is in the metric <c>crumble.events</c> once.</summary>
 public sealed class TimeEventCountTests : IDisposable
 {
-    private readonly MetricRecorder _runs = new(Telemetry.Actions);
+    private readonly MetricRecorder _runs = new(Telemetry.Events);
 
     public void Dispose() => _runs.Dispose();
 

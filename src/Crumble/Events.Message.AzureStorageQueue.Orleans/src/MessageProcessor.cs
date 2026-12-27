@@ -141,11 +141,11 @@ internal sealed class MessageProcessor(
             return false;
         }
 
-        using var activity = Telemetry.ActivitySource.StartActivity("crumble.action", ActivityKind.Producer);
+        using var activity = Telemetry.ActivitySource.StartActivity("crumble.event", ActivityKind.Producer);
 
         if (activity is not null)
         {
-            activity.AddTag("actionType", "message");
+            activity.AddTag("eventType", "message");
             activity.AddTag("queueKey", queueKey);
             activity.AddTag("messageId", message.MessageId);
             activity.AddTag("crumbKey", crumbKey);
@@ -181,10 +181,10 @@ internal sealed class MessageProcessor(
 
     private void CountRun(string outcome)
     {
-        Telemetry.Actions.Add(
+        Telemetry.Events.Add(
             1,
             new KeyValuePair<string, object?>("outcome", outcome),
-            new KeyValuePair<string, object?>("actionType", "message"),
+            new KeyValuePair<string, object?>("eventType", "message"),
             new KeyValuePair<string, object?>("queueKey", queueKey));
     }
 

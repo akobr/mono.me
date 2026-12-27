@@ -5,10 +5,10 @@ using static _42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.UnitTests.TestP
 
 namespace _42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.UnitTests;
 
-/// <summary>Each start of a volume event is in the metric <c>crumble.actions</c> once.</summary>
+/// <summary>Each start of a volume event is in the metric <c>crumble.events</c> once.</summary>
 public sealed class VolumeEventCountTests : IDisposable
 {
-    private readonly MetricRecorder _runs = new(Telemetry.Actions);
+    private readonly MetricRecorder _runs = new(Telemetry.Events);
 
     public void Dispose() => _runs.Dispose();
 
@@ -34,7 +34,7 @@ public sealed class VolumeEventCountTests : IDisposable
     {
         await FindAsync(["in/a.txt"], static () => Task.CompletedTask);
 
-        _runs.Tags.ShouldHaveSingleItem().ShouldBe([new("outcome", "success"), new("actionType", "volume"), new("volumeKey", "documents")], ignoreOrder: true);
+        _runs.Tags.ShouldHaveSingleItem().ShouldBe([new("outcome", "success"), new("eventType", "volume"), new("volumeKey", "documents")], ignoreOrder: true);
     }
 
     private static async Task FindAsync(string[] paths, Func<Task> start)

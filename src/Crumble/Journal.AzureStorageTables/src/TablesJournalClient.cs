@@ -9,13 +9,13 @@ public class TablesJournalClient(TableServiceClient service) : IJournalClient
 
     public async Task EnrollBeginningOfCrumb(ICrumbInnerExecutionContext context)
     {
-        var actionType = context.ExecutionContext.Properties.TryGetValue("#Crumble.Exec.ActionType", out var rawActionType)
-            ? rawActionType.ToString()
+        var eventType = context.ExecutionContext.Properties.TryGetValue("#Crumble.Exec.EventType", out var rawEventType)
+            ? rawEventType.ToString()
             : null;
 
-        var actionId = context.ExecutionContext.Properties.TryGetValue("#Crumble.Exec.ActionId", out var rawActionId)
-            ? Guid.TryParseExact(rawActionId.ToString(), "D", out var actionIdGuid)
-                ? new Guid?(actionIdGuid)
+        var eventId = context.ExecutionContext.Properties.TryGetValue("#Crumble.Exec.EventId", out var rawEventId)
+            ? Guid.TryParseExact(rawEventId.ToString(), "D", out var eventIdGuid)
+                ? new Guid?(eventIdGuid)
                 : null
             : null;
 
@@ -25,8 +25,8 @@ public class TablesJournalClient(TableServiceClient service) : IJournalClient
             DateOnly.FromDateTime(utcStartTime),
             context.ExecutionContext.Id,
             context.CrumbKey,
-            actionType,
-            actionId,
+            eventType,
+            eventId,
             CrumbState.Executing,
             TimeOnly.FromDateTime(utcStartTime),
             TimeSpan.Zero);

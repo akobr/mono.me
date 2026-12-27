@@ -6,10 +6,10 @@ using Xunit;
 
 namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.UnitTests;
 
-/// <summary>Each run of a crumb by a message is in the metric <c>crumble.actions</c> once, and has a span.</summary>
+/// <summary>Each run of a crumb by a message is in the metric <c>crumble.events</c> once, and has a span.</summary>
 public sealed class MessageTelemetryTests : IDisposable
 {
-    private readonly MetricRecorder _runs = new(Telemetry.Actions);
+    private readonly MetricRecorder _runs = new(Telemetry.Events);
     private readonly Polling _polling = new();
 
     public void Dispose() => _runs.Dispose();
@@ -65,9 +65,9 @@ public sealed class MessageTelemetryTests : IDisposable
         await _polling.Poll();
 
         var run = spans.ShouldHaveSingleItem();
-        run.TagObjects.ShouldBe([new("actionType", "message"), new("queueKey", "orders"), new("messageId", id), new("crumbKey", "bad")]);
+        run.TagObjects.ShouldBe([new("eventType", "message"), new("queueKey", "orders"), new("messageId", id), new("crumbKey", "bad")]);
         run.Status.ShouldBe(ActivityStatusCode.Error);
         run.StatusDescription.ShouldBe("why");
-        _runs.Tags.ShouldHaveSingleItem().ShouldBe([new("outcome", "failure"), new("actionType", "message"), new("queueKey", "orders")]);
+        _runs.Tags.ShouldHaveSingleItem().ShouldBe([new("outcome", "failure"), new("eventType", "message"), new("queueKey", "orders")]);
     }
 }

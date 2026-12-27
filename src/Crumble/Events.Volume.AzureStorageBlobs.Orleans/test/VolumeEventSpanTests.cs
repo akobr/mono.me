@@ -35,11 +35,11 @@ public class VolumeEventSpanTests
         await polling.PassAndSweepAsync();
 
         span.ShouldNotBeNull();
-        (span.OperationName, span.Kind).ShouldBe(("crumble.action", ActivityKind.Producer));
+        (span.OperationName, span.Kind).ShouldBe(("crumble.event", ActivityKind.Producer));
         (span.Status, span.StatusDescription).ShouldBe(fails ? (ActivityStatusCode.Error, "why") : (ActivityStatusCode.Unset, null));
         span.TagObjects.ShouldBe(
         [
-            new("actionType", "volume"),
+            new("eventType", "volume"),
             new("volumeKey", "documents"),
             new("blobPath", "in/a"),
             new("crumbKey", "crumb"),

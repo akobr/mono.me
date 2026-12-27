@@ -321,11 +321,11 @@ internal sealed class VolumeEventPoolingGrain(
 
     private async Task StartCrumbAsync(EventModel<VolumeEventAttribute, string> trigger, string blobPath)
     {
-        using var activity = Telemetry.ActivitySource.StartActivity("crumble.action", ActivityKind.Producer);
+        using var activity = Telemetry.ActivitySource.StartActivity("crumble.event", ActivityKind.Producer);
 
         if (activity is not null)
         {
-            activity.AddTag("actionType", "volume");
+            activity.AddTag("eventType", "volume");
             activity.AddTag("volumeKey", _volumeKey);
             activity.AddTag("blobPath", blobPath);
             activity.AddTag("crumbKey", trigger.CrumbKey);
@@ -349,10 +349,10 @@ internal sealed class VolumeEventPoolingGrain(
         }
 
         // without the path, which would make a time series of each entity
-        Telemetry.Actions.Add(
+        Telemetry.Events.Add(
             1,
             new KeyValuePair<string, object?>("outcome", outcome),
-            new KeyValuePair<string, object?>("actionType", "volume"),
+            new KeyValuePair<string, object?>("eventType", "volume"),
             new KeyValuePair<string, object?>("volumeKey", _volumeKey));
     }
 

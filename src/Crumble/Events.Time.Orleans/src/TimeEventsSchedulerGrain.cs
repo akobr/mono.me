@@ -222,12 +222,12 @@ public class TimeEventsSchedulerGrain(
 
     private async Task StartCrumbAsync(EventModel<TimeEventAttribute, DateTime> trigger, DateTime occurrenceUtc)
     {
-        using var activity = Telemetry.ActivitySource.StartActivity("crumble.action", ActivityKind.Producer);
+        using var activity = Telemetry.ActivitySource.StartActivity("crumble.event", ActivityKind.Producer);
 
         if (activity is not null)
         {
-            activity.AddTag("actionType", "time");
-            activity.AddTag("triggerTimeUtc", occurrenceUtc);
+            activity.AddTag("eventType", "time");
+            activity.AddTag("eventTimeUtc", occurrenceUtc);
         }
 
         string outcome;
@@ -244,10 +244,10 @@ public class TimeEventsSchedulerGrain(
             outcome = "failure";
         }
 
-        Telemetry.Actions.Add(
+        Telemetry.Events.Add(
             1,
             new KeyValuePair<string, object?>("outcome", outcome),
-            new KeyValuePair<string, object?>("actionType", "time"));
+            new KeyValuePair<string, object?>("eventType", "time"));
     }
 
     private async Task<bool> HasReminderAsync()
