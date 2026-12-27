@@ -69,7 +69,7 @@ The spec's remark that a renewal writes no certificate record was checked with a
 
 Three reviewers looked at the branch, each through one lens: the query and its data assumptions, the tests, and the docs and claims. A skeptic then checked each finding. The query and test reviews found nothing. Three findings about the docs held, all small:
 
-- **The order of the checks.** The first version of the `MachineIds` sentence in `authentication.md` and the comment of `AccessPartitionDocumentIds` said the routes answer `400` "before they read anything". The handlers check the caller's role on the project first (`CheckUserAccessToProjectAsync`, a read of the role), and only then the id. Both now say the id check runs after the role check and before the machine is read. The message of commit `ad7a1809b` says "before any call of the access service". Read it as "before any read, reset or delete of the machine", which is what the tests check (`RecordingAccess.Calls`; the role lookups go to `Roles`).
+- **The order of the checks.** The first version of the `MachineIds` sentence in `authentication.md` and the comment of `AccessPartitionDocumentIds` said the routes answer `400` "before they read anything". The handlers check the caller's role on the project first (`CheckUserAccessToProjectAsync`, a read of the role), and only then the id. Both now say the id check runs after the role check and before the machine is read. The message of the commit "refuse the ids of the other documents of the machines' partition" says "before any call of the access service". Read it as "before any read, reset or delete of the machine", which is what the tests check (`RecordingAccess.Calls`; the role lookups go to `Roles`).
 - **The CLI command.** The rewritten list paragraph had kept "`sform machine` does the same". There is no top-level `machine` command: the list is `sform account machine`, and that sentence now says so. The same short form appears elsewhere in `authentication.md` (the examples near lines 1214-1218). It was there before this change and is left as it is. The spec also names `sform account machine list`, which does not exist either. The list is `sform account machine` with no subcommand.
 - **The spec's table of writers.** Three corrections to the spec, which stays as written:
   - The spec dates `ObjectId` to the first commit of the platform (`0cda68b52`, 2024-01-29). That commit's `MachineAccess` had no `ObjectId`. It came in `15aec5dd8` (2024-03-24) as a rename of `AuthId`. `MachineAccessEntity` itself was added on 2024-04-10 (`db871cd14`), and its first version already has a `required` `ObjectId`.
@@ -82,3 +82,33 @@ Three reviewers looked at the branch, each through one lens: the query and its d
 
 - The renewal defect above.
 - A partition of its own for certificate records, paging of the list, and any change of the CLI or the admin UI, as planned.
+
+## After 424-437 and the reviews of the pull request (2026-12-27)
+
+The branch was rebased onto `main`, 502 commits later. The sections above describe it before that.
+
+### What 424-437 changed
+
+[#283](https://github.com/akobr/mono.me/pull/283) made the machine document the only one that decides a machine's certificate. Nothing writes or reads `mcert.` records any more, `MachineCertificateEntity` is gone, and records of older deployments stay until their `ttl` removes them. It fixed the renewal defect of section 3 too, so nothing is left to follow up there.
+
+- **The query** is this branch's. `main` still left out the three prefixes, so a document of an unknown kind was still listed. The retired records have no `ObjectId`, so the selection leaves them out as well. `CosmosClientCertificateStore.RetiredRecordIdPrefix`, which only the exclusion used, is removed; the comment of the class says what is left of the records.
+- **`MachineListTests`** no longer expects `mcert.` records, because no service writes them. The partition holds one `scr.` and five `aca.` documents next to the four machines. `AccessAuditOrganizationRecordTests.GetMachineAccesses_ListsNoRecordAndNoCertificateDocument` of `main` covers a retired record.
+- **`authentication.md` and `access-audit.md`** say that only older deployments have `mcert.` records.
+
+### The reviews
+
+CodeRabbit had no actionable comment. The review of the Grok bot had three important points and four nits, each checked against the rebased code:
+
+- **Nothing enforces that only machines have an `ObjectId`: taken, in another form.** `EntityOrganizationTests.OnlyAMachine_SerializesAnObjectId` fails when a stored entity other than `MachineAccessEntity` serializes an `ObjectId`. The proposal was a list of the known entity types, which would miss a new one; this test goes through every stored type of the assembly. It failed with an `ObjectId` added to `SharedCertificateEntity` (not committed). The proposed comments on the entities are left out, because the test's message says why.
+- **A machine document without an `ObjectId` drops out of the list and cannot be deleted: not taken.** The client does leave out null values, but no provider returns a machine without an `ObjectId`: Storyteller's own kinds use the machine id, Entra ID and Keycloak throw without one, and WorkOS needs the application's id for the secret before the machine is returned. Such a document could not be deleted before this change either: get, reset and delete read the machine with System.Text.Json, which refuses a document without the `required` `ObjectId` (checked with a throwaway test).
+- **The renewal defect needs its own issue: out of date.** 424-437 fixed it.
+- **A longer project id in `MachineListTests`: not taken.** The fixture deletes the database at the start of each run, and the test creates one project.
+- **`scr.` as a constant of `SharedCertificateEntity`: not taken.** The literal in the test pins the stored id: a changed prefix would lose the certificates already stored, and the test would fail.
+- **The interpolated query** asked for no change.
+- **A comment on the `AccessKey` of the unknown document: taken.**
+
+### Runs on the rebased tree
+
+- `EntityOrganizationTests`: 31 of 31 passed.
+- `Api.Functions/test`, `MachineHttpTests`, `MachineAccessRulesTests` and `FederationHttpTests`: 420 of 420 passed in Debug and in Release.
+- The Cosmos DB suites were built but not run locally, because Docker did not answer. The pull request's `Platform.Storyteller.CosmosDb` workflow runs them.
