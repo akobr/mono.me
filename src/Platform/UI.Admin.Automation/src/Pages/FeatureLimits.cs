@@ -71,6 +71,14 @@ internal static partial class FeatureLimits
             return;
         }
 
+        await FailRefusedAsync(refusal, what);
+    }
+
+    // Skips the test with the refusal that the page shows (SkipWhenRefused), or fails it with its text.
+    public static async Task FailRefusedAsync(ILocator refusal, string what)
+    {
+        ArgumentNullException.ThrowIfNull(refusal);
+
         var message = await refusal.InnerTextAsync();
         SkipWhenRefused(message);
         throw new InvalidOperationException($"{what} was refused: {message.Trim()}");
