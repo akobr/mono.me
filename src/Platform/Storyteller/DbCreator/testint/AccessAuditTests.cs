@@ -45,7 +45,7 @@ public class AccessAuditTests(DbCreatorFixture fixture) : SeedTestsBase(fixture)
             (record.OldValue, record.NewValue, record.CorrelationId).ShouldBe(((string?)null, nameof(AccountRole.Owner), (string?)null));
         }
 
-        records.Single(record => record.Project is null).Detail.ShouldBeNull();
+        records.Single(record => record.Project is null).Detail.ShouldBe("Type: Commercial");
         records.Single(record => record.Project == Project).Detail.ShouldBe("Seeded by the integration tests of DbCreator.");
 
         // the same seed again changes no access
