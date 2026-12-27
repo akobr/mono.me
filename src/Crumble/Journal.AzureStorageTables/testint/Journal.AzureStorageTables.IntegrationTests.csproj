@@ -17,6 +17,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" />
+    <PackageReference Include="Microsoft.Orleans.TestingHost" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
     <PackageReference Include="Shouldly" />
     <PackageReference Include="Testcontainers.Azurite" />
@@ -24,7 +27,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\Events.Message.AzureStorageQueue.Orleans\src\Events.Message.AzureStorageQueue.Orleans.csproj" />
     <ProjectReference Include="..\src\Journal.AzureStorageTables.csproj" />
+    <ProjectReference Include="..\..\SourceGenerator.Orleans\src\SourceGenerator.Orleans.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" SetTargetFramework="TargetFramework=netstandard2.0" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Runtime.Orleans\testint\StateStore.cs" Link="StateStore.cs" />
+  </ItemGroup>
+
+  <!-- A project reference does not bring the build files of a package; the NuGet package imports this by itself. -->
+  <Import Project="..\..\SourceGenerator.Orleans\src\build\42.Crumble.SourceGenerator.Orleans.targets" />
 
 </Project>
