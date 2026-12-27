@@ -512,6 +512,8 @@ What to know before you use it:
 
 The polling grain of volumes refuses a key without its prefix. The Playground's silos have the storage and the reminders, both in Redis.
 
+Orleans names the type of a grain after its class, and the state and the reminder belong to that type. So when a class in this table gets another name, its grain starts as for the first time, without a warning. The reminder of the old grain stays, and Orleans logs an error at each of its ticks until somebody deletes it.
+
 ## Volume clients
 
 ```csharp
