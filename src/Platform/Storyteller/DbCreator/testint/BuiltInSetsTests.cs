@@ -4,6 +4,7 @@ using _42.Platform.Storyteller.Configuring;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.DbCreator.DataSets;
 using _42.Platform.Storyteller.DbCreator.Logic;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.Transferring;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,6 +30,29 @@ public class BuiltInSetsTests(DbCreatorFixture fixture) : SeedTestsBase(fixture)
         core.Documents!.Summary.ShouldBe(new ViewImportSummary { Created = 12 });
 
         (await Records.GetAsync(run.Target, CoreDbStructureBuilder.CORE_SET, Cancellation)).ShouldNotBeNull();
+    }
+
+    // Into the project of the operator, where the set core already is: the definitions join its annotation rst.storyteller,
+    // and the API reads them there.
+    [Fact]
+    public async Task Plans_AreReadByTheApi_AndAChangeOfTheOperatorStays()
+    {
+        var seeder = Services.GetRequiredService<DataSetSeeder>();
+        var source = Services.GetRequiredService<IOrganizationPlanSource>();
+        var request = new DataSetSeedRequest { Sets = ["plans"] };
+
+        var run = await seeder.SeedAsync(request, Cancellation);
+
+        run.HasFailures.ShouldBeFalse();
+        run.Sets.Select(set => set.Set.Name).ShouldBe([CoreDbStructureBuilder.CORE_SET, "plans"]);
+        run.Sets[1].Documents!.Summary.ShouldBe(new ViewImportSummary { Created = 1 });
+        var document = (await source.ReadDefinitionsAsync(Cancellation)).ShouldNotBeNull();
+        document.ModifiedAt.ShouldNotBeNull();
+        PlanCatalog.Parse(document.Content, document.ModifiedAt).Find("CommercialBusiness")!.AddOns.ShouldContain(PlatformFeatures.Hsm);
+
+        var again = await seeder.SeedAsync(request with { Options = new DataSetSeedOptions { Force = true } }, Cancellation);
+        again.HasFailures.ShouldBeFalse();
+        (await source.ReadDefinitionsAsync(Cancellation))!.ModifiedAt.ShouldBe(document.ModifiedAt, "what exists stays");
     }
 
     [Fact]

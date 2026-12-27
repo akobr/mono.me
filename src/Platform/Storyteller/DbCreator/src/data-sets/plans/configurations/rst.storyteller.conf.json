@@ -1,0 +1,48 @@
+{
+  "Plans": {
+    "PersonalFree": {
+      "Title": "Free",
+      "OrganizationType": "Personal",
+      "IsFree": true,
+      "Features": {
+        "FederatedMachines": "Included"
+      }
+    },
+    "PersonalPlus": {
+      "Title": "Plus",
+      "OrganizationType": "Personal",
+      "Features": {
+        "FederatedMachines": "Included",
+        "Certificates": "Included",
+        "Byok": "Included",
+        "ExternalStores": "AddOn"
+      }
+    },
+    "CommercialFree": {
+      "Title": "Free",
+      "OrganizationType": "Commercial",
+      "IsFree": true,
+      "Features": {}
+    },
+    "CommercialStarter": {
+      "Title": "Starter",
+      "OrganizationType": "Commercial",
+      "Features": {
+        "FederatedMachines": "Included"
+      }
+    },
+    "CommercialBusiness": {
+      "Title": "Business",
+      "OrganizationType": "Commercial",
+      "Features": {
+        "FederatedMachines": "Included",
+        "Certificates": "Included",
+        "Byok": "Included",
+        "Hyok": "Included",
+        "Hsm": "AddOn",
+        "Sso": "AddOn",
+        "ExternalStores": "AddOn"
+      }
+    }
+  }
+}

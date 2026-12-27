@@ -83,6 +83,7 @@ public class PolicyAwareDeleteTests
             new CertificateMachineAccessService(_authority.Object, options),
             Mock.Of<IMachineAuthenticationPolicyStore>(),
             new AppSettingsAvailability(options.Value),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<PolicyAwareMachineAccessService>.Instance);
     }
 }

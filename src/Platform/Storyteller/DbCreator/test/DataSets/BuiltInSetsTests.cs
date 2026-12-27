@@ -3,6 +3,7 @@ using System.Text.Json;
 using _42.Platform.Storyteller.Binding.Language;
 using _42.Platform.Storyteller.DbCreator.DataSets;
 using _42.Platform.Storyteller.DbCreator.Logic;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.Transferring;
 using Newtonsoft.Json.Linq;
 
@@ -49,6 +50,34 @@ public class BuiltInSetsTests
         var configuration = content.Documents.Files.Single(file => file.Kind == ViewDocumentKind.Configuration);
         configuration.AnnotationKey!.ToString().ShouldBe("cnt.42.system");
         configuration.Content!.ToString(Newtonsoft.Json.Formatting.None).ShouldBe("""{"IsSystem":true,"Number":42,"Text":"system"}""");
+    }
+
+    // What the issue decides (424-458). The annotation rst.storyteller is of the set core, which every database has.
+    [Fact]
+    public void Plans_AreTheDefinitionsThatTheApiReads()
+    {
+        var plans = new DataSetCatalog(FileSystem).GetSets().Single(set => set.Name == "plans");
+        var target = DataSetTarget.Resolve([plans]);
+
+        plans.Manifest.DependsOn.ShouldBe([CoreDbStructureBuilder.CORE_SET]);
+        $"{target.Organization}.{target.Project}".ShouldBe(new PlanOptions().Project);
+        target.View.ShouldBe(new PlanOptions().View);
+
+        var definitions = DataSetContent.Read(FileSystem, plans.Folder, target).Documents.Files.ShouldHaveSingleItem();
+        (definitions.Kind, definitions.AnnotationKey!.ToString()).ShouldBe((ViewDocumentKind.Configuration, "rst.storyteller"));
+
+        using var document = JsonDocument.Parse(definitions.Content!.ToString());
+        var catalog = PlanCatalog.Parse(document.RootElement, modifiedAt: null);
+
+        catalog.Problems.ShouldBeEmpty();
+        catalog.Plans.Select(plan => (plan.Name, plan.OrganizationType, plan.IsFree, Included: string.Join(",", plan.Included), AddOns: string.Join(",", plan.AddOns))).ShouldBe(
+        [
+            ("PersonalFree", OrganizationTypes.Personal, true, "FederatedMachines", string.Empty),
+            ("PersonalPlus", OrganizationTypes.Personal, false, "FederatedMachines,Certificates,Byok", "ExternalStores"),
+            ("CommercialFree", OrganizationTypes.Commercial, true, string.Empty, string.Empty),
+            ("CommercialStarter", OrganizationTypes.Commercial, false, "FederatedMachines", string.Empty),
+            ("CommercialBusiness", OrganizationTypes.Commercial, false, "FederatedMachines,Certificates,Byok,Hyok", "Hsm,Sso,ExternalStores"),
+        ]);
     }
 
     [Fact]

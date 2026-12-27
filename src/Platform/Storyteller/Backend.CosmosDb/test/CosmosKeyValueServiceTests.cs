@@ -768,7 +768,8 @@ public class CosmosKeyValueServiceTests(Startup startup)
             options,
             services.GetRequiredService<Json.IJsonSerializationSettingsProvider>(),
             services.GetRequiredService<IOptions<JsonSerializerSettings>>(),
-            new AppSettingsAvailability());
+            new AppSettingsAvailability(),
+            UnlimitedOrganizationPlans.Instance);
     }
 
     private async Task<string> ReadRawItemAsync(string project, string id)

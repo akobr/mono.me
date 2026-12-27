@@ -134,6 +134,7 @@ internal sealed class TenantWorld
             CertificateHeaderName = CertificateHeader,
             IsCertificateHeaderFromClientAllowed = true,
         }));
+        services.AddSingleton<IOrganizationPlans>(UnlimitedOrganizationPlans.Instance);
         services.AddSingleton<IMachineAuthenticationPolicyStore>(new EveryKindPolicies());
         services.AddSingleton<IApiKeyValidator>(new ApiKeyOfA());
         services.AddSingleton<IClientCertificateValidator>(new CertificateOfA());

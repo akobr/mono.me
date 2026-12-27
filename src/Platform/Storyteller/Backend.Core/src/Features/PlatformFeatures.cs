@@ -30,6 +30,18 @@ public static class PlatformFeatures
         return DecidedByPlan.Contains(feature, StringComparer.Ordinal);
     }
 
+    // The features whose end the existing machines outlive for a time.
+    public static bool IsOfMachines(string feature)
+    {
+        return feature is FederatedMachines or Certificates;
+    }
+
+    // The name as written in DecidedByPlan, whatever its case; null for anything else.
+    public static string? FindDecidedByPlan(string? feature)
+    {
+        return DecidedByPlan.FirstOrDefault(known => string.Equals(known, feature, StringComparison.OrdinalIgnoreCase));
+    }
+
     public static string Of(MachineCredentialKind kind)
     {
         return kind switch

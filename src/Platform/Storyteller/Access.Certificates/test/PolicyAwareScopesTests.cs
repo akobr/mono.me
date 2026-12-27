@@ -157,6 +157,7 @@ public class PolicyAwareScopesTests
             new CertificateMachineAccessService(_authority.Object, options),
             _policyStore.Object,
             new AppSettingsAvailability(options.Value),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<PolicyAwareMachineAccessService>.Instance,
             _identityProvider.Object,
             _federated.Object);

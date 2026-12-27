@@ -35,6 +35,7 @@ public class SharedCertificateServiceTests
             storeMock.Object,
             PolicyStore(MachineCredentialKind.CertificateAndApiKey),
             new AppSettingsAvailability(_options),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<SharedCertificateService>.Instance);
 
         var result = await service.IssueAsync("org1", "proj1", "my-service", 365, Caller);
@@ -69,6 +70,7 @@ public class SharedCertificateServiceTests
             storeMock.Object,
             PolicyStore(MachineCredentialKind.CertificateAndApiKey),
             new AppSettingsAvailability(_options),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<SharedCertificateService>.Instance);
 
         var result = await service.IssueAsync("org1", "proj1", "my-service", 365, Caller);
@@ -90,6 +92,7 @@ public class SharedCertificateServiceTests
             storeMock.Object,
             PolicyStore(MachineCredentialKind.CertificateAndApiKey),
             new AppSettingsAvailability(_options),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<SharedCertificateService>.Instance);
 
         var result = await service.RevokeAsync("org1", "proj1", "THUMBPRINT", Caller);
@@ -109,6 +112,7 @@ public class SharedCertificateServiceTests
             storeMock.Object,
             PolicyStore(MachineCredentialKind.ApiKey, MachineCredentialKind.Certificate),
             new AppSettingsAvailability(_options),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<SharedCertificateService>.Instance);
 
         var exception = await Should.ThrowAsync<MachineAccessNotSupportedException>(
@@ -132,12 +136,39 @@ public class SharedCertificateServiceTests
             storeMock.Object,
             PolicyStore(MachineCredentialKind.ApiKey, MachineCredentialKind.CertificateAndApiKey),
             new AppSettingsAvailability(options),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<SharedCertificateService>.Instance);
 
         var exception = await Should.ThrowAsync<ConflictException>(
             () => service.IssueAsync("org1", "proj1", "my-service", 365, Caller));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.FeatureNotOffered);
+        authorityMock.VerifyNoOtherCalls();
+        storeMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task IssueAsync_CertificatesOutsideThePlan_IsNotInPlan()
+    {
+        var storeMock = new Mock<ISharedCertificateStore>();
+        var authorityMock = new Mock<IClientCertificateAuthority>();
+        var plan = new OrganizationPlan("org1", PlanState.Current, DateTimeOffset.UtcNow, [new PlanFeature(PlatformFeatures.Certificates, IsIncluded: false)]);
+        var plans = new Mock<IOrganizationPlans>(MockBehavior.Strict);
+        plans.Setup(mock => mock.GetForNewAsync("org1", PlatformFeatures.Certificates, It.IsAny<CancellationToken>())).Returns(ValueTask.FromResult(plan));
+
+        // The project doesn't enable the kind either, which is told only once the plan includes it.
+        var service = new SharedCertificateService(
+            authorityMock.Object,
+            storeMock.Object,
+            PolicyStore(MachineCredentialKind.ApiKey),
+            new AppSettingsAvailability(_options),
+            plans.Object,
+            NullLogger<SharedCertificateService>.Instance);
+
+        var exception = await Should.ThrowAsync<ConflictException>(
+            () => service.IssueAsync("org1", "proj1", "my-service", 365, Caller));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.FeatureNotInPlan);
         authorityMock.VerifyNoOtherCalls();
         storeMock.VerifyNoOtherCalls();
     }
@@ -153,6 +184,7 @@ public class SharedCertificateServiceTests
             storeMock.Object,
             PolicyStore(MachineCredentialKind.ApiKey),
             new AppSettingsAvailability(_options),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<SharedCertificateService>.Instance);
 
         (await service.RevokeAsync("org1", "proj1", "THUMBPRINT", Caller)).ShouldBeTrue();
@@ -172,6 +204,7 @@ public class SharedCertificateServiceTests
             store,
             PolicyStore(MachineCredentialKind.CertificateAndApiKey),
             new AppSettingsAvailability(_options),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<SharedCertificateService>.Instance);
 
         var issued = await service.IssueAsync("org1", "proj1", "my-service", 365, Caller);
@@ -191,6 +224,7 @@ public class SharedCertificateServiceTests
             store,
             PolicyStore(MachineCredentialKind.CertificateAndApiKey),
             new AppSettingsAvailability(_options),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<SharedCertificateService>.Instance);
 
         (await service.RevokeAsync("org1", "proj1", "THUMBPRINT", AccessCaller.System)).ShouldBeTrue();

@@ -32,6 +32,13 @@ public static class MachineCredentialPolicy
             throw new SecurityTokenException(
                 $"The project {organization}.{project} does not enable {Describe(kind)} for machines ({enabled}).");
         }
+
+        // The last question, for a machine that is right in everything else: whether the plan still has its kind, or had it
+        // until recently.
+        if (context.InstanceServices.GetService<IOrganizationPlans>() is { } plans)
+        {
+            await plans.EnsureMachineWorksAsync(organization, kind, context.CancellationToken);
+        }
     }
 
     private static string Describe(MachineCredentialKind kind)

@@ -232,6 +232,52 @@ public class MachineHttpTests
         store.Caller.ShouldBeNull("nothing was stored");
     }
 
+    [Fact]
+    public async Task PutMachineAuthentication_AKindOutsideThePlan_IsNotInPlan()
+    {
+        var store = new PolicyStore { Stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey] } };
+        var plans = new FixedPlans().Without(PlatformFeatures.FederatedMachines);
+        var body = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.Federated] });
+
+        var exception = await Should.ThrowAsync<ConflictException>(() => CreateHttp(Administrator(), store, plans: plans).PutMachineAuthentication(ContributorRequest(body), "org1.proj1"));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.FeatureNotInPlan);
+        plans.AskedForNew.ShouldBe([("org1", PlatformFeatures.FederatedMachines)], "only for what is enabled now");
+        store.Caller.ShouldBeNull("nothing was stored");
+    }
+
+    // What the project enabled before the plan lost it stays enabled, so an unrelated save must go through.
+    [Fact]
+    public async Task PutMachineAuthentication_AnUnrelatedSave_WorksWithAKindOutsideThePlan()
+    {
+        var stored = new MachineAuthenticationPolicy
+        {
+            EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.Federated],
+            CredentialKind = MachineCredentialKind.ApiKey,
+        };
+        var store = new PolicyStore { Stored = stored };
+        var plans = new FixedPlans().Without(PlatformFeatures.FederatedMachines);
+
+        await CreateHttp(Administrator(), store, plans: plans)
+            .PutMachineAuthentication(ContributorRequest(FunctionTestDoubles.ToJsonBody(stored with { CertificateLifetimeDays = 30 })), "org1.proj1");
+
+        store.Stored!.CertificateLifetimeDays.ShouldBe(30);
+        store.Stored.EnabledCredentialKinds.ShouldBe(stored.EnabledCredentialKinds);
+        plans.AskedForNew.ShouldBeEmpty();
+    }
+
+    // Two reasons at once: the one that no plan changes is told.
+    [Fact]
+    public async Task PutMachineAuthentication_AKindNeitherOfferedNorInThePlan_IsNotOffered()
+    {
+        var plans = new FixedPlans().Without(PlatformFeatures.Certificates);
+        var http = CreateHttp(Administrator(), new PolicyStore(), turnedOff: [MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey], plans: plans);
+        var body = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.Certificate] });
+
+        (await Should.ThrowAsync<ConflictException>(() => http.PutMachineAuthentication(ContributorRequest(body), "org1.proj1"))).ErrorCode.ShouldBe(ErrorCodes.FeatureNotOffered);
+        plans.AskedForNew.ShouldBeEmpty();
+    }
+
     // The clients see a turned-off kind only as such, so a save of anything else must not take it from the project: it would
     // be missing once the deployment offers it again.
     [Fact]
@@ -1122,7 +1168,7 @@ public class MachineHttpTests
         return error;
     }
 
-    private static AccessHttp CreateHttp(RecordingAccess access, IMachineAuthenticationPolicyStore? policyStore = null, IKeyValuePolicyStore? keyValuePolicies = null, MachineCredentialKind[]? turnedOff = null)
+    private static AccessHttp CreateHttp(RecordingAccess access, IMachineAuthenticationPolicyStore? policyStore = null, IKeyValuePolicyStore? keyValuePolicies = null, MachineCredentialKind[]? turnedOff = null, IOrganizationPlans? plans = null)
     {
         var options = new MachineAuthenticationOptions
         {
@@ -1131,7 +1177,7 @@ public class MachineHttpTests
             DisabledCredentialKinds = turnedOff ?? [],
         };
 
-        return new AccessHttp(access, FunctionTestDoubles.ApiJsonOptions, NullLogger<AccessHttp>.Instance, policyStore: policyStore, availability: new AppSettingsAvailability(options), keyValuePolicies: keyValuePolicies);
+        return new AccessHttp(access, FunctionTestDoubles.ApiJsonOptions, NullLogger<AccessHttp>.Instance, policyStore: policyStore, availability: new AppSettingsAvailability(options), keyValuePolicies: keyValuePolicies, plans: plans);
     }
 
     private static RecordingAccess Administrator() => new(Machine()) { Role = AccountRole.Administrator };

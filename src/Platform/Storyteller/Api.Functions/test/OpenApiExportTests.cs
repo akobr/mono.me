@@ -40,6 +40,7 @@ public class OpenApiExportTests
         Definitions.RouteIds.Access.GetAccessPoint,
         Definitions.RouteIds.Access.UpdateAccessPoint,
         Definitions.RouteIds.Access.SetOrganizationType,
+        Definitions.RouteIds.Access.GetOrganizationFeatures,
         Definitions.RouteIds.Access.GetProjects,
         Definitions.RouteIds.Access.SetProjectSettings,
         Definitions.RouteIds.Access.PatchProjectSettings,
@@ -1036,6 +1037,25 @@ public class OpenApiExportTests
         PropertyNames(schemas, "AccessPoint").ShouldContain("Type");
         PropertyNames(schemas, "AccessPointCreate").ShouldContain("OrganizationType");
         PropertyNames(schemas, "AccountCreate").ShouldContain("OrganizationType");
+    }
+
+    // The state of each feature (424-458). The states and the names are texts, so a later one breaks no client.
+    [Fact]
+    public async Task Document_OrganizationFeatures_ArePublished()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+
+        var get = PathOperation(document, Definitions.RouteIds.Access.GetOrganizationFeatures);
+        $"{get.Method.ToUpperInvariant()} {get.Path}".ShouldBe("GET /v1/access/points/{key}/features");
+        get.Operation.GetProperty("responses").EnumerateObject().Select(response => response.Name).ShouldBe(["200", "401", "403", "404", "500"], ignoreOrder: true);
+        Reference(get.Operation, "200").ShouldBe("#/components/schemas/OrganizationFeatures");
+
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        PropertyNames(schemas, "OrganizationFeatures").ShouldBe(["Organization", "Type", "Plan", "Features", "MachineCredentialKinds", "SecretProtections"], ignoreOrder: true);
+        PropertyNames(schemas, "OrganizationPlanState").ShouldBe(["State", "Name", "Title", "ExpiresAt"], ignoreOrder: true);
+        PropertyNames(schemas, "FeatureState").ShouldBe(["Name", "State", "IsAddOn", "ExpiresAt", "WorksUntil"], ignoreOrder: true);
+        schemas.GetProperty("FeatureState").GetProperty("properties").GetProperty("State").TryGetProperty("enum", out _).ShouldBeFalse();
     }
 
     // The exhibition (424-267): what it is and the caller's join of it, under the Access tag, for users only. The join

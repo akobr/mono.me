@@ -34,6 +34,7 @@ public static class CertificateEntryPoint
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MachineAuthenticationOptions>, MachineAuthenticationOptionsValidator>());
 
         services.TryAddDeploymentAvailability();
+        services.TryAddOrganizationPlans();
 
         services.AddSingleton<CertificateMachineAccessService>();
         services.AddSingleton<LocalCertificateAuthority>();

@@ -20,6 +20,22 @@ public static class FeatureErrors
             ErrorCodes.FeatureNotOffered);
     }
 
+    // Something new that needs the feature.
+    public static ConflictException NotInPlan(string organization, string feature, string description)
+    {
+        return new ConflictException(
+            $"The plan of the organization '{organization}' doesn't include {description} ({feature}).",
+            ErrorCodes.FeatureNotInPlan);
+    }
+
+    // The sign-in of an existing machine. A 403 and not a 401: its credential is right, and a new one wouldn't help.
+    public static AccessDeniedException EndedWithPlan(string organization, MachineCredentialKind kind, DateTimeOffset worksUntil)
+    {
+        return new AccessDeniedException(
+            $"The plan of the organization '{organization}' doesn't include {Describe(kind)} ({PlatformFeatures.Of(kind)}) any more, and its existing machines worked until {worksUntil.UtcDateTime:yyyy-MM-dd HH:mm} UTC.",
+            ErrorCodes.FeatureNotInPlan);
+    }
+
     public static string Describe(MachineCredentialKind kind)
     {
         return kind switch

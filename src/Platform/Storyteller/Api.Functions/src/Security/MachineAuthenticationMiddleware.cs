@@ -204,6 +204,10 @@ public class MachineAuthenticationMiddleware : IFunctionsWorkerMiddleware
             return;
         }
 
+        // The last question, for a machine that is right in everything else: whether the plan of its organization still has
+        // its kind, or had it until recently. A 403 that says so, which a stranger never gets.
+        await context.InstanceServices.GetRequiredService<IOrganizationPlans>().EnsureMachineWorksAsync(organization, kind, context.CancellationToken);
+
         // Synthesize claims.
         var claims = new List<Claim>
         {

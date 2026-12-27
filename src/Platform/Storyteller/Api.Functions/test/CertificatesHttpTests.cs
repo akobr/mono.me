@@ -391,6 +391,7 @@ public class CertificatesHttpTests
                 this,
                 this,
                 new AppSettingsAvailability(),
+                UnlimitedOrganizationPlans.Instance,
                 NullLogger<SharedCertificateService>.Instance);
         }
 

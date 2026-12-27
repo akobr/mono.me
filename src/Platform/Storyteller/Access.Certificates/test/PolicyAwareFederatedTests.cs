@@ -176,6 +176,7 @@ public class PolicyAwareFederatedTests
             null!,
             _policyStore.Object,
             new AppSettingsAvailability(TestCertificateHelper.DefaultOptions),
+            UnlimitedOrganizationPlans.Instance,
             NullLogger<PolicyAwareMachineAccessService>.Instance,
             identityProviderService: null,
             federatedService: withFederated ? _federated.Object : null);

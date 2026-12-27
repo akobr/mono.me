@@ -181,6 +181,10 @@ public static class EntryPoint
             .ValidateOnStart();
 
         services.TryAddDeploymentAvailability();
+
+        // The plans of the organizations (section Plans, off by default), read from the operator's project.
+        services.AddSingleton<IOrganizationPlanSource, CosmosOrganizationPlanSource>();
+        services.AddOrganizationPlans(configuration);
         services.TryAddSingleton<IValueProtector, EnvelopeValueProtector>();
         services.AddSingleton<IKeyValueService, CosmosKeyValueService>();
         services.AddSingleton<IKeyValuePolicyStore, CosmosKeyValuePolicyStore>();

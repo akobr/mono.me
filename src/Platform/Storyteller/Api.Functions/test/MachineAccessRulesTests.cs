@@ -170,6 +170,35 @@ public class MachineAccessRulesTests
         await MachineCredentialPolicy.EnsureAllowedAsync(context, "org1", "proj1");
     }
 
+    // The plan lost the federated machines: they go on until their last day, and then are told so by a 403, not a 401.
+    [Fact]
+    public async Task Policy_AFederatedMachineOutsideThePlan_WorksUntilItsLastDay()
+    {
+        var plans = new FixedPlans();
+        var context = CreateContext(new FixedPolicyStore(MachineCredentialKind.Federated), MachineCredentialKind.Federated, plans: plans);
+
+        plans.Without(PlatformFeatures.FederatedMachines, FixedPlans.Now.AddTicks(1));
+        await MachineCredentialPolicy.EnsureAllowedAsync(context, "org1", "proj1");
+
+        plans.Without(PlatformFeatures.FederatedMachines, FixedPlans.Now);
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => MachineCredentialPolicy.EnsureAllowedAsync(context, "org1", "proj1"));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.FeatureNotInPlan);
+        exception.Message.ShouldBe("The plan of the organization 'org1' doesn't include federated machines (FederatedMachines) any more, and its existing machines worked until 2027-03-01 12:00 UTC.");
+    }
+
+    // No plan decides client credentials, and a kind that the project doesn't enable stays a plain 401.
+    [Fact]
+    public async Task Policy_ThePlanIsAskedLast_AndOnlyForWhatItDecides()
+    {
+        var plans = new FixedPlans().Without(PlatformFeatures.FederatedMachines, FixedPlans.Now);
+
+        await MachineCredentialPolicy.EnsureAllowedAsync(
+            CreateContext(new FixedPolicyStore(MachineCredentialKind.ClientCredentials), MachineCredentialKind.ClientCredentials, plans: plans), "org1", "proj1");
+        await Should.ThrowAsync<SecurityTokenException>(() => MachineCredentialPolicy.EnsureAllowedAsync(
+            CreateContext(new FixedPolicyStore(MachineCredentialKind.ApiKey), MachineCredentialKind.Federated, plans: plans), "org1", "proj1"));
+    }
+
     [Fact]
     public async Task Policy_FederatedProject_AcceptsTheStorytellerToken()
     {
@@ -497,6 +526,7 @@ public class MachineAccessRulesTests
         var services = new ServiceCollection().WithNoDeletions()
             .AddSingleton(store)
             .AddSingleton<IDeploymentAvailability>(new AppSettingsAvailability())
+            .AddSingleton<IOrganizationPlans>(UnlimitedOrganizationPlans.Instance)
             .BuildServiceProvider();
         var (context, request) = FunctionTestDoubles.CreateRequest(services);
         var claims = new List<Claim> { new("azp", FederatedMachineId), new("sub", FederatedMachineId) };
@@ -526,11 +556,13 @@ public class MachineAccessRulesTests
         IMachineAuthenticationPolicyStore store,
         MachineCredentialKind? credentialKind,
         MachineCredentialKind defaultKind = MachineCredentialKind.ApiKey,
-        IDeploymentAvailability? availability = null)
+        IDeploymentAvailability? availability = null,
+        IOrganizationPlans? plans = null)
     {
         var services = new ServiceCollection().WithNoDeletions()
             .AddSingleton(store)
             .AddSingleton(availability ?? new AppSettingsAvailability(new MachineAuthenticationOptions { DefaultCredentialKind = defaultKind }))
+            .AddSingleton(plans ?? UnlimitedOrganizationPlans.Instance)
             .BuildServiceProvider();
         var (context, _) = FunctionTestDoubles.CreateRequest(services);
 

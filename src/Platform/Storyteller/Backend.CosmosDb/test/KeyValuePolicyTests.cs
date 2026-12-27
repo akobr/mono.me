@@ -114,7 +114,8 @@ public class KeyValuePolicyTests(Startup startup)
             Context.Services.GetRequiredService<IContainerRepositoryProvider>(),
             Context.Services.GetRequiredService<IOptions<KeyValueOptions>>(),
             MachinePolicies,
-            new AppSettingsAvailability(new MachineAuthenticationOptions { DisabledCredentialKinds = [MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey] }));
+            new AppSettingsAvailability(new MachineAuthenticationOptions { DisabledCredentialKinds = [MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey] }),
+            UnlimitedOrganizationPlans.Instance);
 
         var both = () => policies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Certificate, SecretDeliveryKind.Federated] }, Admin);
         var federated = await policies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Federated] }, Admin);
@@ -501,7 +502,8 @@ public class KeyValuePolicyTests(Startup startup)
             repositories,
             Context.Services.GetRequiredService<IOptions<KeyValueOptions>>(),
             MachinePolicies,
-            Context.Services.GetRequiredService<IDeploymentAvailability>());
+            Context.Services.GetRequiredService<IDeploymentAvailability>(),
+            UnlimitedOrganizationPlans.Instance);
         (await otherStore.GetAsync(Org, project)).Version.Should().Be(0, "the other instance caches the defaults");
 
         await KeyValues.SetAsync(Org, project, View, "db.password", new KeyValueWrite { Protection = KeyValueProtection.Standard, Value = "s" }, Admin);

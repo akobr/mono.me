@@ -47,7 +47,8 @@ public class KeyValueEndToEndTests(Startup startup, KeyValueEndToEndVault vault)
             options,
             services.GetRequiredService<IJsonSerializationSettingsProvider>(),
             services.GetRequiredService<IOptions<JsonSerializerSettings>>(),
-            new AppSettingsAvailability());
+            new AppSettingsAvailability(),
+            UnlimitedOrganizationPlans.Instance);
 
         var project = $"kv-e2e-{Guid.NewGuid():N}"[..30];
         var admin = KeyValueCaller.WithSecrets(AuditActor.Account("admin"));
@@ -89,6 +90,7 @@ public class KeyValueEndToEndTests(Startup startup, KeyValueEndToEndVault vault)
             services.GetRequiredService<IJsonSerializationSettingsProvider>(),
             services.GetRequiredService<IOptions<JsonSerializerSettings>>(),
             new AppSettingsAvailability(),
+            UnlimitedOrganizationPlans.Instance,
             maintenance: maintenance);
 
         var project = await Context.CreateProjectWithAccessPointAsync("e2e");

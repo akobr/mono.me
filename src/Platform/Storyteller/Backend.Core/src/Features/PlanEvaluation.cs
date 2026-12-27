@@ -1,0 +1,211 @@
+namespace _42.Platform.Storyteller.Features;
+
+// Decides what an organization has at one moment, from what was read. Pure, so the same reads give the same answer on
+// every instance.
+public sealed class PlanEvaluation
+{
+    private readonly DateTimeOffset _introducedAt;
+    private readonly TimeSpan _grace;
+
+    public PlanEvaluation(DateTimeOffset introducedAt, int graceDays)
+    {
+        _introducedAt = introducedAt;
+        _grace = TimeSpan.FromDays(graceDays);
+    }
+
+    // catalog, subscription: null when it can't be read or has a mistake. subscription is PlanSubscription.None for an
+    // organization without the document.
+    public OrganizationPlan Evaluate(string organization, OrganizationPlanFacts facts, PlanCatalog? catalog, PlanSubscription? subscription, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(organization);
+        ArgumentNullException.ThrowIfNull(facts);
+
+        return IsReadable(catalog, subscription)
+            ? EvaluateCurrent(organization, facts, catalog!, subscription!, now)
+            : facts.Record is { } record
+                ? EvaluateLastKnown(organization, facts, record, catalog, now)
+                : EvaluateUnknown(organization, facts, catalog ?? PlanCatalog.BuiltIn, now);
+    }
+
+    // A plan that has no definition is a mistake in one of the two documents, not a plan without features.
+    public static bool IsReadable(PlanCatalog? catalog, PlanSubscription? subscription)
+    {
+        return catalog is not null
+            && subscription is not null
+            && (subscription.Plan is null || catalog.Find(subscription.Plan) is not null);
+    }
+
+    // What to keep on the access point; null unless the documents were read, because the last known plan is no news.
+    public OrganizationPlanRecord? ToRecord(OrganizationPlan plan, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        if (plan.State != PlanState.Current)
+        {
+            return null;
+        }
+
+        var included = plan.Features.Where(feature => feature.IsIncluded).ToList();
+
+        return new OrganizationPlanRecord
+        {
+            Plan = plan.Name,
+            Features = included.Select(feature => feature.Name).ToList(),
+            ExpiresAt = included
+                .Where(feature => feature.ExpiresAt is not null)
+                .ToDictionary(feature => feature.Name, feature => feature.ExpiresAt!.Value, StringComparer.Ordinal),
+            EndedAt = plan.Features
+                .Where(feature => !feature.IsIncluded && feature.WorksUntil is not null)
+                .ToDictionary(feature => feature.Name, feature => feature.WorksUntil!.Value - _grace, StringComparer.Ordinal),
+            SeenAt = now,
+        };
+    }
+
+    private OrganizationPlan EvaluateCurrent(string organization, OrganizationPlanFacts facts, PlanCatalog catalog, PlanSubscription subscription, DateTimeOffset now)
+    {
+        // Saved before the organization existed: it belongs to an earlier one of the same name, which was deleted.
+        if (facts.CreatedAt is { } createdAt && subscription.ModifiedAt is { } modifiedAt && modifiedAt < createdAt)
+        {
+            subscription = PlanSubscription.None;
+        }
+
+        // A plan of the other type is over: the organization was switched after it was assigned.
+        var assigned = catalog.Find(subscription.Plan) is { } found && found.OrganizationType == facts.Type ? found : null;
+        var isAssigned = assigned is not null && !HasPassed(subscription.ExpiresAt, now);
+        var plan = isAssigned ? assigned! : catalog.FreeOf(facts.Type);
+        var planExpiresAt = isAssigned ? subscription.ExpiresAt : null;
+        var changedAt = GetChangeTime(facts, catalog, subscription, now);
+
+        var features = PlatformFeatures.DecidedByPlan.Select(name =>
+        {
+            var isAddOn = !plan.Included.Contains(name, StringComparer.Ordinal);
+            var hasAddOn = subscription.AddOns.TryGetValue(name, out var addOnExpiresAt);
+            var isAdded = hasAddOn && !HasPassed(addOnExpiresAt, now);
+
+            if (!isAddOn || isAdded)
+            {
+                // Both: the feature ends with the later of the two.
+                var expiresAt = isAddOn ? addOnExpiresAt
+                    : isAdded ? LaterEnd(planExpiresAt, addOnExpiresAt)
+                    : planExpiresAt;
+                return new PlanFeature(name, IsIncluded: true, isAddOn, expiresAt);
+            }
+
+            var endedAt = GetEnd(
+                facts,
+                name,
+                changedAt,
+                now,
+                assigned?.Included.Contains(name, StringComparer.Ordinal) == true ? subscription.ExpiresAt : null,
+                hasAddOn ? addOnExpiresAt : null);
+            return new PlanFeature(name, IsIncluded: false, plan.AddOns.Contains(name, StringComparer.Ordinal), WorksUntil: endedAt + _grace);
+        });
+
+        return new OrganizationPlan(organization, PlanState.Current, now, features)
+        {
+            Name = plan.Name,
+            Title = plan.Title,
+            ExpiresAt = planExpiresAt,
+        };
+    }
+
+    private OrganizationPlan EvaluateLastKnown(string organization, OrganizationPlanFacts facts, OrganizationPlanRecord record, PlanCatalog? catalog, DateTimeOffset now)
+    {
+        var features = PlatformFeatures.DecidedByPlan.Select(name =>
+        {
+            var expiresAt = GetTime(record.ExpiresAt, name);
+
+            return record.Features?.Contains(name, StringComparer.Ordinal) == true && !HasPassed(expiresAt, now)
+                ? new PlanFeature(name, IsIncluded: true, ExpiresAt: expiresAt)
+                : new PlanFeature(name, IsIncluded: false, WorksUntil: GetEnd(facts, name, now, now) + _grace);
+        });
+
+        return new OrganizationPlan(organization, PlanState.LastKnown, now, features)
+        {
+            Name = record.Plan,
+            Title = catalog?.Find(record.Plan)?.Title ?? record.Plan,
+        };
+    }
+
+    private static OrganizationPlan EvaluateUnknown(string organization, OrganizationPlanFacts facts, PlanCatalog catalog, DateTimeOffset now)
+    {
+        var free = catalog.FreeOf(facts.Type);
+
+        return new OrganizationPlan(
+            organization,
+            PlanState.Unknown,
+            now,
+            PlatformFeatures.DecidedByPlan.Select(name => new PlanFeature(name, free.Included.Contains(name, StringComparer.Ordinal))));
+    }
+
+    // When a feature that the organization doesn't have ended: the latest time that any trace of it gives, so a doubt is
+    // never at the cost of a machine that runs. Never before the plans were introduced or the organization was created,
+    // which is also the answer without a trace.
+    private DateTimeOffset GetEnd(OrganizationPlanFacts facts, string feature, DateTimeOffset changedAt, DateTimeOffset now, params ReadOnlySpan<DateTimeOffset?> expired)
+    {
+        DateTimeOffset? endedAt = Latest(_introducedAt, facts.CreatedAt);
+
+        foreach (var end in expired)
+        {
+            if (HasPassed(end, now))
+            {
+                endedAt = Latest(endedAt, end);
+            }
+        }
+
+        if (facts.Record is { } record)
+        {
+            endedAt = Latest(endedAt, GetTime(record.EndedAt, feature));
+
+            if (record.Features?.Contains(feature, StringComparer.Ordinal) == true)
+            {
+                // It had an end and reached it, or somebody took it away before.
+                var end = GetTime(record.ExpiresAt, feature);
+                endedAt = Latest(endedAt, HasPassed(end, now) ? end : changedAt);
+            }
+        }
+
+        return endedAt!.Value;
+    }
+
+    // When what the organization has changed since it was recorded: the latest change of a document or of its type. A
+    // document that is gone doesn't say when, so that is now.
+    private static DateTimeOffset GetChangeTime(OrganizationPlanFacts facts, PlanCatalog catalog, PlanSubscription subscription, DateTimeOffset now)
+    {
+        if (facts.Record is not { } record)
+        {
+            return now;
+        }
+
+        DateTimeOffset? changedAt = null;
+
+        foreach (var time in new[] { catalog.ModifiedAt, subscription.ModifiedAt, facts.TypeChangedAt })
+        {
+            if (time > record.SeenAt && time <= now)
+            {
+                changedAt = Latest(changedAt, time);
+            }
+        }
+
+        return changedAt ?? now;
+    }
+
+    private static bool HasPassed(DateTimeOffset? end, DateTimeOffset now) => end is { } time && time <= now;
+
+    private static DateTimeOffset? GetTime(IReadOnlyDictionary<string, DateTimeOffset>? times, string feature)
+    {
+        return times is not null && times.TryGetValue(feature, out var time) ? time : null;
+    }
+
+    // Null is no end at all, later than any.
+    private static DateTimeOffset? LaterEnd(DateTimeOffset? left, DateTimeOffset? right)
+    {
+        return left is null || right is null ? null : left > right ? left : right;
+    }
+
+    // Null is no time at all, earlier than any.
+    private static DateTimeOffset? Latest(DateTimeOffset? left, DateTimeOffset? right)
+    {
+        return left is null ? right : right is null || left >= right ? left : right;
+    }
+}
