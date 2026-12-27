@@ -109,6 +109,20 @@ public class StartupTests
     }
 
     [Fact]
+    public async Task A_container_that_cannot_be_created_is_named_in_the_log()
+    {
+        _storage.OnRequest = static (request, _) => Task.FromResult(request.IsNewContainer ? FakeStorage.Failure(request, HttpStatusCode.Forbidden, "AuthorizationPermissionMismatch") : null);
+        using var host = CreateHost(static services => services.AddTableJournal());
+        await host.StartAsync(Cancellation);
+
+        await AdvanceUntil(() => _logger.Entries.Count == 2);
+
+        Levels.ShouldBe([LogLevel.Warning, LogLevel.Warning]);
+        _logger.Entries.ShouldAllBe(static entry => entry.Text.Contains(JournalStorage.ContainerName));
+        await host.StopAsync(Cancellation);
+    }
+
+    [Fact]
     public async Task A_storage_that_does_not_answer_holds_the_host_only_for_a_while()
     {
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -220,7 +234,21 @@ public class StartupTests
     }
 
     [Fact]
-    public async Task An_application_whose_only_client_for_blobs_has_a_name_needs_no_other_one()
+    public async Task A_host_that_only_reads_gets_no_advice_about_what_it_stores()
+    {
+        using var host = CreateHost(static services => services.RemoveBlobs().AddTableJournalReader());
+        var stored = new CrumbPayload(CrumbPayloadState.Stored, "System.String", 6);
+        var run = new CrumbRecordEntity(
+            default, Guid.CreateVersion7(), "crumb", "context", null, null, null, CrumbState.Completed, default, default, stored, stored);
+
+        var failure = await Should.ThrowAsync<InvalidOperationException>(
+            host.Services.GetRequiredService<TablesJournalReader>().ReadInputAsync<string>(run, Cancellation));
+
+        failure.Message.ShouldEndWith($"needs a {nameof(BlobServiceClient)} in the services of the application.");
+    }
+
+    [Fact]
+    public async Task A_client_for_blobs_that_has_a_name_is_enough_when_inputs_and_outputs_are_not_stored()
     {
         // the package Microsoft.Extensions.Azure registers a client with a name so
         using var host = CreateHost(static services => services
