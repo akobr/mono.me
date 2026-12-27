@@ -19,7 +19,7 @@ The **MCP server** lets an AI assistant work with your catalog, **as you**: brow
 
 | Area | For example |
 | --- | --- |
-| Discovery | `get_my_account`, `list_projects`, `list_views` |
+| Discovery | `get_my_account`, `list_projects`, `get_organization_features` (what your organization can use), `list_views` |
 | Annotations | `list_annotations`, `find_annotations`, `get_annotation_history`, `set_annotation`, `create_annotations`, `delete_annotation`, `restore_annotations` |
 | Configurations | `get_configuration`, `set_configuration`, `patch_configuration`, `diff_configuration`, `revert_configuration`, plus schemas and templates |
 | Understanding | `explain_configuration` (where every value comes from), `suggest_configuration_placement` (where a new value should go), `search_configurations` |

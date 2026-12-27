@@ -17,7 +17,7 @@ public class ReadOnlyClientTests
 {
     private static readonly string[] WriteTools = ["create_machine", "reset_machine", "set_annotation", "delete_configuration", "set_key_value"];
 
-    private static readonly string[] ReadTools = ["list_projects", "list_machines", "get_key_value", "explain_configuration", "suggest_configuration_placement"];
+    private static readonly string[] ReadTools = ["list_projects", "get_organization_features", "list_machines", "get_key_value", "explain_configuration", "suggest_configuration_placement"];
 
     private static readonly string[] SecretNames = ["reveal_key_value", "get_resolved_configuration", "check_configuration_bindings"];
 

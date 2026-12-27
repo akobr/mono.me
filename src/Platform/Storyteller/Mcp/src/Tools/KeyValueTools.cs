@@ -82,6 +82,7 @@ public sealed class KeyValueTools(Sdk.IKeyValuesApiClient keyValues)
         + "(get_key_value) and pass it as expectedVersion, or 0 to create only when the key does not exist; a mismatch is 412 "
         + "KeyValueVersionMismatch. Public pairs need Contributor; a secret level (Standard, Hsm, Byok), or a change to or "
         + "from one, needs ContributorWithSecrets; a level the project policy does not allow is 409 ProtectionNotAllowed. "
+        + "A level the organization can't use is " + ToolText.FeatureRefusals + " "
         + "Hyok is refused, and so is an update of an existing Hyok pair with protection omitted, because a client-encrypted "
         + "value is encrypted on the person's machine by sform or the admin UI. A secret value given here is part of the "
         + "conversation; to keep it out, the person sets it with sform (sform story kv set <key> --secret, hidden input) or "
@@ -190,8 +191,9 @@ public sealed class KeyValueTools(Sdk.IKeyValuesApiClient keyValues)
         "Moves secrets between the server-side levels Standard, Hsm and Byok, as a new version per key; older versions keep "
         + "their level until they expire. Up to 100 keys, or every key under a prefix. Public and Hyok pairs need a new value "
         + "through a write (outcome NotAllowed). The target level must be allowed by the project policy (409 "
-        + "ProtectionNotAllowed). " + KeyValueText.Outcomes + " Outcomes: Done (with the new Version), Unchanged, NotFound, "
-        + "Forbidden, NotAllowed or Failed. Needs ContributorWithSecrets.")]
+        + "ProtectionNotAllowed). A level the organization can't use is " + ToolText.FeatureRefusals + " "
+        + KeyValueText.Outcomes + " Outcomes: Done (with the new Version), Unchanged, NotFound, Forbidden, NotAllowed or "
+        + "Failed. Needs ContributorWithSecrets.")]
     public async Task<CallToolResult> ProtectKeyValues(
         [Description(ToolText.Organization)] string organization,
         [Description(ToolText.Project)] string project,
@@ -279,7 +281,8 @@ public sealed class KeyValueTools(Sdk.IKeyValuesApiClient keyValues)
         + "machines that get secrets: Certificate, Federated or both; empty: every machine whose scopes allow it), "
         + "SecretDeliveryOptions (whether each of these can be chosen now), the platform keys (Standard, Hsm), the customer "
         + "key (Byok), the Hyok Recipients, a re-wrap in progress (Rewrap) and Version. RequireMtlsForSecretDelivery is true "
-        + "while SecretDeliveryKinds is not empty, for older clients. Needs Reader on the project.")]
+        + "while SecretDeliveryKinds is not empty, for older clients. The deployment can turn off a level that is allowed here "
+        + "(get_organization_features). Needs Reader on the project.")]
     public async Task<CallToolResult> GetKeyValuePolicy(
         [Description(ToolText.Organization)] string organization,
         [Description(ToolText.Project)] string project,
@@ -293,7 +296,8 @@ public sealed class KeyValueTools(Sdk.IKeyValuesApiClient keyValues)
         "Changes the key/value policy of a project; omitted members keep their values, and the policy keeps no history. "
         + "allowedProtections replaces the list of allowed levels (Public always stays allowed); disabling a level that keys "
         + "still carry is 409 ProtectionInUse. Enabling Hsm creates the project's HSM key, Byok needs a verified customer key "
-        + "and Hyok an enabled recipient (both set up with sform or the admin UI). secretDeliveryKinds replaces the only "
+        + "and Hyok an enabled recipient (both set up with sform or the admin UI). Enabling a level the organization can't use "
+        + "is " + ToolText.FeatureRefusals + " secretDeliveryKinds replaces the only "
         + "machines that get secrets; people are never affected. An assistant that may not reveal secrets can limit them "
         + "further, but can't give the secrets to more machines (403 ActorRestricted): the person does that in the admin UI "
         + "or with sform. Pass expectedVersion (Version from get_key_value_policy); a stale one is 409 PolicyVersionMismatch. "

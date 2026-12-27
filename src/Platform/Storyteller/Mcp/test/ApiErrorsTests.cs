@@ -185,6 +185,25 @@ public class ApiErrorsTests
         result.Text().ShouldNotContain("Read secret values");
     }
 
+    // 424-458: the API's message names the kind or the level, and the hint says what the assistant can do about it.
+    [Theory]
+    [InlineData(409, ApiErrors.FeatureNotOfferedCode, ApiErrors.FeatureNotOfferedHint)]
+    [InlineData(409, ApiErrors.FeatureNotInPlanCode, ApiErrors.FeatureNotInPlanHint)]
+    [InlineData(403, ApiErrors.FeatureNotInPlanCode, ApiErrors.FeatureNotInPlanHint)]
+    public void FeatureRefusals_KeepTheApiMessageAndGetTheHint(int status, string code, string hint)
+    {
+        var result = ApiErrors.ToResult(Error(status, new Sdk.ErrorResponse { Message = "No federated machines (Federated) here.", ErrorCode = code }));
+
+        result.IsError.ShouldBe(true);
+        result.Text().ShouldBe($"Storyteller API answered {status} {code}: No federated machines (Federated) here. Hint: {hint}");
+        var content = result.StructuredContent!.Value;
+        content.GetProperty("ErrorCode").GetString().ShouldBe(code);
+        content.GetProperty("Message").GetString().ShouldBe("No federated machines (Federated) here.");
+        content.GetProperty("Hint").GetString().ShouldBe(hint);
+        hint.ShouldStartWith("Do not retry: ");
+        hint.ShouldContain("get_organization_features");
+    }
+
     // Another 403 keeps the API's own text: only ActorRestricted is about the assistant.
     [Fact]
     public void OtherForbidden_KeepsTheApiMessage()

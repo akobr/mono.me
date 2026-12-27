@@ -237,7 +237,11 @@ public class MachineToolsTests
         Sdk.MachineAuthenticationPolicy? sent = null;
         SetupKeyValuePolicy();
         _access.Setup(api => api.GetMachineAuthenticationAsync("house.main", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Sdk.MachineAuthenticationPolicy { EnabledCredentialKinds = [Sdk.MachineCredentialKind.ApiKey] });
+            .ReturnsAsync(new Sdk.MachineAuthenticationPolicy
+            {
+                EnabledCredentialKinds = [Sdk.MachineCredentialKind.ApiKey],
+                TurnedOffCredentialKinds = [Sdk.TurnedOffCredentialKinds.ClientCredentials],
+            });
         _access.Setup(api => api.SetMachineAuthenticationAsync("house.main", It.IsAny<Sdk.MachineAuthenticationPolicy>(), It.IsAny<CancellationToken>()))
             .Callback<string, Sdk.MachineAuthenticationPolicy, CancellationToken>((_, body, _) => sent = body)
             .ReturnsAsync(new Sdk.MachineAuthenticationPolicy());
@@ -246,6 +250,7 @@ public class MachineToolsTests
         await Tools().SetMachineAuthenticationPolicy("house", "main", ["api-key", "Federated", "ApiKey"], credentialKind: "federated", certificateLifetimeDays: 30);
 
         read.Text().ShouldContain("\"EnabledCredentialKinds\":[\"ApiKey\"]");
+        read.Text().ShouldContain("\"TurnedOffCredentialKinds\":[\"ClientCredentials\"]");
         sent.ShouldNotBeNull();
         sent.EnabledCredentialKinds.ShouldBe([Sdk.MachineCredentialKind.ApiKey, Sdk.MachineCredentialKind.Federated]);
         sent.CredentialKind.ShouldBe(Sdk.MachineAuthenticationPolicyCredentialKind.Federated);

@@ -1,11 +1,14 @@
+using System.Net;
+
+using _42.Platform.Storyteller.Mcp.Tools;
 using _42.Platform.Storyteller.Mcp.UnitTests.Support;
 
 using Newtonsoft.Json.Linq;
 
 namespace _42.Platform.Storyteller.Mcp.UnitTests;
 
-// list_projects through the host, the SDK and a recording API: the settings of each project reach the assistant as the
-// API returns them, so it can talk in the project's type names.
+// The discovery tools through the host, the SDK and a recording API: the settings of each project reach the assistant as
+// the API returns them, so it can talk in the project's type names, and so does what the organization can use.
 public sealed class DiscoveryToolsTests : IDisposable
 {
     private const string ProjectsJson =
@@ -32,6 +35,24 @@ public sealed class DiscoveryToolsTests : IDisposable
             "Settings": { "Types": {}, "Version": 0 }
           }
         ]
+        """;
+
+    private const string FeaturesJson =
+        """
+        {
+          "Organization": "house",
+          "Type": "Commercial",
+          "Plan": { "State": "Current", "Name": "CommercialBusiness", "Title": "Business", "ExpiresAt": "2027-12-31T00:00:00+00:00" },
+          "Features": [
+            { "Name": "Hsm", "State": "Available", "IsAddOn": true, "ExpiresAt": "2027-03-01T00:00:00+00:00" },
+            { "Name": "Sso", "State": "SomethingNew", "IsAddOn": false }
+          ],
+          "MachineCredentialKinds": [
+            { "Name": "ApiKey", "State": "Available", "IsAddOn": false },
+            { "Name": "Federated", "State": "NotInPlan", "IsAddOn": false, "WorksUntil": "2027-02-25T00:00:00+00:00" }
+          ],
+          "SecretProtections": [ { "Name": "Hyok", "State": "NotOffered", "IsAddOn": false } ]
+        }
         """;
 
     private readonly McpTestHost _host = new();
@@ -95,6 +116,58 @@ public sealed class DiscoveryToolsTests : IDisposable
         tool.Description.ShouldContain("type codes");
         tool.ProtocolTool.Annotations!.ReadOnlyHint.ShouldBe(true);
         client.ServerInstructions.ShouldNotBeNull().ShouldContain("Settings.Types of list_projects");
+    }
+
+    // Asked by the project: a member of one project has no role on the organization itself.
+    [Fact]
+    public async Task GetOrganizationFeatures_ReturnsWhatTheApiSays_ForTheKeyOfTheProject()
+    {
+        _host.Api.Respond = _ => RecordingApiHandler.Json(FeaturesJson);
+        await using var client = await _host.ConnectAsync();
+
+        var result = await client.CallAsync("get_organization_features", new { organization = "house", project = "main" });
+
+        result.IsError.ShouldNotBe(true, result.Text());
+        var request = _host.Api.Requests.ShouldHaveSingleItem();
+        request.Method.ShouldBe(HttpMethod.Get);
+        request.Uri.ToString().ShouldBe("https://api.test/api/v1/access/points/house.main/features");
+
+        var features = result.Structured();
+        features.Value<string>("Type").ShouldBe("Commercial");
+        features["Plan"]!.Value<string>("Title").ShouldBe("Business");
+        features["Features"]![0]!.Value<bool>("IsAddOn").ShouldBeTrue();
+        features["Features"]![1]!.Value<string>("State").ShouldBe("SomethingNew");
+        features["MachineCredentialKinds"]![1]!.Value<string>("State").ShouldBe("NotInPlan");
+        features["MachineCredentialKinds"]![1]!.Value<DateTime>("WorksUntil").ToUniversalTime().ShouldBe(new DateTime(2027, 2, 25, 0, 0, 0, DateTimeKind.Utc));
+        features["SecretProtections"]![0]!.Value<string>("State").ShouldBe("NotOffered");
+        features["SecretProtections"]![0]!["WorksUntil"].ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetOrganizationFeatures_OfAnOlderApi_SaysThatNothingIsKnownToBeMissing()
+    {
+        _host.Api.Respond = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+        await using var client = await _host.ConnectAsync();
+
+        var result = await client.CallAsync("get_organization_features", new { organization = "house", project = "main" });
+
+        result.IsError.ShouldBe(true);
+        result.Text().ShouldBe(DiscoveryTools.UnknownFeaturesMessage);
+        result.Structured().Value<int>("Status").ShouldBe(404);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "The organization 'house' doesn't exist.", "Storyteller API answered 404: The organization 'house' doesn't exist.")]
+    [InlineData(HttpStatusCode.InternalServerError, "Cosmos said no.", "Storyteller API answered 500: " + ApiErrors.ServerMessage)]
+    public async Task GetOrganizationFeatures_AnyOtherFailure_IsTheApisError(HttpStatusCode status, string message, string text)
+    {
+        _host.Api.Respond = _ => RecordingApiHandler.Json(new JObject { ["Message"] = message }.ToString(), status);
+        await using var client = await _host.ConnectAsync();
+
+        var result = await client.CallAsync("get_organization_features", new { organization = "house", project = "main" });
+
+        result.IsError.ShouldBe(true);
+        result.Text().ShouldBe(text);
     }
 
     public void Dispose()

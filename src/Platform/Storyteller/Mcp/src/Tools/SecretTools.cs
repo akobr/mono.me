@@ -21,7 +21,8 @@ public sealed class SecretTools(Sdk.IKeyValuesApiClient keyValues, Sdk.IConfigur
         + "ContributorWithSecrets on the project for a secret. The API audits secret reads: a reveal of the current value, with "
         + "or without its version number, is recorded as a Reveal event in the project's audit trail "
         + "(get_key_value_audit); a reveal of an older version is recorded too by an API that audits its version route "
-        + "(older APIs do not). A Hyok value comes back as "
+        + "(older APIs do not). A secret of a level the deployment turned off is kept but can't be read (409 "
+        + "FeatureNotOffered). A Hyok value comes back as "
         + "the stored JWE document (ClientEncrypted: true), which only the holder of a recipient's private key decrypts "
         + "(sform story kv get <key> --reveal --private-key <pem>).")]
     public async Task<CallToolResult> RevealKeyValue(
@@ -64,7 +65,8 @@ public sealed class SecretTools(Sdk.IKeyValuesApiClient keyValues, Sdk.IConfigur
         + "the secret bindings are filled in with the secret values; otherwise they stay as stored, and when the role gives "
         + "secrets SecretsWithheld and SecretsWithheldNotice say why. " + AskFirst + " The API audits secret reads: each "
         + "secret of the values store that a resolved read uses is counted per hour as a BindingRead event in the "
-        + "project's audit trail (get_key_value_audit). A binding that cannot be evaluated is 422. Needs Reader on the "
+        + "project's audit trail (get_key_value_audit). A binding that cannot be evaluated is 422; one to a "
+        + "secret of a level the deployment turned off is 409 FeatureNotOffered. Needs Reader on the "
         + "project.")]
     public async Task<CallToolResult> GetResolvedConfiguration(
         [Description(ToolText.Organization)] string organization,

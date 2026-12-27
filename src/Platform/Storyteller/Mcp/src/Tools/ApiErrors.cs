@@ -54,6 +54,20 @@ public static class ApiErrors
         "The 2S API lets this client app only read for you, so the change was not made. Make it in the admin UI or with "
         + "sform, or ask the operator of the deployment to trust this app.";
 
+    // The API's ErrorCodes for what exists but can't be used here: the deployment turned it off, or the plan of the
+    // organization doesn't include it. The API's message names the kind or the level, and the hint says what to do.
+    public const string FeatureNotOfferedCode = "FeatureNotOffered";
+
+    public const string FeatureNotOfferedHint =
+        "Do not retry: the deployment turned it off for everybody, and neither the person nor a higher role can change that "
+        + "from here. get_organization_features says what is Available.";
+
+    public const string FeatureNotInPlanCode = "FeatureNotInPlan";
+
+    public const string FeatureNotInPlanHint =
+        "Do not retry: tell the person to ask the owner of the organization about its plan. get_organization_features says "
+        + "what is Available.";
+
     // The API's ErrorCode for what needs a recent sign-in of the person (Auth:StepUp, RFC 9470): a 401 with the window in
     // Details.MaxAge and in the WWW-Authenticate challenge.
     public const string StepUpRequiredCode = Sdk.StepUp.ErrorCode;
@@ -134,6 +148,13 @@ public static class ApiErrors
         {
             message = IsDeletedTargetCode(errorCode) ? DeletedTargetMessage : DefaultMessage(status);
         }
+
+        hint = errorCode switch
+        {
+            FeatureNotOfferedCode => FeatureNotOfferedHint,
+            FeatureNotInPlanCode => FeatureNotInPlanHint,
+            _ => hint,
+        };
 
         var details = new JObject { ["Status"] = status };
 
