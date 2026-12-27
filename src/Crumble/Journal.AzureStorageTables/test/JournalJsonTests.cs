@@ -54,6 +54,33 @@ public class JournalJsonTests
         JsonSerializer.Deserialize<List<Animal>>(json, _options).ShouldBe([new Dog("Rex")]);
     }
 
+    [Fact]
+    public void What_the_serializer_cannot_write_is_refused()
+    {
+        var circle = new List<object>();
+        circle.Add(circle);
+        object deep = 1;
+
+        for (var level = 0; level < 65; level++)
+        {
+            deep = new[] { deep };
+        }
+
+        object[] values =
+        [
+            circle,
+            deep,
+            new MemoryStream(),
+            new Dictionary<Dog, int> { [new Dog("Rex")] = 1 },
+            new Dictionary<(int, int), int> { [(1, 2)] = 3 },
+        ];
+
+        foreach (var value in values)
+        {
+            Should.Throw<Exception>(() => Write(value), value.GetType().ToString());
+        }
+    }
+
     [Theory]
     [InlineData("""{"a":1,"b":[1,{"c":null}]}""", """{"b":[1,{}],"a":1,"more":2}""", true)]
     [InlineData("""{"a":1.0}""", """{"a":1}""", true)]

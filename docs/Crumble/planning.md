@@ -8,9 +8,9 @@ The core works: a crumb runs on Orleans through its generated executor, includin
 
 Time events run crumbs on their schedule, message events for the messages of a queue, and volume events for new blobs, all three in tests and in the Playground.
 
-Crumbs read and write the entities of a volume in Azure Blob Storage. The journal needs a table that nothing creates, and the published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
+Crumbs read and write the entities of a volume in Azure Blob Storage. The journal records each run there, with its input and output when this is on. The published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
 
-**The next thing to do is finish making the core correct** (milestone 2 below), because the journal and what comes after it depend on it.
+**The next thing to do is finish making the core correct** (milestone 2 below), because the release depends on it.
 
 ## How this was checked
 
@@ -31,7 +31,8 @@ Crumbs read and write the entities of a volume in Azure Blob Storage. The journa
 | A call by method name that is not a crumb, does not fit it or cannot be replaced fails a build with analyzers, also in a `.razor` file and its code-behind | Run: tests, and consumers of the packages |
 | A crumb that returns no task can block until a call ends, through its executor, `IFlowClient` or a grain. The next crumbs get its context, and its caller gets their failure | Run: tests |
 | `StartCrumbAsync` returns the id of the execution, a failure is logged under it, and starts that wait longer than the response timeout still run | Run: tests |
-| The journal gets the beginning of each run before its end, and its failure is logged and does not fail the crumb. A journal that stops answering holds the crumbs that ask it before the first timeout, and then one crumb after each pause. The Azure Tables provider saves both records, once its table exists | Run: tests, the provider on Azurite |
+| The journal gets the beginning of each run before its end, and its failure is logged and does not fail the crumb. A journal that stops answering holds the crumbs that ask it before the first timeout, and then one crumb after each pause. | Run: tests |
+| The journal in Azure Storage creates its table and container when the host starts, and records state, duration and the event of each run. In the full store mode it stores the inputs and outputs, whatever their size, and a crumb can be started again with the same input. An input that is too slow, too large or cannot become JSON does not cost the record | Run: tests, also on Azurite, and the silo and the web client of the Playground without Aspire. Not run on Azure itself |
 | Each run of a crumb and of an event is counted once, with its outcome | Run: tests, the events with their dependencies mocked |
 | Crumbs that call each other are one trace, with `AddActivityPropagation()` and `AddCrumbleTracing()` | Run: tests |
 | Every crumb shape and the inputs that used to break the generator: each now works or gets a `CRUMB` diagnostic | Run: tests |
@@ -87,8 +88,9 @@ All three work, see [architecture.md](architecture.md#events), which also has th
 |---|---|
 | All volumes of an application are in one store, Azure Blob Storage | Read |
 | A volume client in a singleton keeps the volume and the folder of the first crumb. The container refuses it only with scope validation. In a grain that is not a crumb nothing refuses it | Run |
-| The journal stores state and duration, but not the inputs and outputs that the documentation promises | Read |
-| The journal does not create its table. Without the table, each crumb logs an error and nothing is recorded | Run |
+| Nothing deletes old rows of the journal. Its blobs can have a lifecycle rule | Read |
+| The journal stores all runs of a day in one partition, so a storage account records about 1,000 runs a second | Read, in the documentation of Azure |
+| A run whose silo crashes stays in the state `Executing` | Read |
 
 ### Project and release
 
@@ -134,8 +136,8 @@ Start with time, because it needs the least infrastructure, then message, then v
 ### 4. Finish volume and journal
 
 1. Implement a real volume client factory, and `GetModel` and `WriteModel` on `System.Text.Json`: done, see the [review](specs/reviews/2026-12-26%20Blob%20volume%20client.md).
-2. Store inputs and outputs in the journal, with a size limit and a verbosity setting. Consider where sensitive data must be left out.
-3. Create the journal table on startup.
+2. Store inputs and outputs in the journal, with a size limit: done, see the [review](specs/reviews/2026-12-27%20Inputs%20and%20outputs%20in%20the%20journal.md). Everything is stored, and the development team is responsible for the data.
+3. Create the journal table on startup: done, in the same change.
 
 ### 5. Release 1.0
 
