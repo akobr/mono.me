@@ -601,6 +601,10 @@ A rollback changes the code only. Before you go back past a change, check what i
   - **It undoes the deletion for good.** Every write of a deleted target's access point (a member, the project settings, a policy, the build's own daily check of the project's keys) drops the stamp, the tombstones of its deleted views, and the `CreatedAt` and `Instance` that a project created again under a purged name needs. After the next upgrade the purge finds no stamp and closes the job as `Restored`, also one that was `Purging`.
   - **Before the rollback**, list the open jobs ([Operating the purge](#operating-the-purge)) and let a `Purging` or `Failed` one finish: both have removed part of their target already. A `Failed` one goes on only once the cause in its `LastError` is fixed. With open deletions, prefer a fix forward. Tell the Owners to delete nothing meanwhile: the older build has no route for it.
   - **After the next upgrade**, compare the jobs that became `Restored` with the `AccessPointDeleted` and `ViewDeleted` records of the [access audit](../Storyteller/access-audit.md), and have the targets that nobody restored deleted again.
+- **The types, the plans and the features turned off** ([424-458](https://linear.app/424fun/issue/424-458)): a build from before it doesn't know them.
+  - **It drops the type of an organization.** It reads the organization and its Owner's account without the new fields and writes them back so: the organization loses `Type`, `TypeChangedAt`, `CreatedAt`, `PersonalAccountId` and `Plan` when a member of it changes or a project is added, the account loses `PersonalOrganization` when one of its memberships changes. An older `2sInitDb` does the same, so seed nothing meanwhile. A personal organization is then commercial, and its Owner could create a second personal one.
+  - **After the next upgrade**, put the types back with `2sInitDb organization type <organization> Personal --account '<user_01…>'` ([the type of an organization](#the-type-of-an-organization)). The [access audit](../Storyteller/access-audit.md) says which were personal: the record of the creation names the type, and `OrganizationTypeChanged` each change. The last known plan comes back by itself. A plan that was assigned to an earlier organization of the same name counts again, because the creation time is gone: look at `usg.<organization>.storyteller` if you ever deleted one.
+  - **It turns features on again.** It ignores the section `Availability`, `KeyValues__DisabledProtections__<n>` and `Plans__*`, so while it runs every secret level is on and no plan decides. It still obeys `MachineAuth__DisabledCredentialKinds__<n>`.
 - **The stored data**: a build older than a change of the stored data (such as the shared `organizations` container of 424-230) can't read it.
 
 **A build from before 424-395**, or **when GitHub can't**: `git switch --detach <commit>`, the manual block of phase 11.1, then `git switch main` and the check from there (a commit before 424-395 has no `Test-ApiDeployment.ps1`), with `-ExpectedCommit (git rev-parse <commit>)` (it takes the full commit only), or with `-SkipBuildCheck` instead for a build from before 424-395, which can't report its commit: the check then reads the configuration endpoint and the smoke configuration only. The workflow can't roll back to such a build later either (it reports no commit).
@@ -857,14 +861,14 @@ To turn the exhibition off, remove the three parameters and run `main.bicep` aga
 
 ## The API's own configuration
 
-Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Reads Its Own Configuration in Production](../Storyteller/specs/2026-12-21%20The%20API%20Reads%20Its%20Own%20Configuration%20in%20Production.md)). The API reads `exe.42.storyteller.system` of `42dotnet.main` from itself, through the .NET provider, as a **Federated machine on its managed identity** `prod-2s-api-mi`: no API key, no secret in the vault ([own configuration](../Storyteller/own-configuration.md#in-a-deployment)). Today it takes two sections: `Clients`, the telemetry settings that `sform` and the admin UI ask for, and `Exhibition`, of which the app settings pin the organization and the owner, so the platform can choose only the project.
+Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Reads Its Own Configuration in Production](../Storyteller/specs/2026-12-21%20The%20API%20Reads%20Its%20Own%20Configuration%20in%20Production.md)). The API reads `exe.42.storyteller.system` of `42dotnet.main` from itself, through the .NET provider, as a **Federated machine on its managed identity** `prod-2s-api-mi`: no API key, no secret in the vault ([own configuration](../Storyteller/own-configuration.md#in-a-deployment)). Today it takes three sections: `Clients`, the telemetry settings that `sform` and the admin UI ask for, `Exhibition`, of which the app settings pin the organization and the owner, so the platform can choose only the project, and `Availability`, which [turns a secret level or a machine kind off](#turning-a-machine-kind-or-a-secret-level-off) (a build from 424-458 on).
 
 **Keep the order.** The build first, with the own configuration off; then the identity, the issuer and the machine; then the settings; the admin UI last.
 
 0. **Prerequisites.**
    - A build of 424-449 or later runs: `curl.exe -s https://api.2s.42for.net/api/v1/health/build`. An older build refuses the settings of step 3 and stops.
    - The configuration and its annotation schema of `exe.42.storyteller.system` are stored in `42dotnet.main`, view `default` (`sform story config exe.42.storyteller.system -p 42dotnet.main -v default`): `Clients.Sform` and `Clients.AdminUi` with `SentryDsn`, `PostHogProjectToken` and `PostHogHost`, and `Exhibition` with the project.
-   - The members of `42dotnet.main` are the operators only, and the project has no writing machine: every writer of the configuration's chain chooses the clients' telemetry and the exhibition's project ([trust](../Storyteller/own-configuration.md#trust)).
+   - The members of `42dotnet.main` are the operators only, and the project has no writing machine: every writer of the configuration's chain chooses the clients' telemetry, the exhibition's project and which secret levels are off ([trust](../Storyteller/own-configuration.md#trust)).
    - Nobody deletes `42dotnet` or `42dotnet.main` from now on, nor `42dotnet.deploy-check`, from which every deployment reads its smoke secret: nothing refuses it. Without the first two, new instances start without their configuration; without the smoke secret, every deployment fails its check and is rolled back. Restore a deleted project at once (`sform account points restore 42dotnet.main`): that works until its purge starts, at the earliest `Deletion__RetentionDays` (14 days unless `deletionRetentionDays` sets another value) after the delete, or within minutes after "Delete now" (`sform account points deleted` shows it).
    - An `sform` built from this repository (`dotnet run --project src/Platform/Cli/src -- …`, or a local pack): the published 1.0.3 refuses `--max-lifetime 86700` ("60 to 86400").
 1. **The identity's assignment.** "2S Platform Machine Federation" (`8e6538ee-d6cf-49f6-9663-efbcebd0b12f`, `ownConfigurationAppId` of `prod.bicepparam`) requires an assignment since the exhibition playground's identities got theirs, so `prod-2s-api-mi` gets no token for it until it has one. As an Application Administrator, from the repository root:
@@ -905,7 +909,7 @@ Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Re
 
    Changing the app settings restarts the Function App.
 4. **Check**, within a few minutes of the restart:
-   - Application Insights (`prod-2s-api-appi`, **Logs → traces**): "The API reads its own configuration @42dotnet.main.default.exe.42.storyteller.system, the sections Exhibition, Clients, as Federated." and then "Applied version … of the configuration @42dotnet.main.default.exe.42.storyteller.system". No warning of the provider.
+   - Application Insights (`prod-2s-api-appi`, **Logs → traces**): "The API reads its own configuration @42dotnet.main.default.exe.42.storyteller.system, the sections Exhibition, Clients, Availability, as Federated." and then "Applied version … of the configuration @42dotnet.main.default.exe.42.storyteller.system". No warning of the provider.
    - The clients' settings, as `sform` and the admin UI ask for them:
 
      ```powershell
@@ -921,6 +925,189 @@ Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Re
 6. **Optional, after some days: the project from the platform.** Set `exhibitionProject = ''` and run `main.bicep` (what-if: `- Exhibition__Project` only). The organization and the owner stay as the pins; the exhibition is not offered (`404`) from the restart until the first read names the project, about a minute. **Check** `v1/access/exhibition` again. From then on a change of `Exhibition.Project` in the document applies within a poll.
 
 **Turning it off.** Set `ownConfigurationEnabled = false` and all three exhibition values, and run `main.bicep`. The machine, the issuer and the assignment can stay. Do this before any rollback of the API to a build from before 424-449 ([Rolling back the API](#rolling-back-the-api)), and set the admin UI's telemetry variables of step 5 back first if the API's answer is to stay `{}` for a while.
+
+## Turning a machine kind or a secret level off
+
+Tracked in [424-458](https://linear.app/424fun/issue/424-458) (why two switches: [decisions](decisions.md#what-the-deployment-and-a-plan-offer)). Both turn a feature off for every organization. Nothing is deleted: the machines, the values and the keys stay, and all of it works again once the feature is on.
+
+| | In the platform | In the app settings |
+| --- | --- | --- |
+| Where | the section `Availability` of the API's [own configuration](#the-apis-own-configuration), `exe.42.storyteller.system` in `42dotnet.main` | `disabledCredentialKinds` and `disabledSecretLevels` in `parameters/prod.bicepparam` |
+| Takes effect | with the next poll of each instance, every 150 seconds, without a restart | with a run of `main.bicep`, which restarts the Function App |
+| Turns off | `Hsm`, `Byok`, `Hyok`, and the machine kinds except `Federated`, the default kind (`ApiKey`) and the kind of the API's own machine | the same levels, and the machine kinds; never `ApiKey` or `Federated` here, which the projects and the API's own machine use |
+| Turns on | only what it turned off itself | everything it turned off |
+| When it can't be read | an instance that has read it keeps it; a new one waits at most 10 seconds, then the app settings alone decide | always applies |
+| Use it | to stop a level now, or for a few hours | for what must stay off |
+
+**Today the platform can switch only the secret levels.** The certificate kinds and `ClientCredentials` are off in the app settings, which the platform can't lift, and it can't touch `ApiKey` and `Federated`. The certificate kinds join it once [424-461](https://linear.app/424fun/issue/424-461/enable-mtls-and-machine-certificates-in-production) turns them on.
+
+**What people see while it is off:**
+
+- **A secret level:** creating, changing and revealing its values, an import or an export with them, and every resolved configuration that uses one answer `409 FeatureNotOffered`. An application that reads such a configuration gets that error instead of a document with a part missing, so ask who uses the level first. Listing the pairs, their metadata, deleting them and every other level work.
+- **A machine kind:** its machines can't sign in (`401`). A new machine, a reset, a shared certificate and enabling the kind answer `409 FeatureNotOffered`. Listing and deleting its machines work, and a project that has the kind enabled keeps it.
+
+### In the running deployment
+
+You need a build of 424-458 or later (`v1/health/build`), the own configuration on, and the Contributor role or a higher one on `42dotnet.main`. The paths of `-x` need an `sform` built from this repository: the published 1.0.3 would store the whole path as one name.
+
+1. **Turn it off**, here HYOK:
+
+   ```powershell
+   sform story config exe.42.storyteller.system -p 42dotnet.main -v default      # what it holds now
+   sform story config set exe.42.storyteller.system -x "Availability.SecretLevels.Hyok=false" -p 42dotnet.main -v default
+   ```
+
+   A machine kind goes the same way: `-x "Availability.MachineKinds.ClientCredentials=false"`. The command merges, so `Clients` and `Exhibition` stay as they are.
+
+   **When it ends with `2` and names a violation of the schema**, the annotation schema of the key doesn't know the section yet. Add it there, then repeat the command: `sform story schema annotation edit exe.42.storyteller.system -p 42dotnet.main -v default`. Don't use `--force`.
+2. **Check**, after three minutes. Any member of an organization can ask what it can use. Sign in to `https://app.2s.42for.net` and copy the access token from a request to `api.2s.42for.net` (the browser's developer tools, **Network**, the `Authorization` header without `Bearer `). It lives 5 minutes. Never paste it into a website.
+
+   ```powershell
+   $headers = @{ Authorization = "Bearer $(Read-Host -Prompt 'access token' -MaskInput)" }
+   $features = Invoke-RestMethod 'https://api.2s.42for.net/api/v1/access/points/42dotnet/features' -Headers $headers
+   $features.MachineCredentialKinds + $features.SecretProtections | Select-Object Name, State
+   Remove-Variable headers
+   ```
+
+   **Expect** `NotOffered` for what you turned off, and for the three kinds of the app settings. `sform account points get -p 42dotnet` prints the same under **Not available** (as an Administrator). Each instance reads for itself, so ask a few times: an instance that has not polled yet still says `Available`.
+
+   In Application Insights (`prod-2s-api-appi`, **Logs → traces**) each instance logs the change once: "The deployment has these features turned off now: …". A warning that begins with "The section Availability of the API's own configuration:" names what it ignored: an unknown name, a feature the platform can't turn off, or a value that is neither `true` nor `false`, which counts as `false`.
+3. **Turn it on again:** the same command with `=true`, and the same check. A name that is missing or `true` follows the app settings. `sform story config versions exe.42.storyteller.system -p 42dotnet.main -v default` shows who changed it and when.
+
+### For good
+
+1. In `parameters/prod.bicepparam` set the whole list, for example `param disabledSecretLevels = ['Hyok']`. A list replaces the default of `main.bicep`, so keep the entries that `disabledCredentialKinds` has.
+2. Commit through a pull request, then what-if and create (phase 2). **Expect** only a `Modify` of `prod-2s-api-fa/appsettings`: `+ KeyValues__DisabledProtections__0`, or `+ MachineAuth__DisabledCredentialKinds__<n>`.
+3. Check as above, after the restart.
+
+To turn it on again, take the entry out and run it again (`-` in the what-if). Two entries of `disabledCredentialKinds` have a condition: with a certificate kind on, the API starts only with the certificate authority in Key Vault and mTLS ([the machine certificate authority](../Storyteller/authentication.md#the-machine-certificate-authority)).
+
+## Turning the plans on
+
+Tracked in [424-458](https://linear.app/424fun/issue/424-458) ([plans](../Storyteller/plans.md)). The plan of an organization decides which features it can use: federated machines, certificates, HSM, BYOK and HYOK. API keys, public values and standard secrets are in every plan. The plans are off in production, so every organization has every feature that the deployment offers.
+
+**Keep the order: the build, the definitions, the plans of the organizations, the switch last.** An organization without a plan has the free plan of its type from the day on. Without the definitions, the API takes the plans as unreadable: new things follow the free plan, and an error is in the log.
+
+Who writes `42dotnet.main` decides every plan, so keep its members to the operators.
+
+0. **Prerequisites.**
+   - A build of 424-458 or later runs: `curl.exe -s https://api.2s.42for.net/api/v1/health/build`. An older build ignores the settings.
+   - **The day.** Choose the day from which the plans decide and tell the Owners before it. Their machines of a kind that the plan doesn't include work for 60 days after that day, their secrets without an end.
+   - **Who loses something.** In the portal, **prod-2s-42fornet-cdb → Data Explorer**, container `core`:
+
+     ```sql
+     SELECT c.Key, c.Type, c.MachineAuthentication.EnabledCredentialKinds, c.KeyValues.AllowedProtections
+     FROM c WHERE c.PartitionKey = 'access' AND STARTSWITH(c.id, 'apt.')
+     ```
+
+     It lists every organization and project, with the machine kinds and the secret levels that a project chose (a project without them has the defaults, which every plan includes). An organization without a `Type` is from before the types and counts as commercial. If it belongs to a private person, make it personal first ([the type of an organization](#the-type-of-an-organization)): the free personal plan has federated machines, the free commercial one doesn't.
+1. **The definitions.** The data set `plans` holds the five plans and writes them as the configuration of `rst.storyteller` in `42dotnet.main`, view `default`. From the repository root, on an up-to-date `main`, with the owner of `42dotnet` (your `user_01…`, phase 5):
+
+   ```powershell
+   & {
+     $ErrorActionPreference = 'Stop'
+     $PSNativeCommandUseErrorActionPreference = $true
+     try {
+       $env:CosmosDb__Connection = az keyvault secret show --vault-name prod-2s-42fornet-kv --name cosmos-connection --query value -o tsv
+       $env:CosmosDb__ShouldAcceptAnyCertificate = 'false'    # app.config.json accepts any certificate (the local emulator's)
+       dotnet run --project src/Platform/Storyteller/DbCreator/src -c Release -- seed plans --owner '<user_01…>'
+     }
+     finally {
+       Remove-Item Env:CosmosDb__Connection, Env:CosmosDb__ShouldAcceptAnyCertificate -ErrorAction SilentlyContinue
+     }
+   }
+   ```
+
+   First run it with `--dry-run` added. **Expect** `The project '42dotnet.main' exists: its access is used as it is.` and one configuration to create.
+
+   **When it says that `rst.storyteller` is skipped** because the document exists, somebody wrote a configuration there before, and a seed never overwrites one. Merge the definitions into it:
+
+   ```powershell
+   sform story config set rst.storyteller -i src/Platform/Storyteller/DbCreator/src/data-sets/plans/configurations/rst.storyteller.conf.json -p 42dotnet.main -v default
+   ```
+2. **Check the definitions:** `sform story config rst.storyteller -p 42dotnet.main -v default` shows `Plans` with `PersonalFree`, `PersonalPlus`, `CommercialFree`, `CommercialStarter` and `CommercialBusiness`, and `IsFree` in one plan of each type. From here on they belong to the platform: change them with `sform`, not with the seed.
+3. **The plans of the organizations.** Before the switch, every organization that needs more than its free plan gets one. These are yours:
+
+   | Organization | Uses | Plan |
+   | --- | --- | --- |
+   | `ui-tests` (the admin UI tests and the journeys) | federated machines, HYOK, BYOK, HSM | `CommercialBusiness` with the add-on `Hsm` |
+   | `cli-tests` (the `sform` tests) | the same | the same |
+   | `loadtest` (the load test) | API keys and standard secrets | `CommercialFree`: every plan has them |
+   | `fourth-wall` (the exhibition and its playground) | the playground's federated machines, public and standard pairs | `CommercialStarter` |
+
+   Add the organizations of `Target:RoleProjects` when a suite acts in another one, and your customers. The plan must be of the organization's type: one of the other type doesn't count. `42dotnet` needs none, because it always has every feature, so the API's own machine and the deployment's smoke check go on.
+
+   ```powershell
+   $subscriptions = [ordered]@{
+     'ui-tests'    = @{ Plan = 'CommercialBusiness'; AddOns = @{ Hsm = @{} } }      # an add-on without an end is empty
+     'cli-tests'   = @{ Plan = 'CommercialBusiness'; AddOns = @{ Hsm = @{} } }
+     'loadtest'    = @{ Plan = 'CommercialFree' }
+     'fourth-wall' = @{ Plan = 'CommercialStarter' }
+   }
+
+   foreach ($organization in $subscriptions.Keys) {
+     $file = New-TemporaryFile
+     @{ Subscription = $subscriptions[$organization] } | ConvertTo-Json -Depth 5 | Set-Content $file
+     sform story set "usg.$organization.storyteller" -p 42dotnet.main -v default
+     sform story config set "usg.$organization.storyteller" -i $file -p 42dotnet.main -v default
+     Remove-Item $file
+   }
+   ```
+
+   `ExpiresAt` (UTC, next to `Plan` or in an add-on) ends a plan or an add-on, for example a trial. Create the organization before you give it a plan: a document that is older than the organization belongs to an earlier one of that name and doesn't count.
+
+   **Check** each one: `sform story config usg.ui-tests.storyteller -p 42dotnet.main -v default`. Compare the name of the plan with the names of step 2. Nothing reads these documents before the day, so a wrong name shows only then.
+4. **The parameters.** In `parameters/prod.bicepparam` set `plansEnabled = true` and add `param plansIntroducedAt = '2027-02-01T00:00:00Z'` with your day, in exactly this form. Commit through a pull request, then what-if, in `src/Platform/Deployment` with the `PLATFORM_OWNER_*` variables set (phase 2):
+
+   ```powershell
+   az deployment sub what-if --name prod-2s-main --location swedencentral `
+     --template-file main.bicep --parameters parameters/prod.bicepparam `
+     --exclude-change-types NoChange Ignore
+   ```
+
+   **Expect** only a `Modify` of `prod-2s-api-fa/appsettings`: `+ Plans__Enabled` (`true`), `+ Plans__IntroducedAt` (the day as you wrote it) and `+ Plans__GraceDays` (`60`), nothing removed. **Stop** when the date looks different: the API doesn't start with a date without a time zone. Then `create`, without the what-if's `--exclude-change-types`. It restarts the Function App.
+5. **Check after the restart**, before the day: `v1/health/build` answers, and the smoke check passes (phase 11.1). Every organization still has every feature.
+6. **Check on the day.**
+   - The features of an organization you have a role on, as in [the check above](#in-the-running-deployment) with its name in the address: `$features.Plan` says `Current` with the name of its plan, and a feature that isn't in it says `NotInPlan`, with `WorksUntil` for a machine kind. `42dotnet` says `None`, because no plan decides there. As an Administrator of it, `sform account points get -p <organization>` prints the same.
+   - Application Insights, **Logs → traces**: `traces | where message startswith "Plans:"` finds nothing. An error there names the document that can't be read or a plan without a definition. A warning names a part that was ignored.
+   - The admin UI tests and the `sform` tests pass against production (`Platform.UI.Admin.AutomationTests.yml`, `Platform.Cli.AutomationTests.yml`).
+
+Write one date in the calendar: the 60th day after it. From then on the machines of a kind that isn't in the plan get `403 FeatureNotInPlan`. Give an organization that still needs them its plan before that day.
+
+**When something is wrong:**
+
+- **An organization lost a feature that it should have** (`409 FeatureNotInPlan`, or `403` for a machine): give it the plan or the add-on as in step 3. Something new works at the next try, everything else within a minute.
+- **An error "Plans: …" in the log:** fix the document it names, or take the version before (`sform story config versions` and `sform story config restore` with the key, `-p 42dotnet.main -v default`). Until then the last known plan of an organization decides, and existing machines and secrets go on.
+- **A plan is right in the document and still doesn't count:** it is of the other type, it has expired, or it was saved before the organization was created. Save it again for the last one.
+- **Everything is wrong:** set `plansEnabled = false` and run `main.bicep`. Every organization has every feature again after the restart. The documents stay, and `plansIntroducedAt` can stay in the file: it is ignored. In an emergency set the app setting `Plans__Enabled` to `false` by hand first, and commit the same before the next run.
+
+Never move `plansIntroducedAt` while the plans are on and the day has passed: a later one gives everybody every feature until then and starts the 60 days again, an earlier one shortens them. After a pause, set a new day, so that the machines get their 60 days.
+
+## The type of an organization
+
+An organization is personal or commercial. A person has at most one personal organization, and its Owner can turn it into a commercial one in the admin UI, but not back. The way back is the operator's:
+
+```powershell
+& {
+  $ErrorActionPreference = 'Stop'
+  $PSNativeCommandUseErrorActionPreference = $true
+  try {
+    $env:CosmosDb__Connection = az keyvault secret show --vault-name prod-2s-42fornet-kv --name cosmos-connection --query value -o tsv
+    $env:CosmosDb__ShouldAcceptAnyCertificate = 'false'    # app.config.json accepts any certificate (the local emulator's)
+    dotnet run --project src/Platform/Storyteller/DbCreator/src -c Release -- organization type <organization> Personal --account '<user_01…>'
+  }
+  finally {
+    Remove-Item Env:CosmosDb__Connection, Env:CosmosDb__ShouldAcceptAnyCertificate -ErrorAction SilentlyContinue
+  }
+}
+```
+
+- `--account` is the Owner whose personal organization it is. Leave it out when the organization has one Owner, or with `Commercial`.
+- **Expect** `The organization '<organization>' is Personal now, it was Commercial (of the account user_01…).` It writes the organization and its account, creates and seeds nothing, and the access audit gets the record `OrganizationTypeChanged`, "By the operator of the platform."
+- It ends with `2` and changes nothing when the organization or the type is unknown, the account isn't its Owner, or the account has another personal organization. It doesn't check whether the person signed up as a business: ask first.
+- With the plans on, a plan of the earlier type doesn't count any more: give the organization one of its new type ([step 3](#turning-the-plans-on)).
+
+Use it when an Owner switched by mistake, for an organization of a private person from before the types (they count as commercial), and after a [rollback](#rolling-back-the-api) that lost the type.
 
 ## Publishing a new version of an agreement
 
@@ -1013,4 +1200,6 @@ Only read there: every change of a job, an access point or a tombstone goes thro
 - The restore window of deleted targets or the purge's budget: `deletionRetentionDays` (0 to 365) and `deletionMaxRequestUnitsPerSecond` (50 to 10000) in `parameters/prod.bicepparam`, through a pull request, what-if (only `Deletion__*` in `prod-2s-api-fa/appsettings`), then create. A new window applies to later deletions only ([Operating the purge](#operating-the-purge)).
 - Rotating the Cosmos DB key: cookbook, step 7.
 - A new version of an agreement: [Publishing a new version of an agreement](#publishing-a-new-version-of-an-agreement).
+- A machine kind or a secret level off or on: [Turning a machine kind or a secret level off](#turning-a-machine-kind-or-a-secret-level-off).
+- The plans: [Turning the plans on](#turning-the-plans-on). The plan of one more organization: its step 3.
 - A workflow for the infrastructure replaces phases 2–8 later (spec, section 10); the API (phase 11.1) deploys from its workflow already.

@@ -184,6 +184,25 @@ param disabledCredentialKinds string[] = [
   'CertificateAndApiKey'
 ]
 
+@description('The secret levels this deployment doesn\'t offer, whatever the projects allow (KeyValues:DisabledProtections). The stored values and their keys are kept, but none can be read or written until the level is on again. In the running deployment, the section Availability of the API\'s own configuration turns a level off without a restart (runbook, "Turning a machine kind or a secret level off").')
+@allowed([
+  'Hsm'
+  'Byok'
+  'Hyok'
+])
+param disabledSecretLevels string[] = []
+
+@description('The plans of the organizations (Plans:Enabled): their plan then decides which features they can use. false (the default) leaves the three settings out, and every organization has every feature that the deployment offers. Only with the definitions and the first plans in place (runbook, "Turning the plans on").')
+param plansEnabled bool = false
+
+@description('From when on the plans decide (Plans:IntroducedAt), in UTC, such as 2027-02-01T00:00:00Z. The existing machines of a kind that a plan doesn\'t include work for plansGraceDays after it. Required with plansEnabled, ignored without it.')
+param plansIntroducedAt string = ''
+
+@description('How many days the existing machines of a kind go on working after the plan of their organization stopped including it (Plans:GraceDays). Only with plansEnabled.')
+@minValue(0)
+@maxValue(3650)
+param plansGraceDays int = 60
+
 @description('AZURE_FUNCTIONS_ENVIRONMENT and DOTNET_ENVIRONMENT of the API.')
 param runtimeEnvironment string = 'Production'
 
@@ -323,6 +342,12 @@ var legalCustomerLicenseVersionChecked = legalParameterCount > 0 && legalParamet
       ? fail('legalCustomerLicenseEffectiveFrom, legalDataProcessingEffectiveFrom and legalPrivacyPolicyUrl need legalCustomerLicenseVersion, legalCustomerLicenseUrl, legalDataProcessingVersion and legalDataProcessingUrl: the API would not start with one of them alone.')
       : legalCustomerLicenseVersion
 
+// The plans: the API reads the date with its time zone and stops at its start with anything else, so only the one form of
+// the example passes. A date that doesn't exist, such as February 30, still reaches the API.
+var plansIntroducedAtChecked = plansEnabled && !isUtcTimeText(plansIntroducedAt)
+  ? fail('plansIntroducedAt is required with plansEnabled, as a date and time in UTC such as 2027-02-01T00:00:00Z: the API would not start.')
+  : plansIntroducedAt
+
 func hasBlankEntry(values string[]) bool => !empty(filter(values, value => empty(trim(value))))
 
 // A GUID as text: five groups of 8, 4, 4, 4 and 12 hexadecimal digits, in either case, without braces or white space.
@@ -331,6 +356,10 @@ func isGuidText(value string) bool =>
     split(toLower(value), ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', '-']),
     rest => !empty(rest)
   ))
+
+// yyyy-MM-ddTHH:mm:ssZ, with a 0 to 9 at every digit.
+func isUtcTimeText(value string) bool =>
+  join(map(range(0, length(value)), i => contains('0123456789', substring(value, i, 1)) ? '0' : substring(value, i, 1)), '') == '0000-00-00T00:00:00Z'
 
 func relativeName(hostName string, zone string) string =>
   endsWith(hostName, '.${zone}') ? substring(hostName, 0, length(hostName) - length(zone) - 1) : hostName
@@ -594,6 +623,10 @@ module functions 'modules/functions.bicep' = {
     deletionRetentionDays: deletionRetentionDays
     deletionMaxRequestUnitsPerSecond: deletionMaxRequestUnitsPerSecond
     disabledCredentialKinds: disabledCredentialKinds
+    disabledSecretLevels: disabledSecretLevels
+    plansEnabled: plansEnabled
+    plansIntroducedAt: plansIntroducedAtChecked
+    plansGraceDays: plansGraceDays
     runtimeEnvironment: runtimeEnvironment
     maximumInstanceCount: functionMaximumInstanceCount
     instanceMemoryMB: functionInstanceMemoryMB

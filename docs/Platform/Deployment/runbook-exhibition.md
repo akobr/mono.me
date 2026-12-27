@@ -311,6 +311,8 @@ sform account machine machine-auth -p $project                                  
 sform account machine machine-auth -k api-key -k federated -d api-key -p $project
 ```
 
+**When it ends with `2` and `FeatureNotInPlan`**, the plans are on ([424-458](https://linear.app/424fun/issue/424-458)) and `fourth-wall` has none with federated machines. Give it `CommercialStarter` first ([Turning the plans on](runbook-azure-production.md#turning-the-plans-on), step 3), then repeat the command.
+
 **The trusted issuer.** The tenant's v1 issuer, with its trailing slash, and the lifetime of a managed identity's token, 86,700 seconds:
 
 ```powershell

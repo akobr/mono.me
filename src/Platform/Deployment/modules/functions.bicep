@@ -129,6 +129,25 @@ param deletionMaxRequestUnitsPerSecond int?
 @description('The machine credential kinds turned off until mTLS exists.')
 param disabledCredentialKinds string[]
 
+@description('The secret levels this deployment doesn\'t offer; empty leaves KeyValues__DisabledProtections out.')
+@allowed([
+  'Hsm'
+  'Byok'
+  'Hyok'
+])
+param disabledSecretLevels string[]
+
+@description('The plans of the organizations decide their features; false leaves the three Plans__ settings out.')
+param plansEnabled bool
+
+@description('From when on the plans decide, in UTC; checked by main.bicep.')
+param plansIntroducedAt string
+
+@description('How many days the existing machines of a kind go on working after the plan of their organization stopped including it.')
+@minValue(0)
+@maxValue(3650)
+param plansGraceDays int
+
 @description('AZURE_FUNCTIONS_ENVIRONMENT and DOTNET_ENVIRONMENT.')
 param runtimeEnvironment string
 
@@ -224,6 +243,22 @@ var disabledKindSettings = toObject(
   i => 'MachineAuth__DisabledCredentialKinds__${i}',
   i => disabledCredentialKinds[i]
 )
+
+var disabledSecretLevelSettings = toObject(
+  range(0, length(disabledSecretLevels)),
+  i => 'KeyValues__DisabledProtections__${i}',
+  i => disabledSecretLevels[i]
+)
+
+// The plans of the organizations (Plans): nothing while they are off, the API's default. The definitions and the plan of
+// each organization are configurations of 42dotnet.main, view default, which Plans:Project and Plans:View name by default.
+var planSettings = plansEnabled
+  ? {
+      Plans__Enabled: 'true'
+      Plans__IntroducedAt: plansIntroducedAt
+      Plans__GraceDays: string(plansGraceDays)
+    }
+  : {}
 
 // The list wins over Auth__AuthKit__Audience in the API; the single value stays, so that a rollback to a build that reads
 // only it still checks an audience.
@@ -475,7 +510,7 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
 resource appSettings 'Microsoft.Web/sites/config@2025-03-01' = {
   parent: site
   name: 'appsettings'
-  properties: union(baseSettings, disabledKindSettings, authKitAudienceSettings, authKitClientIdSetting, authKitDomainSetting, authKitApiKeySetting, tokenExchangeSettings, tokenExchangeIssuerSettings, allowedClientSettings, trustedClientSettings, untrustedClientRestrictionSettings, deniedClientSettings, byokSetting, sentryDsnSetting, exhibitionSettings, ownConfigurationSettings, legalSettings, legalCustomerLicenseEffectiveFromSetting, legalDataProcessingEffectiveFromSetting, legalPrivacyPolicyUrlSetting, stepUpEnabledSetting, stepUpMaxAgeSetting, deletionRetentionSetting, deletionBudgetSetting)
+  properties: union(baseSettings, disabledKindSettings, disabledSecretLevelSettings, planSettings, authKitAudienceSettings, authKitClientIdSetting, authKitDomainSetting, authKitApiKeySetting, tokenExchangeSettings, tokenExchangeIssuerSettings, allowedClientSettings, trustedClientSettings, untrustedClientRestrictionSettings, deniedClientSettings, byokSetting, sentryDsnSetting, exhibitionSettings, ownConfigurationSettings, legalSettings, legalCustomerLicenseEffectiveFromSetting, legalDataProcessingEffectiveFromSetting, legalPrivacyPolicyUrlSetting, stepUpEnabledSetting, stepUpMaxAgeSetting, deletionRetentionSetting, deletionBudgetSetting)
 }
 
 resource scmCredentials 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2025-03-01' = {
