@@ -199,4 +199,4 @@ The window of the [step-up](../Storyteller/authentication.md#recent-sign-in-step
 
 So can the [deletion](../Storyteller/access.md#deletion) of organizations, projects and views: `deletionRetentionDays` (`Deletion:RetentionDays`, the restore window, 14 days by default, 0 to 365; a new value applies to later deletions only) and `deletionMaxRequestUnitsPerSecond` (`Deletion:MaxRequestUnitsPerSecond`, the purge's budget, 200 RU/s by default, 50 to 10000) of `parameters/prod.bicepparam` ([runbook](runbook-azure-production.md#operating-the-purge)).
 
-The [plans](runbook-azure-production.md#turning-the-plans-on) can go on and off any time (`plansEnabled`). Only `plansIntroducedAt` must not move once it has passed: the 60 days of the existing machines are counted from it.
+The [plans](runbook-azure-production.md#turning-the-plans-on) can go on and off any time (`plansEnabled`). The 60 days of the existing machines are counted from `plansIntroducedAt`, so it must not move while the plans are on and the day has passed. After a pause, set a new day.

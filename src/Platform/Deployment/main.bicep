@@ -343,10 +343,13 @@ var legalCustomerLicenseVersionChecked = legalParameterCount > 0 && legalParamet
       : legalCustomerLicenseVersion
 
 // The plans: the API reads the date with its time zone and stops at its start with anything else, so only the one form of
-// the example passes. A date that doesn't exist, such as February 30, still reaches the API.
-var plansIntroducedAtChecked = plansEnabled && !isUtcTimeText(plansIntroducedAt)
-  ? fail('plansIntroducedAt is required with plansEnabled, as a date and time in UTC such as 2027-02-01T00:00:00Z: the API would not start.')
-  : plansIntroducedAt
+// the example passes. dateTimeToEpoch fails on a date that doesn't exist, such as February 30, and the way back gives the
+// same text for every other one.
+var plansIntroducedAtChecked = !plansEnabled
+  ? plansIntroducedAt
+  : isUtcTimeText(plansIntroducedAt)
+      ? dateTimeFromEpoch(dateTimeToEpoch(plansIntroducedAt))
+      : fail('plansIntroducedAt is required with plansEnabled, as a date and time in UTC such as 2027-02-01T00:00:00Z: the API would not start.')
 
 func hasBlankEntry(values string[]) bool => !empty(filter(values, value => empty(trim(value))))
 

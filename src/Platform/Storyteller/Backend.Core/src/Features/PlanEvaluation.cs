@@ -62,6 +62,7 @@ public sealed class PlanEvaluation
             EndedAt = plan.Features
                 .Where(feature => !feature.IsIncluded && feature.WorksUntil is not null)
                 .ToDictionary(feature => feature.Name, feature => feature.WorksUntil!.Value - _grace, StringComparer.Ordinal),
+            IsAssigned = plan.IsAssigned,
             SeenAt = now,
         };
     }
@@ -93,7 +94,7 @@ public sealed class PlanEvaluation
 
             // What a plan without a definition included isn't known, so it may have been this feature.
             var wasInPlan = definition is null ? subscription.Plan is not null : assigned?.Included.Contains(name, StringComparer.Ordinal) == true;
-            var endedAt = GetEnd(facts, name, changedAt, subscription.ModifiedAt, now, wasInPlan ? subscription.ExpiresAt : null, hasAddOn ? addOnExpiresAt : null);
+            var endedAt = GetEnd(facts, name, changedAt, catalog.ModifiedAt, subscription.ModifiedAt, now, wasInPlan ? subscription.ExpiresAt : null, hasAddOn ? addOnExpiresAt : null);
             return new PlanFeature(name, IsIncluded: false, plan.AddOns.Contains(name, StringComparer.Ordinal), WorksUntil: endedAt + _grace);
         });
 
@@ -102,6 +103,7 @@ public sealed class PlanEvaluation
             Name = plan.Name,
             Title = plan.Title,
             ExpiresAt = planExpiresAt,
+            IsAssigned = subscription.ModifiedAt is not null,
         };
     }
 
@@ -113,7 +115,7 @@ public sealed class PlanEvaluation
 
             return record.Features?.Contains(name, StringComparer.Ordinal) == true && !HasPassed(expiresAt, now)
                 ? new PlanFeature(name, IsIncluded: true, ExpiresAt: expiresAt)
-                : new PlanFeature(name, IsIncluded: false, WorksUntil: GetEnd(facts, name, now, null, now) + _grace);
+                : new PlanFeature(name, IsIncluded: false, WorksUntil: GetEnd(facts, name, now, null, null, now) + _grace);
         });
 
         return new OrganizationPlan(organization, PlanState.LastKnown, now, features)
@@ -148,11 +150,13 @@ public sealed class PlanEvaluation
     // When a feature that the organization doesn't have ended: the latest time that any trace of it gives, so a doubt is
     // never at the cost of a machine that runs. Never before the plans were introduced or the organization was created,
     // which is also the answer without a trace.
-    // assignedAt: the last change of the document that assigns the plan; expired: the ends it states for the feature.
+    // definedAt, assignedAt: the last changes of the definitions and of the document that assigns the plan; expired: the
+    // ends that document states for the feature.
     private DateTimeOffset GetEnd(
         OrganizationPlanFacts facts,
         string feature,
         DateTimeOffset changedAt,
+        DateTimeOffset? definedAt,
         DateTimeOffset? assignedAt,
         DateTimeOffset now,
         params ReadOnlySpan<DateTimeOffset?> expired)
@@ -186,8 +190,8 @@ public sealed class PlanEvaluation
         }
         else
         {
-            // Nothing was recorded yet, so what the organization had before its type or its plan changed isn't known.
-            foreach (var time in new[] { facts.TypeChangedAt, assignedAt })
+            // Nothing was recorded yet, so what the organization had before the last change isn't known.
+            foreach (var time in new[] { facts.TypeChangedAt, definedAt, assignedAt })
             {
                 if (HasPassed(time, now))
                 {
@@ -208,7 +212,7 @@ public sealed class PlanEvaluation
             return now;
         }
 
-        if (subscription.ModifiedAt is null && HadMoreThanFree(record, catalog))
+        if (subscription.ModifiedAt is null && record.IsAssigned)
         {
             return now;
         }
@@ -224,13 +228,6 @@ public sealed class PlanEvaluation
         }
 
         return changedAt ?? now;
-    }
-
-    // Whether something was assigned to the organization when it was recorded.
-    private static bool HadMoreThanFree(OrganizationPlanRecord record, PlanCatalog catalog)
-    {
-        return catalog.Find(record.Plan) is not { IsFree: true } plan
-            || record.Features?.Any(feature => !plan.Included.Contains(feature, StringComparer.Ordinal)) == true;
     }
 
     private static bool HasPassed(DateTimeOffset? end, DateTimeOffset now) => end is { } time && time <= now;

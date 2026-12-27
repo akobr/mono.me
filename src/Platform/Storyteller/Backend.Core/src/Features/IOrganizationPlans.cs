@@ -10,7 +10,8 @@ public interface IOrganizationPlans
     ValueTask<OrganizationPlan> GetAsync(string organization, CancellationToken cancellationToken = default);
 
     // The same for a caller that has just read the type of the organization: what is known of it as another type is out of
-    // date, so the answer names no plan of the other type.
+    // date, so it is read again. Only the last known plan, while the documents can't be read, may still be one of the
+    // other type.
     ValueTask<OrganizationPlan> GetAsync(string organization, string type, CancellationToken cancellationToken = default) => GetAsync(organization, cancellationToken);
 
     // For something new that needs the feature: a plan that doesn't include it is read again first, so one that was just

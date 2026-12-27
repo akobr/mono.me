@@ -40,9 +40,12 @@ public class OrganizationTypeCommand : IAsyncCommand
                 Type!.Trim(),
                 string.IsNullOrWhiteSpace(Account) ? null : Account.Trim());
 
-            Console.WriteLine(change.IsChanged
-                ? $"The organization '{change.Organization}' is {change.Type} now, it was {change.PreviousType}{Of(change.AccountId)}."
-                : $"The organization '{change.Organization}' is {change.Type} already{Of(change.AccountId)}: nothing was changed.");
+            Console.WriteLine(change switch
+            {
+                { IsChanged: true } => $"The organization '{change.Organization}' is {change.Type} now, it was {change.PreviousType}{Of(change.AccountId)}.",
+                { IsAccountRepaired: true } => $"The organization '{change.Organization}' is {change.Type} already{Of(change.AccountId)}. The account didn't name it, and does now.",
+                _ => $"The organization '{change.Organization}' is {change.Type} already{Of(change.AccountId)}: nothing was changed.",
+            });
             return ExitCodes.SUCCESS;
         }
         catch (StorytellerException exception)

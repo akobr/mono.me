@@ -63,7 +63,12 @@ public sealed class CosmosOrganizationOperator : IOrganizationOperator
                         ErrorCodes.InvalidOrganizationType);
                 }
 
-                return new OrganizationTypeChange(organization, previous, type, entity.PersonalAccountId);
+                return new OrganizationTypeChange(organization, previous, type, entity.PersonalAccountId)
+                {
+                    IsAccountRepaired = type == OrganizationTypes.Personal
+                        && entity.PersonalAccountId is { } holderId
+                        && await NameOnAccountAsync(container, holderId, organization),
+                };
             }
 
             var batch = container.CreateTransactionalBatch(new PartitionKey(AccessPointEntity.Partition));
@@ -80,12 +85,7 @@ public sealed class CosmosOrganizationOperator : IOrganizationOperator
                     throw OrganizationTypeRules.PersonalOrganizationNeedsAccount(ownerId);
                 }
 
-                if (account.PersonalOrganization is { } name
-                    && name != organization
-                    && (await ReadAsync<AccessPointEntity>(container, $"{AccessPointEntity.IdPrefix}{name}")).Item?.IsPersonalOf(ownerId) == true)
-                {
-                    throw OrganizationTypeRules.PersonalOrganizationExists(ownerId, name);
-                }
+                await EnsureNoOtherAsync(container, account, organization);
 
                 // Replaced with its ETag also when the name stays, so a personal organization created at the same time
                 // fails this batch or is failed by it.
@@ -121,9 +121,53 @@ public sealed class CosmosOrganizationOperator : IOrganizationOperator
 
             if (attempt >= MaxAttempts)
             {
-                throw new ConflictException($"The organization '{organization}' was changed concurrently, try again.", ErrorCodes.Conflict);
+                throw ChangedConcurrently(organization);
             }
         }
+    }
+
+    // The account of an organization that is personal already must name it, or its Owner could create a second one. An API
+    // from before the types drops the name when it writes the account. Returns whether there was something to write.
+    private async Task<bool> NameOnAccountAsync(Container container, string accountId, string organization)
+    {
+        var (account, eTag) = await ReadAsync<AccountEntity>(container, accountId);
+
+        if (account is null || account.PersonalOrganization == organization)
+        {
+            return false;
+        }
+
+        await EnsureNoOtherAsync(container, account, organization);
+
+        try
+        {
+            await container.ReplaceItemAsync(
+                account with { PersonalOrganization = organization },
+                account.Id,
+                new PartitionKey(AccessPointEntity.Partition),
+                new ItemRequestOptions { IfMatchEtag = eTag });
+            return true;
+        }
+        catch (CosmosException exception) when (exception.StatusCode == HttpStatusCode.PreconditionFailed)
+        {
+            throw ChangedConcurrently(organization);
+        }
+    }
+
+    // The name on an account counts only while that organization is still its personal one.
+    private async Task EnsureNoOtherAsync(Container container, AccountEntity account, string organization)
+    {
+        if (account.PersonalOrganization is { } name
+            && name != organization
+            && (await ReadAsync<AccessPointEntity>(container, $"{AccessPointEntity.IdPrefix}{name}")).Item?.IsPersonalOf(account.Id) == true)
+        {
+            throw OrganizationTypeRules.PersonalOrganizationExists(account.Id, name);
+        }
+    }
+
+    private static ConflictException ChangedConcurrently(string organization)
+    {
+        return new ConflictException($"The organization '{organization}' was changed concurrently, try again.", ErrorCodes.Conflict);
     }
 
     private static string OwnerOf(AccessPointEntity organization, string? accountId)

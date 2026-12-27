@@ -292,6 +292,49 @@ public class OrganizationTypeTests(Startup startup)
         await CreateAsync(id, NewOrganizationName(), OrganizationTypes.Personal);
     }
 
+    // An older API drops the name from the account when it writes it, and leaves the organization as it is.
+    [Fact]
+    public async Task Operator_NamesAPersonalOrganizationOnItsAccountAgain()
+    {
+        var id = NewAccountId();
+        var organization = NewOrganizationName();
+        await CreateAccountAsync(id, AgreementSignUps.Consumer, organization);
+        var account = await ReadAccountAsync(id);
+        await Repositories.GetCore().Container.ReplaceItemAsync(
+            account with { PersonalOrganization = null },
+            id,
+            new PartitionKey(AccessPointEntity.Partition),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var repaired = await Operator.SetTypeAsync(organization, OrganizationTypes.Personal);
+
+        (repaired.IsChanged, repaired.IsAccountRepaired, repaired.AccountId).Should().Be((false, true, id));
+        (await ReadAccountAsync(id)).PersonalOrganization.Should().Be(organization);
+        var second = () => CreateAsync(id, NewOrganizationName(), OrganizationTypes.Personal);
+        (await second.Should().ThrowAsync<ConflictException>()).Which.ErrorCode.Should().Be(ErrorCodes.PersonalOrganizationExists);
+        (await Operator.SetTypeAsync(organization, OrganizationTypes.Personal)).IsAccountRepaired.Should().BeFalse();
+    }
+
+    // The Owner used the gap: the operator decides which one stays personal.
+    [Fact]
+    public async Task Operator_WithASecondPersonalOrganization_IsRefusedByName()
+    {
+        var id = NewAccountId();
+        var first = NewOrganizationName();
+        await CreateAccountAsync(id, AgreementSignUps.Consumer, first);
+        var account = await ReadAccountAsync(id);
+        await Repositories.GetCore().Container.ReplaceItemAsync(
+            account with { PersonalOrganization = null },
+            id,
+            new PartitionKey(AccessPointEntity.Partition),
+            cancellationToken: TestContext.Current.CancellationToken);
+        var second = NewOrganizationName();
+        await CreateAsync(id, second, OrganizationTypes.Personal);
+
+        await OperatorRefusedAsync<ConflictException>(first, OrganizationTypes.Personal, null, ErrorCodes.PersonalOrganizationExists);
+        (await ReadAccountAsync(id)).PersonalOrganization.Should().Be(second);
+    }
+
     [Fact]
     public async Task Operator_Refusals_ChangeNothing()
     {

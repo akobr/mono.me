@@ -602,8 +602,14 @@ A rollback changes the code only. Before you go back past a change, check what i
   - **Before the rollback**, list the open jobs ([Operating the purge](#operating-the-purge)) and let a `Purging` or `Failed` one finish: both have removed part of their target already. A `Failed` one goes on only once the cause in its `LastError` is fixed. With open deletions, prefer a fix forward. Tell the Owners to delete nothing meanwhile: the older build has no route for it.
   - **After the next upgrade**, compare the jobs that became `Restored` with the `AccessPointDeleted` and `ViewDeleted` records of the [access audit](../Storyteller/access-audit.md), and have the targets that nobody restored deleted again.
 - **The types, the plans and the features turned off** ([424-458](https://linear.app/424fun/issue/424-458)): a build from before it doesn't know them.
-  - **It drops the type of an organization.** It reads the organization and its Owner's account without the new fields and writes them back so: the organization loses `Type`, `TypeChangedAt`, `CreatedAt`, `PersonalAccountId` and `Plan` when a member of it changes or a project is added, the account loses `PersonalOrganization` when one of its memberships changes. An older `2sInitDb` does the same, so seed nothing meanwhile. A personal organization is then commercial, and its Owner could create a second personal one.
-  - **After the next upgrade**, put the types back with `2sInitDb organization type <organization> Personal --account '<user_01…>'` ([the type of an organization](#the-type-of-an-organization)). The [access audit](../Storyteller/access-audit.md) says which were personal: the record of the creation names the type, and `OrganizationTypeChanged` each change. The last known plan comes back by itself. A plan that was assigned to an earlier organization of the same name counts again, because the creation time is gone: look at `usg.<organization>.storyteller` if you ever deleted one.
+  - **It drops the type of an organization.** It reads the organization and its Owner's account without the new fields and writes them back so: the organization loses `Type`, `TypeChangedAt`, `CreatedAt`, `PersonalAccountId` and `Plan` when a member of it changes or a project is added, the account loses `PersonalOrganization` when one of its memberships changes. An older `2sInitDb` does the same, so seed nothing meanwhile. A personal organization is then commercial, and its Owner could create a second personal one. While the older build runs, the access audit of an organization whose type was changed can't be read, because the build doesn't know the record `OrganizationTypeChanged`.
+  - **Before the rollback**, note the personal organizations and their accounts, in the Data Explorer of the container `core`:
+
+    ```sql
+    SELECT c.Key, c.PersonalAccountId FROM c WHERE c.PartitionKey = 'access' AND c.Type = 'Personal'
+    ```
+  - **Were the plans on?** Set `plansEnabled = false` before the next upgrade and run `main.bicep` (in a hurry the app setting `Plans__Enabled` = `false`); the older build ignores it. Otherwise the upgraded build takes an organization that lost its type for a commercial one without a plan, and its federated machines get `403` from the first request on. Upgrade, put the types back, then turn the plans on again with a new day, as after every pause ([turning the plans on](#turning-the-plans-on)).
+  - **After the next upgrade**, run `2sInitDb organization type <organization> Personal --account '<user_01…>'` for each of them, also for those that still say `Personal` ([the type of an organization](#the-type-of-an-organization)). It puts the type back, and names the organization on its account again when only the account lost it. The [access audit](../Storyteller/access-audit.md) also says which were personal: the record of the creation names the type, and `OrganizationTypeChanged` each change. The last known plan comes back by itself. A plan that was assigned to an earlier organization of the same name counts again, because the creation time is gone: look at `usg.<organization>.storyteller` if you ever deleted one.
   - **It turns features on again.** It ignores the section `Availability`, `KeyValues__DisabledProtections__<n>` and `Plans__*`, so while it runs every secret level is on and no plan decides. It still obeys `MachineAuth__DisabledCredentialKinds__<n>`.
 - **The stored data**: a build older than a change of the stored data (such as the shared `organizations` container of 424-230) can't read it.
 
@@ -1069,7 +1075,14 @@ Who writes `42dotnet.main` decides every plan, so keep its members to the operat
 5. **Check after the restart**, before the day: `v1/health/build` answers, and the smoke check passes (phase 11.1). Every organization still has every feature.
 6. **Check on the day.**
    - The features of an organization you have a role on, as in [the check above](#in-the-running-deployment) with its name in the address: `$features.Plan` says `Current` with the name of its plan, and a feature that isn't in it says `NotInPlan`, with `WorksUntil` for a machine kind. `42dotnet` says `None`, because no plan decides there. As an Administrator of it, `sform account points get -p <organization>` prints the same.
-   - Application Insights, **Logs → traces**: `traces | where message startswith "Plans:"` finds nothing. An error there names the document that can't be read or a plan without a definition. A warning names a part that was ignored.
+   - Application Insights, **Logs**: this query finds nothing. An error with an exception is in `exceptions`, everything else in `traces`.
+
+     ```kusto
+     union traces, exceptions
+     | where message startswith "Plans:" or tostring(customDimensions.FormattedMessage) startswith "Plans:"
+     ```
+
+     An error there names the document that can't be read or a plan without a definition. A warning names a part that was ignored.
    - The admin UI tests and the `sform` tests pass against production (`Platform.UI.Admin.AutomationTests.yml`, `Platform.Cli.AutomationTests.yml`).
 
 Write one date in the calendar: the 60th day after it. From then on the machines of a kind that isn't in the plan get `403 FeatureNotInPlan`. Give an organization that still needs them its plan before that day.
@@ -1078,7 +1091,7 @@ Write one date in the calendar: the 60th day after it. From then on the machines
 
 - **An organization lost a feature that it should have** (`409 FeatureNotInPlan`, or `403` for a machine): give it the plan or the add-on as in step 3. Something new works at the next try, everything else within a minute.
 - **An error "Plans: …" in the log:** fix the document it names, or take the version before (`sform story config versions` and `sform story config restore` with the key, `-p 42dotnet.main -v default`). Until then the last known plan of an organization decides, and existing machines and secrets go on.
-- **A plan is right in the document and still doesn't count:** it is of the other type, it has expired, or it was saved before the organization was created. Save it again for the last one.
+- **A plan is right in the document and still doesn't count:** it is of the other type, it has expired, or it was saved before the organization was created. For the last one, delete the configuration and set it again as in step 3, because saving the same content writes nothing: `sform story config delete usg.<organization>.storyteller -p 42dotnet.main -v default`.
 - **Everything is wrong:** set `plansEnabled = false` and run `main.bicep`. Every organization has every feature again after the restart. The documents stay, and `plansIntroducedAt` can stay in the file: it is ignored. In an emergency set the app setting `Plans__Enabled` to `false` by hand first, and commit the same before the next run.
 
 Never move `plansIntroducedAt` while the plans are on and the day has passed: a later one gives everybody every feature until then and starts the 60 days again, an earlier one shortens them. After a pause, set a new day, so that the machines get their 60 days.
@@ -1104,6 +1117,7 @@ An organization is personal or commercial. A person has at most one personal org
 
 - `--account` is the Owner whose personal organization it is. Leave it out when the organization has one Owner, or with `Commercial`.
 - **Expect** `The organization '<organization>' is Personal now, it was Commercial (of the account user_01…).` It writes the organization and its account, creates and seeds nothing, and the access audit gets the record `OrganizationTypeChanged`, "By the operator of the platform."
+- For an organization that is personal already it says so. When its account didn't name it, which a [rollback](#rolling-back-the-api) can cause, the command repairs that and adds `The account didn't name it, and does now.`
 - It ends with `2` and changes nothing when the organization or the type is unknown, the account isn't its Owner, or the account has another personal organization. It doesn't check whether the person signed up as a business: ask first.
 - With the plans on, a plan of the earlier type doesn't count any more: give the organization one of its new type ([step 3](#turning-the-plans-on)).
 

@@ -44,6 +44,9 @@ public sealed class OrganizationPlan
     // When the plan ends; null without an end.
     public DateTimeOffset? ExpiresAt { get; init; }
 
+    // A document assigns the plan or an add-on, also one that is over; without it the organization has the free plan.
+    public bool IsAssigned { get; init; }
+
     // The features that a plan decides, in the order of PlatformFeatures.
     public IReadOnlyCollection<PlanFeature> Features => _features.Values;
 

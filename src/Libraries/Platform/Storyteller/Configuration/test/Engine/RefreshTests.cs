@@ -184,6 +184,40 @@ public sealed class RefreshTests : IDisposable
         ReadCacheEntry().ShouldNotBeNull().ETag.ShouldBe(EngineFixture.Tag(3));
     }
 
+    // The usual repair is to save the previous document again. Its values are the restored ones, but a listener may have
+    // kept what it read of the rejected one, so it is told once.
+    [Fact]
+    public async Task ThePreviousDocumentAfterARejectedOne_RaisesOneReload()
+    {
+        _fixture.RespondDocument("one", EngineFixture.Tag(1));
+        var (root, engine) = _fixture.Build();
+        var names = new List<string?>();
+        _fixture.Track(ChangeToken.OnChange(root.GetReloadToken, () =>
+        {
+            names.Add(root["App:Name"]);
+
+            if (root["App:Name"] == "bad")
+            {
+                throw new InvalidOperationException("The document does not bind.");
+            }
+        }));
+        _fixture.RespondDocument("bad", EngineFixture.Tag(2));
+        (await engine.TryRefreshAsync()).ShouldBeFalse();
+        names.ShouldBe(["bad", "one"]);
+
+        _fixture.RespondDocument("one", EngineFixture.Tag(3));
+        (await engine.TryRefreshAsync()).ShouldBeTrue();
+
+        names.ShouldBe(["bad", "one", "one"]);
+        engine.Status.IsRolledBack.ShouldBeFalse();
+        engine.Status.ETag.ShouldBe(EngineFixture.Tag(3));
+
+        // From here on a new tag alone is no news again.
+        _fixture.RespondDocument("one", EngineFixture.Tag(4));
+        (await engine.TryRefreshAsync()).ShouldBeTrue();
+        names.Count.ShouldBe(3);
+    }
+
     [Fact]
     public async Task ARejectedDocumentAfterAnEmptyStart_IsAnswered304Later_WithoutAFailure()
     {

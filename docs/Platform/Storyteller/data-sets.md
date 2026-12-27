@@ -463,7 +463,7 @@ Sets the [type of an organization](access.md#the-type-of-an-organization), `Pers
 - **It needs the database only**, with the connection of the other commands. It never creates a database, a container or an organization, and seeds nothing.
 - **What follows** is the same as for the switch in the API: a [plan](plans.md) of the other type doesn't count any more, and the 60 days of the machines start.
 - **The [access audit](access-audit.md)** gets the record `OrganizationTypeChanged` by `System`, with "By the operator of the platform.".
-- **The answer.** `The organization 'acme' is Personal now, it was Commercial (of the account user_01…).`, or that it is of the type already and nothing was changed. Both exit `0`. A wrong type or account, an organization that doesn't exist, or another personal organization of the account exits `2` with the reason.
+- **The answer.** `The organization 'acme' is Personal now, it was Commercial (of the account user_01…).`, or that it is of the type already and nothing was changed. When the account of a personal organization doesn't name it, which an older API can cause, the command names it there, so that the account can't create a second one, and says so. All of them exit `0`. A wrong type or account, an organization that doesn't exist, or another personal organization of the account exits `2` with the reason.
 
 `2sInitDb organization` alone shows the help.
 

@@ -199,7 +199,8 @@ public sealed class OrganizationPlans : IOrganizationPlans
             },
             cancellationToken);
 
-        return _definitions = new Definitions(catalog, now + (catalog is null ? FailureCacheExpiration : CacheExpiration));
+        // A read that fails may take longer than its failure is kept, so that counts from the end of the read.
+        return _definitions = new Definitions(catalog, catalog is null ? _timeProvider.GetUtcNow() + FailureCacheExpiration : now + CacheExpiration);
     }
 
     private Task<PlanSubscription?> ReadSubscriptionAsync(string organization, CancellationToken cancellationToken)

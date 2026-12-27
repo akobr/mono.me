@@ -189,7 +189,8 @@ public static class ProjectSettingsConsoleExtensions
         return types.FirstOrDefault(entry => string.Equals(entry.Key, code, StringComparison.OrdinalIgnoreCase)).Value;
     }
 
-    private static JToken? ReadDetails(ApiException exception)
+    // The details of an API error; null when it has none.
+    internal static JToken? ReadDetails(ApiException exception)
     {
         if (exception is ApiException<ErrorResponse> { Result.Details: { } details })
         {
@@ -211,7 +212,7 @@ public static class ProjectSettingsConsoleExtensions
         }
     }
 
-    private static string? Text(JObject item, string name)
+    internal static string? Text(JObject item, string name)
     {
         return item.GetValue(name, StringComparison.OrdinalIgnoreCase) is JValue { Type: JTokenType.String } value
             ? value.Value<string>()

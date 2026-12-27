@@ -455,6 +455,19 @@ public sealed class OwnConfigurationTests
         availability.Current.DisabledProtections.ShouldBe([KeyValueProtection.Byok]);
         clients.CurrentValue.Sform!.PostHogHost.ShouldBe("https://eu.i.posthog.com", "the settings of the clients go back");
 
+        // The operator repairs it with the document from before, which turns nothing off. Then the other way round.
+        platform.Content = Content("https://eu.i.posthog.com", """ "Hyok": true """);
+        (await refresher.TryRefreshAsync(cancellationToken)).ShouldBeTrue();
+        availability.Current.DisabledProtections.ShouldBeEmpty();
+
+        platform.Content = Content("https://eu.i.posthog.com", """ "Hyok": false """);
+        (await refresher.TryRefreshAsync(cancellationToken)).ShouldBeTrue();
+        platform.Content = Content("us.i.posthog.com", string.Empty);
+        (await refresher.TryRefreshAsync(cancellationToken)).ShouldBeFalse();
+        platform.Content = Content("https://eu.i.posthog.com", """ "Hyok": false """);
+        (await refresher.TryRefreshAsync(cancellationToken)).ShouldBeTrue();
+        availability.Current.DisabledProtections.ShouldBe([KeyValueProtection.Hyok]);
+
         logger.Entries.ShouldNotContain(entry => entry.Level >= LogLevel.Warning);
         await host.StopAsync(cancellationToken);
 
