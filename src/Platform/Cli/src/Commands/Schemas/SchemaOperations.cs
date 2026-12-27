@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Abstractions;
 using System.Linq;
 using System.Net;
+using System.Text;
 using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
 using _42.Platform.Cli.Configuration;
@@ -9,6 +12,7 @@ using _42.Platform.Cli.Output;
 using _42.Platform.Cli.Services;
 using _42.Platform.Cli.Services.Projects;
 using _42.Platform.Storyteller.Sdk;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace _42.Platform.Cli.Commands.Schemas;
@@ -82,6 +86,7 @@ internal static class SchemaOperations
         ICommandContext context,
         IEditorService editorService,
         EditorOptions editorOptions,
+        IFileSystem fileSystem,
         SchemaLayer layer,
         string? annotationType,
         string? annotationKey,
@@ -124,17 +129,28 @@ internal static class SchemaOperations
             return result.ExitCode;
         }
 
+        ConfigurationSchema saved;
+
         try
         {
-            var saved = await SetCurrentAsync(api, context, layer, annotationType, annotationKey, force, result.Edited);
-            console.WriteImportant($"Schema for {subject} has been saved (version {saved.Version}).");
-            WriteForced(console, saved.Version, force, includeVersionLine: false);
-            return ExitCodes.SUCCESS;
+            saved = await SetCurrentAsync(api, context, layer, annotationType, annotationKey, force, result.Edited);
         }
         catch (ApiException e) when (e.StatusCode != (int)HttpStatusCode.Unauthorized)
         {
-            return WriteApiError(console, e);
+            var exitCode = WriteApiError(console, e);
+            KeepEdit(console, fileSystem, context, layer, annotationType, annotationKey, force, result.Edited);
+            return exitCode;
         }
+        catch
+        {
+            // a 401 or a network error: the top level reports it, after the edit is kept
+            KeepEdit(console, fileSystem, context, layer, annotationType, annotationKey, force, result.Edited);
+            throw;
+        }
+
+        console.WriteImportant($"Schema for {subject} has been saved (version {saved.Version}).");
+        WriteForced(console, saved.Version, force, includeVersionLine: false);
+        return ExitCodes.SUCCESS;
     }
 
     public static async Task<int> DeleteAsync(
@@ -350,6 +366,39 @@ internal static class SchemaOperations
         }
 
         console.WriteLine("Existing configurations were not required to comply.");
+    }
+
+    // The edited document of a save that failed, in a new file, and the command that saves it without the editor. set
+    // replaces what is stored then, also a schema that changed meanwhile, so the line says so; it names the project and
+    // the view, as the edit may have run with -p or -v.
+    private static void KeepEdit(
+        IExtendedConsole console,
+        IFileSystem fileSystem,
+        ICommandContext context,
+        SchemaLayer layer,
+        string? annotationType,
+        string? annotationKey,
+        bool force,
+        JObject edited)
+    {
+        var target = layer switch
+        {
+            SchemaLayer.Type => $"type set {annotationType}",
+            SchemaLayer.Annotation => $"annotation set {annotationKey}",
+            SchemaLayer.Descendant => $"descendant set {annotationKey} {annotationType}",
+            _ => throw new ArgumentOutOfRangeException(nameof(layer)),
+        };
+
+        try
+        {
+            var path = EditorService.CreateTempFilePath(fileSystem, EditorFilePrefix(layer, context.ViewName, annotationType, annotationKey));
+            fileSystem.File.WriteAllText(path, edited.ToString(Formatting.Indented), new UTF8Encoding(false));
+            console.WriteLine($"Your edit is in {path}. To save it over the current schema: sform story schema {target} -i \"{path}\" -p {context.OrganizationName}.{context.ProjectName} -v {context.ViewName}{(force ? " -f" : string.Empty)}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            console.WriteImportant($"Your edit could not be kept in a file: {e.Message}");
+        }
     }
 
     // The failing configurations of a compliance check, else the server's message and code (the message of the

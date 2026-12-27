@@ -80,6 +80,7 @@ public class EditCommandsDateTests
             _fixture.Context.Object,
             Editor(),
             ScriptedEditor.Vim,
+            new MockFileSystem(),
             SchemaLayer.Type,
             "exe",
             null,
