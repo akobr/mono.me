@@ -23,4 +23,9 @@ public static class ToolText
     public const string Version = "A stored version number, from the matching list_*_versions tool.";
 
     public const string VersionFrom = "The version to compare with; omit it to compare with the previous version.";
+
+    // The refusals of a machine credential kind or a secret level that exists but can't be used here.
+    public const string FeatureRefusals =
+        "409 FeatureNotOffered (the deployment turned it off) or 409 FeatureNotInPlan (the organization's plan doesn't include "
+        + "it); get_organization_features says what is Available.";
 }

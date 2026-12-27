@@ -51,7 +51,8 @@ public sealed class MachineTools(Sdk.IAccessApiClient access, Sdk.IKeyValuesApiC
         + "admin UI). The other kinds return one-time credentials: an API key or a client secret in AccessKey, a base64 "
         + "PKCS#12 Certificate with its CertificatePassword, a TokenEndpoint and TokenScope for ClientCredentials. The API "
         + "keeps no copy; CredentialNotice names what the result holds. SecretDeliveryNotice says when the project does not "
-        + "give its secrets to a machine of this kind. The credentials enter the conversation. The server "
+        + "give its secrets to a machine of this kind. A kind the organization can't use is " + ToolText.FeatureRefusals + " "
+        + "The credentials enter the conversation. The server "
         + "never retries a creation; after a failed or interrupted call, check list_machines before creating again.")]
     public async Task<CallToolResult> CreateMachine(
         [Description(ToolText.Organization)] string organization,
@@ -114,7 +115,7 @@ public sealed class MachineTools(Sdk.IAccessApiClient access, Sdk.IKeyValuesApiC
         + "once in AccessKey; the old secret stops working. The API keeps no copy; CredentialNotice names what the result "
         + "holds, and the secret enters the conversation. A Federated machine has no secret and cannot be reset (400). "
         + MachineText.CertificateReset + " A CertificateAndApiKey machine gets a new API key; the reset returns no "
-        + "certificate. " + MachineText.Roles)]
+        + "certificate. A machine of a kind the deployment turned off is 409 FeatureNotOffered. " + MachineText.Roles)]
     public async Task<CallToolResult> ResetMachine(
         [Description(ToolText.Organization)] string organization,
         [Description(ToolText.Project)] string project,
@@ -171,7 +172,9 @@ public sealed class MachineTools(Sdk.IAccessApiClient access, Sdk.IKeyValuesApiC
     [McpServerTool(Name = "get_machine_authentication_policy", Title = "Get the machine authentication policy", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
         "Returns the machine authentication policy of a project: EnabledCredentialKinds, the default CredentialKind of new "
-        + "machines and the default CertificateLifetimeDays, with the deployment defaults filled in. Needs Contributor on the project.")]
+        + "machines and the default CertificateLifetimeDays, with the deployment defaults filled in. TurnedOffCredentialKinds "
+        + "are kinds the project keeps enabled but the deployment turned off: their machines don't work now. Needs "
+        + "Contributor on the project.")]
     public async Task<CallToolResult> GetMachineAuthenticationPolicy(
         [Description(ToolText.Organization)] string organization,
         [Description(ToolText.Project)] string project,
@@ -185,6 +188,8 @@ public sealed class MachineTools(Sdk.IAccessApiClient access, Sdk.IKeyValuesApiC
         "Replaces the machine authentication policy of a project. Disabling a credential kind stops every machine of that "
         + "kind at once (within a minute) until the kind is enabled again; machines keep their kind. Without credentialKind "
         + "the first enabled kind becomes the default; without certificateLifetimeDays the deployment default applies. "
+        + "Enabling a kind the organization can't use is " + ToolText.FeatureRefusals + " TurnedOffCredentialKinds stay in the "
+        + "policy whether they are named or not. "
         + "SecretDeliveryNotice says when no enabled kind is left for the machines the project gives its secrets to: the "
         + "secrets then stay closed, never open for others. An assistant that may not reveal secrets can't enable a kind "
         + "whose machines would then get secrets (403 ActorRestricted). Needs Administrator on the project.")]
