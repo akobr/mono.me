@@ -385,6 +385,12 @@ describe('the machines', () => {
     const restored = await getMachineAuthentication(key)
     expect(restored.EnabledCredentialKinds).toEqual(['ApiKey', 'Federated'])
     expect(restored).not.toHaveProperty('TurnedOffCredentialKinds')
+
+    // offered again since the client read it: kept when it is sent back, and never added
+    const sentBack = { EnabledCredentialKinds: ['ApiKey' as const], TurnedOffCredentialKinds: ['Federated' as const] }
+    expect((await setMachineAuthentication(key, sentBack)).EnabledCredentialKinds).toEqual(['ApiKey', 'Federated'])
+    await enable('ApiKey')
+    expect((await setMachineAuthentication(key, sentBack)).EnabledCredentialKinds).toEqual(['ApiKey'])
   })
 })
 

@@ -109,9 +109,9 @@ Independent readers looked for defects in each part, and others tried to refute 
 **Fixed after the review of the pull request (CodeRabbit)**
 
 - A new machine with a feature of the plan could be created before the last known plan was recorded, when another request read the plan again in between. The answer and whether it is recorded now come from the same read.
-- The end of a plan is an end like the one of a feature: the plan is read again when it is reached, and the free plan that follows is recorded before a new machine.
+- The end of a plan is an end like the one of a feature, also when the plan has no definition: the plan is read again when it is reached, and the free plan that follows is recorded before a new machine.
 - A policy that keeps a kind without asking the plan, because the project has it already, is stored only while the project still has it. Before, a save could bring back a kind that was turned off meanwhile and isn't in the plan.
-- A save keeps a kind that was turned off when the client read the policy, also when the deployment offers it again since. The client sends it back in `TurnedOffCredentialKinds`.
+- A save keeps a kind that was turned off when the client read the policy, also when the deployment offers it again since. The client sends it back in `TurnedOffCredentialKinds`, as the admin UI does now, so it can't bring back a kind that somebody else took out meanwhile. `sform` and the MCP server replace the kinds with the ones they are given, and keep only what is turned off at that moment.
 - A secret level that is turned on or off during a resolve leaves no manifest, so no `304` can answer for the wrong state.
 - The admin UI counts such a kind when it warns that the secrets of the project lose their last kind of machine.
 - The mock of the admin UI lets no plan decide before the plans are introduced, and keeps the ends of a last known plan.
@@ -122,6 +122,7 @@ Independent readers looked for defects in each part, and others tried to refute 
 **Not changed, on purpose**
 
 - Protecting several secrets at once is refused as a whole when the level isn't in the plan, also when some of them have it already. The policy of the project decides in the same way.
+- A project whose default kind is turned off gets another default with its next saved policy. The answer names that default, so the save stores what the Administrator saw.
 
 - Several requests that need the plan of one organization at the same moment each read it. The reads are two point reads, and the result is the same.
 - A policy has one place for an open re-wrap, and a rotation by hand overwrites it. This is older than this change. While a level is off, its open re-wrap also holds back the one of another level.

@@ -140,8 +140,12 @@ public sealed class OrganizationPlans : IOrganizationPlans
             HasFacts = known is not null,
         };
 
+        // A plan without a definition stops the evaluation only until it is over.
+        DateTimeOffset? undefinedPlanEnd = null;
+
         if (PlanEvaluation.FindUndefinedPlan(entry.Facts, definitions.Catalog, subscription, now) is { } name)
         {
+            undefinedPlanEnd = subscription!.ExpiresAt;
             Report($"plan:{organization}", $"the plan '{name}' of the organization '{organization}' has no definition");
         }
         else if (subscription is not null && definitions.Catalog is not null)
@@ -169,7 +173,7 @@ public sealed class OrganizationPlans : IOrganizationPlans
             // The definitions may have been read before, for another organization. A failure is kept for its own time
             // from the end of these reads, which may have taken longer than the definitions are valid.
             ValidUntil = isWhole && definitions.ValidUntil < validUntil ? definitions.ValidUntil : validUntil,
-            NextEnd = plan.Features.Where(feature => feature.IsIncluded).Select(feature => feature.ExpiresAt).Append(plan.ExpiresAt).Min(),
+            NextEnd = plan.Features.Where(feature => feature.IsIncluded).Select(feature => feature.ExpiresAt).Append(plan.ExpiresAt).Append(undefinedPlanEnd).Min(),
         };
         return (plan, entry.IsRecorded);
     }
@@ -301,7 +305,8 @@ public sealed class OrganizationPlans : IOrganizationPlans
         // Facts were read, now or before.
         public bool HasFacts { get; init; }
 
-        // When the plan or the first included feature ends. The free plan that follows may include what the plan doesn't.
+        // When the plan or the first included feature ends. The free plan that follows may include what the plan doesn't,
+        // also when the plan has no definition.
         public DateTimeOffset? NextEnd { get; init; }
 
         // The access point says what the evaluation says, or there is nothing to say.
