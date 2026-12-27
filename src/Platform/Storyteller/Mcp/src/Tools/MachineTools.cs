@@ -188,8 +188,9 @@ public sealed class MachineTools(Sdk.IAccessApiClient access, Sdk.IKeyValuesApiC
         "Replaces the machine authentication policy of a project. Disabling a credential kind stops every machine of that "
         + "kind at once (within a minute) until the kind is enabled again; machines keep their kind. Without credentialKind "
         + "the first enabled kind becomes the default; without certificateLifetimeDays the deployment default applies. "
-        + "Enabling a kind the organization can't use is " + ToolText.FeatureRefusals + " TurnedOffCredentialKinds stay in the "
-        + "policy whether they are named or not. "
+        + "Enabling a kind the organization can't use is " + ToolText.FeatureRefusals + " Kinds that the deployment turns off "
+        + "now (TurnedOffCredentialKinds) stay in the policy whether they are named or not; name them to keep them also when "
+        + "the deployment offers them again meanwhile. "
         + "SecretDeliveryNotice says when no enabled kind is left for the machines the project gives its secrets to: the "
         + "secrets then stay closed, never open for others. An assistant that may not reveal secrets can't enable a kind "
         + "whose machines would then get secrets (403 ActorRestricted). Needs Administrator on the project.")]

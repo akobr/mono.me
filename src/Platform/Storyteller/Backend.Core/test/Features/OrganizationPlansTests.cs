@@ -151,6 +151,25 @@ public class OrganizationPlansTests
         _source.Organizations[Org]!.Record!.Features.ShouldContain(PlatformFeatures.FederatedMachines);
     }
 
+    // The last known plan decides until then, and it is kept for a failure's time only.
+    [Fact]
+    public async Task AnEndOfAPlanWithoutADefinition_IsRecordedBeforeANewMachine()
+    {
+        _source.Subscriptions[Org] = new PlanDocument(Read(SubscriptionText("Enterprise", Start.AddSeconds(5), (PlatformFeatures.FederatedMachines, null))), Start);
+        _source.Organizations[Org] = new OrganizationPlanFacts(OrganizationTypes.Commercial)
+        {
+            Record = new OrganizationPlanRecord { Plan = "CommercialFree", Features = [], SeenAt = Start },
+            ETag = "0",
+        };
+        var plans = Plans();
+
+        (await plans.GetAsync(Org, Cancellation)).State.ShouldBe(PlanState.LastKnown);
+        _time.Advance(TimeSpan.FromSeconds(6));
+        await plans.EnsureIncludedAsync(Org, MachineCredentialKind.Federated, Cancellation);
+
+        _source.Organizations[Org]!.Record!.Features.ShouldContain(PlatformFeatures.FederatedMachines);
+    }
+
     // Somebody who just bought a plan doesn't wait for the cache.
     [Fact]
     public async Task ANewThing_ReadsThePlanAgainBeforeItIsRefused()

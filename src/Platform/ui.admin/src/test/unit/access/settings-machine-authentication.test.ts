@@ -580,7 +580,8 @@ describe('a project whose kinds the deployment turned off', () => {
     await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
     // the kind that the project keeps goes along, so no save loses it (424-458)
     expect(kindUpdates[0]).toMatchObject({
-      EnabledCredentialKinds: ['Certificate', 'Federated'],
+      EnabledCredentialKinds: ['Federated'],
+      TurnedOffCredentialKinds: ['Certificate'],
       CredentialKind: 'Federated',
     })
     expect(stored().kinds).toEqual(['Certificate', 'Federated'])
@@ -606,7 +607,8 @@ describe('a project whose kinds the deployment turned off', () => {
     await click(button('Save machine policy'))
     await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
     expect(kindUpdates[0]).toEqual({
-      EnabledCredentialKinds: ['ApiKey', 'Certificate', 'Federated'],
+      EnabledCredentialKinds: ['ApiKey', 'Federated'],
+      TurnedOffCredentialKinds: ['Certificate'],
       CredentialKind: 'ApiKey',
       CertificateLifetimeDays: 90,
     })
@@ -653,6 +655,21 @@ describe('a project whose kinds the deployment turned off', () => {
     await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
     expect(dialog()).toBeNull()
     expect(stored()).toEqual({ kinds: ['ApiKey', 'Federated'], delivery: ['Federated'] })
+  })
+
+  it('does not bring back such a kind that somebody took out since the page read it, nor count it', async () => {
+    arrange(['ApiKey', 'Certificate', 'Federated'], ['Certificate', 'Federated'], ['Federated'])
+    await mountSettings()
+    change((db) => {
+      db.turnedOffCredentialKinds = []
+      db.accessPoints[key]!.MachineAuthentication!.EnabledCredentialKinds = ['ApiKey', 'Certificate']
+    })
+    await saveWithout('Certificate')
+
+    expect(clean(dialog())).not.toContain('only federated machines get secrets')
+    await click(button('Keep it ticked'))
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+    expect(stored().kinds).toEqual(['ApiKey'])
   })
 })
 

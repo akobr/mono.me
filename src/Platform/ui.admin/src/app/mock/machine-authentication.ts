@@ -111,8 +111,8 @@ export function kindsRefusal(
 }
 
 /**
- * The policy as it is stored: what was asked for, and the kinds that the project has and the deployment turned off. No
- * client sees them as enabled, so without this any save would drop them (424-458).
+ * The policy as it is stored: what was asked for, and the kinds that the project has and the deployment turned off, now
+ * or when the client read the policy. No client sees them as enabled, so without this any save would drop them (424-458).
  */
 export function policyToStore(
   db: MockDb,
@@ -120,7 +120,10 @@ export function policyToStore(
   policy: MachineAuthenticationPolicy,
 ): MachineAuthenticationPolicy {
   const { EnabledCredentialKinds: asked = [], CredentialKind } = effectivePolicy(policy)
-  const kept = turnedOffKinds(db.accessPoints[key]?.MachineAuthentication, db.turnedOffCredentialKinds ?? [])
+  const kept = turnedOffKinds(db.accessPoints[key]?.MachineAuthentication, [
+    ...(db.turnedOffCredentialKinds ?? []),
+    ...(policy.TurnedOffCredentialKinds ?? []),
+  ])
   return {
     EnabledCredentialKinds: credentialKinds.filter((kind) => asked!.includes(kind) || kept.includes(kind)),
     CredentialKind,
