@@ -106,6 +106,7 @@
   </Folder>
   <Folder Name="/Monorepo/">
     <Project Path="src/Monorepo/Cli/src/Cli.csproj" />
+    <Project Path="src/Monorepo/Cli/test/Cli.UnitTests.csproj" />
     <Project Path="src/Monorepo/Repo.Generator/src/Repo.Generator.csproj" />
   </Folder>
   <Folder Name="/Platform/">
