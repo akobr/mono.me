@@ -374,10 +374,10 @@ public partial class CosmosDeletionService
 
         public string Noun => $"view '{View}' of the project '{ProjectKey}'";
 
-        // The names as routed, trimmed; a dotted route value ("acme.app" with "x") names the access point "acme.app.x",
-        // split at its first dot as the gate and AccessPointTarget split it, so the job, the tombstone and the purge all
-        // address the project the gate checked. A view keeps its name as given, so a legacy name that breaks the rules
-        // can still be deleted.
+        // The names as given, trimmed. The API refuses a dotted organization or project of a route (400 InvalidName,
+        // 424-241); for any other caller "acme.app" with "x" names the access point "acme.app.x", split at its first dot as
+        // AccessPointTarget splits a key, so the job, the tombstone and the purge all address one project. A view keeps its
+        // name, so a legacy one that breaks the name rules (Prod) can still be deleted; one with a dot has no route.
         public static ViewTarget Create(string organization, string project, string view)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(organization);

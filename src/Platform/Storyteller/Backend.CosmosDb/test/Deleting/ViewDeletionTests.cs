@@ -199,11 +199,11 @@ public class ViewDeletionTests(Startup startup)
         ofAnotherView.Should().BeNull();
     }
 
-    // The gate splits "{organization}.{project}" at its first dot, so v1/acme.app/x/views/v passes for the legacy project
-    // "acme.app.x": the job and the tombstone address that project ("acme" with "app.x"), whose data and point the purge
-    // then finds, never an organization "acme.app" that does not exist.
+    // The API refuses v1/acme.app/x/views/v by its name (424-241). A caller of the service that hands these names over means
+    // the legacy project "acme.app.x": the job and the tombstone address that project ("acme" with "app.x"), whose data and
+    // point the purge then finds, never an organization "acme.app" that does not exist.
     [Fact]
-    public async Task DeleteView_ThroughADottedOrganizationRouteValue_AddressesTheProjectTheGateChecked()
+    public async Task DeleteView_OfADottedOrganization_AddressesTheLegacyProjectOfItsKey()
     {
         var (ownerId, organization, _) = await CreateOrganizationAsync();
         var projectKey = $"{organization}.app.x";
