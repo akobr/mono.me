@@ -57,7 +57,7 @@ public static class TelemetryEntryPoint
             }
 
             // Only the platform's own information: what the libraries log for every request (ASP.NET Core, the Azure SDK,
-            // HttpClient) repeats the request and its dependencies, and was most of the volume.
+            // HttpClient) repeats the request and its dependencies, but for the query string, and was most of the volume.
             options.Rules.Add(new LoggerFilterRule(null, null, LogLevel.Warning, null));
             options.Rules.Add(new LoggerFilterRule(null, PlatformCategory, LogLevel.Information, null));
 
@@ -94,14 +94,18 @@ public static class TelemetryEntryPoint
                 continue;
             }
 
-            if (!Enum.TryParse<LogLevel>(value, ignoreCase: true, out var level) || !Enum.IsDefined(level))
+            // One name: Enum.TryParse alone also takes numbers and joins names ("Debug,Information" would be Warning).
+            var name = value.Trim();
+
+            if (!Enum.GetNames<LogLevel>().Contains(name, StringComparer.OrdinalIgnoreCase))
             {
                 invalid.Add($"{LogLevelSection}:{key}");
                 continue;
             }
 
             var category = key.Replace(':', '.');
-            levels.Add(new(category.Equals("Default", StringComparison.OrdinalIgnoreCase) ? null : category, level));
+            var isDefault = category.Equals("Default", StringComparison.OrdinalIgnoreCase);
+            levels.Add(new(isDefault ? null : category, Enum.Parse<LogLevel>(name, ignoreCase: true)));
         }
 
         return (levels, invalid);
@@ -118,6 +122,10 @@ public static class TelemetryEntryPoint
 
             // A new process sends everything until the first decrease, and a scale-out starts many of them.
             SamplingPercentageDecreaseTimeout = TimeSpan.FromSeconds(30),
+
+            // The calls of a start alone can exceed the budget. With the default of 15 minutes, a quiet instance would
+            // then drop half of its dependencies for most of its life.
+            SamplingPercentageIncreaseTimeout = TimeSpan.FromMinutes(1),
         };
         var others = new SamplingPercentageEstimatorSettings { MaxTelemetryItemsPerSecond = MaxOtherItemsPerSecond };
 

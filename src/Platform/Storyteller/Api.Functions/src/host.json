@@ -5,6 +5,7 @@
       "Function": "Warning",
       "Host": "Warning",
       "Microsoft": "Warning",
+      "Host.Function.Console": "Information",
       "Host.Results": "Information",
       "Host.Aggregator": "Information"
     },
