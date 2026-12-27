@@ -203,8 +203,10 @@ namespace _42.Monorepo.Cli.Commands.Release
                 }
                 else
                 {
-                    Console.WriteImportant($"There are only unknown changes [{report.UnknownChanges.Count}]");
-                    if (!Console.Confirm("Do you want to processed with the release"))
+                    Console.WriteImportant(report.UnknownChanges.Count > 0
+                        ? $"There are only unknown changes [{report.UnknownChanges.Count}]"
+                        : "There are no changes which should affect the version.");
+                    if (!Console.Confirm("Do you want to proceed with the release"))
                     {
                         return ExitCodes.WARNING_ABORTED;
                     }

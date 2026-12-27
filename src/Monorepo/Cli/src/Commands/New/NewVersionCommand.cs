@@ -48,7 +48,7 @@ namespace _42.Monorepo.Cli.Commands.New
             var versionFolderPath = _fileSystem.Path.GetDirectoryName(versionFileFullPath);
             if (Context.Item.Record.Path.EqualsOrdinalIgnoreCase(versionFolderPath))
             {
-                Console.WriteImportant($"There is already a version file at the current location with version {currentVersion}.");
+                Console.WriteImportant($"There is already a version file at the current location with version {currentVersion.Template}.");
                 return ExitCodes.WARNING_NO_WORK_NEEDED;
             }
 

@@ -65,10 +65,11 @@ public class VersionCommandTests
     {
         using var git = CreateReleased(versionFile, "v.1.0.3", "docs: a");
         var console = new ScriptedConsole(
-            [("Do you want to processed", "y"), ("Please provide the version", ENTER), .. _releaseIt]);
+            [("Do you want to proceed with the release", "y"), ("Please provide the version", ENTER), .. _releaseIt]);
 
         (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
 
+        console.Output.ShouldContain("There are no changes which should affect the version.");
         ShouldBeReleased(git, expectedVersion, "v.1.0.4");
     }
 
@@ -103,7 +104,7 @@ public class VersionCommandTests
     {
         using var git = CreateReleased("1.0", "v.1.0.3", "docs: a");
         var console = new ScriptedConsole(
-            [("Do you want to processed", "y"), ("Please provide the version", "2.0"), .. ChangeVersionTo("1.0"), .. _releaseIt]);
+            [("Do you want to proceed with the release", "y"), ("Please provide the version", "2.0"), .. ChangeVersionTo("1.0"), .. _releaseIt]);
 
         (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
 
@@ -363,6 +364,17 @@ public class VersionCommandTests
         (await MrepoTool.RunAsync(git, SHOP, console, "new", "version")).ShouldBe(ExitCodes.SUCCESS);
 
         ReadVersion(git, SHOP_VERSION_FILE).ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task NewVersion_NextToAVersionFile_ShowsItsVersion()
+    {
+        using var git = new GitSandbox("1.0");
+        var console = new ScriptedConsole();
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "new", "version")).ShouldBe(ExitCodes.WARNING_NO_WORK_NEEDED);
+
+        console.Output.ShouldContain("There is already a version file at the current location with version 1.0.\n");
     }
 
     [Fact]
