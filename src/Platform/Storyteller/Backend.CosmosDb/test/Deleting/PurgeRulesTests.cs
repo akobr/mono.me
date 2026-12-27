@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -179,6 +180,79 @@ public class PurgeRulesTests(Startup startup)
         job.Status.Should().Be(DeletionStatus.Purged, job.LastError);
         job.Report.Machines.Should().Be(2);
         IdentityProvider.Calls.Where(call => call.StartsWith("delete:", StringComparison.Ordinal)).Should().ContainSingle();
+    }
+
+    // The Owners of the target read LastError: what a service answers names the deployment's resources and identities, so
+    // the job keeps the stage and the status only.
+    [Fact]
+    public async Task RefusalOfAService_IsKeptAsItsStageAndStatus_WithoutItsText()
+    {
+        var (ownerId, organization, projectKey) = await CreateOrganizationAsync();
+        await SeedProjectAsync(organization, "base", ownerId);
+        var deletions = CreateDeletions();
+        var deletion = await deletions.DeleteAccessPointAsync(projectKey, AccessCaller.Account(ownerId), Cancellation);
+        PassTheWindow();
+        Eraser.Failure = new Azure.RequestFailedException(
+            403,
+            "Caller is not authorized. Caller: oid=0b7c;iss=https://sts.windows.net/72f9/ Resource: '/subscriptions/5f1e/resourcegroups/prod/providers/microsoft.keyvault/vaults/prod-kv'");
+
+        await RunAsync(CreateWorker(), [deletion.DeletionId]);
+
+        var job = await ReadJobAsync(deletion.DeletionId);
+        job.Status.Should().Be(DeletionStatus.Failed);
+        job.Stage.Should().Be(DeletionStage.Keys);
+        job.LastError.Should().Be("Deleting the encryption keys failed (HTTP 403).");
+        var read = await deletions.GetAccessPointDeletionAsync(projectKey, deletionId: null, ownerId, Cancellation);
+        read!.Progress!.LastError.Should().Be(job.LastError);
+
+        Eraser.Failure = null;
+        Time.Advance(TimeSpan.FromMinutes(1));
+        await RunAsync(CreateWorker(), [deletion.DeletionId]);
+        (await ReadJobAsync(deletion.DeletionId)).Status.Should().Be(DeletionStatus.Purged);
+    }
+
+    // The accounts of a page are changed one by one: the slice ends between two of them, not after the page, and the next
+    // run reads the page again and counts every account once.
+    [Fact]
+    public async Task EndOfTheSlice_AmongTheAccounts_PausesTheJobBeforeTheNextAccount()
+    {
+        var (ownerId, _, projectKey) = await CreateOrganizationAsync();
+        var accounts = new HashSet<string>(StringComparer.Ordinal) { ownerId };
+
+        for (var index = 0; index < 3; index++)
+        {
+            var memberId = await CreateBareAccountAsync();
+            await GrantAsync(ownerId, memberId, projectKey, AccountRole.Reader);
+            accounts.Add(memberId);
+        }
+
+        var deletion = await CreateDeletions().DeleteAccessPointAsync(projectKey, AccessCaller.Account(ownerId), Cancellation);
+        PassTheWindow();
+        var storage = new InterceptedRepositoryProvider(Repositories);
+        var moved = 0;
+        storage.CoreInterceptor.AfterBatch = batch =>
+        {
+            if (accounts.Any(accountId => batch.Contains(BatchOperationKind.Replace, accountId)) && Interlocked.Exchange(ref moved, 1) == 0)
+            {
+                Time.Advance(TimeSpan.FromMinutes(5));
+            }
+
+            return Task.CompletedTask;
+        };
+
+        (await RunAsync(CreateWorker(storage), [deletion.DeletionId])).Should().Be(1);
+
+        var paused = await ReadJobAsync(deletion.DeletionId);
+        paused.Status.Should().Be(DeletionStatus.Purging);
+        paused.Stage.Should().Be(DeletionStage.Accounts);
+        paused.Report.Accounts.Should().Be(1);
+
+        Time.Advance(TimeSpan.FromMinutes(1));
+        (await RunAsync(CreateWorker(storage), [deletion.DeletionId])).Should().Be(1);
+
+        var job = await ReadJobAsync(deletion.DeletionId);
+        job.Status.Should().Be(DeletionStatus.Purged, job.LastError);
+        job.Report.Accounts.Should().Be(4);
     }
 
     [Fact]

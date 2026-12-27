@@ -9,7 +9,9 @@ public class DeletionOptions
     public const int MinRetentionDays = 0;
     public const int MaxRetentionDays = 365;
 
-    public const int MinMaxRequestUnitsPerSecond = 1;
+    // Not lower: a purge waits for the charge of a whole batch (100 deletes, about 1,000 RU, 5,000 of large configurations)
+    // before it saves its checkpoint, so at a few RU/s one wait would outlast the slice and the lease of DeletionTiming.
+    public const int MinMaxRequestUnitsPerSecond = 50;
     public const int MaxMaxRequestUnitsPerSecond = 10_000;
 
     // The restore window: PurgeAfter = DeletedAt + RetentionDays. 0 is not special: the purge starts once the settling

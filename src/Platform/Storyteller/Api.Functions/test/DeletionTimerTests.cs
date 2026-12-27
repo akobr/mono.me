@@ -100,7 +100,7 @@ public class DeletionTimerTests
     [Theory]
     [InlineData("Deletion:RetentionDays", "-1")]
     [InlineData("Deletion:RetentionDays", "366")]
-    [InlineData("Deletion:MaxRequestUnitsPerSecond", "0")]
+    [InlineData("Deletion:MaxRequestUnitsPerSecond", "49")]
     [InlineData("Deletion:MaxRequestUnitsPerSecond", "10001")]
     public async Task ApiRegistrations_ASettingOfThePurgeOutOfTheRange_StopsTheStart(string key, string value)
     {

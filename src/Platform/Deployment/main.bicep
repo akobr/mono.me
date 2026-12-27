@@ -130,8 +130,8 @@ param stepUpMaxAgeSeconds int?
 @maxValue(365)
 param deletionRetentionDays int?
 
-@description('Deletion__MaxRequestUnitsPerSecond: the Cosmos DB request units per second the purge of deleted targets may spend, for the whole deployment, from 1 to 10000, the range the API accepts at start. Null leaves the setting out (200).')
-@minValue(1)
+@description('Deletion__MaxRequestUnitsPerSecond: the Cosmos DB request units per second the purge of deleted targets may spend, for the whole deployment, from 50 to 10000, the range the API accepts at start. Null leaves the setting out (200).')
+@minValue(50)
 @maxValue(10000)
 param deletionMaxRequestUnitsPerSecond int?
 

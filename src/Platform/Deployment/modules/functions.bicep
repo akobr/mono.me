@@ -121,8 +121,8 @@ param stepUpMaxAgeSeconds int?
 @maxValue(365)
 param deletionRetentionDays int?
 
-@description('Deletion__MaxRequestUnitsPerSecond, 1 to 10000; the setting is left out while it is null (200).')
-@minValue(1)
+@description('Deletion__MaxRequestUnitsPerSecond, 50 to 10000; the setting is left out while it is null (200).')
+@minValue(50)
 @maxValue(10000)
 param deletionMaxRequestUnitsPerSecond int?
 

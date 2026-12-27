@@ -304,6 +304,33 @@ public class DeletionReadTests(Startup startup)
         discovered.Select(entry => entry.Name).Should().BeEquivalentTo(new[] { "default", view });
     }
 
+    // The instance that serves the delete or the restore of an organization forgets its copies of the projects too: a
+    // machine that calls it again is refused, or served, at once.
+    [Fact]
+    public async Task DeleteAndRestoreOfAnOrganization_EvictTheCachedStatesOfItsProjects()
+    {
+        var (ownerId, organization, projectKey) = await CreateOrganizationAsync();
+        var otherKey = await CreateProjectAsync(organization, ownerId, "other");
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var service = CreateService(cache: cache);
+        var reader = new CosmosDeletionStateReader(Repositories, Context.Services.GetRequiredService<IOptions<System.Text.Json.JsonSerializerOptions>>(), cache);
+        Task<DeletionState> ReadCachedAsync(string project) => reader.GetStateAsync(organization, project, allowCached: true, TestContext.Current.CancellationToken);
+
+        (await ReadCachedAsync("base")).IsDeleted().Should().BeFalse();
+        (await ReadCachedAsync("other")).IsDeleted().Should().BeFalse();
+
+        var deletion = await service.DeleteAccessPointAsync(organization, AccessCaller.Account(ownerId), TestContext.Current.CancellationToken);
+
+        deletion.Projects.Should().BeEquivalentTo(new[] { projectKey, otherKey });
+        (await ReadCachedAsync("base")).Find()!.DeletionId.Should().Be(deletion.DeletionId);
+        (await ReadCachedAsync("other")).Find()!.DeletionId.Should().Be(deletion.DeletionId);
+
+        await service.RestoreAccessPointAsync(organization, AccessCaller.Account(ownerId), TestContext.Current.CancellationToken);
+
+        (await ReadCachedAsync("base")).IsDeleted().Should().BeFalse();
+        (await ReadCachedAsync("other")).IsDeleted().Should().BeFalse();
+    }
+
     // An organization's name never holds a dot: "a.b" with "c" would read the points of "a" with "b.c" and share their
     // copy in the cache, so a dotted organization reads as missing and is never cached.
     [Fact]

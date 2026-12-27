@@ -153,7 +153,7 @@ public partial class CosmosDeletionService : IDeletionService
 
             if (await batch.ExecuteAsync($"Deleting the {target.Noun}", cancellationToken) == BatchOutcome.Done)
             {
-                Evict(target.Organization, target.Project);
+                Evict(target.Organization, target.Project, projects);
                 _logger.LogInformation(
                     "The {Kind} {Key} was deleted ({DeletionId}); it is restorable until {PurgeAfter}.",
                     target.Kind,
@@ -201,7 +201,7 @@ public partial class CosmosDeletionService : IDeletionService
 
             if (await batch.ExecuteAsync($"Restoring the {target.Noun}", cancellationToken) == BatchOutcome.Done)
             {
-                Evict(target.Organization, target.Project);
+                Evict(target.Organization, target.Project, job?.Projects);
                 _logger.LogInformation("The {Kind} {Key} was restored ({DeletionId}).", target.Kind, target.Key, stamp.DeletionId);
                 return ToRestoredPoint(restored, caller, target, points);
             }
@@ -453,15 +453,21 @@ public partial class CosmosDeletionService : IDeletionService
             withDetails: mayManage);
     }
 
-    // The instance's copies of the state of the target and of its organization go at once; other instances follow
-    // within DeletionTiming.StateCacheDuration.
-    private void Evict(string organization, string? project)
+    // The instance's copies of the state of the target and of its organization go at once, and with an organization those
+    // of its projects (the keys of its job), which hold its stamp too; other instances follow within
+    // DeletionTiming.StateCacheDuration.
+    private void Evict(string organization, string? project, IReadOnlyList<string>? projectKeys = null)
     {
         _cache.Remove(CosmosDeletionStateReader.GetCacheKey(organization, null));
 
         if (project is not null)
         {
             _cache.Remove(CosmosDeletionStateReader.GetCacheKey(organization, project));
+        }
+
+        foreach (var projectKey in projectKeys ?? [])
+        {
+            _cache.Remove(CosmosDeletionStateReader.GetCacheKey(organization, projectKey[(organization.Length + 1)..]));
         }
     }
 
