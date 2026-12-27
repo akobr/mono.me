@@ -20,6 +20,11 @@ public abstract partial class PlatformTest
     // The disposable projects ("<org>.<project>") and organizations of the test, in the order it created them.
     private readonly List<string> disposableTargets = [];
 
+    // What CleanUpAsync runs, once the test registered a disposable target. CleanUpAsync names nothing of it, so that a
+    // change of the API helpers of the deletion concerns only the tests with a disposable target, not every test of the
+    // suite (Narration/SourceGraph: every test reaches CleanUpAsync).
+    private Func<Task>? deleteDisposableTargets;
+
     // A new organization with its first project for a test that deletes an organization (mode P, [DisposableProject]):
     // New organization on /orgs with generated names (PlatformData.OrganizationKey() and ProjectKey()), as any pool user,
     // who becomes the Owner of both. Returns once the toast "Organization <org> created" showed and the project's
@@ -51,6 +56,7 @@ public abstract partial class PlatformTest
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         disposableTargets.Add(key);
+        deleteDisposableTargets = DeleteDisposableTargetsAsync;
     }
 
     // On a deployed target signs the leased user out and in again on the AuthKit hosted page, so the steps that follow
@@ -82,12 +88,18 @@ public abstract partial class PlatformTest
         await new AuthKitSignIn().SignInAsync(app.Page, user, TestContext.Current?.Execution.CancellationToken ?? CancellationToken.None);
     }
 
-    // Deletes and purges the disposable targets of the test (a derived class's override calls it last, after its own
-    // cleanup inside them). A target the API keeps because it asks for a recent sign-in (StepUpRequired), or that gets
-    // no answer in time, is logged and left to the maintenance purge; any other refusal fails the cleanup.
-    protected override async Task CleanUpAsync()
+    // Deletes and purges the disposable targets of the test (DeleteDisposableTargetsAsync); a derived class's override
+    // calls it last, after its own cleanup inside them.
+    protected override Task CleanUpAsync()
     {
-        if (disposableTargets.Count == 0 || Target.IsMock)
+        return deleteDisposableTargets?.Invoke() ?? Task.CompletedTask;
+    }
+
+    // A target the API keeps because it asks for a recent sign-in (StepUpRequired), or that gets no answer in time, is
+    // logged and left to the maintenance purge; any other refusal fails the cleanup.
+    private async Task DeleteDisposableTargetsAsync()
+    {
+        if (Target.IsMock)
         {
             return;
         }

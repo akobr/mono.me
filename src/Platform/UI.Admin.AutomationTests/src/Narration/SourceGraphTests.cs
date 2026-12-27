@@ -239,6 +239,19 @@ public sealed class SourceGraphTests
         await Assert.That(graph.UsersOf(SharedStep)).Contains(SignInTest).Because($"{SignInTest} signs in through {SharedStep} of Automation.Shared.");
     }
 
+    // Every test reaches PlatformTest.CleanUpAsync, which the framework calls. It names nothing of the deletion of the
+    // disposable targets, so a change of those API helpers selects the tests with a disposable target, not the suite.
+    [Test]
+    public async Task TheDeletionOfDisposableTargets_ReachesOnlyTheTestsThatCreateOne()
+    {
+        var (_, _, graph) = RealOrSkip();
+        var users = graph.UsersOf("DisposableTargets.DeleteAndPurgeAsync");
+
+        await Assert.That(users).Contains("PlatformTest.CreateDisposableProjectAsync");
+        await Assert.That(users).DoesNotContain("PlatformTest.CleanUpAsync");
+        await Assert.That(users).DoesNotContain(SignInTest);
+    }
+
     // The workflow that checks the recordings of a pull request runs for every folder whose code the selector reads.
     [Test]
     public async Task TheRecordingsCheck_RunsForEverySourceFolder()

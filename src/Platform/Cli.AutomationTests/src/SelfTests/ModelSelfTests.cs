@@ -55,11 +55,11 @@ public sealed class ModelSelfTests
 
         var responsibility = data.ResponsibilityKey();
         var unit = data.UnitKeyOf(responsibility);
-        string[] names = [data.ProjectName(), data.ViewName(), data.MachineName(), data.KeyValueKey(), data.LabelName(), data.Value(), data.EnvironmentPrefix()];
+        string[] names = [data.OrganizationName(), data.ProjectName(), data.ViewName(), data.MachineName(), data.KeyValueKey(), data.LabelName(), data.Value(), data.EnvironmentPrefix()];
         var secret = CliData.SecretValue();
 
         await Assert.That(string.Join(' ', placeholders.Values.Keys))
-            .IsEqualTo("<part-1> <rst-1> <part-2> <unt-1> <prj-1> <view-1> <mach-1> <kv-1> <label-1> <value-1> <prefix-1>");
+            .IsEqualTo("<part-1> <rst-1> <part-2> <unt-1> <org-1> <prj-1> <view-1> <mach-1> <kv-1> <label-1> <value-1> <prefix-1>");
         await Assert.That(string.Join(' ', placeholders.Values.Values))
             .IsEqualTo(string.Join(' ', [responsibility.Split('.')[1], responsibility, unit.Split('.')[2], unit, .. names]));
         await Assert.That(placeholders.Values.Values).DoesNotContain(secret);
@@ -90,6 +90,25 @@ public sealed class ModelSelfTests
         await Assert.That(StdOut(observations["sform --version"])).IsEqualTo("<version>");
         await Assert.That(StdOut(observations["sform account"]))
             .IsEqualTo("Account ID: #<account>\n  <time>  rst.cli-a  Updated\nChanged: <time>\nChanged: <time>\nNot after: <date>");
+    }
+
+    // Which stages the polls of --wait see differs from run to run, so the output model has none; the end stays.
+    [Test]
+    public async Task TheProgressOfAPurge_IsNotInTheOutputModel()
+    {
+        var printed = Printed(
+            "sform account points purge acme.web --yes --wait",
+            "  pending",
+            "  purging",
+            "  purging: Machines",
+            "  purging: Data",
+            "  purged");
+
+        await using var run = await ModelRun.StartAsync();
+        run.Scope.Output.ObserveCommand(printed.ToCommandOutput());
+        var observations = OutputModelFile.Read(await run.EndAsync()).Steps.Single().Observations;
+
+        await Assert.That(StdOut(observations["sform account points purge acme.web --yes --wait"])).IsEqualTo("  pending\n  purged");
     }
 
     [Test]

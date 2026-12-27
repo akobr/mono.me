@@ -81,7 +81,9 @@
       // The id of the leased user's account in AuthKit. An account of Entra ID is two GUIDs, which <guid> covers.
       { "Pattern": "\\buser_[0-9A-Z]{26}\\b", "Replacement": "<account>" },
       // The version of sform, for example 1.0.3.14964 (1.0.3+3a742140f0).
-      { "Pattern": "\\d+(\\.\\d+){1,3} \\([^)\\s]+\\+[0-9a-f]{7,40}\\)", "Replacement": "<version>" }
+      { "Pattern": "\\d+(\\.\\d+){1,3} \\([^)\\s]+\\+[0-9a-f]{7,40}\\)", "Replacement": "<version>" },
+      // The progress lines of a purge (--wait): which stages the polls see differs from run to run. The end stays.
+      { "Pattern": "(?m)^  purging(: \\w+)?\\r?\\n", "Replacement": "" }
     ]
   },
   "Users": {
