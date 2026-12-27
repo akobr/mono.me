@@ -1,0 +1,259 @@
+using System.Text.Json;
+using _42.Monorepo.Cli.UnitTests.Testing;
+using LibGit2Sharp;
+using Shouldly;
+using Xunit;
+using static _42.Monorepo.Cli.UnitTests.Testing.ScriptedConsole;
+
+namespace _42.Monorepo.Cli.UnitTests.Commands;
+
+/// <summary>
+/// The commands that read, write or calculate a version, on a real git repository.
+/// </summary>
+[Collection(nameof(MrepoToolCollection))]
+public class VersionCommandTests
+{
+    private const string ROOT = ".";
+    private const string SHOP = "src/Shop";
+    private const string SHOP_VERSION_FILE = "src/Shop/version.json";
+
+    private static readonly (string Question, string Answer)[] _releaseIt =
+    [
+        ("Please pick what to do next", "release it!"),
+        ("Should I automatically prepare a commit", ENTER),
+    ];
+
+    [Theory]
+    [InlineData("1.0", ENTER, "0.1-alpha", "v.0.1.0-alpha")]
+    [InlineData("1.0", "1.0.0", "1.0.0", "v.1.0.0")]
+    [InlineData("1.0.0", "2.1", "2.1", "v.2.1.0")]
+    public async Task Release_TheFirstOne(string versionFile, string answer, string expectedVersion, string expectedTag)
+    {
+        using var git = new GitSandbox(versionFile);
+        var console = new ScriptedConsole([("What should be the first version", answer), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, expectedVersion, expectedTag);
+    }
+
+    [Theory]
+    [InlineData("1.0", "v.1.0.0", "fix: a", "1.0", "v.1.0.1")]
+    [InlineData("1.0", "v.1.0", "fix: a", "1.0", "v.1.0.1")]
+    [InlineData("1.0", "v.1.0.3", "feat: a", "1.1", "v.1.1.0")]
+    [InlineData("1.0", "v.1.0.3", "feat!: a", "2.0", "v.2.0.0")]
+    [InlineData("1.0-beta.1", "v.1.0.0-beta.1", "fix: a", "1.0-beta.1", "v.1.0.1-beta.1")]
+    [InlineData("1.0.0", "v.1.0.0", "fix: a", "1.0.1", "v.1.0.1")]
+    [InlineData("1.0.3", "v.1.0.3", "fix: a", "1.0.4", "v.1.0.4")]
+    [InlineData("1.0.3", "v.1.0.3", "feat: a", "1.1.0", "v.1.1.0")]
+    [InlineData("1.0.3", "v.1.0.3", "feat!: a", "2.0.0", "v.2.0.0")]
+    [InlineData("0.1.0-alpha", "v.0.1.0-alpha", "fix: a", "0.1.1-alpha", "v.0.1.1-alpha")]
+    [InlineData("1.0.0-beta.1", "v.1.0.0-beta.1", "fix: a", "1.0.1-beta.1", "v.1.0.1-beta.1")]
+    public async Task Release_TheNextOne(string versionFile, string tag, string change, string expectedVersion, string expectedTag)
+    {
+        using var git = CreateReleased(versionFile, tag, change);
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, expectedVersion, expectedTag);
+    }
+
+    [Theory]
+    [InlineData("1.0", "1.0")]
+    [InlineData("1.0.3", "1.0.4")]
+    public async Task Release_OfAHarmlessChange_OffersTheNextPatch(string versionFile, string expectedVersion)
+    {
+        using var git = CreateReleased(versionFile, "v.1.0.3", "docs: a");
+        var console = new ScriptedConsole(
+            [("Do you want to processed", "y"), ("Please provide the version", ENTER), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, expectedVersion, "v.1.0.4");
+    }
+
+    [Theory]
+    [InlineData(ENTER, "1.0", "v.1.0.4")]
+    [InlineData("1.0.0", "1.0.0", "v.1.0.0")]
+    [InlineData("1.5-rc.1", "1.5-rc.1", "v.1.5.0-rc.1")]
+    public async Task Release_WithAChangedVersion_KeepsThePatchOfTheOfferedOne(string answer, string expectedVersion, string expectedTag)
+    {
+        using var git = CreateReleased("1.0", "v.1.0.3", "fix: a");
+        var console = new ScriptedConsole(
+            [("Please pick what to do next", "change version"), ("Please provide new version", answer), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, expectedVersion, expectedTag);
+    }
+
+    [Fact]
+    public async Task Release_OfAWorksteadThatInheritsItsVersion_TakesTheOneOfTheParent()
+    {
+        using var git = new GitSandbox("1.0.0");
+        git.Write(SHOP_VERSION_FILE, """{ "inherit": true, "pathFilters": [ "." ] }""");
+        git.Commit("docs: a");
+        git.Repository.ApplyTag("Shop/v.1.0.0");
+        git.Commit("fix: a");
+
+        (await MrepoTool.RunAsync(git, SHOP, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ReadVersion(git, SHOP_VERSION_FILE).ShouldBe("1.0.1");
+        git.Repository.Head.FriendlyName.ShouldBe("release/Shop/v.1.0.1");
+    }
+
+    [Theory]
+    [InlineData("1.0.0", "fix: a", "1.0.1")]
+    [InlineData("1.0.3", "fix: a", "1.0.4")]
+    [InlineData("0.1.0-alpha", "fix: a", "0.1.1-alpha")]
+    [InlineData("1.0.0-beta.1", "fix: a", "1.0.1-beta.1")]
+    [InlineData("1.0.0", "feat: a", "1.1.0")]
+    [InlineData("1.0.0", "feat!: a", "2.0.0")]
+    [InlineData("1.0", "fix: a", "1.0")]
+    [InlineData("1.0", "feat: a", "1.1")]
+    [InlineData("0.1-alpha", "feat!: a", "1.0")]
+    public async Task UpdateVersion_OffersTheNextVersion(string versionFile, string change, string expected)
+    {
+        using var git = new GitSandbox(versionFile);
+        git.Commit(change);
+        var console = new ScriptedConsole(("Do you want to update 'version.json'", "y"), ("What is the final version", ENTER));
+
+        (await MrepoTool.RunAsync(git, SHOP, console, "update", "version")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain($"New version should be {expected}\n");
+        ReadVersion(git).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("y", "2.0.0")]
+    [InlineData("n", "1.0")]
+    public async Task UpdateVersion_TakesTheVersionOfTheCommandLine(string answer, string expected)
+    {
+        using var git = new GitSandbox("1.0");
+        var console = new ScriptedConsole(("Do you want to update 'version.json'", answer));
+
+        (await MrepoTool.RunAsync(git, SHOP, console, "update", "version", "2.0.0")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain("New version will be 2.0.0 (currently 1.0)");
+        ReadVersion(git).ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task UpdateVersion_WithoutAVersionFile_HasNothingToDo()
+    {
+        using var git = new GitSandbox(null);
+
+        (await MrepoTool.RunAsync(git, SHOP, new ScriptedConsole(), "update", "version", "2.0")).ShouldBe(ExitCodes.WARNING_NO_WORK_NEEDED);
+
+        git.Exists("version.json").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("update")]
+    [InlineData("new")]
+    public async Task ATextOfTheCommandLineThatIsNoVersion_IsRefused(string command)
+    {
+        using var git = new GitSandbox("1.0");
+        var console = new ScriptedConsole();
+
+        (await MrepoTool.RunAsync(git, SHOP, console, command, "version", "nonsense")).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+
+        console.Output.ShouldContain("'nonsense' is not a version.");
+        ReadVersion(git).ShouldBe("1.0");
+        git.Exists(SHOP_VERSION_FILE).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("1.0", ENTER, "1.0")]
+    [InlineData("1.0.0", ENTER, "1.0.0")]
+    [InlineData("1.0", "2.1", "2.1")]
+    public async Task NewVersion_WritesTheAnswer(string versionFile, string answer, string expected)
+    {
+        using var git = new GitSandbox(versionFile);
+        var console = new ScriptedConsole(("Do you want to create", "y"), ("What is the initial version", answer), ("hierarchical", "n"));
+
+        (await MrepoTool.RunAsync(git, SHOP, console, "new", "version")).ShouldBe(ExitCodes.SUCCESS);
+
+        ReadVersion(git, SHOP_VERSION_FILE).ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task NewVersion_TakesTheVersionOfTheCommandLine()
+    {
+        using var git = new GitSandbox("1.0");
+        var console = new ScriptedConsole(("Do you want to create", "y"), ("hierarchical", "n"));
+
+        (await MrepoTool.RunAsync(git, SHOP, console, "new", "version", "2.0.0")).ShouldBe(ExitCodes.SUCCESS);
+
+        ReadVersion(git, SHOP_VERSION_FILE).ShouldBe("2.0.0");
+    }
+
+    [Fact]
+    public async Task NewProject_WritesTheAnswer()
+    {
+        using var git = new GitSandbox("1.0");
+        var console = new ScriptedConsole(("Do you want to set a custom versioning", "y"), ("What is the initial version", "2.1"));
+
+        (await MrepoTool.RunAsync(git, SHOP, console, "new", "project", "Web")).ShouldBe(ExitCodes.SUCCESS);
+
+        ReadVersion(git, "src/Shop/Web/version.json").ShouldBe("2.1");
+    }
+
+    [Fact]
+    public async Task NewWorkstead_AsksAgainForAVersion()
+    {
+        using var git = new GitSandbox("1.0");
+        var console = new ScriptedConsole(
+            ("Do you want to prepare new version file", "y"),
+            ("What is the initial version", "nonsense"),
+            ("What is the initial version", "2.1"),
+            ("hierarchical", "y"));
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "new", "workstead", "Office")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Refusals.ShouldHaveSingleItem().ShouldStartWith("'nonsense' is not a version.");
+        ReadVersion(git, "src/Office/version.json").ShouldBe("2.1");
+    }
+
+    [Theory]
+    [InlineData("""{ "version": "2.0-beta.1" }""", "2.0-beta.1 (src/Shop/version.json)")]
+    [InlineData("""{ "inherit": true }""", "1.0 (src/Shop/version.json)")]
+    [InlineData(null, "1.0 (version.json)")]
+    public async Task ShowVersions_ShowsTheNearestVersion(string? versionFile, string expected)
+    {
+        using var git = new GitSandbox("1.0");
+
+        if (versionFile is not null)
+        {
+            git.Write(SHOP_VERSION_FILE, versionFile);
+        }
+
+        var console = new ScriptedConsole();
+
+        (await MrepoTool.RunAsync(git, SHOP, console, "show", "versions")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.Replace('\\', '/').ShouldContain($"Defined version:       {expected}");
+    }
+
+    private static GitSandbox CreateReleased(string versionFile, string tag, string change)
+    {
+        var git = new GitSandbox(versionFile);
+        git.Repository.ApplyTag(tag);
+        git.Commit(change);
+        return git;
+    }
+
+    private static void ShouldBeReleased(GitSandbox git, string expectedVersion, string expectedTag)
+    {
+        ReadVersion(git).ShouldBe(expectedVersion);
+        git.Repository.Head.FriendlyName.ShouldBe($"release/{expectedTag}");
+        git.Repository.Head.Tip.MessageShort.ShouldBe($"release: release of {expectedTag}");
+        git.Exists($"docs/release-notes/{expectedTag[2..]}.md").ShouldBeTrue();
+    }
+
+    private static string? ReadVersion(GitSandbox git, string path = "version.json")
+    {
+        using var document = JsonDocument.Parse(git.Read(path));
+        return document.RootElement.GetProperty("version").GetString();
+    }
+}
