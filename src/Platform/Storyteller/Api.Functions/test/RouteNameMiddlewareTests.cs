@@ -194,7 +194,7 @@ public class RouteNameMiddlewareTests
         return values;
     }
 
-    // Inside ExceptionHandlingMiddleware, as Program.cs registers it.
+    // Inside ExceptionHandlingMiddleware, as UseApiMiddlewares registers it.
     private static async Task<Outcome> InvokeAsync(string function, IReadOnlyDictionary<string, object?>? values)
     {
         var services = new ServiceCollection()

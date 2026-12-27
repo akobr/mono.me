@@ -71,7 +71,7 @@ public class TenantIsolationHttpTests
         var route = TenantRoutes.Get(function);
         var world = await TenantWorld.GetAsync();
 
-        await WithValidatedTokensAsync(async () =>
+        await TenantPipeline.WithValidatedTokensAsync(async () =>
         {
             var control = await TenantPipeline.InvokeAsync(world, route, caller, A);
             var machineOfUsersOnly = route.UsersOnly && TenantWorld.IsMachine(caller);
@@ -129,7 +129,7 @@ public class TenantIsolationHttpTests
         var targets = PhantomsOfA.Where(target => target.IsRefusedByNameOn(route)).ToList();
         targets.Count.ShouldBeGreaterThanOrEqualTo(PhantomsOfA.Count - 1, function);
 
-        await WithValidatedTokensAsync(async () =>
+        await TenantPipeline.WithValidatedTokensAsync(async () =>
         {
             var failures = new List<string>();
 
@@ -160,7 +160,7 @@ public class TenantIsolationHttpTests
         var route = TenantRoutes.Get(function);
         var world = await TenantWorld.GetAsync();
 
-        await WithValidatedTokensAsync(async () =>
+        await TenantPipeline.WithValidatedTokensAsync(async () =>
         {
             var failures = new List<string>();
 
@@ -187,7 +187,7 @@ public class TenantIsolationHttpTests
         var route = TenantRoutes.Get(nameof(V1.FederationHttp.PostMachineToken));
         var world = await TenantWorld.GetAsync();
 
-        await WithValidatedTokensAsync(async () =>
+        await TenantPipeline.WithValidatedTokensAsync(async () =>
         {
             foreach (var target in RoutesOfB.Prepend(A))
             {
@@ -330,20 +330,5 @@ public class TenantIsolationHttpTests
         }
 
         return data;
-    }
-
-    private static async Task WithValidatedTokensAsync(Func<Task> body)
-    {
-        var previous = BearerValidationMode.DecodeWithoutValidation;
-        BearerValidationMode.DecodeWithoutValidation = false;
-
-        try
-        {
-            await body();
-        }
-        finally
-        {
-            BearerValidationMode.DecodeWithoutValidation = previous;
-        }
     }
 }
