@@ -12,6 +12,7 @@ public class VersionTextTests
     [InlineData("1.0-beta.1", "1.0.0-beta.1")]
     [InlineData("1.2.3", "1.2.3")]
     [InlineData("1.2.3-beta.1", "1.2.3-beta.1")]
+    [InlineData("1.0.2147483647", "1.0.2147483647")]
     public void AVersionWithTwoOrThreeParts_IsRead(string text, string expected)
     {
         VersionText.TryParse(text, out var version).ShouldBeTrue();
@@ -26,10 +27,12 @@ public class VersionTextTests
     [InlineData("2")]
     [InlineData("v1.0")]
     [InlineData(" 1.0")]
+    [InlineData("1.0.2147483648")]
     [InlineData("")]
     [InlineData(null)]
     public void AnyOtherText_IsRefused(string? text)
     {
         VersionText.TryParse(text, out _).ShouldBeFalse();
+        Should.Throw<FormatException>(() => VersionText.Parse(text!));
     }
 }
