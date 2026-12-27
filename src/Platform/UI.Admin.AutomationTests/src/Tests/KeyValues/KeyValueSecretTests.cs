@@ -198,8 +198,8 @@ public sealed partial class KeyValueSecretTests : PlatformTest
 
     // KV-SEC-04: Change the protection of a secret to HSM.
     // In a disposable project that allows HSM, a Standard secret moves to HSM through Change protection: a new version
-    // with the same value, while version 1 keeps Standard, so the comparison of the two finds no difference. A
-    // deployment without an HSM provider refuses to allow HSM; the test is then skipped with the API's message.
+    // with the same value, while version 1 keeps Standard, so the comparison of the two finds no difference. Where the
+    // deployment doesn't offer HSM or the plan of the organization doesn't include it, the test is skipped with the reason.
     [Test]
     [TestCase(87)]
     [UserRole(Role.Owner)]

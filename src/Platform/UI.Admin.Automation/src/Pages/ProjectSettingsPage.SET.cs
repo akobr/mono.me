@@ -89,7 +89,8 @@ public sealed partial class ProjectSettingsPage
     // Shown while Certificate or CertificateAndApiKey is enabled; a number from 1 to 3650.
     public ILocator CertificateLifetime => MachineAuthenticationCard.GetByLabel("Default certificate lifetime (days)", new() { Exact = true });
 
-    // The field error of "Enabled credential kinds" with no kind checked.
+    // The field error of "Enabled credential kinds" with no kind checked, in a project that keeps none of the kinds that
+    // the deployment turned off ("Enable at least one kind that this deployment offers." there).
     public ILocator CredentialKindsError => MachineAuthenticationCard.GetByText("Enable at least one kind.", new() { Exact = true });
 
     public ILocator CertificateAuthorityCard => Card("Certificate authority", 2);

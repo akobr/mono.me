@@ -18,7 +18,8 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
     // SET-MAC-01: Administrator changes the credential kinds, the default kind and the certificate lifetime.
     // A new project allows ApiKey only. A certificate kind shows the lifetime (the deployment's default, 365 on the
     // mock), the default kind follows the enabled kinds, no kind at all is refused, and ApiKey with Certificate, the
-    // default Certificate and 30 days are saved and kept after a reload.
+    // default Certificate and 30 days are saved and kept after a reload. ClientCredentials only has to be off, which it is
+    // also where the deployment doesn't offer it.
     [Test]
     [TestCase(157)]
     [UserRole(Role.Owner)]
@@ -36,7 +37,7 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
         await Expect(settings.CertificateLifetime).ToHaveCountAsync(0);
 
         await Step(2, "Check \"Certificate\"");
-        await settings.CredentialKind("Certificate").CheckAsync();
+        await settings.EnableCredentialKindAsync("Certificate");
         await Expect(settings.CertificateLifetime).ToBeVisibleAsync();
         await Expect(settings.CertificateLifetime).ToHaveValueAsync(Target.IsMock ? MockLifetime() : Days());
 

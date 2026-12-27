@@ -19,7 +19,9 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 // - Machine authentication (Administrator and up): the checkboxes of "Enabled credential kinds" (ApiKey, Certificate,
 //   CertificateAndApiKey, ClientCredentials, Federated), "Default for new machines", "Save machine policy" (the toast
 //   "Machine policy saved"). A new project enables ApiKey only. Turning off the last kind of the machines that the
-//   Secrets section limits the secrets to asks first (SecretDeliveryDialog).
+//   Secrets section limits the secrets to asks first (SecretDeliveryDialog). A kind that the deployment doesn't offer, or
+//   that the plan of the organization doesn't include, has a disabled checkbox with the reason under it (424-458); a test
+//   that enables it is skipped with the reason (FeatureLimits).
 // - Certificate authority: "Download CA certificate (PEM)" (storyteller-ca.pem), for every role.
 // - Secrets (Administrator and up change them): a switch "Allow <level>" per level (Public always on), "Default secret
 //   level", "Only these machines get secrets" (AllowedLevelsCard), "Save secrets policy" (the toast "Secrets policy
@@ -58,6 +60,9 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
     public ILocator DefaultSecretLevel => AllowedLevelsCard.GetByRole(AriaRole.Combobox, new() { Name = "Default secret level", Exact = true });
 
     public ILocator SaveSecretsPolicyButton => AllowedLevelsCard.GetByRole(AriaRole.Button, new() { Name = "Save secrets policy", Exact = true });
+
+    // The API's message of a refused save of Allowed levels, other than a level in use, whose alert has a title.
+    public ILocator SecretsPolicyRefusal => NuxtLocators.Refusal(AllowedLevelsCard);
 
     public ILocator RecipientsCard => Card("Recipients (HYOK)", 3);
 
@@ -117,18 +122,23 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
     }
 
     // Checks the kind (its API name) in "Enabled credential kinds", once the policy loaded; save it with
-    // SaveMachinePolicyAsync.
+    // SaveMachinePolicyAsync. Skips the test when the deployment or the plan keeps the kind from the project.
     public async Task EnableCredentialKindAsync(string kind)
     {
-        await CredentialKind(kind).SetCheckedAsync(true);
+        await FeatureLimits.TurnOnAsync(CredentialKind(kind), $"the credential kind {kind}");
     }
 
     // Saves the machine policy and waits for the toast "Machine policy saved". A save that asks about the secrets first
-    // (SecretDeliveryDialog) shows the toast only after the answer, so it does not go through this method.
+    // (SecretDeliveryDialog) shows the toast only after the answer, so it does not go through this method. A refused
+    // save, whose toast has the API's message, skips the test when the deployment or the plan keeps a kind from the
+    // project, and fails it otherwise.
     public async Task SaveMachinePolicyAsync()
     {
         await SaveMachinePolicyButton.ClickAsync();
-        await Expect(app.Toast("Machine policy saved")).ToBeVisibleAsync();
+        await FeatureLimits.ExpectDoneAsync(
+            app.Toast("Machine policy saved"),
+            app.ToastDescriptionOf("The policy was not saved"),
+            $"The machine policy of {routes.Organization}/{routes.Project}");
     }
 
     // Clicks "Download CA certificate (PEM)": the action of PlatformTest.DownloadAsync, which returns storyteller-ca.pem.
@@ -138,19 +148,31 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
     }
 
     // Turns the switch of the level on (or off) in Allowed levels, once the policy loaded; save it with
-    // SaveSecretsPolicyAsync.
+    // SaveSecretsPolicyAsync. Turning it on skips the test when the deployment or the plan keeps the level from the
+    // project.
     public async Task AllowLevelAsync(string level, bool allowed = true)
     {
-        await AllowLevel(level).SetCheckedAsync(allowed);
+        if (allowed)
+        {
+            await FeatureLimits.TurnOnAsync(AllowLevel(level), $"the secret level {ProtectionLevels.Label(level)}");
+        }
+        else
+        {
+            await AllowLevel(level).SetCheckedAsync(false);
+        }
     }
 
     // Saves Allowed levels, the default level and the machines that get secrets, and waits for the toast "Secrets policy
-    // saved". A change of the machines may ask first (AllowedLevelsCard); a refused change shows an alert in the card
-    // instead of the toast.
+    // saved". A change of the machines may ask first (AllowedLevelsCard). A refused change shows an alert in the card
+    // instead of the toast: it skips the test when the deployment or the plan keeps the level from the project, and
+    // fails it otherwise.
     public async Task SaveSecretsPolicyAsync()
     {
         await SaveSecretsPolicyButton.ClickAsync();
-        await Expect(app.Toast("Secrets policy saved")).ToBeVisibleAsync();
+        await FeatureLimits.ExpectDoneAsync(
+            app.Toast("Secrets policy saved"),
+            SecretsPolicyRefusal,
+            $"The secrets policy of {routes.Organization}/{routes.Project}");
     }
 
     // Adds a HYOK recipient: "Add recipient", Name, Id (optional; null lets the API generate one) and Public key (PEM or

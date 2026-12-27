@@ -81,7 +81,7 @@ public ValueTask OnTestDiscovered(DiscoveredTestContext context)
 }
 ```
 
-Each suite adds categories of its own. The CLI suite's `CliCategories` has `MachineOnly`, `FreshSignIn`, `Terminal`, `DisposableProject`, `CertificateKinds`, `Maintenance`, `SelfTest` and `Coverage`. The admin suite's `PlatformCategories` has `DesktopOnly`, `PhoneOnly`, `DisposableProject`, `CertificateKinds`, `Narration` and `Checks`. The journey suite's `JourneyCategories` has `Journey`, which every journey gets from its base class `JourneyTest`, and `Checks`.
+Each suite adds categories of its own. The CLI suite's `CliCategories` has `MachineOnly`, `FreshSignIn`, `Terminal`, `DisposableProject`, `CertificateKinds`, `ClientCredentialsKind`, `Maintenance`, `SelfTest` and `Coverage`. The admin suite's `PlatformCategories` has `DesktopOnly`, `PhoneOnly`, `DisposableProject`, `CertificateKinds`, `Narration` and `Checks`. The journey suite's `JourneyCategories` has `Journey`, which every journey gets from its base class `JourneyTest`, and `Checks`.
 
 **What goes wrong.**
 

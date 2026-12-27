@@ -67,6 +67,15 @@ internal static class NuxtLocators
             .Locator("xpath=ancestor::*[@data-slot='root'][1]");
     }
 
+    // The alert without a title of the scope (an API refusal), by its description. The descriptions of a checkbox and a
+    // field have a label next to them, those of a modal and of other alerts a title.
+    public static ILocator Refusal(ILocator scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        return scope.Locator("[data-slot='wrapper']:not(:has([data-slot='title'], [data-slot='label'])) > [data-slot='description']");
+    }
+
     // An alert without a title (an API refusal in a dialog), by its exact description.
     public static ILocator Message(ILocator scope, string message)
     {

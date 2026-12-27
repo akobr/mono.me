@@ -11,7 +11,8 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Settings;
 // its customer key is verified, HYOK allowed once a recipient exists (and then protecting its last recipient), and a save
 // of a policy that another writer changed meanwhile. The mock and a deployed API word some refusals differently; each test
 // expects the exact message of its target (a deployed API may add its hint). The tests of the machines enable Federated
-// in their project and use the box "Federated machines": a deployment may offer no certificates.
+// in their project and use the box "Federated machines": a deployment may offer no certificates. A test whose level or
+// kind the deployment doesn't offer, or the plan of the organization doesn't include, is skipped with the reason.
 [Area(Area.Settings)]
 public sealed class SettingsSecretsPolicyTests : PlatformTest
 {
@@ -169,7 +170,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
 
         await Step(2, "Turn \"Allow BYOK\" on and click \"Save secrets policy\"");
         await settings.AllowLevelAsync("BYOK");
-        await levels.SaveButton.ClickAsync();
+        await levels.SaveRefusedAsync();
         await Expect(levels.ErrorText).ToHaveTextAsync(refusal);
         await Expect(App.ShownToasts).ToHaveCountAsync(0);
 
@@ -199,7 +200,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
 
         await Step(6, "Turn \"Allow BYOK\" on and click \"Save secrets policy\"");
         await settings.AllowLevelAsync("BYOK");
-        await levels.SaveButton.ClickAsync();
+        await levels.SaveRefusedAsync();
         await Expect(levels.ErrorText).ToHaveTextAsync(refusal);
         await Expect(App.ShownToasts).ToHaveCountAsync(0);
 
@@ -233,7 +234,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
 
         await Step(2, "Turn \"Allow HYOK\" on and click \"Save secrets policy\"");
         await settings.AllowLevelAsync("HYOK");
-        await levels.SaveButton.ClickAsync();
+        await levels.SaveRefusedAsync();
         await Expect(levels.ErrorText).ToHaveTextAsync(refusal);
         await Expect(App.ShownToasts).ToHaveCountAsync(0);
 

@@ -9,8 +9,8 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Access;
 // Federation: trusted issuers (the templates, their validation, the JWKS URI and Pasted JWKS key sources, edit and the
 // typed delete) and Federated machines (the path from no trusted issuer, the rule editor, the setup dialog, and the
 // rules edited on the detail), each in a disposable project: trusted issuers are a project-wide list, and Federated
-// needs a change of the machine policy. A deployment without Federated machine access refuses the machine's Create,
-// and the test is skipped with that message. The cleanup deletes the machines a test created, then its trusted issuers.
+// needs a change of the machine policy. Where the deployment or the plan of the organization has no Federated machines,
+// the test is skipped with the reason. The cleanup deletes the machines a test created, then its trusted issuers.
 [Area(Area.Access)]
 public sealed partial class FederationTests : PlatformTest
 {

@@ -7,10 +7,8 @@ namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 
 // The credentials that the admin UI shows once are secrets of the test before any check can fail with them in its
 // message (OneTimeSecretDialog.WaitForAsync): the real page objects against a stand-in of the dialogs with the markup of
-// OneTimeSecretDialog.vue and made-up credentials, in a headless Chromium, also when the dialog is not as they expect it.
-// Skipped when Playwright's Chromium is not installed (pwsh bin/<configuration>/net10.0/playwright.ps1 install
-// --only-shell chromium), except on a build server (the variable CI is true), where it fails, so that no job loses these
-// checks without a word.
+// OneTimeSecretDialog.vue and made-up credentials, in a headless Chromium (StandInPage), also when the dialog is not as
+// they expect it.
 [Category(PlatformCategories.ChromiumChecks)]
 [Unreported]
 public sealed class OneTimeSecretDialogTests
@@ -27,7 +25,7 @@ public sealed class OneTimeSecretDialogTests
     [Test]
     public async Task ANewMachine_HasItsKeyRegistered_AndNotItsId()
     {
-        await using var browser = await OpenAsync(Dialog(OneTimeSecretDialog.CreatedTitle, Credentials("API key", ApiKey)));
+        await using var browser = await StandInPage.OpenAsync(Dialog(OneTimeSecretDialog.CreatedTitle, Credentials("API key", ApiKey)));
 
         var dialog = await NewMachine(browser).CreateAsync();
 
@@ -40,7 +38,7 @@ public sealed class OneTimeSecretDialogTests
     [Test]
     public async Task ASharedCertificate_HasItsPasswordRegistered()
     {
-        await using var browser = await OpenAsync(Dialog(OneTimeSecretDialog.IssuedTitle, Credentials("Certificate password", CertificatePassword)));
+        await using var browser = await StandInPage.OpenAsync(Dialog(OneTimeSecretDialog.IssuedTitle, Credentials("Certificate password", CertificatePassword)));
 
         await new IssueCertificateDialog(App(browser)).IssueAsync();
 
@@ -51,7 +49,7 @@ public sealed class OneTimeSecretDialogTests
     [Test]
     public async Task WithARenamedId_TheCheckThatFails_ShowsNoKey()
     {
-        await using var browser = await OpenAsync(Dialog(OneTimeSecretDialog.CreatedTitle, Credentials("API key", ApiKey), idLabel: "Identifier"));
+        await using var browser = await StandInPage.OpenAsync(Dialog(OneTimeSecretDialog.CreatedTitle, Credentials("API key", ApiKey), idLabel: "Identifier"));
         var dialog = await NewMachine(browser).CreateAsync();
 
         var failure = await FailureOfAsync(dialog.IdAsync);
@@ -64,7 +62,7 @@ public sealed class OneTimeSecretDialogTests
     [Test]
     public async Task ADialogThatDoesNotClose_TheCheckThatFails_ShowsNoKey()
     {
-        await using var browser = await OpenAsync(Dialog(OneTimeSecretDialog.CreatedTitle, Credentials("API key", ApiKey) + Credentials("Certificate password", CertificatePassword), closes: false));
+        await using var browser = await StandInPage.OpenAsync(Dialog(OneTimeSecretDialog.CreatedTitle, Credentials("API key", ApiKey) + Credentials("Certificate password", CertificatePassword), closes: false));
         var dialog = await NewMachine(browser).CreateAsync();
 
         var failure = await FailureOfAsync(dialog.AcknowledgeAsync);
@@ -78,7 +76,7 @@ public sealed class OneTimeSecretDialogTests
     [Test]
     public async Task WithAnotherTitle_TheWaitFails_WithoutTheKey_AndRegistersIt()
     {
-        await using var browser = await OpenAsync(Dialog("Machine credentials", Credentials("API key", ApiKey)));
+        await using var browser = await StandInPage.OpenAsync(Dialog("Machine credentials", Credentials("API key", ApiKey)));
 
         var failure = await FailureOfAsync(NewMachine(browser).CreateAsync);
 
@@ -92,7 +90,7 @@ public sealed class OneTimeSecretDialogTests
     [Test]
     public async Task WithTheKeyInAnotherElement_TheDialogIsRefused_WithoutTheKey()
     {
-        await using var browser = await OpenAsync(Dialog(OneTimeSecretDialog.CreatedTitle, Credentials("API key", ApiKey).Replace("code>", "span>", StringComparison.Ordinal)));
+        await using var browser = await StandInPage.OpenAsync(Dialog(OneTimeSecretDialog.CreatedTitle, Credentials("API key", ApiKey).Replace("code>", "span>", StringComparison.Ordinal)));
 
         var failure = await FailureOfAsync(NewMachine(browser).CreateAsync);
 
@@ -105,7 +103,7 @@ public sealed class OneTimeSecretDialogTests
     [Test]
     public async Task WithoutAddSecret_TheDialogIsRefused()
     {
-        await using var browser = await OpenAsync(Dialog(OneTimeSecretDialog.CreatedTitle, Credentials("API key", ApiKey)));
+        await using var browser = await StandInPage.OpenAsync(Dialog(OneTimeSecretDialog.CreatedTitle, Credentials("API key", ApiKey)));
         var app = new App(browser.Page, apiWriteTimeoutMs: 2_000);
 
         var failure = await FailureOfAsync(new MachineCreateDialog(app, Routes).CreateAsync);
@@ -164,36 +162,6 @@ public sealed class OneTimeSecretDialogTests
         throw new InvalidOperationException("The page object did not fail.");
     }
 
-    private static async Task<StandInPage> OpenAsync(string html)
-    {
-        var playwright = await Playwright.CreateAsync();
-        try
-        {
-            var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
-            var page = await browser.NewPageAsync();
-            await page.SetContentAsync(html);
-            return new StandInPage(playwright, page);
-        }
-        catch (PlaywrightException exception)
-        {
-            playwright.Dispose();
-            Skip.When(
-                IsNotInstalled(exception) && !IsBuildServer(),
-                $"Playwright's Chromium is not installed ({exception.Message.Split('\n')[0]}); pwsh bin/<configuration>/net10.0/playwright.ps1 install --only-shell chromium.");
-            throw;
-        }
-    }
-
-    private static bool IsNotInstalled(PlaywrightException exception)
-    {
-        return exception.Message.Contains("Executable doesn't exist", StringComparison.Ordinal);
-    }
-
-    private static bool IsBuildServer()
-    {
-        return string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase);
-    }
-
     private App App(StandInPage browser)
     {
         return new App(browser.Page, apiWriteTimeoutMs: 2_000, addSecret: secrets.Add);
@@ -211,16 +179,5 @@ public sealed class OneTimeSecretDialogTests
         await Assert.That(shown).DoesNotContain(ApiKey);
         await Assert.That(shown).DoesNotContain(CertificatePassword);
         await Assert.That(shown).Contains("***").Because("Playwright adds the snapshot of the page to the message, which is why the credentials are registered first");
-    }
-
-    private sealed class StandInPage(IPlaywright playwright, IPage page) : IAsyncDisposable
-    {
-        public IPage Page => page;
-
-        public async ValueTask DisposeAsync()
-        {
-            await page.Context.Browser!.CloseAsync();
-            playwright.Dispose();
-        }
     }
 }

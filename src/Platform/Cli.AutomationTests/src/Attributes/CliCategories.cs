@@ -21,6 +21,9 @@ public static class CliCategories
     // (MachineAuth:DisabledCredentialKinds).
     public const string CertificateKinds = "CertificateKinds";
 
+    // [ClientCredentialsKind]: needs the credential kind ClientCredentials, which a deployment may turn off the same way.
+    public const string ClientCredentialsKind = "ClientCredentialsKind";
+
     // [RequiresFeature("<Feature>")]: "Requires-<Feature>", skipped unless Target:Features lists it (mode X).
     public const string RequiresPrefix = "Requires-";
 

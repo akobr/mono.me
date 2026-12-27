@@ -10,8 +10,8 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Settings;
 // Keys and Recipients: the Key-encryption keys card (rotating the Standard key after a confirmation, allowing HSM,
 // which creates the HSM key, and rotating that one) and the Recipients (HYOK) card (adding RSA keys of 3072 bits,
 // refusing invalid ones, disabling, enabling and removing), in a disposable project. A deployed API re-wraps after a
-// rotation in its hourly maintenance, so the tests do not wait for it; where the deployment has no HSM provider, the
-// HSM test is skipped with the API's message.
+// rotation in its hourly maintenance, so the tests do not wait for it; where the deployment doesn't offer HSM or the plan
+// of the organization doesn't include it, the HSM test is skipped with the reason.
 [Area(Area.Settings)]
 public sealed partial class SettingsKeysRecipientsTests : PlatformTest
 {
@@ -157,7 +157,7 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
     }
 
     // SET-KEY-03: Allowing HSM creates the HSM key, which an Administrator rotates.
-    // A new project has no HSM key. Allowing HSM (skipped where the deployment has no HSM provider) creates it, with its
+    // A new project has no HSM key. Allowing HSM (skipped where the project can't have it) creates it, with its
     // backend, key, version and next rotation; its own "Rotate now" asks first and gives a new version, kept after a
     // reload with HSM still allowed, and the re-wrap alert targets it.
     [Test]

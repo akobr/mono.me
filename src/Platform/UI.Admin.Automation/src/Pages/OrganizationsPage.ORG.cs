@@ -8,7 +8,9 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 // on the organization, or "Project member" without one) and the dialog "New organization". The dialog
 // (OrganizationForm) asks for the organization, its first project and the project's description; the client checks
 // the names like the API's NameRules and shows the first error of each field under it, as the field's accessible
-// description (it replaces the help). A created organization closes the dialog, toasts "Organization <org> created"
+// description (it replaces the help). "Type" (424-458) picks a Commercial organization, the default of a business
+// account, or a Personal one, which an account has only once; a private person can't pick Commercial. A created
+// organization closes the dialog, toasts "Organization <org> created"
 // and opens the project's annotations; a conflict of the API keeps the dialog open with a message under Organization.
 // The offer of the exhibition (ExhibitionOfferCard.vue, 424-271): for a user with an account and no role in the
 // deployment's exhibition, the last card of the grid (below the empty state without organizations) has the heading
@@ -22,6 +24,9 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 // organization's card again; no section without one.
 public sealed partial class OrganizationsPage
 {
+    // The type of an organization that a test creates: an account may have any number of them.
+    public const string CommercialType = "Commercial";
+
     // The heading (h2) of the offer of the exhibition.
     public const string ExhibitionOfferHeadingText = "The exhibition";
 
@@ -56,6 +61,14 @@ public sealed partial class OrganizationsPage
     public ILocator CreateOrganizationButton => NewOrganizationDialog.GetByRole(AriaRole.Button, new() { Name = "Create organization", Exact = true });
 
     public ILocator NewOrganizationCancelButton => NewOrganizationDialog.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true });
+
+    // A choice of "Type" in the dialog: CommercialType or "Personal".
+    public ILocator NewOrganizationType(string type)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(type);
+        return NewOrganizationDialog.GetByRole(AriaRole.Radiogroup, new() { Name = "Type", Exact = true })
+            .GetByRole(AriaRole.Radio, new() { Name = type, Exact = true });
+    }
 
     // A message of the dialog by its exact text: a field's validation message or the API's conflict.
     public ILocator NewOrganizationMessage(string message)
@@ -100,8 +113,8 @@ public sealed partial class OrganizationsPage
         await Expect(NewOrganizationDialog).ToBeVisibleAsync();
     }
 
-    // Fills the open dialog and submits it; returns once the dialog closed, i.e. the organization exists (the toast
-    // "Organization <org> created" shows and the app opens the project's annotations).
+    // Fills the open dialog, picks a Commercial organization and submits it; returns once the dialog closed, i.e. the
+    // organization exists (the toast "Organization <org> created" shows and the app opens the project's annotations).
     public async Task SubmitNewOrganizationAsync(string organization, string project, string? description = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(organization);
@@ -114,6 +127,7 @@ public sealed partial class OrganizationsPage
             await NewOrganizationDescription.FillAsync(description);
         }
 
+        await NewOrganizationType(CommercialType).CheckAsync();
         await CreateOrganizationButton.ClickAsync();
         await Expect(NewOrganizationDialog).ToBeHiddenAsync();
     }
