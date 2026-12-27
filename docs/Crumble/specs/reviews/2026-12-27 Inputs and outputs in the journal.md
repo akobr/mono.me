@@ -116,11 +116,28 @@ Each finding was checked against the code first.
 | The zero of a struct with a constructor of its own was taken from this constructor, so a real zero was still left out | **Right, fixed**, with a test |
 | A container that already exists can have public access, and the journal does not change that | **Right, documented** |
 | A host with only the reader needs a `BlobServiceClient` to read inputs and outputs | **Right, documented.** Before, only the XML comment said it |
+| A host with only the reader needs the same `SerializerOptions` as the journal | **Right, documented**, but only after the second check of this review. A converter that only the journal has can give another value without an error |
+| A row in the old format stops the listing of its day | True, but there are none, see section 5 of the plan |
 | An input with a property that never returns costs the record, although the text said that nothing does | **Right, documented.** The plan accepts it: nothing limits the time of the serializer |
 | `crumbs.md` says that inputs and outputs are stored completely, but a few types cannot be | **Right, the text is changed** |
 | The warnings at the start do not always mean nothing when the table and the container exist | **Right, documented.** Only for a missing right they mean nothing |
 | Making a large JSON takes a part of the 5 seconds of the record, so the end of the run can be lost | Wrong. The serializer works before the journal waits for the first time, and `JournalGuard` starts to count only then. A test shows it now |
 | A list that the setter of its own type sorts is read in the new order, without an error | True and accepted. Such a type can never hold the other order, so nobody could start the crumb with it. The documentation says so |
+
+### Review of PR #294 by Grok
+
+It was written for the commit `488dac470`. Each finding was tested with the real classes over a faked storage. None led to a change.
+
+| Finding | Verdict |
+|---|---|
+| The source of the cancellation is disposed while an upload can still run | Wrong. It is cancelled first, and a cancelled source gives no `ObjectDisposedException` to the SDK. 21 uploads that were given up, of up to 60 MB, had none |
+| Making a large JSON uses up the 5 seconds of `JournalGuard` and pauses the journal of the host | Wrong. The time starts after the serializer. With a property that takes 7 seconds, both records and those of other crumbs were saved |
+| `TableJournalBootstrap.Dispose()` can fail a try that is on its way | Wrong, for the same reason as the first one. 6,000 rounds at random moments had no error |
+| Rows in the old format cannot be read | True, but there are none, see section 5 of the plan |
+| A set of objects is refused when their JSON changes | True only for an `ImmutableHashSet<T>` whose class was changed since, or with local times read in another time zone, and only for some values. A difference in the offset of a `DateTimeOffset` is not one. The refusal is safe, and `JsonElement` reads the document |
+| The duration does not use the `TimeProvider` | Wrong. The start of a run is from `DateTimeOffset.UtcNow` too, so another clock would make the duration wrong |
+| `PayloadBuffer` does not count `WriteByte` | Wrong. A converter never gets the stream, and the serializer does not call it |
+| `StopAsync` ignores its token, the reader checks its settings late, two rough edges of the Playground, boxing | True, and without an effect that matters |
 
 ### The coding plan of CodeRabbit
 
