@@ -23,12 +23,13 @@ internal static class JournalStorage
     /// Gets the container of the inputs and outputs. It takes the client only now, because an application without the full
     /// store mode can have none, or only one with a name, which the services then refuse to give.
     /// </summary>
-    public static BlobContainerClient GetContainer(IServiceProvider services)
+    /// <param name="services">The services of the application.</param>
+    /// <param name="advice">What else the caller can do when there is no client. It becomes the end of the message.</param>
+    public static BlobContainerClient GetContainer(IServiceProvider services, string? advice = null)
     {
         var account = services.GetService<BlobServiceClient>()
             ?? throw new InvalidOperationException(
-                $"The inputs and outputs of crumbs are blobs, so the journal needs a {nameof(BlobServiceClient)} in the services of the application. "
-                + $"To store none of them, set {nameof(TableJournalSettings)}.{nameof(TableJournalSettings.IsFullStoreEnabled)} to false.");
+                $"The inputs and outputs of crumbs are blobs, so the journal needs a {nameof(BlobServiceClient)} in the services of the application. {advice}".TrimEnd());
 
         return account.GetBlobContainerClient(ContainerName);
     }

@@ -62,7 +62,7 @@ As planned. The silo needs no setting for the full store mode any more. The silo
 
 | Project | Before | Now |
 |---|---|---|
-| `Journal.AzureStorageTables/test` | – | 62 |
+| `Journal.AzureStorageTables/test` | – | 64 |
 | `Journal.AzureStorageTables/testint` (Azurite) | 4 | 17 |
 | `Events.Time.Orleans/test` | 64 | 65 |
 | `Events.Message.AzureStorageQueue.Orleans/test` | 74 | 75 |
@@ -78,12 +78,13 @@ As planned. `architecture.md` has the new section "The journal".
 
 ## Code review
 
-Two rounds, each with independent reviewers and others who tried to refute what they found.
+Three rounds, each with independent reviewers and others who tried to refute what they found.
 
 | Round | Findings | Refuted |
 |---|---|---|
 | 1, the whole change | 26 | 1 |
 | 2, the fixes of the first round and the documentation | 13 | 1. The test it was about is better now all the same |
+| 3, the full store mode on by default | 3 | 0 |
 
 What was wrong and is fixed, besides the documentation and missing tests:
 
@@ -97,6 +98,8 @@ What was wrong and is fixed, besides the documentation and missing tests:
 | A set in another order, a local time from another time zone | Refused, although nothing was lost |
 | A type that does not fit, or one whose constructor throws | An exception of another type, without the id of the run |
 | The example that starts a crumb again | A second start in the same flow got the volume of the first one |
+| A host that only reads, without a `BlobServiceClient` | The message advised a setting that does nothing there |
+| Only the container cannot be created, for example without the right for blobs | The log said that nothing is recorded, and named only the table. The runs are recorded, without their inputs and outputs |
 
 **Accepted, and documented:**
 

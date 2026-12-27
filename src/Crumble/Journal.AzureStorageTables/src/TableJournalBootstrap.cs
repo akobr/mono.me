@@ -38,7 +38,9 @@ internal sealed class TableJournalBootstrap(
     {
         if (settings.Value.IsFullStoreEnabled)
         {
-            _container = JournalStorage.GetContainer(services);
+            _container = JournalStorage.GetContainer(
+                services,
+                $"To store none of them, set {nameof(TableJournalSettings)}.{nameof(TableJournalSettings.IsFullStoreEnabled)} to false.");
         }
 
         var failure = await TryCreateAsync(cancellationToken);
@@ -47,7 +49,7 @@ internal sealed class TableJournalBootstrap(
         {
             logger.LogWarning(
                 failure,
-                "The journal could not create its table '{Table}', or the container '{Container}' when it stores inputs and outputs. Nothing is recorded while they are missing. If they exist, for example because the application has no right to create them, everything works. It is tried again every {Pause} for {RetryLimit}.",
+                "The journal could not create its table '{Table}', or the container '{Container}' when it stores inputs and outputs. Without the table nothing is recorded, and without the container the runs are recorded without their inputs and outputs. If they exist, for example because the application has no right to create them, everything works. It is tried again every {Pause} for {RetryLimit}.",
                 JournalStorage.TableName,
                 JournalStorage.ContainerName,
                 Pause,
@@ -97,7 +99,11 @@ internal sealed class TableJournalBootstrap(
                 }
             }
 
-            logger.LogWarning(failure, "The journal has stopped trying to create its table '{Table}'.", JournalStorage.TableName);
+            logger.LogWarning(
+                failure,
+                "The journal has stopped trying to create its table '{Table}', or the container '{Container}' when it stores inputs and outputs.",
+                JournalStorage.TableName,
+                JournalStorage.ContainerName);
         }
         catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
