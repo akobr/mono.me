@@ -204,15 +204,17 @@ Every run's requests carry `X-Load-Test: <run id>`, but the Functions host doesn
 let start = datetime(2026-12-05T22:00:00Z); let end = start + 25m;
 requests
 | where timestamp between (start .. end)
-| summarize count(), p50 = percentile(duration, 50), p95 = percentile(duration, 95), failed = countif(success == false) by name, bin(timestamp, 5m)
+| summarize requests = sum(itemCount), p50 = percentilew(duration, itemCount, 50), p95 = percentilew(duration, itemCount, 95), failed = sumif(itemCount, success == false) by name, bin(timestamp, 5m)
 ```
 
 ```kusto
 let start = datetime(2026-12-05T22:00:00Z); let end = start + 25m;
 dependencies
 | where timestamp between (start .. end)
-| summarize count(), avg(duration), failed = countif(success == false) by type, target, bin(timestamp, 5m)
+| summarize calls = sum(itemCount), average = sum(duration * itemCount) / sum(itemCount), failed = sumif(itemCount, success == false) by type, target, bin(timestamp, 5m)
 ```
+
+Dependencies are sampled under load, so a row stands for `itemCount` calls; the metrics `dependencies/count` and `dependencies/duration` are exact ([telemetry](../../../../docs/Platform/Storyteller/telemetry.md)). A new instance shows as the first request with its `cloud_RoleInstance`: the host's "Host started" trace is no longer sent.
 
 Cosmos DB `429`s: the account's **Metrics → Total Requests**, split by **Status Code**, over the window. Flex instances: the Function App's **Automatic Scaling Instance Count**. Cost: **Cost Management → Cost analysis**, the day of the runs, by resource (Function App executions and GB-seconds, Cosmos DB, Log Analytics, Load Testing), a day after the runs.
 

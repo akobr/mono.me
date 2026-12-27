@@ -11,7 +11,7 @@ Steps 16–17 (the code, DbCreator, the checks) stay in the cookbook. The MCP se
 | `scripts/Initialize-Subscription.ps1` | 1 | providers (with `Microsoft.Security` for `trial.bicep`), Flex Consumption in the region, the Cosmos DB free tier still free |
 | `main.bicep` | 2–9, 11 (roles), 17a (the MCP server's budget) | subscription scope: the resource group, the budget, with `mcpEnabled` the MCP server's budget `prod-2s-mcp-budget` (the subscription's Container Apps cost), and every resource, through `modules/` |
 | `modules/identity.bicep` | 3 | the user-assigned managed identity `prod-2s-api-mi` |
-| `modules/monitoring.bicep` | 4 | Log Analytics `prod-2s-log` (0.15 GB a day, 30 days), Application Insights `prod-2s-api-appi` |
+| `modules/monitoring.bicep` | 4 | Log Analytics `prod-2s-log` (0.15 GB a day, 30 days), Application Insights `prod-2s-api-appi` (what the API sends there: [telemetry](../../../docs/Platform/Storyteller/telemetry.md)) |
 | `modules/cosmos.bicep` | 5 | `prod-2s-42fornet-cdb`: free tier, one region, session, continuous 7-day backup, delete lock, **no database** |
 | `modules/storage.bicep` | 6 | `prod2s42fornetsa`: LRS, **shared keys off**, containers `deployments` and `configuration-transfers`, the identity's roles |
 | `modules/keyvault.bicep` | 7 | `prod-2s-42fornet-kv`: Premium, RBAC, **purge protection**, delete lock, the secret `cosmos-connection`, the identity's roles |

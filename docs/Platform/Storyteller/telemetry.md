@@ -1,0 +1,119 @@
+# Telemetry of the API
+
+What the Storyteller API (`Api.Functions`) sends to Application Insights (`prod-2s-api-appi`, stored in the Log Analytics workspace `prod-2s-log`), at which levels, how it is sampled, and how to see more for a while. Errors also go to Sentry, with rules of their own: [error reporting](error-reporting.md).
+
+The workspace has a daily cap of 0.15 GB. Whatever arrives after it is lost until the next day, errors too. So the API sends what answers a question, and nothing twice.
+
+## Two sources
+
+The Functions host and the API's own process (the worker) each send their own telemetry, with their own levels and their own sampling. A setting of one doesn't change the other.
+
+| | The host | The worker |
+| --- | --- | --- |
+| Sends | requests, metrics per function, its own warnings and errors | the API's logs and exceptions, dependencies (Cosmos DB, Key Vault, storage, HTTP) |
+| Levels | `logging.logLevel` of `host.json` | `Telemetry/TelemetryEntryPoint.cs`, changed by `Logging:LogLevel` |
+| Sampling | `logging.applicationInsights.samplingSettings` of `host.json` | `TelemetryEntryPoint.cs` |
+
+## What each table holds
+
+The names are those of Application Insights' **Logs**; in the workspace the same tables are `AppRequests`, `AppTraces` and so on, with `ItemCount` for `itemCount`.
+
+| Table | What | Sampled |
+| --- | --- | --- |
+| `requests` | one row per invocation of a function, successful or not: HTTP, timer and queue, with its duration and result code | no |
+| `traces` | the platform's own logs (`_42.…`) from Information, everything else from Warning | above 5 items a second and process, together with the exceptions |
+| `exceptions` | logged exceptions with their stacks | with the traces |
+| `dependencies` | the calls of an invocation, and one `Invoke` per invocation, which ties them to the request | above 1 item a second and process |
+| `customMetrics`, `performanceCounters` | count, failures and durations per function, health checks, CPU and memory | no |
+
+- **A successful request leaves no trace of the framework.** The host's "Executing/Executed", the lines of ASP.NET Core, the Azure SDK and `HttpClient`, and the host's start ("Host started") are not sent. Look for a function that ran in `requests`, and for a new instance at the first request with its `cloud_RoleInstance`.
+- **Sampling keeps or drops an operation as a whole**: the traces and exceptions of one invocation stay together. Under load, a single log line can be missing. A new process sends everything for its first 30 seconds (dependencies) or 2 minutes (the rest).
+- **The standard metrics are exact.** `dependencies/count`, `dependencies/duration` and the like are taken before the sampling.
+
+## Queries
+
+Always count with `itemCount`, the number of items a row stands for. `count()` counts rows, which is wrong for a sampled table, and would be wrong for `requests` too if they were sampled one day.
+
+| Instead of | Use |
+| --- | --- |
+| `count()` | `sum(itemCount)` |
+| `countif(success == false)` | `sumif(itemCount, success == false)` |
+| `avg(duration)` | `sum(duration * itemCount) / sum(itemCount)` |
+| `percentile(duration, 95)` | `percentilew(duration, itemCount, 95)` |
+
+Failures and durations per function:
+
+```kusto
+requests
+| where timestamp > ago(1d)
+| summarize requests = sum(itemCount), failed = sumif(itemCount, success == false), p50 = percentilew(duration, itemCount, 50), p95 = percentilew(duration, itemCount, 95) by name
+| order by requests desc
+```
+
+The query for the volume per request is in the [runbook](../Deployment/runbook-azure-production.md#the-log-volume-and-its-cap).
+
+## See more for a while
+
+An app setting raises a level without a deployment. It restarts the Function App (running requests are cut off), and the next run of `main.bicep` removes it.
+
+```powershell
+az functionapp config appsettings set -g prod-2s-eusec-rg -n prod-2s-api-fa -o none --settings "Logging__LogLevel__Microsoft__AspNetCore=Information"
+# afterwards
+az functionapp config appsettings delete -g prod-2s-eusec-rg -n prod-2s-api-fa -o none --setting-names Logging__LogLevel__Microsoft__AspNetCore
+```
+
+| To see | Setting |
+| --- | --- |
+| ASP.NET Core: each request's start, route and result | `Logging__LogLevel__Microsoft__AspNetCore=Information` |
+| The Azure SDK: each call, token and retry | `Logging__LogLevel__Azure=Information` |
+| Outgoing HTTP | `Logging__LogLevel__System__Net__Http=Information` |
+| More of the platform | `Logging__LogLevel___42=Debug` (three underscores before `42`) |
+| Everything of the worker | `Logging__LogLevel__Default=Information` |
+| The host's "Executing/Executed" | `AzureFunctionsJobHost__logging__logLevel__Function=Information` |
+| The host's start, triggers and scaling | `AzureFunctionsJobHost__logging__logLevel__Host=Information` |
+| Every dependency, trace and exception, unsampled | `ApplicationInsights__EnableAdaptiveSampling=false` |
+
+- **In the worker's settings, write a category with two underscores for each period**: `Logging__LogLevel__Microsoft__AspNetCore` is `Microsoft.AspNetCore`. The longest matching category wins, so `Default` doesn't change `_42`.
+- **The host doesn't do that.** Its categories with a period (`Host.Results`, `Function.<name>`) belong in `host.json`. A single underscore, as App Service documents it, names another category and is ignored without a word: with `Host_Results=Information` in place of `Host.Results`, the requests were gone.
+- **Write the full name of the level**, `Information`, not `Info`. The worker ignores another value with a warning at its start, but the host doesn't start with one.
+- Only `Logging:LogLevel` is read. Sections of a provider (`Logging:ApplicationInsights`, `Logging:Sentry`) have no effect.
+- **Watch the cap.** At Information, ASP.NET Core and the host write about 8 KB per request.
+
+Sentry doesn't follow these levels: its own rules decide what it gets.
+
+## Locally
+
+`host.json` also decides what `func start` and the Aspire dashboard print. `local.settings.json` sets `AzureFunctionsJobHost__logging__logLevel__Function` to `Information`, so the API's own lines of a request and "Executing/Executed" are in the console. The libraries stay at Warning there too; `Logging:LogLevel:Microsoft:AspNetCore` and the others work as user secrets or in `local.settings.json`. `func` itself stops at a misspelled level (*"Configuration value 'Info' is not supported."*).
+
+## The volume
+
+Billed volume, from the change of 27 December 2026 (424-400). The numbers under "now" are calculated from production's rows with the new rules; replace them once production has run with them ([query](../Deployment/runbook-azure-production.md#the-log-volume-and-its-cap)).
+
+| | Before | Now |
+| --- | --- | --- |
+| Under load, per request (the load test's 15 minutes with 25,122 requests on 9 instances) | 4.3 KB, and 1.7 KB of Cosmos DB request logs, which are off | about 1.7 KB: 1.3 KB the request, 0.3 KB dependencies, 0.1 KB metrics |
+| At rest, about 1,000 requests a day | 57 MB a day | about 24 MB a day: metrics and performance counters 12, dependencies 5, the MCP server's console 3, traces 2, requests 1.4 |
+
+The same build under the real Functions host, with 10 requests a second on one instance and no database, went from 4.0 KB to 1.25 KB per request (the size sent, not the billed one).
+
+**Requests are not sampled**, so that counts, failures and durations per function are exact and a failed request can always be found. That sets the floor: a request row alone is billed with 1.3 to 1.4 KB. If the traffic outgrows the cap, sample them too, in `host.json`:
+
+```json
+"samplingSettings": {
+  "isEnabled": true,
+  "maxTelemetryItemsPerSecond": 1,
+  "samplingPercentageDecreaseTimeout": "00:00:30",
+  "excludedTypes": "Exception"
+}
+```
+
+In the same measurement this gave 0.16 KB per request, and under the load of the load test it would be about 0.6 KB. The price: a single request, also a failed one, may be missing, and counts are estimates. The queries of the documentation already count right for it. Before you switch it on, check the alerts on `requests/count` and `requests/failed` (`trial.bicep`): the host sends no metrics of its own for them, so they would be computed from the sampled rows.
+
+## Rules for changes
+
+- **Leave `default` out of `logLevel` in `host.json`.** Without it the host has a list of categories of its own. With `default: Warning` the list is gone and other categories come in: about 80 warnings of `Azure.Core` per start, for storage calls that are expected to answer 404 or 409.
+- **Keep `Host.Results` and `Host.Aggregator` at Information**: they are the requests and the metrics per function. At Warning, only failed calls would become requests.
+- **Keep the worker's rules without a provider.** A rule for the Application Insights provider beats every other rule, so no setting could raise a level any more. The SDK adds one, which `TelemetryEntryPoint` removes.
+- `TelemetryEntryPointTests` checks the levels, the overrides, the sampling and `host.json`.
+
+The design and its measurements are in the spec [Cut the Telemetry of the API per Request](specs/2026-12-27%20Cut%20the%20Telemetry%20of%20the%20API%20per%20Request.md) and its [review](specs/reviews/2026-12-27%20Cut%20the%20Telemetry%20of%20the%20API%20per%20Request.md).

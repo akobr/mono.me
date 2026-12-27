@@ -79,6 +79,8 @@ The **hash** goes to the API, the **secret itself** to the MCP server. Giving th
 
 **Sentry**: `local.settings.json` sets `Sentry:Dsn` to the project `2s-api`, so local runs and Aspire report their errors under the environment `development`; a user secret `Sentry:Dsn` set to an empty value turns it off; [error reporting](Storyteller/error-reporting.md) describes what an event carries.
 
+**Logs**: the console shows the API's own logs, and of the libraries (ASP.NET Core, the Azure SDK, `HttpClient`) only warnings and errors. To see more, set for example `Logging:LogLevel:Microsoft:AspNetCore` to `Information` as a user secret of the API ([telemetry](Storyteller/telemetry.md#locally)).
+
 ### The agreements
 
 `local.settings.json` sets the [agreements](Storyteller/access.md#agreements) of the deployment: version `0.1` of the Customer License Agreement and of the Data Processing Agreement, with their URLs on 42for.software, the versions the onboarding of the admin UI shows, and the privacy policy (`Legal:PrivacyPolicyUrl`). So local runs and Aspire ask for them as production does: creating an organization or joining the exhibition needs the answer (business or private person) and the age (`400 SignUpIncomplete` otherwise) and the current versions (`409 AgreementVersionsOutdated` otherwise), and an account that has not accepted them is asked once by the admin UI.

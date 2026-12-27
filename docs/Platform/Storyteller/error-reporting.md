@@ -1,6 +1,6 @@
 # Error reporting of the API
 
-The Storyteller API (`Api.Functions`) reports its errors to Sentry, next to Application Insights. Application Insights keeps every log entry and request as before; Sentry gets the errors, grouped by route and release, with alerts. Production reports to the Sentry project `2s-api` (EU, `de.sentry.io`); the admin UI reports to `2s-admin-ui` in the same organization.
+The Storyteller API (`Api.Functions`) reports its errors to Sentry, next to Application Insights. Application Insights keeps every request, the platform's own logs, and everybody's warnings and errors ([telemetry](telemetry.md)); Sentry gets the errors, grouped by route and release, with alerts. Production reports to the Sentry project `2s-api` (EU, `de.sentry.io`); the admin UI reports to `2s-admin-ui` in the same organization.
 
 `sform` reports its failures to its own Sentry project, with stricter rules of its own: the command and the names of the options, the type and the stack of the failure, and the first line of its message without the values the user gave, the names of its configured target and credential, quoted text, paths, addresses, e-mail addresses, ids and secrets; no log entry reaches Sentry (`src/Platform/Cli/src/ErrorReporting/`, [Error reports of sform](../../42for.net/cli/sform.md#error-reports)).
 
@@ -89,7 +89,7 @@ The organization's Developer plan has 5k errors a month for both projects, and t
 - at most `MaxEventsPerHour` events per clock hour, which an error the instance hasn't sent before passes, so a root cause isn't hidden behind its symptoms;
 - at most `MaxEventsPerDay` events per UTC day.
 
-A whole day of a storm on all 10 instances costs at most 400 events, 8% of the month; on the usual one or two instances, 40 to 80. These caps are per instance and start from zero on every new or recycled instance, so they are no hard ceiling: Sentry's spike protection is on for the organization, and the client key of `2s-api` has a rate limit (**Project settings → Client Keys → Rate limit**, e.g. 100 events an hour). Application Insights keeps the occurrences (sampled, until its daily cap).
+A whole day of a storm on all 10 instances costs at most 400 events, 8% of the month; on the usual one or two instances, 40 to 80. These caps are per instance and start from zero on every new or recycled instance, so they are no hard ceiling: Sentry's spike protection is on for the organization, and the client key of `2s-api` has a rate limit (**Project settings → Client Keys → Rate limit**, e.g. 100 events an hour). Application Insights keeps the occurrences ([sampled](telemetry.md), until its daily cap).
 
 ## Check it in production
 

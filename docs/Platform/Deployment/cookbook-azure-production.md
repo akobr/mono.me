@@ -124,7 +124,7 @@ az monitor app-insights component create --app "$APPI" --resource-group "$RG" --
 APPI_CS=$(az monitor app-insights component show -g "$RG" -a "$APPI" --query connectionString -o tsv)
 ```
 
-`--quota 0.15` is the daily cap in GB, inside the 5 GB a month that Log Analytics gives for free. An availability test is **not** created (it is charged); Sentry's uptime monitor watches the API instead (step 14). During the credit period, `trial.bicep` tries one, with other paid services, and switches them off again ([runbook, "The paid services (424-245)"](runbook-azure-production.md#the-paid-services-424-245)).
+`--quota 0.15` is the daily cap in GB, inside the 5 GB a month that Log Analytics gives for free. What the API sends there, and how to see more for a while, is in [telemetry](../Storyteller/telemetry.md). An availability test is **not** created (it is charged); Sentry's uptime monitor watches the API instead (step 14). During the credit period, `trial.bicep` tries one, with other paid services, and switches them off again ([runbook, "The paid services (424-245)"](runbook-azure-production.md#the-paid-services-424-245)).
 
 ## 5. Cosmos DB (once, irreversible)
 
@@ -628,7 +628,7 @@ The UI's `staticwebapp.config.json` gives the SPA fallback and the headers, with
 | Step-up | more than 10 minutes after signing in, reveal the secret in the UI; then `sform story kv get <key> --reveal` with a session older than 10 minutes | the UI asks to **Confirm it's you** and shows the value after the new sign-in; `sform` ends with `44` and `StepUpRequired` |
 | MFA | once MFA is **Required** (step 13), sign in to the UI with Magic Auth | WorkOS asks for the second factor |
 | Certificate kinds off | in **Settings → Machines**, enable `Certificate` | `400` "… is turned off in this deployment." |
-| Timers | Application Insights, `traces` of the last hours | `KeyValueProtectionTimer` runs hourly without errors |
+| Timers | Application Insights, `requests` of the last hours with the name `KeyValueProtectionTimer` | a successful run every hour |
 | Storage key off | `az storage account show -n "$SA" --query allowSharedKeyAccess` | `false` |
 | Locks | `az lock list -g "$RG" -o table` | the Cosmos DB account and the vault |
 | Uptime | Sentry | the monitor is green |
