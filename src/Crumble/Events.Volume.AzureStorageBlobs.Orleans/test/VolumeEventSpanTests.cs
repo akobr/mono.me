@@ -5,10 +5,10 @@ using static _42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.UnitTests.TestP
 
 namespace _42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.UnitTests;
 
-/// <summary>What the trigger tells about its work: a span of each start, and a log entry of each sweep.</summary>
+/// <summary>What the polling tells about its work: a span of each start, and a log entry of each sweep.</summary>
 public class VolumeEventSpanTests
 {
-    /// <summary>The trigger does not wait for the crumb, so it is a producer, as the time trigger is.</summary>
+    /// <summary>The polling does not wait for the crumb, so the span is a producer, as the one of a time event is.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

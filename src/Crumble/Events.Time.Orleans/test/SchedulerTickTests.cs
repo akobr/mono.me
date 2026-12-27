@@ -214,7 +214,7 @@ public class SchedulerTickTests
         scheduler.Calls.ShouldBe(calls);
         scheduler.LastTick.ShouldBe(TestScheduler.Utc("2026-12-24 12:00:01"));
         scheduler.Started.ShouldBe(["12-24 11:55", "12-24 12:00"]);
-        scheduler.Log.Entries.ShouldBe(["Warning: Unable to write the last tick of the time triggers, trying it once more."]);
+        scheduler.Log.Entries.ShouldBe(["Warning: Unable to write the last tick of the time events, trying it once more."]);
     }
 
     [Fact]
@@ -232,6 +232,6 @@ public class SchedulerTickTests
 
     private static string SkippedBetween(string start, string end)
     {
-        return $"Warning: Time triggers that were due after {start} and not after {end} are skipped, because the scheduler did not tick.";
+        return $"Warning: Time events that were due after {start} and not after {end} are skipped, because the scheduler did not tick.";
     }
 }

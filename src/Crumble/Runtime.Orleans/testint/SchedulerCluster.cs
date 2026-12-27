@@ -14,7 +14,7 @@ using Orleans.Timers;
 namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 
 /// <summary>
-/// A cluster of two silos that runs the time triggers of this project, set up as an application does it. The test moves
+/// A cluster of two silos that runs the time events of this project, set up as an application does it. The test moves
 /// the clock of its reminders. The reminders and the state of the scheduler stay when the cluster is started again.
 /// </summary>
 internal sealed class SchedulerCluster : IObserver<ReminderEvents.ReminderEvent>, IAsyncDisposable

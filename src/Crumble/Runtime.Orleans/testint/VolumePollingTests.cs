@@ -44,7 +44,7 @@ public sealed class VolumePollingTests : IAsyncDisposable
         await Should.NotThrowAsync(cluster.StartAdditionalSiloAsync().WaitAsync(Rendezvous.Timeout, Cancellation));
     }
 
-    /// <summary>The grain can be on a silo that only references the trigger. It has to activate there without a client.</summary>
+    /// <summary>The grain can be on a silo that only references the package of the volume events. It has to activate there without a client.</summary>
     [Fact]
     public async Task A_silo_without_volume_events_takes_a_tick_and_does_nothing()
     {

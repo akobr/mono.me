@@ -3,10 +3,10 @@ using System.Collections.Concurrent;
 namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 
 /// <summary>
-/// Crumbs with triggers of each kind. Each keeps what it got in <see cref="Inputs"/>: the silos of the test cluster run
+/// Crumbs with events of each kind. Each keeps what it got in <see cref="Inputs"/>: the silos of the test cluster run
 /// in this process.
 /// </summary>
-public class TriggeredCrumbs
+public class EventCrumbs
 {
     public static readonly ConcurrentQueue<object> Inputs = new();
 

@@ -2,7 +2,7 @@ using Microsoft.Extensions.FileSystemGlobbing;
 
 namespace _42.Crumble;
 
-/// <summary>Which entities of a volume a trigger is for. Without a pattern these are all.</summary>
+/// <summary>Which entities of a volume an event is for. Without a pattern these are all.</summary>
 internal sealed class VolumeFilter
 {
     // The matcher works with full paths and puts a relative one below the current directory of the process. A root of its
@@ -40,7 +40,7 @@ internal sealed class VolumeFilter
 
     /// <remarks>
     /// The matcher takes <c>in//2026/a</c> for <c>in/2026/a</c>. A listing with the prefix <c>in/2026/</c> does not have that
-    /// name, but one for the triggers of other crumbs can, and they must not change what this trigger gets.
+    /// name, but one for the events of other crumbs can, and they must not change what this event gets.
     /// </remarks>
     public bool Matches(string path)
     {

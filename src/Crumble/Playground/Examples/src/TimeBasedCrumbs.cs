@@ -4,8 +4,8 @@ public class TimeBasedCrumbs
 {
     [TimeEvent("* * * * *")] // Every minute
     [Crumb]
-    public void EveryMinute(DateTime triggerUtcTime)
+    public void EveryMinute(DateTime eventUtcTime)
     {
-        Console.WriteLine($"The crumb of {triggerUtcTime:HH:mm:ss} started at {DateTime.UtcNow:HH:mm:ss.fff} (UTC).");
+        Console.WriteLine($"The crumb of {eventUtcTime:HH:mm:ss} started at {DateTime.UtcNow:HH:mm:ss.fff} (UTC).");
     }
 }

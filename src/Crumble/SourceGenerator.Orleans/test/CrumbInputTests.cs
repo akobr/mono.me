@@ -45,7 +45,7 @@ public class CrumbInputTests
     }
 
     [Fact]
-    public void Trigger_attributes_can_be_written_with_the_full_name()
+    public void Event_attributes_can_be_written_with_the_full_name()
     {
         var outcome = ShouldCompile("""
                                     namespace D;
@@ -431,11 +431,11 @@ public class CrumbInputTests
     [InlineData("MessageEvent", "int input")]
     [InlineData("VolumeEvent", "")]
     [InlineData("VolumeEvent", "int input")]
-    public void A_trigger_that_does_not_fit_the_signature_is_reported(string trigger, string parameter)
+    public void An_event_that_does_not_fit_the_signature_is_reported(string attribute, string parameter)
     {
         var outcome = GeneratorRunner.Run(Usings + $$"""
                                                      namespace D;
-                                                     public class C { [Crumb, {{trigger}}] public void A({{parameter}}) { } }
+                                                     public class C { [Crumb, {{attribute}}] public void A({{parameter}}) { } }
                                                      """);
 
         outcome.GeneratorDiagnosticIds.ShouldContain("CRUMB0006");
@@ -446,7 +446,7 @@ public class CrumbInputTests
     [InlineData("[Crumb, MessageEvent] public void A(string input) { }")]
     [InlineData("[Crumb, MessageEvent] public void A(MessageModel input) { }")]
     [InlineData("[Crumb, VolumeEvent] public void A(string input) { }")]
-    public void A_trigger_that_fits_the_signature_compiles(string method)
+    public void An_event_that_fits_the_signature_compiles(string method)
     {
         var outcome = ShouldCompile($$"""
                                       namespace D;
@@ -456,13 +456,13 @@ public class CrumbInputTests
         outcome.CrumbleText("EventRegistrations").ShouldContain("RegisterEvent");
     }
 
-    /// <summary>The triggers of time and volumes must not wait for their crumbs, while a message is deleted only after its crumb.</summary>
+    /// <summary>The events of time and volumes must not wait for their crumbs, while a message is deleted only after its crumb.</summary>
     [Theory]
     [InlineData("""[Crumb(Key = "crumb"), TimeEvent("* * * * *")] public void A(DateTime input) { }""", "IFlowClient", "StartCrumbAsync(\"crumb\", input)")]
     [InlineData("[Crumb, MessageEvent] public void A(MessageModel input) { }", "ICExecutor", "A(input)")]
     [InlineData("[Crumb, MessageEvent] public void A(string input) { }", "ICExecutor", "A(input.MessageText)")]
     [InlineData("""[Crumb(Key = "crumb"), VolumeEvent] public void A(string input) { }""", "IFlowClient", "StartCrumbAsync(\"crumb\", input)")]
-    public void Only_a_message_trigger_waits_for_its_crumb(string crumb, string service, string call)
+    public void Only_a_message_event_waits_for_its_crumb(string crumb, string service, string call)
     {
         var outcome = ShouldCompile($$"""
                                       namespace D;
@@ -474,12 +474,12 @@ public class CrumbInputTests
         registrations.ShouldContain($"return service.{call};");
     }
 
-    /// <summary>A volume trigger starts such a crumb for changed entities too.</summary>
+    /// <summary>A volume event starts such a crumb for changed entities too.</summary>
     [Theory]
     [InlineData("[Crumb]", false)]
     [InlineData("[Crumb(IsSingleAndSynchronized = false)]", false)]
     [InlineData("[Crumb(IsSingleAndSynchronized = true)]", true)]
-    public void A_trigger_knows_whether_its_crumb_is_synchronised(string crumb, bool expected)
+    public void An_event_knows_whether_its_crumb_is_synchronised(string crumb, bool expected)
     {
         var outcome = ShouldCompile($$"""
                                       namespace D;
@@ -493,7 +493,7 @@ public class CrumbInputTests
     [InlineData("Text")]
     [InlineData("string?")]
     [InlineData("Sys.String")]
-    public void A_message_trigger_passes_the_text_to_a_string_in_any_form(string type)
+    public void A_message_event_passes_the_text_to_a_string_in_any_form(string type)
     {
         var outcome = ShouldCompile($$"""
                                       using Text = System.String;

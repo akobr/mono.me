@@ -3,12 +3,12 @@ namespace _42.Crumble;
 /// <summary>Which volume a crumb works in.</summary>
 public static class VolumeKeys
 {
-    /// <summary>The volume of a trigger or of a client that names none.</summary>
+    /// <summary>The volume of an event or of a client that names none.</summary>
     public const string Default = "default";
 
     /// <summary>
-    /// The property of an execution context with the volume that started the chain of crumbs. The trigger sets it, and it
-    /// travels along the chain, as the path does that a crumb passes on.
+    /// The property of an execution context with the volume that started the chain of crumbs. The polling of the
+    /// volume sets it, and it travels along the chain, as the path does that a crumb passes on.
     /// </summary>
     public const string PropertyName = "#Crumble.Exec.VolumeKey";
 

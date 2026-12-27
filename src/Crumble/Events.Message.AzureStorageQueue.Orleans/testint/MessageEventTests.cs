@@ -4,7 +4,7 @@ using Xunit;
 namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.IntegrationTests;
 
 /// <summary>Messages in queues of Azurite run the crumbs of a cluster with <c>AddMessageEvents()</c>.</summary>
-public class MessageTriggerTests(QueueClusterFixture fixture) : QueueTest, IClassFixture<QueueClusterFixture>
+public class MessageEventTests(QueueClusterFixture fixture) : QueueTest, IClassFixture<QueueClusterFixture>
 {
     [Fact]
     public async Task Messages_run_their_crumb_as_text_and_are_deleted()

@@ -55,7 +55,7 @@ public class TablesJournalClientTests(AzuriteFixture azurite) : IClassFixture<Az
     }
 
     [Fact]
-    public async Task The_trigger_of_a_crumb_is_saved()
+    public async Task The_event_of_a_crumb_is_saved()
     {
         var eventId = Guid.NewGuid();
         _context.ExecutionContext.Properties["#Crumble.Exec.EventType"] = "time";

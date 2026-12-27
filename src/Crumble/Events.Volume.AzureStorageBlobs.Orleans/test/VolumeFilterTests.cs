@@ -50,7 +50,7 @@ public class VolumeFilterTests
         new VolumeFilter(pattern).Matches(path).ShouldBe(expected);
     }
 
-    /// <summary>A listing for this trigger alone has none of these names. One for another trigger of the volume can have them.</summary>
+    /// <summary>A listing for this event alone has none of these names. One for another event of the volume can have them.</summary>
     [Theory]
     [InlineData("in//2026/a.txt")]
     [InlineData("/in/2026/a.txt")]

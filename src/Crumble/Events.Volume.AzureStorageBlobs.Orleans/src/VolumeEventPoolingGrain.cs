@@ -307,11 +307,11 @@ internal sealed class VolumeEventPoolingGrain(
 
             foreach (var crumb in _crumbs)
             {
-                if ((crumb.Trigger.IsSingleAndSynchronized ? isNewOrChanged : isNew) && crumb.Matches(blob.Name))
+                if ((crumb.Event.IsSingleAndSynchronized ? isNewOrChanged : isNew) && crumb.Matches(blob.Name))
                 {
                     // the page is given up, because the last silo can write a position when it can no longer start crumbs
                     lifetime.ApplicationStopping.ThrowIfCancellationRequested();
-                    await StartCrumbAsync(crumb.Trigger, blob.Name);
+                    await StartCrumbAsync(crumb.Event, blob.Name);
                 }
             }
         }
@@ -319,7 +319,7 @@ internal sealed class VolumeEventPoolingGrain(
         bool IsInSpan(DateTimeOffset? time) => time >= from && time < until;
     }
 
-    private async Task StartCrumbAsync(EventModel<VolumeEventAttribute, string> trigger, string blobPath)
+    private async Task StartCrumbAsync(EventModel<VolumeEventAttribute, string> model, string blobPath)
     {
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.event", ActivityKind.Producer);
 
@@ -328,7 +328,7 @@ internal sealed class VolumeEventPoolingGrain(
             activity.AddTag("eventType", "volume");
             activity.AddTag("volumeKey", _volumeKey);
             activity.AddTag("blobPath", blobPath);
-            activity.AddTag("crumbKey", trigger.CrumbKey);
+            activity.AddTag("crumbKey", model.CrumbKey);
         }
 
         string outcome;
@@ -337,13 +337,13 @@ internal sealed class VolumeEventPoolingGrain(
         {
             // the path is right only in this volume, so both travel along the chain of crumbs
             OrleansCrumbExecutionContext.FromRequestContext().Properties[VolumeKeys.PropertyName] = _volumeKey;
-            await trigger.Executor(services, blobPath);
+            await model.Executor(services, blobPath);
             _count.Started++;
             outcome = "success";
         }
         catch (Exception exception) when (!lifetime.ApplicationStopping.IsCancellationRequested)
         {
-            logger.LogError(exception, "Unable to start crumb of key '{CrumbKey}' for '{BlobPath}' of the volume '{VolumeKey}'.", trigger.CrumbKey, blobPath, _volumeKey);
+            logger.LogError(exception, "Unable to start crumb of key '{CrumbKey}' for '{BlobPath}' of the volume '{VolumeKey}'.", model.CrumbKey, blobPath, _volumeKey);
             activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
             outcome = "failure";
         }

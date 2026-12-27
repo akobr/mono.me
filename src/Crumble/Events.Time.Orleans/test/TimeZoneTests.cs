@@ -4,7 +4,7 @@ using Xunit;
 
 namespace _42.Crumble.Events.Time.Orleans.UnitTests;
 
-/// <summary>An expression is read in the time zone of its trigger, and the crumb gets the time in UTC.</summary>
+/// <summary>An expression is read in the time zone of its event, and the crumb gets the time in UTC.</summary>
 public class TimeZoneTests
 {
     [Theory]

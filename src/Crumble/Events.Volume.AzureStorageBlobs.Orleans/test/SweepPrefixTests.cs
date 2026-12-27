@@ -4,7 +4,7 @@ using static _42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.UnitTests.TestP
 
 namespace _42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.UnitTests;
 
-/// <summary>A sweep lists no more than the filters of its triggers need, each entity once.</summary>
+/// <summary>A sweep lists no more than the filters of its events need, each entity once.</summary>
 public class SweepPrefixTests
 {
     [Fact]
@@ -34,7 +34,7 @@ public class SweepPrefixTests
     }
 
     [Fact]
-    public async Task Overlapping_triggers_start_a_crumb_once()
+    public async Task Overlapping_events_start_a_crumb_once()
     {
         var polling = await StartAsync(On("in/*"), On("in/*.txt"), On("**/*.txt"), On("in/*", "other"));
         polling.Volume.Put("in/a.txt");
@@ -80,9 +80,9 @@ public class SweepPrefixTests
         polling.Stored.Sweep.ShouldBeNull();
     }
 
-    private static async Task<TestPolling> StartAsync(params EventModel<VolumeEventAttribute, string>[] triggers)
+    private static async Task<TestPolling> StartAsync(params EventModel<VolumeEventAttribute, string>[] events)
     {
-        var polling = new TestPolling(triggers);
+        var polling = new TestPolling(events);
         await polling.StartAsync();
         return polling;
     }

@@ -8,10 +8,10 @@ using Xunit;
 namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 
 /// <summary>
-/// What the triggers need on a silo: the grains of time and volumes activate, register their reminder and keep their
+/// What the events need on a silo: the grains of time and volumes activate, register their reminder and keep their
 /// state, and each silo polls its queues.
 /// </summary>
-public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<TriggerClusterFixture>
+public class EventGrainTests(EventClusterFixture fixture) : IClassFixture<EventClusterFixture>
 {
     private static readonly DateTime Noon = new(2026, 12, 24, 12, 0, 30, DateTimeKind.Utc);
 
@@ -30,10 +30,10 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
     [Fact]
     public async Task Each_silo_polls_the_queues_of_its_crumbs_from_its_start()
     {
-        await WaitFor(static () => TriggerClusterFixture.Polls.Count >= 4);
+        await WaitFor(static () => EventClusterFixture.Polls.Count >= 4);
 
-        // two silos; "messages" is the queue of a trigger that names none
-        TriggerClusterFixture.Polls.ShouldBe(["orders", "orders", "messages", "messages"], ignoreOrder: true);
+        // two silos; "messages" is the queue of an event that names none
+        EventClusterFixture.Polls.ShouldBe(["orders", "orders", "messages", "messages"], ignoreOrder: true);
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
     [Fact]
     public async Task The_polling_of_a_volume_goes_on_in_another_activation()
     {
-        var volume = TriggerClusterFixture.Volume;
+        var volume = EventClusterFixture.Volume;
         var polling = Grains.GetGrain<IVolumeEventPoolingGrain>("VolumePooling:invoices");
         var started = StateStore.WrittenBy(polling).ShouldHaveSingleItem().ShouldBeOfType<VolumeEventPoolingState>();
         volume.Clock.Advance(TimeSpan.FromMinutes(5));
@@ -120,7 +120,7 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
 
         // the crumbs are only started, so they run in any order
         string[] paths = ["in/a.json", "in/b.json", "in/c.json"];
-        await WaitFor(() => StateStore.WrittenBy(polling).Count() == 3 && paths.All(TriggeredCrumbs.Inputs.Contains));
+        await WaitFor(() => StateStore.WrittenBy(polling).Count() == 3 && paths.All(EventCrumbs.Inputs.Contains));
 
         // what the second activation has from the storage
         var state = StateStore.ReadBy(polling).ShouldHaveSingleItem().ShouldBeOfType<VolumeEventPoolingState>();
@@ -129,7 +129,7 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
         sweep.Prefixes.ShouldBe(["in/"]);
         sweep.ContinuationToken.ShouldBe("in/c.json");
         StateStore.WrittenBy(polling).Last().ShouldBe(new VolumeEventPoolingState(sweep.Until));
-        TriggeredCrumbs.Inputs.OfType<string>().Where(static path => path.EndsWith(".json") && path != "in/1.json")
+        EventCrumbs.Inputs.OfType<string>().Where(static path => path.EndsWith(".json") && path != "in/1.json")
             .ShouldBe(paths, ignoreOrder: true);
     }
 

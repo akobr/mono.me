@@ -7,7 +7,7 @@ namespace _42.Crumble.Runtime.Orleans.UnitTests;
 public class EventRegistryTests
 {
     [Fact]
-    public void Triggers_of_the_same_types_stay_in_the_order_they_were_registered()
+    public void Events_of_the_same_types_stay_in_the_order_they_were_registered()
     {
         using var services = CreateServices(
             static options => options.RegisterEvent(Model<TimeEventAttribute, DateTime>("first")),
@@ -17,7 +17,7 @@ public class EventRegistryTests
     }
 
     [Fact]
-    public void Triggers_are_apart_by_their_kind_and_by_their_input()
+    public void Events_are_apart_by_their_kind_and_by_their_input()
     {
         using var services = CreateServices(
             static options => options
@@ -33,7 +33,7 @@ public class EventRegistryTests
     }
 
     [Fact]
-    public void A_trigger_registered_at_run_time_joins_the_declared_ones()
+    public void An_event_registered_at_run_time_joins_the_declared_ones()
     {
         using var services = CreateServices(static options => options.RegisterEvent(Model<TimeEventAttribute, DateTime>("declared")));
 

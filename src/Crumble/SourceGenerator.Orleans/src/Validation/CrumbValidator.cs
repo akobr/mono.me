@@ -235,15 +235,15 @@ internal static class CrumbValidator
         switch (attributeType.Name)
         {
             case "TimeEventAttribute" when !TakesSingle(method, static type => type.SpecialType == SpecialType.System_DateTime):
-                problems.Add(problem(CrumbDiagnostics.TriggerMismatch, [name, shortName, "DateTime"]));
+                problems.Add(problem(CrumbDiagnostics.EventMismatch, [name, shortName, "DateTime"]));
                 break;
 
             case "MessageEventAttribute" when !TakesSingle(method, static type => type.SpecialType == SpecialType.System_String || type is { Name: "MessageModel", ContainingNamespace: { Name: "Crumble" } }):
-                problems.Add(problem(CrumbDiagnostics.TriggerMismatch, [name, shortName, "string or MessageModel"]));
+                problems.Add(problem(CrumbDiagnostics.EventMismatch, [name, shortName, "string or MessageModel"]));
                 break;
 
             case "VolumeEventAttribute" when !TakesSingle(method, static type => type.SpecialType == SpecialType.System_String):
-                problems.Add(problem(CrumbDiagnostics.TriggerMismatch, [name, shortName, "string"]));
+                problems.Add(problem(CrumbDiagnostics.EventMismatch, [name, shortName, "string"]));
                 break;
         }
 
@@ -394,7 +394,7 @@ internal static class CrumbValidator
             Add(syntax.ReturnType, method.ReturnType);
         }
 
-        // only a message trigger passes something else to a string than to another type
+        // only a message event passes something else to a string than to another type
         if (syntax.ParameterList.Parameters.FirstOrDefault()?.Type is { } inputSyntax
             && method.Parameters[0].Type is { TypeKind: not TypeKind.Error } input
             && FrameworkTypeReader.IsString(inputSyntax) != (input.SpecialType == SpecialType.System_String)

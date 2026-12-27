@@ -73,7 +73,7 @@ public class EntryPointTests
 
         var failure = await Should.ThrowAsync<InvalidOperationException>(StartAsync(services));
 
-        failure.Message.ShouldStartWith("The volume trigger of the crumb 'Tests.Crumb' cannot be used. The path filter 'in//*.pdf'");
+        failure.Message.ShouldStartWith("The volume event of the crumb 'Tests.Crumb' cannot be used. The path filter 'in//*.pdf'");
         _grains.ShouldBeEmpty();
     }
 
@@ -172,13 +172,13 @@ public class EntryPointTests
         return grain;
     }
 
-    private Services CreateServices(params (string Crumb, string? Volume, string? Filter)[] triggers)
+    private Services CreateServices(params (string Crumb, string? Volume, string? Filter)[] events)
     {
-        var models = triggers
-            .Select(static trigger => new EventModel<VolumeEventAttribute, string>
+        var models = events
+            .Select(static declared => new EventModel<VolumeEventAttribute, string>
             {
-                CrumbKey = trigger.Crumb,
-                Event = new VolumeEventAttribute { VolumeKey = trigger.Volume, PathFilter = trigger.Filter },
+                CrumbKey = declared.Crumb,
+                Event = new VolumeEventAttribute { VolumeKey = declared.Volume, PathFilter = declared.Filter },
             })
             .ToArray();
         var factory = new Mock<IGrainFactory>();

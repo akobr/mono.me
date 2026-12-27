@@ -5,54 +5,54 @@ using Xunit;
 
 namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 
-/// <summary>The triggers that the generated <c>AddCrumbs()</c> puts into the registry, and that each one runs its crumb.</summary>
-public class TriggerRegistryTests(CrumbClusterFixture fixture) : IClassFixture<CrumbClusterFixture>
+/// <summary>The events that the generated <c>AddCrumbs()</c> puts into the registry, and that each one runs its crumb.</summary>
+public class EventRegistryTests(CrumbClusterFixture fixture) : IClassFixture<CrumbClusterFixture>
 {
     private IServiceProvider Client => fixture.Cluster.ServiceProvider;
 
     private IEventRegistry Registry => Client.GetRequiredService<IEventRegistry>();
 
     [Fact]
-    public void The_registry_has_the_time_triggers_of_the_crumbs()
+    public void The_registry_has_the_time_events_of_the_crumbs()
     {
         Registry.GetEvents<TimeEventAttribute, DateTime>()
             .Select(static model => (model.CrumbKey, model.Event.Cron, model.Event.TimeZone))
             .ShouldBe(
             [
+                (CrumbKeys.EventCrumbs.Timed, "*/5 * * * *", "Europe/Stockholm"),
+                (CrumbKeys.EventCrumbs.Timed, "0 12 * * 1", null),
                 (CrumbKeys.ScheduledCrumbs.EveryFiveMinutes, "*/5 * * * *", null),
                 (CrumbKeys.ScheduledCrumbs.NightlyInNewYork, "30 2 * * *", "America/New_York"),
                 (CrumbKeys.ScheduledCrumbs.Slow, "0 * * * *", null),
-                (CrumbKeys.TriggeredCrumbs.Timed, "*/5 * * * *", "Europe/Stockholm"),
-                (CrumbKeys.TriggeredCrumbs.Timed, "0 12 * * 1", null),
             ]);
     }
 
     [Fact]
-    public void The_registry_has_the_message_triggers_of_the_crumbs()
+    public void The_registry_has_the_message_events_of_the_crumbs()
     {
         Registry.GetEvents<MessageEventAttribute, MessageModel>()
             .Select(static model => (model.CrumbKey, model.Event.QueueKey))
             .ShouldBe(
             [
-                (CrumbKeys.TriggeredCrumbs.Texted, "orders"),
-                (CrumbKeys.TriggeredCrumbs.Messaged, null),
+                (CrumbKeys.EventCrumbs.Texted, "orders"),
+                (CrumbKeys.EventCrumbs.Messaged, null),
             ]);
     }
 
     [Fact]
-    public void The_registry_has_the_volume_triggers_of_the_crumbs()
+    public void The_registry_has_the_volume_events_of_the_crumbs()
     {
         Registry.GetEvents<VolumeEventAttribute, string>()
             .Select(static model => (model.CrumbKey, model.Event.VolumeKey, model.Event.PathFilter))
             .ShouldBe(
             [
-                (CrumbKeys.TriggeredCrumbs.Filed, "invoices", "in/*.json"),
-                (CrumbKeys.TriggeredCrumbs.Filed, "receipts", "**/*.pdf"),
+                (CrumbKeys.EventCrumbs.Filed, "invoices", "in/*.json"),
+                (CrumbKeys.EventCrumbs.Filed, "receipts", "**/*.pdf"),
             ]);
     }
 
     [Fact]
-    public async Task Each_trigger_runs_its_crumb_with_the_input()
+    public async Task Each_event_runs_its_crumb_with_the_input()
     {
         var occurrence = new DateTime(2026, 12, 24, 15, 0, 0, DateTimeKind.Utc);
         var forText = new MessageModel { MessageId = "1", MessageText = "as text" };
@@ -65,11 +65,11 @@ public class TriggerRegistryTests(CrumbClusterFixture fixture) : IClassFixture<C
         // the crumbs have more inputs than these: the scheduler of another test runs one of them too
         object[] expected = [occurrence, occurrence.AddHours(1), "as text", forModel, "in/1.json", "2.pdf"];
         await WaitForInputs(expected);
-        expected.ShouldBeSubsetOf(TriggeredCrumbs.Inputs);
+        expected.ShouldBeSubsetOf(EventCrumbs.Inputs);
     }
 
     [Fact]
-    public void A_library_that_is_added_twice_has_each_trigger_once()
+    public void A_library_that_is_added_twice_has_each_event_once()
     {
         using var services = new ServiceCollection().AddCrumble().AddCrumbs().AddCrumbs().BuildServiceProvider();
         var registry = services.GetRequiredService<IEventRegistry>();
@@ -79,29 +79,29 @@ public class TriggerRegistryTests(CrumbClusterFixture fixture) : IClassFixture<C
         registry.GetEvents<VolumeEventAttribute, string>().Count().ShouldBe(2);
     }
 
-    /// <summary>A time trigger only starts its crumb, so its input can come later.</summary>
+    /// <summary>A time event only starts its crumb, so its input can come later.</summary>
     private static async Task WaitForInputs(object[] expected)
     {
         var waiting = Stopwatch.StartNew();
 
-        while (expected.Except(TriggeredCrumbs.Inputs).Any() && waiting.Elapsed < Rendezvous.Timeout)
+        while (expected.Except(EventCrumbs.Inputs).Any() && waiting.Elapsed < Rendezvous.Timeout)
         {
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
     }
 
-    /// <summary>Runs the triggers of <see cref="TriggeredCrumbs"/>, each with an input of its own.</summary>
+    /// <summary>Runs the events of <see cref="EventCrumbs"/>, each with an input of its own.</summary>
     private async Task RunEach<TEvent, TInput>(params TInput[] inputs)
         where TEvent : EventAttribute
     {
-        var triggers = Registry.GetEvents<TEvent, TInput>()
-            .Where(static trigger => trigger.CrumbKey.StartsWith($"{nameof(TriggeredCrumbs)}.", StringComparison.Ordinal))
+        var events = Registry.GetEvents<TEvent, TInput>()
+            .Where(static model => model.CrumbKey.StartsWith($"{nameof(EventCrumbs)}.", StringComparison.Ordinal))
             .ToArray();
-        triggers.Length.ShouldBe(inputs.Length);
+        events.Length.ShouldBe(inputs.Length);
 
-        foreach (var (trigger, input) in triggers.Zip(inputs))
+        foreach (var (model, input) in events.Zip(inputs))
         {
-            await trigger.Executor(Client, input);
+            await model.Executor(Client, input);
         }
     }
 }

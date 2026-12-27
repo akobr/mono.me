@@ -3,8 +3,8 @@ using Xunit;
 
 namespace _42.Crumble.Events.Time.Orleans.UnitTests;
 
-/// <summary>A trigger with a problem does not affect the others.</summary>
-public class SchedulerTriggerTests
+/// <summary>An event with a problem does not affect the others.</summary>
+public class SchedulerEventTests
 {
     [Fact]
     public async Task A_wrong_expression_is_logged_and_the_others_start()
