@@ -72,7 +72,7 @@ public class PurgeResumeTests(Startup startup)
         failed.Status.Should().Be(DeletionStatus.Failed);
         failed.Stage.Should().Be(DeletionStage.Data);
         failed.Attempts.Should().Be(1);
-        failed.LastError.Should().Contain("throttled");
+        failed.LastError.Should().Be("Deleting the data failed (HTTP 429).");
         failed.NextAttemptAt.Should().Be(Time.Now.AddMinutes(1));
         failed.LeaseUntil.Should().BeNull();
         failed.Report.Machines.Should().Be(2);

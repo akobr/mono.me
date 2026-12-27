@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Entities.Access;
+using Azure;
+using Microsoft.Azure.Cosmos;
 
 namespace _42.Platform.Storyteller.Deleting;
 
@@ -130,10 +134,20 @@ public sealed partial class DeletionWorker
                 Report = Report,
                 LeaseUntil = null,
                 Attempts = attempts,
-                LastError = DeletionErrors.Describe(exception),
+                LastError = DeletionErrors.Describe(Stage, exception, StatusOf(exception)),
                 NextAttemptAt = DeletionBackoff.NextAttemptAt(now, attempts),
             };
         }
+
+        // The HTTP status of a service's refusal, all that the job keeps of it.
+        private static int? StatusOf(Exception exception) => exception switch
+        {
+            CosmosException cosmos => (int)cosmos.StatusCode,
+            RequestFailedException { Status: > 0 } azure => azure.Status,
+            HttpRequestException { StatusCode: { } status } => (int)status,
+            PurgeThrottledException => (int)HttpStatusCode.TooManyRequests,
+            _ => null,
+        };
 
         // The job as its last batch stores it: Purged, a receipt with its ttl.
         public DeletionEntity Purged(DateTimeOffset now, DeletionReport report)

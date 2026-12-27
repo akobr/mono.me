@@ -39,13 +39,14 @@ public abstract class DeletionTestsBase(Startup startup)
     protected CosmosDeletionService CreateService(
         IContainerRepositoryProvider storage = null,
         IDeletionProtection protection = null,
-        DeletionOptions options = null)
+        DeletionOptions options = null,
+        IMemoryCache cache = null)
     {
         return new CosmosDeletionService(
             storage ?? Repositories,
             Context.Services.GetRequiredService<IOptions<JsonSerializerOptions>>(),
             Options.Create(options ?? new DeletionOptions()),
-            new MemoryCache(new MemoryCacheOptions()),
+            cache ?? new MemoryCache(new MemoryCacheOptions()),
             protection,
             Clock,
             AccessAuditRecords.Default);

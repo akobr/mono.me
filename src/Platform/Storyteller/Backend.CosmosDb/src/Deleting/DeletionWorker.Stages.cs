@@ -390,8 +390,10 @@ public sealed partial class DeletionWorker
                 }
 
                 // Each change is a batch of its own: the pacer waits for it before the next one (spec section 7), not once
-                // per page of up to PageSize accounts, so a page of many members never bursts over the budget.
-                await context.PaceAsync(cancellationToken);
+                // per page of up to PageSize accounts, so a page of many members never bursts over the budget, and the lease
+                // holds through it. The cursor is still at the start of the page: a run that resumes there finds the
+                // accounts that lost the key already and passes them over.
+                await KeepAliveAsync(context, cancellationToken);
             }
 
             continuation = response.ContinuationToken;

@@ -25,7 +25,7 @@ public class DeletionOptionsTests
     }
 
     [Theory]
-    [InlineData("0", "1")]
+    [InlineData("0", "50")]
     [InlineData("365", "10000")]
     [InlineData("30", "500")]
     public void AddDeletionOptions_ValuesInTheRange_AreBound(string retentionDays, string maxRequestUnitsPerSecond)
@@ -44,7 +44,7 @@ public class DeletionOptionsTests
     [Theory]
     [InlineData("Deletion:RetentionDays", "-1")]
     [InlineData("Deletion:RetentionDays", "366")]
-    [InlineData("Deletion:MaxRequestUnitsPerSecond", "0")]
+    [InlineData("Deletion:MaxRequestUnitsPerSecond", "49")]
     [InlineData("Deletion:MaxRequestUnitsPerSecond", "10001")]
     public void AddDeletionOptions_AValueOutOfTheRange_FailsTheValidation(string key, string value)
     {
@@ -57,7 +57,7 @@ public class DeletionOptionsTests
 
     [Theory]
     [InlineData("Deletion:RetentionDays", "400")]
-    [InlineData("Deletion:MaxRequestUnitsPerSecond", "0")]
+    [InlineData("Deletion:MaxRequestUnitsPerSecond", "49")]
     public async Task AddDeletionOptions_AValueOutOfTheRange_FailsWhenTheHostStarts(string key, string value)
     {
         // No defaults: a Deletion__* variable of the machine must not decide what this test sees.

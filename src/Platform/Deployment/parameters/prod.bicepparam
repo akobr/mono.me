@@ -58,7 +58,7 @@ param stepUpMaxAgeSeconds = null
 
 // The deletion of organizations, projects and views (Deletion): null leaves both settings out, so the API's defaults
 // apply (a deleted target stays restorable for 14 days, and the purge spends at most 200 RU/s of the free tier's 1000).
-// deletionRetentionDays takes 0 to 365 and deletionMaxRequestUnitsPerSecond 1 to 10000; the build refuses anything else.
+// deletionRetentionDays takes 0 to 365 and deletionMaxRequestUnitsPerSecond 50 to 10000; the build refuses anything else.
 // Both can change any time (decisions); a new window applies to later deletions only.
 param deletionRetentionDays = null
 param deletionMaxRequestUnitsPerSecond = null

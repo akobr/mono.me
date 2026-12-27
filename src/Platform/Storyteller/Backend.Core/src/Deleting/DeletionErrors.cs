@@ -12,16 +12,18 @@ public static class DeletionErrors
 
     public const string PurgedAtOnce = "purged at once";
 
-    // The failure of an attempt as a job keeps it: the message of the exception (never a value of the target), on one
-    // line and at most MaxLastErrorLength characters long.
-    public static string Describe(Exception exception)
+    // The failure of an attempt as a job keeps it, on one line and at most MaxLastErrorLength characters long. The target's
+    // Owners (a view's Administrators) read it, so only the platform's own exceptions, whose messages are written for a
+    // caller, keep their message. Those of a service (Cosmos DB, the vault, the storage, an identity provider) name
+    // resources and identities of the deployment: they become the stage and, when known, the HTTP status, and the operator
+    // finds the exception in the log.
+    public static string Describe(DeletionStage stage, Exception exception, int? status = null)
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        var text = exception is StorytellerException
-            ? exception.Message
-            : $"{exception.GetType().Name}: {exception.Message}";
-        return Truncate(text);
+        return exception is StorytellerException
+            ? Truncate(exception.Message)
+            : $"{StepOf(stage)} failed{(status is { } code ? $" (HTTP {code})" : string.Empty)}.";
     }
 
     public static string Truncate(string text)
@@ -31,6 +33,18 @@ public static class DeletionErrors
         var line = text.ReplaceLineEndings(" ").Trim();
         return line.Length <= MaxLastErrorLength ? line : string.Concat(line.AsSpan(0, MaxLastErrorLength - 3), "...");
     }
+
+    private static string StepOf(DeletionStage stage) => stage switch
+    {
+        DeletionStage.Machines => "Deleting the machines",
+        DeletionStage.Credentials => "Deleting the shared certificates and the trusted issuers",
+        DeletionStage.Data or DeletionStage.Sweep => "Deleting the data",
+        DeletionStage.Keys => "Deleting the encryption keys",
+        DeletionStage.Archives => "Deleting the export and import archives",
+        DeletionStage.Invitations => "Deleting the invitations",
+        DeletionStage.Accounts => "Removing the target from the accounts",
+        _ => "Finishing the purge",
+    };
 
     // The Detail of a …Purged record: after the restore window, or at once when "Delete now" asked for it before the
     // window closed.
