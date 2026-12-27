@@ -28,7 +28,7 @@ The names are those of Application Insights' **Logs**; in the workspace the same
 
 - **A successful request leaves no trace of the framework.** The host's "Executing/Executed" and the lines of ASP.NET Core, the Azure SDK and `HttpClient` are not sent. Look for a function that ran in `requests`. The query string of a request is in no table: the host cuts it from the row, and only a line of ASP.NET Core had it.
 - **The host doesn't report its start, its drain or its stop** ("Host started", "DrainMode mode enabled"). A new instance shows as the first request with its `cloud_RoleInstance`. That an instance was drained while an invocation was cancelled shows only with the levels below.
-- **Sampling keeps or drops an operation as a whole**: the traces and exceptions of one invocation stay together. Under load, a single log line can be missing. A new process sends everything for its first 30 seconds (dependencies) or 2 minutes (the rest). After a peak the sampling goes on for a while at little traffic: about 1 to 2 minutes for dependencies, up to 15 minutes for the rest.
+- **Sampling keeps or drops the logs of an invocation together**: its traces and exceptions are all there or all missing. So under load a request can be there without any log line. The dependencies have a budget of their own and can be missing while the traces are there. A new process sends everything for its first 30 seconds (dependencies) or 2 minutes (the rest). After a peak the sampling goes on for a while at little traffic: about 1 to 2 minutes for dependencies, up to 15 minutes for the rest.
 - **The standard metrics are exact.** `dependencies/count`, `dependencies/duration` and the like are taken before the sampling.
 
 ## Queries
@@ -80,7 +80,7 @@ az functionapp config appsettings delete -g prod-2s-eusec-rg -n prod-2s-api-fa -
 - **The host doesn't do that.** Its categories with a period (`Host.Results`, `Function.<name>`) belong in `host.json`. A single underscore, as App Service documents it, names another category and is ignored without a word: with `Host_Results=Information` in place of `Host.Results`, the requests were gone.
 - **Write the full name of the level**, `Information`, not `Info`. The worker ignores another value with a warning at its start, but the host doesn't start with one.
 - Only `Logging:LogLevel` is read. Sections of a provider (`Logging:ApplicationInsights`, `Logging:Sentry`) have no effect.
-- **Watch the cap.** At Information, ASP.NET Core and the host write about 8 KB per request.
+- **Watch the cap.** At little traffic, ASP.NET Core at Information writes about 5 KB per request and the host's "Executing/Executed" about 3 KB; under load the sampling keeps less. The host's `Host` and `Microsoft` cost per start of an instance, not per request: together about 19 MB a day at rest.
 
 Sentry doesn't follow these levels: its own rules decide what it gets.
 
