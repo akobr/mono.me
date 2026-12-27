@@ -650,7 +650,7 @@ public class ViewTransferServiceTests
             overlay.AddActiveAnnotation(key.Annotation);
             return new ViewImportResult(ViewImportOutcome.Created);
         };
-        _schemas.Import = (_, _, _) => throw new SchemaConcurrencyException("main", "default", "default.cfs.t.exe", 3);
+        _schemas.Import = (_, _, _) => throw new SchemaConcurrencyException("main", "default", "exe", 3);
         _templates.Import = (_, _) => throw new TemplateConcurrencyException("main", "default", "exe", 3);
         _configurations.Import = (key, _) => key.Annotation.ToString() == "rst.a"
             ? throw new ConflictException("The configuration 'rst.a' was changed concurrently, try again.")

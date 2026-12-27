@@ -248,8 +248,43 @@ public class CosmosSchemaRestoreTests(Startup startup)
         always = true;
         var act = () => schemas.RestoreSchemaVersionAsync(TestConstants.Organization, project, View, Type, 2, Editor, false);
 
-        await act.Should().ThrowAsync<SchemaConcurrencyException>();
+        await act.Should().ThrowAsync<SchemaConcurrencyException>().WithMessage(LostRace(project, Type));
         (await Schemas.GetSchemaAsync(TestConstants.Organization, project, View, Type))!.Version.Should().Be(3);
+    }
+
+    // The message reaches the client (424-76): it names the schema by its type and key, not by the id of its item, and
+    // says nothing of an update when a delete lost.
+    [Fact]
+    public async Task DescendantTypeSchema_WriteAndDelete_LostToConcurrentChanges_NameTheSchema()
+    {
+        const string key = "rst.lost-race";
+        const string id = $"{View}.cfs.d.exe.{key}";
+        var project = $"{ProjectPrefix}-lost-race";
+        await Schemas.SetDescendantTypeSchemaAsync(TestConstants.Organization, project, View, key, "exe", NameSchema, Editor, false);
+        var storage = new InterceptedRepositoryProvider(Context.Services.GetRequiredService<IContainerRepositoryProvider>());
+        var schemas = ActivatorUtilities.CreateInstance<CosmosConfigurationSchemaService>(Context.Services, storage);
+
+        storage.Interceptor.BeforeBatch = async batch =>
+        {
+            if (batch.Contains(BatchOperationKind.Replace, id) || batch.Contains(BatchOperationKind.Delete, id))
+            {
+                await TouchAsync(project, id);
+            }
+
+            return null;
+        };
+
+        var write = () => schemas.SetDescendantTypeSchemaAsync(TestConstants.Organization, project, View, key, "exe", CountSchema, Editor, false);
+        var delete = () => schemas.DeleteDescendantTypeSchemaAsync(TestConstants.Organization, project, View, key, "exe");
+
+        await write.Should().ThrowAsync<SchemaConcurrencyException>().WithMessage(LostRace(project, $"exe under {key}"));
+        await delete.Should().ThrowAsync<SchemaConcurrencyException>().WithMessage(LostRace(project, $"exe under {key}"));
+        (await Schemas.GetDescendantTypeSchemaAsync(TestConstants.Organization, project, View, key, "exe"))!.Version.Should().Be(1);
+    }
+
+    private static string LostRace(string project, string subject)
+    {
+        return $"Failed to change the schema for {subject} in project '{project}' and view '{View}' after multiple retries (3) due to concurrent modifications.";
     }
 
     // A change of the item that leaves its document as it is.

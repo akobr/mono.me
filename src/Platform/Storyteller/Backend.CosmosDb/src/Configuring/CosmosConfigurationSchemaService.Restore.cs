@@ -154,7 +154,7 @@ public partial class CosmosConfigurationSchemaService
             return VersionRestoreResult.Restored(version, updated.Version, updated.Modified);
         }
 
-        throw new SchemaConcurrencyException(project, view, identity.CurrentId, MaxRetries);
+        throw new SchemaConcurrencyException(project, view, Describe(identity), MaxRetries);
     }
 
     private static string Describe(SchemaIdentity identity)
