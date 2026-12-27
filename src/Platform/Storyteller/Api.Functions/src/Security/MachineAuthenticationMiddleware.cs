@@ -108,12 +108,12 @@ public class MachineAuthenticationMiddleware : IFunctionsWorkerMiddleware
 
         if (certResult is not null && apiKeyResult is not null)
         {
-            // Both present: triples must match exactly.
+            // Both present: they must be of one project, exactly: names that differ by case are two projects.
             if (certResult.Kind == Accessing.Model.ClientCertificateKind.Machine)
             {
-                if (!string.Equals(certResult.Organization, apiKeyResult.Organization, StringComparison.OrdinalIgnoreCase)
-                    || !string.Equals(certResult.Project, apiKeyResult.Project, StringComparison.OrdinalIgnoreCase)
-                    || !string.Equals(certResult.MachineAccessId, apiKeyResult.MachineAccessId, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(certResult.Organization, apiKeyResult.Organization, StringComparison.Ordinal)
+                    || !string.Equals(certResult.Project, apiKeyResult.Project, StringComparison.Ordinal)
+                    || !string.Equals(certResult.MachineAccessId, apiKeyResult.MachineAccessId, StringComparison.Ordinal))
                 {
                     _logger.LogWarning("Certificate and API key identity mismatch");
                     await RespondUnauthorizedAsync(context, httpReqData);
@@ -128,8 +128,8 @@ public class MachineAuthenticationMiddleware : IFunctionsWorkerMiddleware
             else
             {
                 // Shared certificate: identity comes from the API key.
-                if (!string.Equals(certResult.Organization, apiKeyResult.Organization, StringComparison.OrdinalIgnoreCase)
-                    || !string.Equals(certResult.Project, apiKeyResult.Project, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(certResult.Organization, apiKeyResult.Organization, StringComparison.Ordinal)
+                    || !string.Equals(certResult.Project, apiKeyResult.Project, StringComparison.Ordinal))
                 {
                     _logger.LogWarning("Shared certificate and API key organization/project mismatch");
                     await RespondUnauthorizedAsync(context, httpReqData);
