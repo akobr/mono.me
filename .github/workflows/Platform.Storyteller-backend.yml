@@ -37,13 +37,13 @@ on:
       - 'version.json'
       - '.github/workflows/Platform.Storyteller-backend.yml'
   workflow_dispatch:
-  # A future deployment of the API can gate on it.
   workflow_call:
 
-# A newer pull request run replaces an older one. Under workflow_call the context is the caller's, so the group differs from
-# the caller's own and a caller never cancels its gate.
+# A newer pull request run replaces an older one. Runs on main don't wait for each other: a group per ref would keep one
+# pending run, and a third quick merge would cancel the second one's tests. Under workflow_call the context is the
+# caller's, so the group differs from the caller's own and a caller never cancels its gate.
 concurrency:
-  group: storyteller-backend-${{ github.workflow }}-${{ github.ref }}
+  group: storyteller-backend-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
