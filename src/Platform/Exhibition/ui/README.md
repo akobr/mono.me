@@ -480,7 +480,7 @@ it('numbers a ticket by the format of the tenant', async () => {
 })
 ```
 
-**Helpers of an e2e spec** (`test/e2e/support.ts`): `openApp(page, path, state)`, `openTenant(page, app, { tenant, title, state })` (waits for the shell and the band), `appShell`, `appMain` (the application's own part), `tenantBand`, `tenantSwitcher`, `tenantLink`, `settingsPanel`, `settingRow(page, path)`, `configurationPanel`, `expectAccessible(page)`, `headerMenu`, `isMobile`, and the typed hooks of `window.exhibitionMock`. A change of the mock's stage reaches a page with its next poll, so give the expectation after it up to 20 seconds:
+**Helpers of an e2e spec** (`test/e2e/support.ts`): `openApp(page, path, state)`, `openTenant(page, app, { tenant, title, state })` (waits for the shell and the band), `appShell`, `appMain` (the application's own part), `tenantBand`, `tenantSwitcher`, `tenantLink`, `settingsPanel`, `settingRow(page, path)`, `configurationPanel`, `expectAccessible(page)` (waits for the running animations that end, then runs axe), `headerMenu`, `isMobile`, and the typed hooks of `window.exhibitionMock`. A change of the mock's stage reaches a page with its next poll, so give the expectation after it up to 20 seconds:
 
 ```ts
 // test/e2e/crm.spec.ts

@@ -107,6 +107,8 @@ Run on this branch, on a developer machine. All checks of the pull request passe
 | Admin UI: Playwright on the mock, desktop and mobile | 654 passed, 30 skipped. After the last three fixes of the page only its spec, the access audit and the accessibility specs ran again |
 | Bicep: `build` of the four entry points, `build-params` | exit 0; `bicep snapshot` shows that the new value fails together with `authKitCustomDomain` |
 
+The Playwright suite of the exhibition's page, which this change doesn't touch, failed twice on the pull request: axe measured the labels of two tabs on a phone 45 to 80 ms after a click, while their color still changed. `expectAccessible` of that suite now waits for the running animations that end, as the one of the admin UI does. On a developer machine 2 of 32 runs of the two tests failed before and none after, and the whole suite passed (394 passed, 2 skipped).
+
 ### 9. What was not checked
 
 - **No real sign-in and no real AI app.** Nothing ran against AuthKit, claude.ai or production. The runbook's table of checks after the switch covers it, and `development.md` has the steps for a local run with a real client.
