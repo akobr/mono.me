@@ -3,12 +3,12 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.110.3262
+ * OpenAPI spec version: 0.10.113.49615
  */
 import * as zod from "zod";
 
 /**
- * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the types of organizations, the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
+ * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the types of organizations, the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers, shared certificates and the write consents of persons for client apps, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
  */
 export const GetAccessAuditParams = zod.object({
   key: zod
@@ -29,13 +29,13 @@ export const GetAccessAuditQueryParams = zod.object({
     .string()
     .optional()
     .describe(
-      "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked, MachineCertificateRenewed, OrganizationTypeChanged, AccessPointDeleted, AccessPointRestored, AccessPointPurged, ViewDeleted, ViewRestored, ViewPurged).",
+      "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked, MachineCertificateRenewed, OrganizationTypeChanged, AccessPointDeleted, AccessPointRestored, AccessPointPurged, ViewDeleted, ViewRestored, ViewPurged, WriteConsentGiven, WriteConsentRevoked).",
     ),
   target: zod
     .string()
     .optional()
     .describe(
-      "Only the records of this target: an account id, a machine id, a trusted issuer's name, a shared certificate's thumbprint or a view's name.",
+      "Only the records of this target: an account id, a machine id, a trusted issuer's name, a shared certificate's thumbprint, a view's name or a client app's client id.",
     ),
   from: zod.iso
     .datetime({ offset: true })
@@ -89,6 +89,8 @@ export const GetAccessAuditResponse = zod.object({
             "ViewRestored",
             "ViewPurged",
             "OrganizationTypeChanged",
+            "WriteConsentGiven",
+            "WriteConsentRevoked",
           ])
           .default(getAccessAuditResponseItemsItemActionDefault),
         Actor: zod
@@ -106,7 +108,14 @@ export const GetAccessAuditResponse = zod.object({
         Target: zod
           .object({
             Kind: zod
-              .enum(["Account", "Machine", "Issuer", "Certificate", "View"])
+              .enum([
+                "Account",
+                "Machine",
+                "Issuer",
+                "Certificate",
+                "View",
+                "ClientApp",
+              ])
               .default(getAccessAuditResponseItemsItemTargetKindDefault),
             Id: zod.string().optional(),
             Name: zod.string().optional(),
@@ -1944,7 +1953,7 @@ export const AcceptAgreementsResponse = zod.object({
 });
 
 /**
- * Anonymous. Tells clients which identity provider signs users in and with which public settings, whether the user token exchange is enabled, and the step-up of users (whether secrets, role changes and machine credentials need a recent sign-in, and its max age in seconds).
+ * Anonymous. Tells clients which identity provider signs users in and with which public settings, whether the user token exchange is enabled and a person can let a client app write (a write consent), and the step-up of users (whether secrets, role changes and machine credentials need a recent sign-in, and its max age in seconds).
  */
 export const GetAuthConfigurationResponse = zod.object({
   Provider: zod.string().optional(),
@@ -1956,6 +1965,7 @@ export const GetAuthConfigurationResponse = zod.object({
   TokenExchange: zod
     .object({
       Enabled: zod.boolean().optional(),
+      WriteConsents: zod.boolean().optional(),
     })
     .optional(),
   StepUp: zod
@@ -3920,4 +3930,93 @@ export const ExchangeUserTokenResponse = zod.object({
   expires_in: zod.int(),
   scope: zod.string(),
   restrictions: zod.array(zod.string()),
+});
+
+/**
+ * A client app that acts for the person through an actor, and may only read until the person allows more (the restriction ReadOnlyWithoutConsent), asks to write in a project. The answer is a code the app shows the person, who approves it in the admin UI within 15 minutes; only the person may approve it. Asking again while the request waits answers the same code and starts the 15 minutes again. The app sees whether the person allowed it by repeating its write. While a consent holds, the answer is that consent and no code.
+ */
+export const RequestWriteConsentBody = zod.object({
+  Organization: zod.string().optional(),
+  Project: zod.string().optional(),
+});
+
+export const RequestWriteConsentResponse = zod.object({
+  Consent: zod
+    .object({
+      Id: zod.string(),
+      Organization: zod.string(),
+      Project: zod.string(),
+      ActorId: zod.string(),
+      ClientId: zod.string(),
+      GivenAt: zod.iso.datetime({ offset: true }),
+      ExpiresAt: zod.iso.datetime({ offset: true }),
+    })
+    .optional(),
+  Request: zod
+    .object({
+      Code: zod.string(),
+      Organization: zod.string(),
+      Project: zod.string(),
+      ActorId: zod.string(),
+      ClientId: zod.string(),
+      ExpiresAt: zod.iso.datetime({ offset: true }),
+    })
+    .optional(),
+});
+
+/**
+ * The client apps the signed-in person lets write, one entry per app and project, the newest first. Ended and revoked consents are not in it. It lists the consents of projects where the person lost the role too, although no write passes there.
+ */
+export const GetWriteConsentsResponseItem = zod.object({
+  Id: zod.string(),
+  Organization: zod.string(),
+  Project: zod.string(),
+  ActorId: zod.string(),
+  ClientId: zod.string(),
+  GivenAt: zod.iso.datetime({ offset: true }),
+  ExpiresAt: zod.iso.datetime({ offset: true }),
+});
+export const GetWriteConsentsResponse = zod.array(GetWriteConsentsResponseItem);
+
+/**
+ * Takes a write consent back. The next write of the client app is refused (WriteConsentRequired); it keeps reading. It needs no recent sign-in, because it only takes access away.
+ */
+export const RevokeWriteConsentParams = zod.object({
+  id: zod.string().describe("The id of the write consent."),
+});
+
+export const RevokeWriteConsentResponse = zod.void();
+
+/**
+ * The request behind a code a client app of the signed-in person showed: which app asks to write in which project. It changes nothing. A POST, so the code stays out of the URL.
+ */
+export const FindWriteConsentRequestBody = zod.object({
+  Code: zod.string().optional(),
+});
+
+export const FindWriteConsentRequestResponse = zod.object({
+  Code: zod.string(),
+  Organization: zod.string(),
+  Project: zod.string(),
+  ActorId: zod.string(),
+  ClientId: zod.string(),
+  ExpiresAt: zod.iso.datetime({ offset: true }),
+});
+
+/**
+ * The signed-in person lets the client app behind the code write in the project it asked for, until the consent ends or is revoked. It takes the place of an earlier consent for the same app and project. The app may change annotations, configurations, schemas, templates and public key/values, as far as the person's role allows it; never a secret, a new binding, a permanent delete, access, machines or settings. The code works once.
+ */
+export const ApproveWriteConsentBody = zod.object({
+  Code: zod.string().optional(),
+  ExpiresInHours: zod.int().nullish(),
+});
+
+export const ApproveWriteConsentResponse = zod.object({
+  Id: zod.string(),
+  Organization: zod.string(),
+  Project: zod.string(),
+  ActorId: zod.string(),
+  ClientId: zod.string(),
+  GivenAt: zod.iso.datetime({ offset: true }),
+  ExpiresAt: zod.iso.datetime({ offset: true }),
 });

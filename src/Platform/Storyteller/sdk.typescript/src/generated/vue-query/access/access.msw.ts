@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.110.3262
+ * OpenAPI spec version: 0.10.113.49615
  */
 import { faker } from "@faker-js/faker";
 
@@ -35,6 +35,9 @@ import type {
   PublicJsonWebKeySet,
   SharedCertificate,
   UserTokenResponse,
+  WriteConsent,
+  WriteConsentRequest,
+  WriteConsentStatus,
 } from "../../model";
 
 export const getGetAccessAuditResponseMock = (
@@ -80,6 +83,8 @@ export const getGetAccessAuditResponseMock = (
         "ViewRestored",
         "ViewPurged",
         "OrganizationTypeChanged",
+        "WriteConsentGiven",
+        "WriteConsentRevoked",
       ] as const),
       Actor: faker.helpers.arrayElement([
         {
@@ -119,6 +124,7 @@ export const getGetAccessAuditResponseMock = (
             "Issuer",
             "Certificate",
             "View",
+            "ClientApp",
           ] as const),
           Id: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -2270,6 +2276,10 @@ export const getGetAuthConfigurationResponseMock = (
   TokenExchange: faker.helpers.arrayElement([
     {
       Enabled: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      WriteConsents: faker.helpers.arrayElement([
         faker.datatype.boolean(),
         undefined,
       ]),
@@ -4592,6 +4602,74 @@ export const getExchangeUserTokenResponseMock = (
   ...overrideResponse,
 });
 
+export const getRequestWriteConsentResponseMock = (
+  overrideResponse: Partial<Extract<WriteConsentStatus, object>> = {},
+): WriteConsentStatus => ({
+  Consent: faker.helpers.arrayElement([
+    {
+      Id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      Organization: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      Project: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      ActorId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      ClientId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      GivenAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+      ExpiresAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    },
+    undefined,
+  ]),
+  Request: faker.helpers.arrayElement([
+    {
+      Code: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      Organization: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      Project: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      ActorId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      ClientId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      ExpiresAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    },
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getGetWriteConsentsResponseMock = (): WriteConsent[] =>
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    Id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    Organization: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    Project: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    ActorId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    ClientId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    GivenAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    ExpiresAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+  }));
+
+export const getFindWriteConsentRequestResponseMock = (
+  overrideResponse: Partial<Extract<WriteConsentRequest, object>> = {},
+): WriteConsentRequest => ({
+  Code: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  Organization: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  Project: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ActorId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ClientId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ExpiresAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+  ...overrideResponse,
+});
+
+export const getApproveWriteConsentResponseMock = (
+  overrideResponse: Partial<Extract<WriteConsent, object>> = {},
+): WriteConsent => ({
+  Id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  Organization: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  Project: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ActorId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ClientId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  GivenAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+  ExpiresAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+  ...overrideResponse,
+});
+
 export const getGetAccessAuditMockHandler = (
   overrideResponse?:
     | AccessAuditResponse
@@ -5947,6 +6025,123 @@ export const getExchangeUserTokenMockHandler = (
     options,
   );
 };
+
+export const getRequestWriteConsentMockHandler = (
+  overrideResponse?:
+    | WriteConsentStatus
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<WriteConsentStatus> | WriteConsentStatus),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/api/v1/access/account/write-consents",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRequestWriteConsentResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetWriteConsentsMockHandler = (
+  overrideResponse?:
+    | WriteConsent[]
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<WriteConsent[]> | WriteConsent[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/api/v1/access/account/write-consents",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetWriteConsentsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getRevokeWriteConsentMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/api/v1/access/account/write-consents/:id",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getFindWriteConsentRequestMockHandler = (
+  overrideResponse?:
+    | WriteConsentRequest
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<WriteConsentRequest> | WriteConsentRequest),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/api/v1/access/write-consents/lookup",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getFindWriteConsentRequestResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getApproveWriteConsentMockHandler = (
+  overrideResponse?:
+    | WriteConsent
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<WriteConsent> | WriteConsent),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/api/v1/access/write-consents/approve",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getApproveWriteConsentResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
 export const getAccessMock = () => [
   getGetAccessAuditMockHandler(),
   getGetAccountMockHandler(),
@@ -6005,4 +6200,9 @@ export const getAccessMock = () => [
   getSetProjectSettingsMockHandler(),
   getPatchProjectSettingsMockHandler(),
   getExchangeUserTokenMockHandler(),
+  getRequestWriteConsentMockHandler(),
+  getGetWriteConsentsMockHandler(),
+  getRevokeWriteConsentMockHandler(),
+  getFindWriteConsentRequestMockHandler(),
+  getApproveWriteConsentMockHandler(),
 ];

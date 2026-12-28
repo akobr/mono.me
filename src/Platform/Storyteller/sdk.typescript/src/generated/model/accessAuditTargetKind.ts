@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.110.3262
+ * OpenAPI spec version: 0.10.113.49615
  */
 
 export type AccessAuditTargetKind =
@@ -15,4 +15,5 @@ export const AccessAuditTargetKind = {
   Issuer: "Issuer",
   Certificate: "Certificate",
   View: "View",
+  ClientApp: "ClientApp",
 } as const;

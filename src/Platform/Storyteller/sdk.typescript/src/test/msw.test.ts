@@ -5,7 +5,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   acceptAgreements,
   acceptInvitation,
+  approveWriteConsent,
   configureStoryteller,
+  findWriteConsentRequest,
   getAccount,
   getAgreements,
   getAuthConfiguration,
@@ -23,9 +25,12 @@ import {
   getViewExportArchive,
   getViewImport,
   getViews,
+  getWriteConsents,
   joinExhibition,
   patchProjectSettings,
   projectSettingsEntityTag,
+  requestWriteConsent,
+  revokeWriteConsent,
   setMemberRole,
   setProjectSettings,
   startViewExport,
@@ -38,6 +43,8 @@ import { getGetMembersMockHandler, getStorytellerMock } from '../msw'
 import {
   AcceptAgreementsResponse,
   AcceptInvitationResponse,
+  ApproveWriteConsentResponse,
+  FindWriteConsentRequestResponse,
   GetAccountResponse,
   GetAgreementsResponse,
   GetAuthConfigurationResponse,
@@ -54,9 +61,11 @@ import {
   GetViewExportResponse,
   GetViewImportResponse,
   GetViewsResponse,
+  GetWriteConsentsResponse,
   JoinExhibitionResponse,
   PatchProjectSettingsBody,
   PatchProjectSettingsResponse,
+  RequestWriteConsentResponse,
   SetMemberRoleBody,
   SetProjectSettingsResponse,
   StartViewExportResponse,
@@ -88,6 +97,10 @@ describe('generated client against generated mocks', () => {
     ['getAgreements', () => getAgreements(), GetAgreementsResponse],
     ['acceptAgreements', () => acceptAgreements({ CustomerLicenseVersion: '0.1', DataProcessingVersion: '0.1' }), AcceptAgreementsResponse],
     ['acceptAgreements as a business', () => acceptAgreements({ CustomerLicenseVersion: '0.1', DataProcessingVersion: '0.1', SignedUpAs: 'Business' }), AcceptAgreementsResponse],
+    ['requestWriteConsent', () => requestWriteConsent({ Organization: 'acme', Project: 'billing' }), RequestWriteConsentResponse],
+    ['getWriteConsents', () => getWriteConsents(), GetWriteConsentsResponse],
+    ['findWriteConsentRequest', () => findWriteConsentRequest({ Code: '482-915-037' }), FindWriteConsentRequestResponse],
+    ['approveWriteConsent', () => approveWriteConsent({ Code: '482-915-037', ExpiresInHours: 8 }), ApproveWriteConsentResponse],
     ['updateAccessPoint', () => updateAccessPoint('acme.billing', { Description: 'Billing of Acme.' }), UpdateAccessPointResponse],
     ['getProjectSettings', () => getProjectSettings('acme', 'billing'), GetProjectSettingsResponse],
     ['setProjectSettings', () => setProjectSettings('acme', 'billing', { Types: { sbt: { Label: 'Company' } } }), SetProjectSettingsResponse],
@@ -112,6 +125,10 @@ describe('generated client against generated mocks', () => {
 
   it('downloads the archive of an export as a Blob', async () => {
     await expect(getViewExportArchive('acme', 'billing', 'default', 'job_01')).resolves.toBeInstanceOf(Blob)
+  })
+
+  it('revokes a write consent with an empty answer', async () => {
+    await expect(revokeWriteConsent('wcn.0192f0aa')).resolves.toBeUndefined()
   })
 
   // msw.ts lists the tags by hand: a tag that is generated but missing there would serve and export nothing.

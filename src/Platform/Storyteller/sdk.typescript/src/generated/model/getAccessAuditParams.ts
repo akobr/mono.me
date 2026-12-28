@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.110.3262
+ * OpenAPI spec version: 0.10.113.49615
  */
 
 export type GetAccessAuditParams = {
@@ -12,11 +12,11 @@ export type GetAccessAuditParams = {
    */
   project?: string;
   /**
-   * Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked, MachineCertificateRenewed, OrganizationTypeChanged, AccessPointDeleted, AccessPointRestored, AccessPointPurged, ViewDeleted, ViewRestored, ViewPurged).
+   * Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked, MachineCertificateRenewed, OrganizationTypeChanged, AccessPointDeleted, AccessPointRestored, AccessPointPurged, ViewDeleted, ViewRestored, ViewPurged, WriteConsentGiven, WriteConsentRevoked).
    */
   action?: string;
   /**
-   * Only the records of this target: an account id, a machine id, a trusted issuer's name, a shared certificate's thumbprint or a view's name.
+   * Only the records of this target: an account id, a machine id, a trusted issuer's name, a shared certificate's thumbprint, a view's name or a client app's client id.
    */
   target?: string;
   /**

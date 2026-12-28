@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.110.3262
+ * OpenAPI spec version: 0.10.113.49615
  */
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import type {
@@ -66,6 +66,12 @@ import type {
   SharedCertificateCreate,
   UserTokenRequest,
   UserTokenResponse,
+  WriteConsent,
+  WriteConsentApproval,
+  WriteConsentLookup,
+  WriteConsentRequest,
+  WriteConsentStatus,
+  WriteConsentTarget,
 } from "../../model";
 
 import { storytellerFetch } from "../../../lib/fetcher";
@@ -93,7 +99,7 @@ export const getGetAccessAuditUrl = (
 };
 
 /**
- * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the types of organizations, the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
+ * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the types of organizations, the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers, shared certificates and the write consents of persons for client apps, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
  */
 export const getAccessAudit = async (
   key: string,
@@ -2293,7 +2299,7 @@ export const getGetAuthConfigurationUrl = () => {
 };
 
 /**
- * Anonymous. Tells clients which identity provider signs users in and with which public settings, whether the user token exchange is enabled, and the step-up of users (whether secrets, role changes and machine credentials need a recent sign-in, and its max age in seconds).
+ * Anonymous. Tells clients which identity provider signs users in and with which public settings, whether the user token exchange is enabled and a person can let a client app write (a write consent), and the step-up of users (whether secrets, role changes and machine credentials need a recent sign-in, and its max age in seconds).
  */
 export const getAuthConfiguration = async (
   options?: Parameters<typeof storytellerFetch>[1],
@@ -6270,4 +6276,535 @@ export const useExchangeUserToken = <
   TContext
 > => {
   return useMutation(getExchangeUserTokenMutationOptions(options), queryClient);
+};
+export const getRequestWriteConsentUrl = () => {
+  return `/v1/access/account/write-consents`;
+};
+
+/**
+ * A client app that acts for the person through an actor, and may only read until the person allows more (the restriction ReadOnlyWithoutConsent), asks to write in a project. The answer is a code the app shows the person, who approves it in the admin UI within 15 minutes; only the person may approve it. Asking again while the request waits answers the same code and starts the 15 minutes again. The app sees whether the person allowed it by repeating its write. While a consent holds, the answer is that consent and no code.
+ */
+export const requestWriteConsent = async (
+  writeConsentTarget: WriteConsentTarget,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<WriteConsentStatus> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return storytellerFetch<WriteConsentStatus>(getRequestWriteConsentUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(writeConsentTarget),
+  });
+};
+
+export const getRequestWriteConsentMutationKey = () =>
+  ["requestWriteConsent"] as const;
+
+export const getRequestWriteConsentMutationOptions = <
+  TError = ErrorType<ErrorResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestWriteConsent>>,
+    TError,
+    RequestWriteConsentMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof storytellerFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof requestWriteConsent>>,
+  TError,
+  RequestWriteConsentMutationVariables,
+  TContext
+> => {
+  const mutationKey = getRequestWriteConsentMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof requestWriteConsent>>,
+    RequestWriteConsentMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return requestWriteConsent(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RequestWriteConsentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof requestWriteConsent>>
+>;
+export type RequestWriteConsentMutationBody = BodyType<WriteConsentTarget>;
+export type RequestWriteConsentMutationError = ErrorType<ErrorResponse | void>;
+export type RequestWriteConsentMutationVariables = {
+  data: BodyType<WriteConsentTarget>;
+};
+
+export const useRequestWriteConsent = <
+  TError = ErrorType<ErrorResponse | void>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof requestWriteConsent>>,
+      TError,
+      RequestWriteConsentMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof storytellerFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationReturnType<
+  Awaited<ReturnType<typeof requestWriteConsent>>,
+  TError,
+  RequestWriteConsentMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getRequestWriteConsentMutationOptions(options),
+    queryClient,
+  );
+};
+export const getGetWriteConsentsUrl = () => {
+  return `/v1/access/account/write-consents`;
+};
+
+/**
+ * The client apps the signed-in person lets write, one entry per app and project, the newest first. Ended and revoked consents are not in it. It lists the consents of projects where the person lost the role too, although no write passes there.
+ */
+export const getWriteConsents = async (
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<WriteConsent[]> => {
+  return storytellerFetch<WriteConsent[]>(getGetWriteConsentsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetWriteConsentsQueryKey = () => {
+  return ["v1", "access", "account", "write-consents"] as const;
+};
+
+export const getGetWriteConsentsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getWriteConsents>>,
+  TError = ErrorType<void | ErrorResponse>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getWriteConsents>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof storytellerFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = getGetWriteConsentsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getWriteConsents>>
+  > = ({ signal }) => getWriteConsents({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getWriteConsents>>,
+    TError,
+    TData
+  >;
+};
+
+export type GetWriteConsentsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getWriteConsents>>
+>;
+export type GetWriteConsentsQueryError = ErrorType<void | ErrorResponse>;
+
+export function useGetWriteConsents<
+  TData = Awaited<ReturnType<typeof getWriteConsents>>,
+  TError = ErrorType<void | ErrorResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWriteConsents>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof storytellerFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryReturnType<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetWriteConsentsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryReturnType<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = unref(queryOptions).queryKey as DataTag<
+    QueryKey,
+    TData,
+    TError
+  >;
+
+  return query;
+}
+
+export const getRevokeWriteConsentUrl = (id: string) => {
+  return `/v1/access/account/write-consents/${encodeURIComponent(String(id))}`;
+};
+
+/**
+ * Takes a write consent back. The next write of the client app is refused (WriteConsentRequired); it keeps reading. It needs no recent sign-in, because it only takes access away.
+ */
+export const revokeWriteConsent = async (
+  id: string,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<void> => {
+  return storytellerFetch<void>(getRevokeWriteConsentUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getRevokeWriteConsentMutationKey = () =>
+  ["revokeWriteConsent"] as const;
+
+export const getRevokeWriteConsentMutationOptions = <
+  TError = ErrorType<void | ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof revokeWriteConsent>>,
+    TError,
+    RevokeWriteConsentMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof storytellerFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof revokeWriteConsent>>,
+  TError,
+  RevokeWriteConsentMutationVariables,
+  TContext
+> => {
+  const mutationKey = getRevokeWriteConsentMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof revokeWriteConsent>>,
+    RevokeWriteConsentMutationVariables
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return revokeWriteConsent(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RevokeWriteConsentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof revokeWriteConsent>>
+>;
+
+export type RevokeWriteConsentMutationError = ErrorType<void | ErrorResponse>;
+export type RevokeWriteConsentMutationVariables = { id: string };
+
+export const useRevokeWriteConsent = <
+  TError = ErrorType<void | ErrorResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof revokeWriteConsent>>,
+      TError,
+      RevokeWriteConsentMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof storytellerFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationReturnType<
+  Awaited<ReturnType<typeof revokeWriteConsent>>,
+  TError,
+  RevokeWriteConsentMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getRevokeWriteConsentMutationOptions(options),
+    queryClient,
+  );
+};
+export const getFindWriteConsentRequestUrl = () => {
+  return `/v1/access/write-consents/lookup`;
+};
+
+/**
+ * The request behind a code a client app of the signed-in person showed: which app asks to write in which project. It changes nothing. A POST, so the code stays out of the URL.
+ */
+export const findWriteConsentRequest = async (
+  writeConsentLookup: WriteConsentLookup,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<WriteConsentRequest> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return storytellerFetch<WriteConsentRequest>(
+    getFindWriteConsentRequestUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(writeConsentLookup),
+    },
+  );
+};
+
+export const getFindWriteConsentRequestMutationKey = () =>
+  ["findWriteConsentRequest"] as const;
+
+export const getFindWriteConsentRequestMutationOptions = <
+  TError = ErrorType<ErrorResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof findWriteConsentRequest>>,
+    TError,
+    FindWriteConsentRequestMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof storytellerFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof findWriteConsentRequest>>,
+  TError,
+  FindWriteConsentRequestMutationVariables,
+  TContext
+> => {
+  const mutationKey = getFindWriteConsentRequestMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof findWriteConsentRequest>>,
+    FindWriteConsentRequestMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return findWriteConsentRequest(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type FindWriteConsentRequestMutationResult = NonNullable<
+  Awaited<ReturnType<typeof findWriteConsentRequest>>
+>;
+export type FindWriteConsentRequestMutationBody = BodyType<WriteConsentLookup>;
+export type FindWriteConsentRequestMutationError =
+  ErrorType<ErrorResponse | void>;
+export type FindWriteConsentRequestMutationVariables = {
+  data: BodyType<WriteConsentLookup>;
+};
+
+export const useFindWriteConsentRequest = <
+  TError = ErrorType<ErrorResponse | void>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof findWriteConsentRequest>>,
+      TError,
+      FindWriteConsentRequestMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof storytellerFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationReturnType<
+  Awaited<ReturnType<typeof findWriteConsentRequest>>,
+  TError,
+  FindWriteConsentRequestMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getFindWriteConsentRequestMutationOptions(options),
+    queryClient,
+  );
+};
+export const getApproveWriteConsentUrl = () => {
+  return `/v1/access/write-consents/approve`;
+};
+
+/**
+ * The signed-in person lets the client app behind the code write in the project it asked for, until the consent ends or is revoked. It takes the place of an earlier consent for the same app and project. The app may change annotations, configurations, schemas, templates and public key/values, as far as the person's role allows it; never a secret, a new binding, a permanent delete, access, machines or settings. The code works once.
+ */
+export const approveWriteConsent = async (
+  writeConsentApproval: WriteConsentApproval,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<WriteConsent> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return storytellerFetch<WriteConsent>(getApproveWriteConsentUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(writeConsentApproval),
+  });
+};
+
+export const getApproveWriteConsentMutationKey = () =>
+  ["approveWriteConsent"] as const;
+
+export const getApproveWriteConsentMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof approveWriteConsent>>,
+    TError,
+    ApproveWriteConsentMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof storytellerFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof approveWriteConsent>>,
+  TError,
+  ApproveWriteConsentMutationVariables,
+  TContext
+> => {
+  const mutationKey = getApproveWriteConsentMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof approveWriteConsent>>,
+    ApproveWriteConsentMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return approveWriteConsent(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ApproveWriteConsentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof approveWriteConsent>>
+>;
+export type ApproveWriteConsentMutationBody = BodyType<WriteConsentApproval>;
+export type ApproveWriteConsentMutationError = ErrorType<ErrorResponse>;
+export type ApproveWriteConsentMutationVariables = {
+  data: BodyType<WriteConsentApproval>;
+};
+
+export const useApproveWriteConsent = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof approveWriteConsent>>,
+      TError,
+      ApproveWriteConsentMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof storytellerFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationReturnType<
+  Awaited<ReturnType<typeof approveWriteConsent>>,
+  TError,
+  ApproveWriteConsentMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getApproveWriteConsentMutationOptions(options),
+    queryClient,
+  );
 };
