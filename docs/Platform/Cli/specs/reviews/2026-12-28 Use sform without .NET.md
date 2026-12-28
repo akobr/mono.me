@@ -2,7 +2,7 @@
 
 ## Overview
 
-`sform run <key> -- <command>` starts a program with the resolved configuration of a key as its environment variables, writes no value to a file or the output, and ends with the exit code of the program. `sform` can be built without .NET for Windows, Linux and macOS on x64 and arm64, as archives with checksums and as the npm package `@42for.net/sform`, and a workflow releases them. The documentation got a guide for Node and Python. The plan is [2026-12-28 Use sform without .NET](../2026-12-28%20Use%20sform%20without%20.NET.md) (Linear 424-336). All its phases were delivered on the branch `feat/424-336`, one commit each, followed by the fixes of two reviews (see 8).
+`sform run <key> -- <command>` starts a program with the resolved configuration of a key as its environment variables, writes no value to a file or the output, and ends with the exit code of the program. `sform` can be built without .NET for Windows, Linux and macOS on x64 and arm64, as archives with checksums and as the npm package `@42for.net/sform`, and a workflow releases them. The documentation got a guide for Node and Python. The plan is [2026-12-28 Use sform without .NET](../2026-12-28%20Use%20sform%20without%20.NET.md) (Linear 424-336). All its phases were delivered on the branch `feat/424-336`, one commit each, followed by the fixes of three reviews (see 8).
 
 Nothing is published yet: the first release waits for 424-330 and for the owner's steps in `src/Platform/Cli/standalone/README.md`.
 
@@ -15,15 +15,16 @@ As planned, in `Commands/RunCommand.cs` and `Services/Processes/`. What differs 
 - The list of refused names is in `Commands/Configuration/VariableRules.cs`, not `ReservedVariables.cs`, as it also checks the values (U+0000, 32,767 characters). `SFORM_*` is new in it, so `config export --github-env` refuses such names too: they would send a later `sform` elsewhere.
 - The prepared command is in `ICommandLauncher.Pending`, not in a singleton `PendingCommand`: the launcher finds the program, prepares the start and keeps it. `Program` starts it once the host has ended (`EndRunCommandAsync`, `RunChildAsync`).
 - `Program` decides by the arguments alone (`IsRunCommand`) whether the run is one of `sform run`, and gives its standard output away before anything can write to it: McMaster writes a hint to it while it parses.
-- The unresolved values are found from a string that contains an `@`, not only one that starts with it, and also below an object binding (`$binding` `jsone` or `jlogic`): its result has other paths than the binding, so each string of the result is searched for the expressions of its `$context`, and compared with those that its `$definition` writes (`ConfigurationMasks.FindUnresolved`). `config export` shares this. `config get` keeps its rule that only a value that starts with `@` makes it read the effective document, so it does not warn of an expression inside a longer text.
+- The unresolved values are found from a string that contains an `@`, not only one that starts with it, and also below an object binding (`$binding` `jsone` or `jlogic`): its result has other paths than the binding, so each string of the result is searched for the expressions of its `$context`, and compared with those that its `$definition` writes (`ConfigurationMasks.FindUnresolved`). An expression that `@config` copied from another value counts as well. `config export` shares this. `config get` keeps its rule that only a value that starts with `@` makes it read the effective document, so it does not warn of an expression inside a longer text.
 - Withheld secrets stop a start only when the configuration has any. The API names the reason by the caller's rights (`X-2S-Secrets-Withheld`), also for a configuration without a secret, and a developer would have to sign in every 10 minutes for plain values. So `sform run` reads the effective document then, and starts when it finds nothing that a secret could be missing from. Below an object binding that gets an expression it cannot know, and refuses.
-- The message about them names both reasons, a pair that does not exist and a secret that the caller may not read, because the API answers them alike.
+- The message about them names each reason, a pair that does not exist, a secret that the caller may not read and a copy by `@config`, because the API answers them alike.
+- The search has limits, as the API does not say which bindings it left: without the header, a part from the middle of an expression that an object binding took apart looks like any text, and so does an expression that one object binding writes for another one to put into a longer text.
 
 ### 2. Fixes a machine without .NET needs
 
 As planned: `ProtectedTokenStore.Access` turns a missing `libsecret`, keyring or Keychain into a message with exit code `2` when a user signs in or asks for the account, where `sform` crashed; a call of the API goes out without a token there, as before. `CliPaths` keeps the state of a standalone build in the user's `.42for.net` folder, and `--version` prints the version of `sform` and of `2sInitDb` instead of the one of the Toolkit. In addition, a standalone build whose user has no home folder, as in a container that runs with the id of no user, asks for `SFORM_HOME`; it crashed before.
 
-A Linux without OpenSSL, such as the slim images of Node, is new too. .NET ends the process at the first use of cryptography there, and the usage event is such a use, so even `sform --version` ended with a core dump. `Services/OpenSsl.cs` looks for the library as .NET does: without it telemetry and error reports stay off, and a request over https, a sign-in or a certificate ends with a message that names the packages, and exit code `2`.
+A Linux without OpenSSL, such as the slim images of Node, is new too. .NET ends the process at the first use of cryptography there, and the usage event is such a use, so even `sform --version` ended with a core dump. `Services/OpenSsl.cs` asks for an RSA object first, which .NET answers with an exception instead when it finds no OpenSSL: then telemetry and error reports stay off, and a request over https, a sign-in, a certificate or the encryption of a `hyok` value ends with a message that names the packages, and exit code `2`. The delimiters of `config export --github-env` are random UUIDs now, as the runner's own, which need no OpenSSL.
 
 ### 3. The standalone build
 
@@ -45,11 +46,12 @@ As planned, in `Platform.Cli-release.yml`. A package that npm has already is ski
 
 | Suite | Result on 2026-12-28 |
 |---|---|
-| CLI unit and process tests, Windows | 3,120 passed, 3 skipped (signals) |
-| CLI unit and process tests, Linux container without `libsecret` | 3,120 passed, 3 skipped (batch files) |
+| CLI unit and process tests, Windows | 3,129 passed, 3 skipped (signals) |
+| CLI unit and process tests, Linux container without `libsecret` | 3,129 passed, 3 skipped (batch files) |
 | CLI process tests, Linux container with `libsecret` and no keyring | 33 passed, 1 skipped |
 | Scripts and launcher (`npm test`), Windows and Linux | passed |
 | Smoke test of the build and of the installed npm package | `win-x64` (the build), `linux-x64` (both, with and without OpenSSL) passed |
+| The dotnet tool over https, by hand | the .NET of Nix and of Alpine passed; Alpine without its OpenSSL got the message |
 | Self tests and coverage checks of the CLI automation tests | 153 passed |
 | Checks of the journeys, and of the admin UI's tests and the guide | 53 and 122 passed |
 
@@ -65,7 +67,7 @@ As planned. Two more pages changed: `cli/github-action.md` (the refused names) a
 
 ### 8. The reviews
 
-Two reviews with several agents each, whose findings a second agent tried to refute, went over the branch.
+Three reviews with several agents each, whose findings a second agent tried to refute, went over the branch.
 
 The first one led to these fixes:
 
@@ -83,10 +85,18 @@ The second one went over those fixes and found that some of them refused too muc
 - A dry run could cancel the tests of a release through their shared concurrency group; a run started by hand has a group of its own now.
 - The documentation gave 90 days for a re-run of the failed jobs (GitHub allows 30), the wrong place of `app.config.json` for a dotnet tool, and the wrong reason for refusing names that differ only in case.
 
-The pull request's own checks found two more. Without a keyring every call of the API stopped with the new message, where it went out without a token before (2). `ProgramProcessTests.AnUnreachableApi_IsAServiceFailure` failed for it on the runner, which has no keyring, and passed on the machine this was written on. The code was fixed, not the test. And the npm package failed in `node:24-bookworm-slim`, which has no OpenSSL (2): the smoke test had passed there, as it sets `DO_NOT_TRACK`, and now has a check without it.
+The third one looked at the last fixes of the second and at the fix for OpenSSL below:
+
+- `sform run` started an app with the expression that `@config` copied from a bound value, and, without the header of the API, with one that an object binding had shortened or put in upper case.
+- Withheld secrets still stopped a configuration without any whose `$definition` writes an `@` as text; what a `$definition` writes counts now only where another engine gets it.
+- Without OpenSSL, `config export`, `kv reencrypt`, `kv get --private-key` and `kv set` of a `hyok` value ended the process, or said only that something failed.
+- The check for OpenSSL first looked for the library itself, and missed it for the .NET of Nix, which has the path compiled in: every command over https would have been refused there.
+
+The pull request's own checks found three more. Without a keyring every call of the API stopped with the new message, where it went out without a token before (2). `ProgramProcessTests.AnUnreachableApi_IsAServiceFailure` failed for it on the runner, which has no keyring, and passed on the machine this was written on. The code was fixed, not the test. And the npm package failed in `node:24-bookworm-slim`, which has no OpenSSL (2): the smoke test had passed there, as it sets `DO_NOT_TRACK`, and now has a check without it. The third was in the tests: on Linux the stand-in API of the process tests listened on its port once more while it closed, which a parallel test could have taken.
 
 ### Left for later
 
+- The API could name the bindings that it left unresolved, for example in a header. `sform run` would not have to search for them, and the limits in 1 would be gone.
 - The first release (424-330, the environment `prod.42.Platform.Cli` with its secret `NPM_TOKEN`).
 - The executables are not signed or notarized; the documentation says what Windows and macOS ask.
 - The message about a missing keyring is the one of AuthKit sessions. Entra ID on a Linux without a keyring was not tried; the file store (`SFORM_HOME` with `SFORM_TOKEN_STORE=file`) covers both.
