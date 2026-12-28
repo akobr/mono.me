@@ -489,9 +489,9 @@ The player compares two recordings of one case, an older and a newer one, step b
 
 - **Compare with an older recording**, a button of an opened recording, when its source has more sets of the case.
 - **A link**, such as those in the Output column of `Record-Tests.ps1`.
-- **Dropped files.** Drop the files of two sets, or a folder with several, and choose the two in the list. Their order is the time at which the tests started, which `timeline.json` tells, not their names.
+- **Dropped files.** Drop the files of two sets, or a folder with several, and choose the two in the list. The two newest of a case are chosen already, by the time at which their tests started, which `timeline.json` tells.
 
-**The default older recording** is the newest one that started before the newer recording, of the same variant and layout, of another commit, and not of the same pull request or feature branch. Without one, a set without a variant is taken, then any older one, and a notice says what speaks against it. A select on each side chooses another set, and **Swap** turns the two around.
+**The default older recording** is the newest one that started before the newer recording, of the same variant and layout, of another commit, and not of the same pull request or feature branch. Without one, a set whose only difference is that it names no variant is taken, then any older one, and a notice says what speaks against it. The player chooses only a set whose timeline it can read. A select on each side chooses any other set, and **Swap** turns the two around.
 
 **How the steps pair.** Not by their numbers: a step inserted into a case would make every later one look changed. Steps pair by their title, their expected result, their actions and checks, and their place, and each pair has a status:
 

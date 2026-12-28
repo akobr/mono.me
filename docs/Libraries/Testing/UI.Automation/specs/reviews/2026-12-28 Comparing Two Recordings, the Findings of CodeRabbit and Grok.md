@@ -76,3 +76,29 @@ The argument of the Pester tests' reader on Linux, which both reviews name, was 
 - 4,000 new generated pairs, a second generator for the edges, and 1,872 real pairs through both implementations: they agree, except for the pair in which one side has neither a timeline nor observed steps, as before.
 - The checks of the admin UI's tests (`Checks`, `Narration`) and the coverage checks of the CLI's.
 - Not checked: Firefox and Safari, and a real publishing by `Record-Tests.ps1`.
+
+### 8. CodeRabbit's second review
+
+CodeRabbit reviewed the commit `cd5467adc` again and found 14 things, one major and 13 minor. 13 are valid and fixed, one of them in another way than it proposed.
+
+| Finding | Now |
+|---|---|
+| Two generated names that change places inside one line counted as another order (the major one; the page and .NET) | Only whole lines may stand in another order. Two names that change places inside one line count, with the reason `name`. |
+| A list and a text that reads like it were the same: `[1]` and `"[1]"` (the page and .NET) | Where a text reads like another kind of value, all texts of that place are quoted. |
+| Two steps without a number could get one key, when the title of one looks like the second one of another title (the page and .NET) | The key begins with the occurrence, so no title can look like it. |
+| An input without the facts of its run, or a declared model without its value, ended in an error | It is compared like the others. |
+| Steps that start at the same time could change their order, so the wrong one was the last | They stand in the order in which the test ran them. |
+| The input model was not read when the output model was there but could not be read | It is read then, and tells the variant. |
+| A viewer who moved a paused video while the other one played did not take the steps along | The steps follow the video that was used last, also then. |
+| The size of the kept readings left out the times | It counts them. |
+| A step or an event without its data in `timeline.json` ended the reading of the recording | It is a problem of that file, which the page names, and the chapters stand in for it. A step without data in `output.json` is left out. |
+| A WebM that was cut in the head of a group or of a cluster counted as whole | It counts as cut, also when it ends before the first frame of a cluster. |
+| The brightness of a decoded picture and of one drawn on a canvas were computed with different weights | Both use those of BT.709. See below. |
+| The readme said that dropped files are ordered by their times, which held only for the comparison and not for the two that are chosen in the list | The page now chooses the two newest of a case by their times, and the readme says so. |
+| The readme did not say which sets the page never chooses by itself | It says so. |
+
+**The brightness.** CodeRabbit proposed to take the fast way, the plane of the decoder, only for pictures of BT.601. Chromium reports BT.709 for every picture that was measured: a real recording, and generated ones in VP8, VP9 and AV1. All recordings would then go the slow way over a canvas. The weights of the canvas changed instead, and the fast way is taken only for BT.709. For strong colours the two ways differed by up to 49 of 255, and now by up to 17, less than the 24 from which a cell counts as different.
+
+**Not changed:** the variant of a published set whose name does not tell it. `RecordingSetName` always writes the variant into the name. None of 792 real sets has a variant only in its models.
+
+Checked with 360 tests of Node's runner, 90 browser tests, 1,033 Runtime tests and the 43 `Checks` of the admin UI's tests. The new tests of the page fail with its code before these fixes. The size of the readings has no test of its own. No result of the 895 real pairs changed, and the page and .NET agree on 4,000 new generated pairs, on the pairs for the edges and on 1,872 real ones, with the same exception as before.
