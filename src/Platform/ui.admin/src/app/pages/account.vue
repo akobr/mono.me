@@ -195,6 +195,8 @@ const densities = [
           </ul>
         </UCard>
 
+        <AiAppsCard />
+
         <UCard v-if="showAgreements" :ui="{ body: 'p-0 sm:p-0' }">
           <template #header>
             <h2 class="font-semibold">{{ agreementsCardTexts.heading }}</h2>

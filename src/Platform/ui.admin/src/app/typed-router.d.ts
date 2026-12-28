@@ -500,6 +500,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/account.ai-apps': RouteRecordInfo<
+      '/account.ai-apps',
+      '/account/ai-apps',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/callback': RouteRecordInfo<
       '/callback',
       '/callback',
@@ -1099,6 +1106,14 @@ declare module 'vue-router/auto-routes' {
     'app/pages/account.vue': {
       routes:
         | '/account'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'app/pages/account.ai-apps.vue': {
+      routes:
+        | '/account.ai-apps'
       views:
         | never
       pathParamNames:

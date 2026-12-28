@@ -15,7 +15,7 @@ const router = createRouter({ history: createMemoryHistory(), routes })
 const origin = location.origin
 
 // Identifiers, user text and secrets of the sample URLs below; none of them may leave the browser.
-const raw = /acme|billing|prod|db\.password|m-123|code=|SECRET|state=|tok_|ada|q=|#|\?/
+const raw = /acme|billing|prod|db\.password|m-123|code=|482|SECRET|state=|tok_|ada|q=|#|\?/
 
 describe('page templates', () => {
   it('drops the AuthKit code and state and the invitation token', () => {
@@ -25,6 +25,11 @@ describe('page templates', () => {
     expect(pageTemplate(router, `${origin}/invitations/accept?invitation_token=tok_123&id=inv_1`)).toBe(
       `${origin}/invitations/accept`,
     )
+  })
+
+  it('drops the code an AI app asked to write with (424-335)', () => {
+    expect(pageTemplate(router, `${origin}/account/ai-apps?code=482-915-037`)).toBe(`${origin}/account/ai-apps`)
+    expect(pathTemplate(router, '/account/ai-apps?code=482-915-037')).toBe('/account/ai-apps')
   })
 
   it('replaces the identifiers of the path with the route parameters', () => {

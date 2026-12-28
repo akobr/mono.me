@@ -27,6 +27,8 @@ const screens: [string, string][] = [
   ['monitor audit', '/acme/billing/monitor?tab=audit'],
   ['organization audit', '/acme/audit'],
   ['account', '/account'],
+  ['the approval of an AI app', '/account/ai-apps?code=482-915-037'],
+  ['the code of an AI app', '/account/ai-apps?code=111-222-333'],
 ]
 
 for (const colorScheme of ['light', 'dark'] as const) {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ConfigurationVersion } from '@42for.net/2splatform.sdk'
 import AuditActorLink from '@/components/common/AuditActorLink.vue'
 import VersionTimeline from '@/components/versions/VersionTimeline.vue'
+import { actorText } from '@/utils/audit'
 import { mountScreen, settle } from '../../helpers'
 
 describe('audit actors', () => {
@@ -37,6 +38,35 @@ describe('audit actors', () => {
     expect(link.classes()).toContain('text-muted')
     expect(link.classes()).not.toContain('text-highlighted')
     screen.host.unmount()
+  })
+
+  it('name the actor a client app wrote through, with the app in the title (424-335)', async () => {
+    const client = 'https://assistant.example.com/client.json'
+    const byApp = {
+      Kind: 'Account' as const,
+      Id: 'user_01MOCKADA',
+      Name: 'Ada Lovelace',
+      Via: 'mcp',
+      ViaClient: client,
+    }
+    const versions: ConfigurationVersion[] = [
+      { Version: 1, Modified: { At: '2026-10-01T08:00:00Z', By: { ...byApp, Via: undefined, ViaClient: undefined } } },
+      { Version: 2, Modified: { At: '2026-10-02T08:00:00Z', By: byApp } },
+    ]
+
+    const screen = await mountScreen(VersionTimeline, { versions, current: 2 })
+    await settle()
+    const [newest, oldest] = screen.host.findAll('li')
+
+    expect(newest!.text()).toContain('Ada Lovelace via mcp')
+    expect(oldest!.text()).not.toContain('via')
+    const via = newest!.findAll('span').find((span) => span.text() === 'via mcp')!
+    expect(via.attributes('title')).toBe(client)
+    expect(via.classes()).toContain('ph-no-capture')
+    screen.host.unmount()
+
+    expect(actorText(byApp)).toBe('Ada Lovelace via mcp')
+    expect(actorText({ ...byApp, Via: undefined })).toBe('Ada Lovelace')
   })
 
   it('keep the name out of PostHog clicks, as a link and as text', async () => {

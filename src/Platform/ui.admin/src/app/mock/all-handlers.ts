@@ -1,6 +1,7 @@
 import type { HttpHandler } from 'msw'
 import { accessManagementHandlers } from './access-handlers'
 import { agreementHandlers } from './agreement-handlers'
+import { aiAppHandlers } from './ai-app-handlers'
 import { annotationHandlers } from './annotation-handlers'
 import { configurationHandlers } from './configuration-handlers'
 import { deletionGate, deletionHandlers } from './deletion-handlers'
@@ -19,6 +20,7 @@ export const mockHandlers: HttpHandler[] = [
   ...accessHandlers,
   ...organizationHandlers,
   ...agreementHandlers,
+  ...aiAppHandlers,
   ...accessManagementHandlers,
   ...projectSettingsHandlers,
   ...viewHandlers,

@@ -108,7 +108,9 @@ const current = computed(() => route.path)
               </RouterLink>
               <span v-if="row.summary" class="font-mono text-xs">v{{ row.summary.Version }}</span>
               <UBadge v-else label="No schema" color="neutral" variant="outline" size="sm" />
-              <AuditActorLink v-if="row.summary?.Modified" :actor="row.summary.Modified.By" subtle class="text-xs" />
+              <span v-if="row.summary?.Modified" class="text-xs">
+                <AuditActorLink :actor="row.summary.Modified.By" subtle />
+              </span>
               <RelativeTime
                 v-if="row.summary?.Modified"
                 :value="row.summary.Modified.At"

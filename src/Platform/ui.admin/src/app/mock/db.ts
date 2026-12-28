@@ -20,6 +20,7 @@ import type {
 } from '@42for.net/2splatform.sdk'
 import type { KeyValueScopeStore } from './key-values'
 import { mockAgreements, seededAgreements } from './agreements'
+import type { MockAiApps } from './ai-apps'
 import { generateAnnotations, type ScopeSeed } from './annotations'
 import type { MockPlan } from './features'
 import { showcaseScope } from './showcase'
@@ -93,6 +94,8 @@ export interface MockDb {
   keyValuePolicies?: Record<string, KeyValuePolicy>
   /** The secret audit trail per project key, newest last. */
   keyValueAudit?: Record<string, KeyValueAuditEvent[]>
+  /** The client apps that may write for the user, or asked to (424-335, ai-apps.ts). */
+  aiApps?: MockAiApps
   /** The access audit trail per organization, newest last (424-263, access-audit.ts). */
   accessAudit?: Record<string, AccessAuditEntry[]>
   /**

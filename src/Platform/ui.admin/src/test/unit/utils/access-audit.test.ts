@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AccessAuditEntryAction } from '@42for.net/2splatform.sdk'
+import { AccessAuditEntryAction, AccessAuditTargetKind } from '@42for.net/2splatform.sdk'
 import {
   accessAuditActionLabel,
   accessAuditActions,
@@ -10,7 +10,9 @@ import {
   isLongAuditValue,
   isRoleValue,
   readableAuditValue,
+  writeConsentAuditText,
 } from '@/utils/access-audit'
+import { formatDateTime } from '@/utils/dates'
 
 // The labels and values of the organization's access audit (424-263).
 describe('access audit labels', () => {
@@ -44,6 +46,19 @@ describe('access audit labels', () => {
     expect(accessAuditTargetIcon('Unknown')).toBe('i-lucide-circle-dot')
   })
 
+  it('names the write consents and the client apps they are for (424-335)', () => {
+    expect(accessAuditActionLabel('WriteConsentGiven')).toBe('Write consent given')
+    expect(accessAuditActionLabel('WriteConsentRevoked')).toBe('Write consent revoked')
+    expect(accessAuditTargetKind('ClientApp')).toBe('Client app')
+    expect(accessAuditTargetIcon('ClientApp')).toBe('i-lucide-bot')
+  })
+
+  it('has an icon for every kind of target', () => {
+    const icons = Object.values(AccessAuditTargetKind).map(accessAuditTargetIcon)
+    expect(new Set(icons).size).toBe(icons.length)
+    expect(icons).not.toContain('i-lucide-circle-dot')
+  })
+
   it('keeps the name of an action it does not know', () => {
     expect(accessAuditActionLabel('MemberSuspended')).toBe('MemberSuspended')
   })
@@ -72,6 +87,16 @@ describe('access audit labels', () => {
 })
 
 describe('access audit values', () => {
+  it('says until when a client app may write, and nothing for other records', () => {
+    const value = '{"Actor":"mcp","ExpiresAt":"2026-12-29T14:04:00Z"}'
+    const until = `until ${formatDateTime(new Date('2026-12-29T14:04:00Z'))}`
+    expect(writeConsentAuditText({ Action: 'WriteConsentGiven' }, value)).toBe(until)
+    expect(writeConsentAuditText({ Action: 'WriteConsentRevoked' }, value)).toBe(until)
+    expect(writeConsentAuditText({ Action: 'WriteConsentGiven' }, undefined)).toBeUndefined()
+    expect(writeConsentAuditText({ Action: 'WriteConsentGiven' }, '{"ExpiresAt":"soon"}')).toBeUndefined()
+    expect(writeConsentAuditText({ Action: 'MachineCreated' }, value)).toBeUndefined()
+  })
+
   it('tells a role from any other value', () => {
     expect(isRoleValue('ContributorWithSecrets')).toBe(true)
     expect(isRoleValue('ApiKey')).toBe(false)

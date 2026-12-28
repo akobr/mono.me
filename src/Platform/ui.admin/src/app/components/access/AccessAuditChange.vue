@@ -1,19 +1,31 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { AccessAuditEntry } from '@42for.net/2splatform.sdk'
-import { isLongAuditValue, isRoleValue, parseAuditValue, readableAuditValue } from '@/utils/access-audit'
+import {
+  isLongAuditValue,
+  isRoleValue,
+  parseAuditValue,
+  readableAuditValue,
+  writeConsentAuditText,
+} from '@/utils/access-audit'
 import { auditedDelivery } from '@/utils/secret-delivery'
 
 /**
  * The change of an access audit record (424-263): the value before and after, a role as its badge and any other value
  * cut to one line, so a long description or compact JSON never widens the table. A long value, JSON or a long detail
  * (which the action column cuts to two lines) opens in full, indented, from the button at the end. A change of the
- * secrets policy also says there in words which machines get secrets (424-480).
+ * secrets policy also says there in words which machines get secrets (424-480). A write consent shows only its end
+ * (424-335).
  */
 const props = defineProps<{ entry: AccessAuditEntry }>()
 
 const before = computed(() => props.entry.OldValue || undefined)
 const after = computed(() => props.entry.NewValue || undefined)
+/** The end of a write consent in words, in place of its JSON. */
+const consent = computed(() => ({
+  before: writeConsentAuditText(props.entry, before.value),
+  after: writeConsentAuditText(props.entry, after.value),
+}))
 const detail = computed(() => props.entry.Detail || undefined)
 const machines = computed(() => {
   if (props.entry.Action !== 'KeyValuePolicyChanged') {
@@ -31,17 +43,20 @@ const expandable = computed(
   <div v-if="before || after || expandable" class="flex items-center gap-1.5">
     <template v-if="before">
       <RoleBadge v-if="isRoleValue(before)" :role="before" />
+      <span v-else-if="consent.before" class="text-xs whitespace-nowrap">{{ consent.before }}</span>
       <code v-else class="max-w-36 min-w-0 truncate font-mono text-xs" :title="before">{{ before }}</code>
       <UIcon name="i-lucide-arrow-right" class="size-3.5 shrink-0 text-muted" aria-hidden="true" />
       <span class="sr-only">to</span>
       <template v-if="after">
         <RoleBadge v-if="isRoleValue(after)" :role="after" />
+        <span v-else-if="consent.after" class="text-xs whitespace-nowrap">{{ consent.after }}</span>
         <code v-else class="max-w-36 min-w-0 truncate font-mono text-xs" :title="after">{{ after }}</code>
       </template>
       <span v-else class="text-xs text-muted">none</span>
     </template>
     <template v-else-if="after">
       <RoleBadge v-if="isRoleValue(after)" :role="after" />
+      <span v-else-if="consent.after" class="text-xs whitespace-nowrap">{{ consent.after }}</span>
       <code v-else class="max-w-72 min-w-0 truncate font-mono text-xs" :title="after">{{ after }}</code>
     </template>
     <UPopover v-if="expandable" :content="{ align: 'end' }">

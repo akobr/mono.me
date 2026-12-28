@@ -131,6 +131,17 @@ export async function invalidateAccess(
 }
 
 /**
+ * After a client app was allowed to write in a project, or no longer is (424-335): the person's consents, and the
+ * organization's access audit, which records both.
+ */
+export async function invalidateAiApps(client: QueryClient, accessPointKey: string): Promise<void> {
+  await Promise.all([
+    invalidateByPath(client, '/v1/access/account/write-consents'),
+    invalidateByPath(client, organizationAudit(accessPointKey)),
+  ])
+}
+
+/**
  * After a change of the project's machine authentication: the access, and the key/value policy, whose answer says which
  * machines can be chosen for the secrets by the enabled credential kinds (424-480).
  */

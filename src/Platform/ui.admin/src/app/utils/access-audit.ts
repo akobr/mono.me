@@ -4,6 +4,7 @@ import {
   type AccessAuditTargetKind,
   type AccountRoleName,
 } from '@42for.net/2splatform.sdk'
+import { formatDateTime } from '@/utils/dates'
 
 // The access audit trail of an organization (424-263, docs/Platform/Storyteller/access-audit.md): readable labels of
 // its actions, the project of a record, and its values, which are a role name, a description or compact JSON.
@@ -38,6 +39,8 @@ const actionLabels: Record<AccessAuditEntryAction, string> = {
   ViewDeleted: 'View deleted',
   ViewRestored: 'View restored',
   ViewPurged: 'View purged',
+  WriteConsentGiven: 'Write consent given',
+  WriteConsentRevoked: 'Write consent revoked',
 }
 
 /** The label of an action in the filter; an action the UI does not know yet keeps its name. */
@@ -65,6 +68,7 @@ const targetIcons: Record<AccessAuditTargetKind, string> = {
   Issuer: 'i-lucide-shield-check',
   Certificate: 'i-lucide-file-badge',
   View: 'i-lucide-eye',
+  ClientApp: 'i-lucide-bot',
 }
 
 const targetKinds: Record<AccessAuditTargetKind, string> = {
@@ -73,6 +77,7 @@ const targetKinds: Record<AccessAuditTargetKind, string> = {
   Issuer: 'Trusted issuer',
   Certificate: 'Shared certificate',
   View: 'View',
+  ClientApp: 'Client app',
 }
 
 // Literal names: the client bundle holds only the icons its scan finds in the sources.
@@ -97,6 +102,20 @@ export function parseAuditValue(value: string | undefined): Record<string, unkno
   } catch {
     return undefined
   }
+}
+
+/**
+ * What a record of a write consent (424-335) changed, for its table cell: "until 2026-12-29 15:04 CET". The target names
+ * the client app, and the actor it uses is in the full value. Undefined for the value of any other record.
+ */
+export function writeConsentAuditText(entry: AccessAuditEntry, value: string | undefined): string | undefined {
+  if (entry.Action !== 'WriteConsentGiven' && entry.Action !== 'WriteConsentRevoked') {
+    return undefined
+  }
+  const end = parseAuditValue(value)?.ExpiresAt
+  return typeof end === 'string' && !Number.isNaN(Date.parse(end))
+    ? `until ${formatDateTime(new Date(end))}`
+    : undefined
 }
 
 /** A value of JSON, readable: indented; any other value, and a cut one that no longer parses, as it is. */
