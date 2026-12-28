@@ -20,12 +20,15 @@
 
   const byId = id => document.getElementById(id);
   const data = JSON.parse(byId('data').textContent);
+  const NOTHING_FITS = `No ${data.unit} fits the filters.`;
 
   // The newest step comes first, in the data and on the page.
   const steps = data.steps;
   const commitList = byId('commits');
   const details = byId('step');
+  const map = byId('map');
   const tree = byId('tree');
+  const toolbar = byId('toolbar');
   const filters = { item: byId('filter-item'), event: byId('filter-event'), type: byId('filter-type'), started: byId('filter-started') };
   const rows = new Map(steps.map(step => [step, createRow(step)]));
 
@@ -95,19 +98,19 @@
     return create('li', state, button);
   }
 
+  function hasType(step) {
+    const type = filters.type.value;
+    return !type || (type === NO_TYPE ? step.types.length < 1 : step.types.includes(type));
+  }
+
   // The same rules as the options --item and --event.
   function matches(step) {
     const item = filters.item.value;
     const event = filters.event.value;
-    const type = filters.type.value;
     const events = getEvents(step);
     const contains = paths => !item || paths.some(path => isAtOrBelow(path, item));
 
-    if (type && !(type === NO_TYPE ? step.types.length < 1 : step.types.includes(type))) {
-      return false;
-    }
-
-    if (filters.started.checked && events.length < 1) {
+    if (!hasType(step) || (filters.started.checked && events.length < 1)) {
       return false;
     }
 
@@ -120,8 +123,9 @@
     visible = steps.filter(matches);
     commitList.replaceChildren(...visible.map(step => rows.get(step)));
 
-    const all = count(steps.length, 'commit');
-    const unplanned = steps.filter(step => step.errors.length > 0 && !visible.includes(step)).length;
+    // Nobody knows whether they fit. Only the type of a commit is known without a plan.
+    const all = count(steps.length, data.unit);
+    const unplanned = steps.filter(step => step.errors.length > 0 && hasType(step) && !visible.includes(step)).length;
 
     byId('count').textContent = (visible.length === steps.length ? all : `${visible.length} of ${all}`)
       + (unplanned > 0 ? `, without ${unplanned} that cannot be planned` : '');
@@ -139,7 +143,7 @@
     return visible[distances.indexOf(Math.min(...distances))];
   }
 
-  function select(step, { isQuiet = false, withFocus = false } = {}) {
+  function select(step, { isQuiet = false, withFocus = false, keepsPage = false } = {}) {
     if (current !== null) {
       const button = rows.get(current).firstChild;
       button.tabIndex = -1;
@@ -151,22 +155,52 @@
     setAvailable('previous', index >= 0 && index < visible.length - 1);
     setAvailable('next', index > 0);
     setAvailable('play', visible.length > 1);
+    const scrollToStep = findScroll();
     const isInDetails = showStep(step);
     showMap(step);
+    scrollToStep();
 
     if (step !== null) {
       const button = rows.get(step).firstChild;
       button.tabIndex = 0;
       button.setAttribute('aria-current', 'true');
-      button.scrollIntoView({ block: 'nearest' });
+      showRow(button);
 
       if (withFocus) {
-        button.focus();
+        button.focus({ preventScroll: keepsPage });
       }
     }
 
     // A screen reader reads what gets the focus anyway, and nobody can listen to a new commit every second.
     byId('status').textContent = isQuiet || withFocus || isInDetails ? '' : describe(step, index);
+  }
+
+  // In a narrow window the list is above the details, and nobody who reads them wants to be taken back to it.
+  function showRow(button) {
+    const list = commitList.parentElement;
+
+    if (getComputedStyle(list).position === 'sticky') {
+      button.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+
+    const row = button.getBoundingClientRect();
+    const box = list.getBoundingClientRect();
+    list.scrollTop += Math.min(0, row.top - box.top) + Math.max(0, row.bottom - box.bottom);
+  }
+
+  // A new step starts with its title, unless somebody looks at the map below the details.
+  function findScroll() {
+    const top = map.getBoundingClientRect().top;
+    const isAtMap = top >= details.getBoundingClientRect().bottom - 1 && top < innerHeight;
+
+    return () => {
+      const hidden = details.getBoundingClientRect().top - Math.max(0, toolbar.getBoundingClientRect().bottom);
+
+      if (hidden < 0 && !isAtMap) {
+        scrollBy(0, hidden);
+      }
+    };
   }
 
   function setAvailable(button, isAvailable) {
@@ -176,7 +210,7 @@
 
   function describe(step, index) {
     if (step === null) {
-      return 'No commit fits the filters.';
+      return NOTHING_FITS;
     }
 
     const events = getEvents(step);
@@ -184,7 +218,7 @@
       : events.length > 0 ? `It starts ${events.map(event => `${event.event} ${event.item}`).join(', ')}.`
       : 'No event starts.';
 
-    return `Commit ${visible.length - index} of ${visible.length}: ${step.title}. ${result}`;
+    return `${data.unit === 'step' ? 'Step' : 'Commit'} ${visible.length - index} of ${visible.length}: ${step.title}. ${result}`;
   }
 
   // Forward is forward in time, which is up in the list.
@@ -225,7 +259,14 @@
   }
 
   function createList(entries, createEntry, className = '') {
-    return create('ul', className, ...entries.map(entry => create('li', '', ...[createEntry(entry)].flat())));
+    const list = create('ul', className);
+
+    // One after another: a call cannot have as many arguments as a commit can have files.
+    for (const entry of entries) {
+      list.append(create('li', '', ...[createEntry(entry)].flat()));
+    }
+
+    return list;
   }
 
   function createSection(title, entries, createEntry) {
@@ -274,7 +315,7 @@
 
   function showStep(step) {
     const hadFocus = details.contains(document.activeElement);
-    const title = create('h2', '', step?.title ?? (steps.length > 0 ? 'No commit fits the filters.' : 'There is no commit to show.'));
+    const title = create('h2', '', step?.title ?? (steps.length > 0 ? NOTHING_FITS : 'There is no commit to show.'));
     title.id = 'step-title';
     title.tabIndex = -1;
     details.replaceChildren(title, ...(step === null ? [] : createDetails(step)));
@@ -432,7 +473,7 @@
 
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
       stop();
-      go(event.key === 'ArrowRight' ? 1 : -1, { withFocus: isInList });
+      go(event.key === 'ArrowRight' ? 1 : -1, { withFocus: isInList, keepsPage: true });
     } else if (isInList && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
       stop();
       go(event.key === 'ArrowUp' ? 1 : -1, { withFocus: true });
@@ -481,10 +522,14 @@
 
   // Who goes into the details wants to read them.
   details.addEventListener('focusin', stop);
-  byId('map-affected').addEventListener('change', event => tree.classList.toggle('only-affected', event.target.checked));
   document.addEventListener('keydown', onKey);
 
-  const toolbar = byId('toolbar');
+  // Also now: a browser can keep the state of the box when it loads the page again.
+  const mapFilter = byId('map-affected');
+  const filterMap = () => tree.classList.toggle('only-affected', mapFilter.checked);
+  mapFilter.addEventListener('change', filterMap);
+  filterMap();
+
   new ResizeObserver(() => document.documentElement.style.setProperty('--toolbar-height', `${toolbar.offsetHeight}px`)).observe(toolbar);
   applyFilters();
 })();

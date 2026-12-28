@@ -67,6 +67,7 @@ internal static class TriggerHistoryPage
         {
             Range = $"{(history.From is null ? string.Empty : ReasonText.Shorten(history.From))}..{ReasonText.Shorten(history.To)}",
             Notice = TriggerHistory.NOTICE,
+            Unit = history.AsOne ? "step" : "commit",
             About = [TriggerHistoryWriter.DescribeReplay(history), TriggerHistoryWriter.DescribeRange(history), $"Written by mrepo {toolVersion}."],
             Notes = history.Notes,
             Steps = history.Steps.Select(step => CreateStep(history, step, texts, lists)).ToList(),
@@ -88,7 +89,7 @@ internal static class TriggerHistoryPage
             Author = commit.Author,
             Committed = commit.Committed,
             Written = commit.Written == commit.Committed ? null : commit.Written,
-            Types = step.Commits.Select(entry => entry.Type).OfType<string>().Distinct().ToList(),
+            Types = step.Commits.Select(entry => entry.Type?.ToLowerInvariant()).OfType<string>().Distinct().ToList(),
             Summary = $"{TriggerHistoryWriter.DescribeChanges(step)}.",
             Errors = step.Errors,
             Files = step.ChangedFiles,
@@ -181,6 +182,9 @@ internal static class TriggerHistoryPage
         public required string Range { get; init; }
 
         public required string Notice { get; init; }
+
+        // What the page counts.
+        public required string Unit { get; init; }
 
         public required IReadOnlyList<string> About { get; init; }
 

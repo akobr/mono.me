@@ -73,7 +73,8 @@ public sealed class ProgramTests : IDisposable
         output.ShouldContain("only outside");
         exitCode.ShouldBe(ExitCodes.SUCCESS);
 
-        (_, output, _) = await RunInAsync(Path.Combine(path, "src"), "trigger", "history", "HEAD..HEAD", "--as", "pull-request");
+        // The parser takes the names of the commands in any case.
+        (_, output, _) = await RunInAsync(Path.Combine(path, "src"), "Trigger", "History", "HEAD..HEAD", "--as", "pull-request");
         output.ShouldStartWith("Replayed as pull requests from 'topic' to 'main'");
     }
 

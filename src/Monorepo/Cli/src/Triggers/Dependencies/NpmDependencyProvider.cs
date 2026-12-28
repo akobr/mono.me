@@ -42,8 +42,9 @@ public sealed class NpmDependencyProvider : IDependencyProvider
             using var document = JsonDocument.Parse(text);
             return new PackageFile(GetLocalVersions(document.RootElement).ToList(), null);
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
+            // The second one is for half of a character, such as '\ud800', which is found only when its text is read.
             return new PackageFile([], exception.Message);
         }
     }

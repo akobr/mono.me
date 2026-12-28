@@ -406,6 +406,18 @@ summary {
   }
 }
 
+/* The system replaces all colours here, so what differs only by one looks the same. */
+@media (forced-colors: active) {
+  #commits button[aria-current="true"] {
+    border: 0.1875rem solid Highlight;
+  }
+
+  button[aria-disabled="true"] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   #tree .node, #commits button {
     transition: background-color 0.2s, color 0.2s;
