@@ -1,5 +1,66 @@
 {
-  // MOD-SCH-07 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  // MOD-SCH-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Schemas_CreateAnnotationSchema_ListsVersionOne": [
+    {
+      "$name": "one-titled-property",
+      "annotation": "rst.<r>",
+      "schema": { "type": "object", "properties": { "ticket": { "type": "string", "title": "Ticket" } } }
+    }
+  ],
+
+  // MOD-SCH-02
+  "Schemas_NewSchemaDialog_OpensDescendantTypeEditor": [
+    {
+      "$name": "execution-below-a-responsibility",
+      "unitOfExecution": "uxe.<s>.<r>.<c>.<u>",
+      "responsibility": "rst.<r>",
+      "type": "exe"
+    }
+  ],
+
+  // MOD-SCH-03
+  "Schemas_CreateAndDeleteTypeSchema_UpdatesTypeRow": [
+    {
+      "$name": "responsibility-with-a-flag",
+      "type": "rst",
+      "schema": { "type": "object", "properties": { "enabled": { "type": "boolean" } } }
+    }
+  ],
+
+  // MOD-SCH-04
+  "Schemas_InvalidDocument_BlocksSaveUntilFixed": [
+    {
+      "$name": "unknown-type-then-syntax-error",
+      "annotation": "rst.<r>",
+      "unknownType": { "type": "objekt" },
+      "syntaxError": "{\"type\":",
+      "valid": { "type": "object", "properties": { "limit": { "type": "integer", "maximum": 10 } } },
+      "change": { "from": "10", "to": "20" }
+    }
+  ],
+
+  // MOD-SCH-05
+  "Schemas_BreakingChange_SaveAnywayForcesIt": [
+    {
+      "$name": "retries-over-the-maximum",
+      "annotation": "rst.<r>",
+      "configuration": { "retries": 5 },
+      "schema": { "type": "object", "properties": { "retries": { "type": "integer", "maximum": 1 } } }
+    }
+  ],
+
+  // MOD-SCH-06
+  "Schemas_FormPreview_RendersObjectSchema": [
+    {
+      "$name": "titled-property-then-array",
+      "annotation": "rst.<r>",
+      "schema": { "type": "object", "properties": { "ticket": { "type": "string", "title": "Ticket" } } },
+      "ticket": "AT-1",
+      "withoutPreview": { "type": "array" }
+    }
+  ],
+
+  // MOD-SCH-07
   "Schemas_VersionsAndDelete_KeepHistoryToRestore": [
     {
       "$name": "maximum-raised",

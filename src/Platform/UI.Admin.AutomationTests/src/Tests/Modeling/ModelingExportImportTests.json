@@ -1,0 +1,131 @@
+{
+  // MOD-EXI-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Export_FolderOfJsonFiles_ChecksBackInUnchanged": [
+    {
+      "$name": "new-responsibility",
+      "key": "rst.<r>"
+    }
+  ],
+
+  // MOD-EXI-02
+  "Export_KindsAndGitFormat_ShapeTheArchive": [
+    {
+      "$name": "annotations-and-templates-then-git",
+      "kinds": ["Annotations", "Templates"],
+      "format": "Git repository"
+    }
+  ],
+
+  // MOD-EXI-03
+  "Import_CheckThenImportNow_CreatesAnnotation": [
+    {
+      "$name": "new-responsibility-and-notes",
+      "archives": [
+        {
+          "fileName": "at-<run>-import.zip",
+          "annotations": [{ "key": "rst.<r>", "title": "AT import at-<run>" }],
+          "files": [{ "path": "notes.txt", "text": "Not a document of the view (at-<run>)." }]
+        }
+      ]
+    }
+  ],
+
+  // MOD-EXI-04
+  "Import_SkipExisting_KeepsItAfterReload": [
+    {
+      "$name": "one-existing-one-new",
+      "archives": [
+        {
+          "fileName": "at-<run>-skip-a.zip",
+          "annotations": [{ "key": "rst.<a>", "title": "First at-<run>" }]
+        },
+        {
+          "fileName": "at-<run>-skip-b.zip",
+          "annotations": [
+            { "key": "rst.<a>", "title": "Second at-<run>" },
+            { "key": "rst.<b>", "title": "New at-<run>" }
+          ]
+        }
+      ]
+    }
+  ],
+
+  // MOD-EXI-05
+  "Import_FaultyArchive_ReportsEveryProblem": [
+    {
+      "$name": "valid-invalid-excluded-and-ignored",
+      "notAZip": { "path": "not-a-zip.zip", "text": "not a zip" },
+      "archive": {
+        "fileName": "at-<run>-faulty.zip",
+        "annotations": [{ "key": "rst.<a>", "title": "A at-<run>", "configuration": { "retries": 1 } }],
+        "files": [
+          { "path": "annotations/rst.<b>.json", "text": "{ not json" },
+          { "path": "notes.txt", "text": "Not a document of the view (at-<run>)." }
+        ]
+      },
+      "invalid": "rst.<b>",
+      "excludedKind": "Configurations"
+    }
+  ],
+
+  // MOD-EXI-06
+  "Import_BreakingSchema_FailsUnlessForced": [
+    {
+      "$name": "retries-over-the-maximum",
+      "archives": [
+        {
+          "fileName": "at-<run>-force-x.zip",
+          "annotations": [
+            {
+              "key": "rst.<x>",
+              "title": "AT force at-<run>",
+              "configuration": { "retries": 5 },
+              "schema": { "type": "object", "properties": { "retries": { "type": "integer", "maximum": 1 } } }
+            }
+          ]
+        },
+        {
+          "fileName": "at-<run>-force-y.zip",
+          "annotations": [
+            {
+              "key": "rst.<y>",
+              "title": "AT force at-<run>",
+              "configuration": { "retries": 5 },
+              "schema": { "type": "object", "properties": { "retries": { "type": "integer", "maximum": 1 } } }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+
+  // MOD-EXI-07
+  "Import_EndedElsewhere_ToastShowsResult": [
+    {
+      "$name": "new-responsibility",
+      "archives": [
+        {
+          "fileName": "at-<run>-toast.zip",
+          "annotations": [{ "key": "rst.<r>", "title": "AT toast at-<run>" }]
+        }
+      ]
+    }
+  ],
+
+  // MOD-EXI-08
+  "Import_OverwriteExisting_UpdatesDocument": [
+    {
+      "$name": "second-title-for-one-key",
+      "archives": [
+        {
+          "fileName": "at-<run>-overwrite-a.zip",
+          "annotations": [{ "key": "rst.<a>", "title": "First at-<run>" }]
+        },
+        {
+          "fileName": "at-<run>-overwrite-b.zip",
+          "annotations": [{ "key": "rst.<a>", "title": "Second at-<run>" }]
+        }
+      ]
+    }
+  ]
+}

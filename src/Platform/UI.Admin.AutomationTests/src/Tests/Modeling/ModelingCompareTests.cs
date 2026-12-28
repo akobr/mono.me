@@ -1,6 +1,7 @@
-using _42.Platform.UI.Admin.Automation.Data;
+using System.Text.Json.Nodes;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -14,19 +15,30 @@ public sealed class ModelingCompareTests : PlatformTest
     // The diff of two configurations that differ in one line.
     private const string OneChange = "+1 −1 · 1 change";
 
+    // The model of CompareViews_OtherView_PreselectedAndDiffed (JsonModels).
+    public static IEnumerable<TestDataRow<ViewComparisonModel>> Comparisons()
+        => JsonModels.Read<ViewComparisonModel>(typeof(ModelingCompareTests), nameof(CompareViews_OtherView_PreselectedAndDiffed));
+
     // MOD-CMP-01: Compare views is disabled without another view, then preselects it and shows the difference.
     // A new project has only its default view: the tab Compare views is disabled, and its address says there is no
     // other view. Once a second view exists and a new responsibility has a configuration in both views (a different
     // atCompare, the same shared), the tab is enabled and preselects the only other view (?to=). The picked key shows
     // the diff of the two effective documents in one changed line, and a ?to= that names the view itself is replaced by
-    // the other view: a view is never compared with itself.
+    // the other view: a view is never compared with itself. The names and the two configurations come from the JSON
+    // model (ModelingCompareTests.json).
     [Test]
+    [MethodDataSource(nameof(Comparisons))]
     [TestCase(208)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task CompareViews_OtherView_PreselectedAndDiffed()
+    public async Task CompareViews_OtherView_PreselectedAndDiffed(ViewComparisonModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
         var project = await CreateDisposableProjectAsync();
+        Placeholders.Set("v", PlatformData.ViewName());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        var model = Fill(declared);
         var modeling = new ModelingPage(App, project);
         await Step(1, "Open the Schemas tab of Modeling");
         await modeling.OpenAsync("schemas");
@@ -43,14 +55,14 @@ public sealed class ModelingCompareTests : PlatformTest
         var views = new ViewsPage(App, project);
         await Step(3, "Create a new view on the Views page");
         await views.OpenAsync();
-        var other = await views.CreateViewAsync(PlatformData.ViewName());
+        var other = await views.CreateViewAsync(model.OtherView);
 
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var here = $"{PlatformData.RunSlug}-default";
-        var there = $"{PlatformData.RunSlug}-other";
+        var key = model.Annotation;
+        var here = model.Configuration["atCompare"]!.GetValue<string>();
+        var there = model.OtherConfiguration["atCompare"]!.GetValue<string>();
         await Step(4, "Create the responsibility and its configuration in both views");
-        await ConfigureAsync(project, key, here);
-        await ConfigureAsync(other, key, there);
+        await ConfigureAsync(project, key, model.Configuration);
+        await ConfigureAsync(other, key, model.OtherConfiguration);
 
         // The key picker lists the keys with a configuration when the page loads, hence a new load after the setup.
         await Step(5, "Open the Compare views tab again");
@@ -96,9 +108,9 @@ public sealed class ModelingCompareTests : PlatformTest
         }
     }
 
-    // Bulk creates the key in the view of the routes and saves {"atCompare": <value>, "shared": 1} as its own
-    // configuration (value: a slug, no JSON escapes): Create empty (v1, "Configuration created"), then the document (v2).
-    private async Task ConfigureAsync(AppRoutes routes, string key, string value)
+    // Bulk creates the key in the view of the routes and saves the document as its own configuration: Create empty (v1,
+    // "Configuration created"), then the document (v2).
+    private async Task ConfigureAsync(AppRoutes routes, string key, JsonObject document)
     {
         var annotations = new AnnotationsPage(App, routes);
         await annotations.OpenAsync();
@@ -108,7 +120,7 @@ public sealed class ModelingCompareTests : PlatformTest
         await configuration.OpenAsync(key);
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
-        await configuration.SetDocumentAsync($$"""{"atCompare":"{{value}}","shared":1}""");
+        await configuration.SetDocumentAsync(document.ToJsonString());
         await configuration.SaveAsync(2);
     }
 }

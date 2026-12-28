@@ -1,0 +1,19 @@
+{
+  // MOD-TAB-04 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Modeling_Contributor_GetsNoAdministratorFeatures": [
+    {
+      "$name": "new-subject",
+      "key": "sbt.<s>"
+    }
+  ],
+
+  // MOD-TAB-06
+  "Modeling_LeaveDirtySchemaEditor_AsksToDiscard": [
+    {
+      "$name": "string-changed-to-number",
+      "annotation": "rst.<r>",
+      "schema": { "type": "object", "properties": { "note": { "type": "string" } } },
+      "change": { "from": "\"string\"", "to": "\"number\"" }
+    }
+  ]
+}

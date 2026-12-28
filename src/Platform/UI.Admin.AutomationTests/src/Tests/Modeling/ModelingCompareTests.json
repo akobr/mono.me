@@ -1,0 +1,12 @@
+{
+  // MOD-CMP-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "CompareViews_OtherView_PreselectedAndDiffed": [
+    {
+      "$name": "one-value-differs",
+      "otherView": "<v>",
+      "annotation": "rst.<r>",
+      "configuration": { "atCompare": "at-<run>-default", "shared": 1 },
+      "otherConfiguration": { "atCompare": "at-<run>-other", "shared": 1 }
+    }
+  ]
+}
