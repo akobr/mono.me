@@ -35,7 +35,7 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 
 - The [admin UI](admin-ui), with the onboarding, the graph of the catalog, modeling, and the exhibition.
 - [`sform`](/cli/sform), the command line, and the [GitHub Action](/cli/github-action).
-- The [MCP server](documentation/mcp) for AI assistants. On the hosted platform, AI apps read only and reveal no secret.
+- The [MCP server](documentation/mcp) for AI assistants. On the hosted platform, the Claude connector of claude.ai may also write, every other AI app only reads, and none reveals a secret.
 
 **For developers**
 

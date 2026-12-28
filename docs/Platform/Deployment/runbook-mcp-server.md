@@ -19,7 +19,7 @@ Everything is PowerShell 7.4+ on Windows, run from `src/Platform/Deployment` of 
 | 10 | Rolling back | — | — |
 | 11 | The cost of the MCP server: its budget, and what to do when it warns | template + metrics | — |
 
-Later, for the MCP clients ([424-302](https://linear.app/424fun/issue/424-302/arch-production-turns-on-the-mcp-token-exchange-with-no-client-allow)): [Trust a client](#trust-a-client), [Cut off one client](#cut-off-one-client) and [Cut off every unlisted client](#cut-off-every-unlisted-client). A client that isn't trusted only reads and reveals no secret.
+Later, for the MCP clients ([424-302](https://linear.app/424fun/issue/424-302/arch-production-turns-on-the-mcp-token-exchange-with-no-client-allow)): [Trust a client](#trust-a-client), [Cut off one client](#cut-off-one-client) and [Cut off every unlisted client](#cut-off-every-unlisted-client). A client that isn't trusted only reads and reveals no secret. [Let people allow an app to write](#let-people-allow-an-app-to-write) ([424-335](https://linear.app/424fun/issue/424-335/let-a-person-allow-an-ai-app-to-write-in-a-project-through-the-mcp)) switches on that a person can allow such a client to write in one project.
 
 Stop and fix before going on whenever a check fails. Each change of `parameters/prod.bicepparam` goes to `main` through a pull request before its run, as in the production runbook: `main.bicep` owns the API's app settings, so a run from an old checkout would set them back.
 
@@ -153,7 +153,7 @@ param mcpBudgetStartDate = '<the first day of this month, e.g. 2026-12-01>'
 
 `mcpBudgetStartDate` is the first month of the server's budget (phase 11): the month of this run, or a later one if the run may slip into it; never change it while the budget exists. Production ran this phase before the budget existed: phase 11, "Adding the budget", is its run.
 
-The client lists stay as committed: `mcpUntrustedClientRestrictions = ['ReadOnly', 'NoSecretReveal']` and the three id lists empty, so every client reads, changes nothing and reveals no secret until one is trusted ([Trust a client](#trust-a-client)).
+The client lists stay as committed: `mcpUntrustedClientRestrictions = ['ReadOnly', 'NoSecretReveal']`, `mcpTrustedClientIds` with the claude.ai connector (`https://claude.ai/oauth/mcp-oauth-client-metadata`), and the other two empty. So every other client reads, changes nothing and reveals no secret ([Trust a client](#trust-a-client)). In a new environment `mcpTrustedClientIds` starts empty.
 
 Commit them to `main` through a pull request, pull `main`, then:
 
@@ -168,10 +168,10 @@ az deployment sub what-if --name prod-2s-main --location swedencentral `
 - `+ Microsoft.ManagedIdentity/userAssignedIdentities/prod-2s-mcp-mi`
 - `+ Microsoft.App/managedEnvironments/prod-2s-cae`: the workload profile `Consumption`, `appLogsConfiguration.destination` `azure-monitor`, `zoneRedundant` false
 - `+ Microsoft.Insights/diagnosticSettings/log-analytics` on `prod-2s-cae`: `ContainerAppConsoleLogs` and `ContainerAppSystemLogs` to `prod-2s-log`, `Dedicated`
-- `+ Microsoft.App/containerApps/prod-2s-mcp-ca`: the image of phase 3, `minReplicas` from `mcpMinReplicas` (0 by default), `maxReplicas` 3, `cooldownPeriod` 300, the identity, the 12 environment variables of the cookbook's step 17a, the three TCP probes, **no** `secrets` and no `customDomains`
+- `+ Microsoft.App/containerApps/prod-2s-mcp-ca`: the image of phase 3, `minReplicas` from `mcpMinReplicas` (0 by default), `maxReplicas` 3, `cooldownPeriod` 300, the identity, the 13 environment variables of the cookbook's step 17a, the three TCP probes, **no** `secrets` and no `customDomains`
 - `+ Microsoft.Consumption/budgets/prod-2s-mcp-budget`: amount `mcpBudgetAmount` (1, or 12 with `mcpMinReplicas = 1`), `timeGrain` `Monthly`, the start date you set, the filter `MeterCategory` `In` `Azure Container Apps`, the notifications `actual50`, `actual100` and `forecasted100` to your email
 - `+ Microsoft.Authorization/roleAssignments/<guid>`: Container Apps Contributor (`358470bc-…`) for the deployment identity, scoped to `prod-2s-mcp-ca`
-- `~ Microsoft.Web/sites/prod-2s-api-fa/config/appsettings`: `Auth__TokenExchange__Enabled` `false` → `true`, `+ Auth__TokenExchange__AdditionalIssuers__0__Issuer` (`https://palatial-omen-84.authkit.app`) and `__JwksUri` (`…/oauth2/jwks`), `+ Auth__TokenExchange__Actors__0__Id` (`mcp`), `+ …__Authentication__WorkloadIdentity__Issuer` (`https://sts.windows.net/<tenant>/`), `__Subject` (the identity's object id: what-if may show it as an expression, since the identity doesn't exist yet), `__Audience` (`api://<mcpExchangeAppId>`), `+ …__SubjectAudiences__0` (`https://mcp.2s.42for.net/mcp`), `+ …__UntrustedClientRestrictions__0` (`ReadOnly`) and `__1` (`NoSecretReveal`); no `…__AllowedClientIds__*`, `…__TrustedClientIds__*` or `Auth__TokenExchange__DeniedClientIds__*` while their lists are empty; every other setting unchanged.
+- `~ Microsoft.Web/sites/prod-2s-api-fa/config/appsettings`: `Auth__TokenExchange__Enabled` `false` → `true`, `+ Auth__TokenExchange__AdditionalIssuers__0__Issuer` (`https://palatial-omen-84.authkit.app`) and `__JwksUri` (`…/oauth2/jwks`), `+ Auth__TokenExchange__Actors__0__Id` (`mcp`), `+ …__Authentication__WorkloadIdentity__Issuer` (`https://sts.windows.net/<tenant>/`), `__Subject` (the identity's object id: what-if may show it as an expression, since the identity doesn't exist yet), `__Audience` (`api://<mcpExchangeAppId>`), `+ …__SubjectAudiences__0` (`https://mcp.2s.42for.net/mcp`), `+ …__TrustedClientIds__0` (the claude.ai connector), `+ …__UntrustedClientRestrictions__0` (`ReadOnly`) and `__1` (`NoSecretReveal`); no `…__AllowedClientIds__*` or `Auth__TokenExchange__DeniedClientIds__*` while their lists are empty; every other setting unchanged.
 
 **Stop** on any `Delete`, any change of the Cosmos DB account or the vault, or a change of `Auth__AuthKit__Issuer` or the audiences. A missing parameter stops the what-if itself with its message (e.g. `mcpExchangeAppId must be the application id …`).
 
@@ -197,7 +197,7 @@ The `POST` answers `401` with `WWW-Authenticate: Bearer resource_metadata="https
 curl.exe -s https://api.2s.42for.net/api/v1/auth/configuration
 ```
 
-It answers as before, and the admin UI still signs in. Application Insights (`prod-2s-api-appi`, **Logs → traces**, the last 15 minutes) shows the API's information line that the actor `mcp` accepts a token of any client for `https://mcp.2s.42for.net/mcp` and that the clients outside its 0 `TrustedClientIds` get `ReadOnly` and `NoSecretReveal`, no warning about the actor, and no start failure. A warning that the actor `mcp` has no `AllowedClientIds` means the untrusted restrictions are missing or the API's build is older than 424-302: **stop**, and turn the exchange off ([10. Rolling back](#10-rolling-back)) until they are set.
+It answers as before, and the admin UI still signs in. Application Insights (`prod-2s-api-appi`, **Logs → traces**, the last 15 minutes) shows the API's information line that the actor `mcp` accepts a token of any client for `https://mcp.2s.42for.net/mcp` and that the clients outside its 1 `TrustedClientIds` get `ReadOnly, NoSecretReveal`, no warning about the actor, and no start failure. A warning that the actor `mcp` has no `AllowedClientIds` means the untrusted restrictions are missing or the API's build is older than 424-302: **stop**, and turn the exchange off ([10. Rolling back](#10-rolling-back)) until they are set.
 
 **Restrict the exchange application to the server's identity** (recommended): only `prod-2s-mcp-mi` then gets tokens for `api://<id>` from Entra; the API pins its object id anyway.
 
@@ -299,16 +299,16 @@ If the job fails with `AuthorizationFailed` on `Microsoft.App/containerApps/writ
 
 | Check | How | Expected |
 | --- | --- | --- |
-| Sign-in | Add `https://mcp.2s.42for.net/mcp` as a remote MCP server in an MCP client (e.g. `claude mcp add --transport http 2s https://mcp.2s.42for.net/mcp`), sign in with your production account | the WorkOS sign-in page of `palatial-omen-84.authkit.app`, then the client lists the tools: the read tools only, since no client is trusted yet |
+| Sign-in | Add `https://mcp.2s.42for.net/mcp` as a remote MCP server in an MCP client (e.g. `claude mcp add --transport http 2s https://mcp.2s.42for.net/mcp`), sign in with your production account | the WorkOS sign-in page of `palatial-omen-84.authkit.app`, then the client lists the tools: the read tools only, since Claude Code is not trusted; a trusted client lists the write tools too |
 | The token | the client's token, decoded locally | `iss` the AuthKit domain, `aud` `https://mcp.2s.42for.net/mcp`, `sub` your `user_…`, `scope` with `openid` |
 | The exchange | the tool `get_my_account` | your account |
 | Your data | list your organizations and a project's annotations | the same as in the admin UI |
 | No account | sign in with a WorkOS user that has no Storyteller account | "No Storyteller account exists for this sign-in. Register once with sform or the admin UI." |
-| Read only | ask the assistant to change one annotation | nothing changes: the assistant has no write tool, or the call answers "The 2S API lets this client app only read for you, so the change was not made. …" (`ActorReadOnly`) |
+| Read only | ask the assistant to change one annotation, through a client that isn't trusted (with `ReadOnlyWithoutConsent` the checks of [Let people allow an app to write](#let-people-allow-an-app-to-write) replace this row) | nothing changes: the assistant has no write tool, or the call answers "The 2S API lets this client app only read for you, so the change was not made. …" (`ActorReadOnly`) |
 | The tool list | connect the client while the API is idle (no call for a while) | the list comes within about 5 seconds: `tools/list` waits that long for the person's token, then lists the write tools anyway and logs "tools/list: the Storyteller token for the person took longer than 5 seconds; …" (the API refuses a write of a read-only client in any case). It is one exchange per sign-in token, cached for the calls that follow |
 | Read only at the API | the same change sent to the API itself, past the MCP server: take a read-only Storyteller token from the exchange (staging, the actor's credential) and `PUT` one annotation with it | `403` with `ErrorCode` `ActorReadOnly`; hiding a tool in the MCP server proves nothing about the API |
 | The client | the API's Application Insights (`prod-2s-api-appi`, **Logs**): `traces \| where message has "via mcp (client" \| project timestamp, message \| take 20` | every request of the assistant: `A request … via mcp (client <id>) answered …`, with `client_01…` for a dynamically registered client or the metadata URL for one with CIMD. Under load, `traces` is [sampled](../Storyteller/telemetry.md), so a line can be missing |
-| Audit | once a client is trusted ([Trust a client](#trust-a-client)): an access change through it, e.g. `create_machine` and then `delete_machine` of a test machine, then the access audit trail in the admin UI | your account `via mcp (client <id>)` |
+| Audit | through a trusted client ([Trust a client](#trust-a-client)): an access change, e.g. `create_machine` and then `delete_machine` of a test machine, then the access audit trail in the admin UI | your account `via mcp (client <id>)` |
 | Secrets | ask for a secret value | refused (`NoSecretReveal`), and the secret tools are not listed |
 | No passthrough | send the MCP token to `GET https://api.2s.42for.net/api/v1/access/account` | `401` |
 | Logs | Log Analytics `prod-2s-log`: `ContainerAppConsoleLogs \| where ContainerAppName == "prod-2s-mcp-ca" \| take 50`, and the API's Application Insights | the exchange logged with the actor `mcp` and the client, no token or body in any log |
@@ -320,15 +320,16 @@ The ingress drops a request after 240 seconds in which nothing was sent, the sta
 
 ## 10. Rolling back
 
-- **A bad image:** `az containerapp update -g prod-2s-eusec-rg -n prod-2s-mcp-ca --image <the image of an earlier revision>` (the revision list of phase 8 has their digests; `ghcr.io/akobr/2s-platform-mcp:<previous commit>` is the same image, since a commit's tag never moves). A later run of `main.bicep` keeps that image.
+- **A bad image:** `az containerapp update -g prod-2s-eusec-rg -n prod-2s-mcp-ca --image <the image of an earlier revision>` (the revision list of phase 8 has their digests; `ghcr.io/akobr/2s-platform-mcp:<previous commit>` is the same image, since a commit's tag never moves). A later run of `main.bicep` keeps that image. An image from before 424-335 ignores `Mcp__AdminUiUrl`. Under `ReadOnlyWithoutConsent` it lists every write tool and has no `request_write_access`, so nobody can ask for a consent; the API still refuses each write without one.
 - **The server unreachable at once, everything kept:** `az containerapp ingress disable -g prod-2s-eusec-rg -n prod-2s-mcp-ca`. The minimum replica (`mcpMinReplicas = 1`) keeps running and billing; phase 11, "At once", also stops it. The next run of `main.bicep` turns the ingress on again, so for longer use the next point.
 - **The exchange off in the API:** set `mcpEnabled = false` in `parameters/prod.bicepparam`, pull request, what-if (only `prod-2s-api-fa/appsettings`: `Auth__TokenExchange__Enabled` → `false`, the `AdditionalIssuers__0__*`, `Actors__0__*` and `DeniedClientIds__*` settings removed), then create: every MCP call answers that the exchange is off. The identity, the environment, the app, its certificate, the role assignment, the budget and the exchange application stay (a template run doesn't delete them). Delete them by hand if wanted: `az containerapp delete`, `az containerapp env delete`, `az identity delete -n prod-2s-mcp-mi`, `az consumption budget delete --budget-name prod-2s-mcp-budget`, the role assignment (`az role assignment list --all --assignee <deployment principal id>`), `az ad app delete --id <mcpExchangeAppId>`, the DNS records and the GitHub variable `AZURE_MCP_APP_NAME`; then set `mcpAppExists = false`, `mcpCustomDomain = false` and, if the budget was deleted, `mcpBudgetStartDate = ''`: a new budget can't start in a past month, so the run that turns the server on again sets the month of that run (phase 4). If the exchange application stays while the identity goes, a later identity needs phase 4's `New-TokenExchangeApplication.ps1 -McpIdentityName prod-2s-mcp-mi` again, because the application requires an assignment.
 - **The custom domain off:** `mcpCustomDomain = false` and a run of `main.bicep` removes the binding; the certificate stays in the environment until it is deleted (`az containerapp env certificate delete`). This takes the server out of service: its resource URL and the API's subject audience stay `https://mcp.2s.42for.net/mcp`, so clients can't sign in, and the workflow's last check fails until the domain is bound again. To stop the server, use one of the two points above.
 - **The API rolled back past 424-302:** an API build from before it ignores the client lists, so every MCP client could change anything again and a denied client could sign in again, and it refuses the tokens that carry `ReadOnly`. Turn the exchange off first (`mcpEnabled = false`, the point above), then roll the API back; turn the exchange on again only with a build that knows `ReadOnly`.
+- **The API rolled back past 424-335:** an API build from before it doesn't know `ReadOnlyWithoutConsent`, and an unknown name of a restriction stops its start, and with it the admin UI and `sform`. Set `mcpUntrustedClientRestrictions = ['ReadOnly', 'NoSecretReveal']` and run `main.bicep` first, then roll the API back ([production runbook](runbook-azure-production.md#rolling-back-the-api)). The older build answers `401` to the tokens issued before the change; they end within 10 minutes.
 
 ## Trust a client
 
-Every MCP client outside `mcpTrustedClientIds` only reads and reveals no secret (`mcpUntrustedClientRestrictions`, [decisions](decisions.md#the-mcp-server)). A trusted client changes whatever the person's roles allow, and still reads no secret while the actor withholds them (`NoSecretReveal`, the default). Trust a client only when all of these hold:
+Every MCP client outside `mcpTrustedClientIds` only reads and reveals no secret (`mcpUntrustedClientRestrictions`, [decisions](decisions.md#the-mcp-server)). A trusted client changes whatever the person's roles allow, for every person and in every project, and still reads no secret while the actor withholds them (`NoSecretReveal`, the default). Production trusts one, the claude.ai connector (`https://claude.ai/oauth/mcp-oauth-client-metadata`). For a client that can't be trusted for everybody, one person can allow it in one project ([Let people allow an app to write](#let-people-allow-an-app-to-write)). Trust a client only when all of these hold:
 
 - It has a Client ID Metadata Document (CIMD) whose redirects are all web addresses (`https://…`), such as Claude's `https://claude.ai/oauth/mcp-oauth-client-metadata`. Never one whose document lists a loopback redirect (`http://localhost…`, `http://127.0.0.1…`), such as Claude Code's or VS Code's: any local process can present its URL with that redirect.
 - Its id is never a dynamically registered one (`client_01…`): that id is random per registration, and anyone can register a client with the same name.
@@ -341,15 +342,97 @@ Every MCP client outside `mcpTrustedClientIds` only reads and reveals no secret 
 Invoke-RestMethod '<id>' | Select-Object client_id, redirect_uris   # the same client_id, only https:// redirects
 ```
 
-3. In `parameters/prod.bicepparam`, exactly as recorded (the trust list compares case):
+3. In `parameters/prod.bicepparam`, exactly as recorded (the trust list compares case), next to the ids that are there:
 
 ```bicep
-param mcpTrustedClientIds = ['<id>']
+param mcpTrustedClientIds = [
+  'https://claude.ai/oauth/mcp-oauth-client-metadata'
+  '<id>'
+]
 ```
 
-Pull request, what-if (only `prod-2s-api-fa/appsettings`: `+ Auth__TokenExchange__Actors__0__TrustedClientIds__0`), then create. The Function App restarts with the new settings. The client's tokens of before keep `ReadOnly` until they expire, so it may take up to 10 minutes before it can change anything; then run the check **Audit** of phase 9.
+Pull request, what-if (only `prod-2s-api-fa/appsettings`: `+ Auth__TokenExchange__Actors__0__TrustedClientIds__<n>`), then create. The Function App restarts with the new settings. The client's tokens of before keep the restrictions of an untrusted client until they expire, so it may take up to 10 minutes before it can change anything; then run the check **Audit** of phase 9.
 
-To trust it no longer, remove the entry and run the template the same way: once the API runs with the new settings, the client's live tokens get `ReadOnly` again.
+To trust it no longer, remove the entry and run the template the same way: once the API runs with the new settings, the client's live tokens get `mcpUntrustedClientRestrictions` again.
+
+## Let people allow an app to write
+
+A client that isn't trusted only reads. With `ReadOnlyWithoutConsent` in place of `ReadOnly`, a person can allow one app to write in one project, for 1 hour to 7 days: a [write consent](../Storyteller/access.md#write-consents). The person gives it, sees it and revokes it in the admin UI, and the person's role still decides every write. Production keeps `ReadOnly` until you run this section ([decisions](decisions.md#the-mcp-server)). A trusted client needs no consent.
+
+**What to check before:**
+
+1. **The builds.** The API goes first, then the admin UI and the MCP server, and the setting last. All three need a build from [424-335](https://linear.app/424fun/issue/424-335/let-a-person-allow-an-ai-app-to-write-in-a-project-through-the-mcp) on. An older API doesn't know the value and doesn't start with it. Ask the API what it runs:
+
+```powershell
+(Invoke-RestMethod https://api.2s.42for.net/api/v1/auth/configuration).TokenExchange
+```
+
+**Expect** `Enabled` `True` and `WriteConsents` `False`. **Stop** if `WriteConsents` is missing: the build is older. The workflow run that deployed the build must have ended green, because until then it can put the build before it back. For the admin UI, open `https://app.2s.42for.net/account/ai-apps`: the page **AI apps** opens (an older admin UI takes the address for a project and shows **No access**). For the MCP server, the revision list of [phase 8](#8-github-environment-and-the-first-deployment-by-the-workflow-s7) shows the digest of the newest run of `Platform.Storyteller.Mcp`.
+
+2. **The issuers.** The AuthKit domain signs the tokens of the apps, and the WorkOS API signs the tokens that people call the API with. They must differ, or an app's token could pass as a direct call of the person and approve its own consent:
+
+```powershell
+az functionapp config appsettings list -g prod-2s-eusec-rg -n prod-2s-api-fa `
+  --query "[?name=='Auth__AuthKit__Issuer' || name=='Auth__TokenExchange__AdditionalIssuers__0__Issuer'].{name:name, value:value}" -o table
+```
+
+**Expect** `https://api.workos.com/user_management/client_…` and `https://palatial-omen-84.authkit.app`. With the custom AuthKit domain there is one issuer and no additional one: the template then refuses the value with a message, and the API would not start with it. Run the check **No passthrough** of [phase 9](#9-verify-s11) again too: it answers `401`.
+
+3. **The client id of Claude Code.** A consent belongs to the exact client id. Sign in with Claude Code, call `get_my_account`, and run the query of the check **The client** of phase 9. With `https://claude.ai/oauth/claude-code-client-metadata`, a consent holds over new connections. With `client_01…`, Claude Code registered itself: each new registration is a new app for the API and needs a consent of its own. Consents work with both. Note which one it is, for the texts on 42for.net ([below](#the-pages-on-42fornet)).
+
+**The change**, in `parameters/prod.bicepparam`:
+
+```bicep
+param mcpUntrustedClientRestrictions = [
+  'ReadOnlyWithoutConsent'
+  'NoSecretReveal'
+]
+```
+
+`ReadOnly` leaves the list: next to the new value it wins, no consent has an effect, and the API warns about it at its start. `NoSecretReveal` stays.
+
+Pull request, pull `main`, then the what-if of [phase 4](#4-first-run-of-mainbicep-with-the-mcp-server-s1-s2-s4-s5). **Expect:**
+
+- `~ Microsoft.Web/sites/prod-2s-api-fa/config/appsettings`: `Auth__TokenExchange__Actors__0__UntrustedClientRestrictions__0` `ReadOnly` → `ReadOnlyWithoutConsent`, and no other setting
+- `~ Microsoft.App/containerApps/prod-2s-mcp-ca`: `+ Mcp__AdminUiUrl` (`https://app.2s.42for.net`), only if no run of `main.bicep` has set it yet. It makes a new revision with the same image
+
+Then the create of phase 4. The Function App restarts with the new settings. **Check** that the call of step 1 answers `WriteConsents` `True`, that the admin UI still signs in, and that the information line of phase 4 in Application Insights names `ReadOnlyWithoutConsent, NoSecretReveal`, without a warning about the actor.
+
+If the API doesn't start, set the old value by hand at once, and then in `parameters/prod.bicepparam`:
+
+```powershell
+az functionapp config appsettings set -g prod-2s-eusec-rg -n prod-2s-api-fa --settings "Auth__TokenExchange__Actors__0__UntrustedClientRestrictions__0=ReadOnly" --output none
+```
+
+**People reconnect their app after the switch.** A token issued before it carries `ReadOnly` and stays read-only until it ends, up to 10 minutes. An app reads the list of tools only when it connects. So wait 10 minutes after the restart, then connect the app again.
+
+**Verify** in a test project (never a customer's) in which you have at least the Contributor role, through a client that isn't trusted, such as Claude Code:
+
+| Check | How | Expected |
+| --- | --- | --- |
+| The tools | connect the client again and look at its list of tools (`/mcp` in Claude Code) | the read tools, `request_write_access`, and the write tools that a consent can cover, such as `set_annotation` and `set_configuration`; not `create_machine`, `purge_annotation` or `delete_template` |
+| The refusal | ask the assistant to change the description of one test annotation | nothing changes. The API answers `403` with `ErrorCode` `WriteConsentRequired`, and its log has `A request SetAnnotation … via mcp (client <id>) is refused with WriteConsentRequired: the client app may only read (ReadOnlyWithoutConsent)` (the function can also be `PatchAnnotation`) |
+| The code | the assistant calls `request_write_access` | a code of three groups of digits, such as `482-915-037`, and the link `https://app.2s.42for.net/account/ai-apps?code=…`, both valid for 15 minutes |
+| The approval | open the link, compare the code with the one in the conversation and the app's id with the one of the log, choose 1 hour and press **Allow** | a sign-in older than 10 minutes is asked for again; then the card **AI apps** of the account page lists the consent |
+| The write | tell the assistant that you allowed it | the same change goes through, without a new connection |
+| Still refused | ask it to add the value `@secret(test)` to a configuration of the test project | nothing changes: `WriteConsentNotEnough`, because a consent allows no new binding except `@public(key)` |
+| The audit | the history of the annotation, and the access audit trail of the organization | the change names your account, the server (`mcp`) and the client id; the trail has a record `WriteConsentGiven` for the client id, with the end of the consent |
+| The revoke | press **Revoke** on the card **AI apps**, then ask for another change | the next write is refused again with `WriteConsentRequired`, and the app still reads; the trail has a record `WriteConsentRevoked` |
+
+**Turning it off:** put `'ReadOnly'` back in place of `'ReadOnlyWithoutConsent'`, pull request, what-if (only that one app setting), then create. From the restart on no consent has an effect, also for tokens issued before. The consents are not deleted: one that has not ended works again when the feature is turned on again, until its end. In an emergency, run the command above first and commit the same value before the next run of `main.bicep`. To stop one app only, its person revokes the consent, or [cut off the client](#cut-off-one-client) if its id is stable.
+
+**Before a rollback of the API** to a build from before 424-335, turn it off first ([10. Rolling back](#10-rolling-back)).
+
+### The pages on 42for.net
+
+The public pages say what holds on the hosted platform, so these texts change in the pull request of the switch, not before:
+
+| Page (`docs/42for.net/platform/`) | What it needs |
+| --- | --- |
+| `documentation/mcp.md` | in "Good to know", how a person allows an app to write, in place of the sentences that send them to the admin UI for every change and to the road map; `request_write_access` in the table "What it can do" |
+| `road-map.md` | "AI apps that may write" moves from "What is next" to the MCP server in "What exists" |
+| `admin-ui.md` | the page `/account/ai-apps` and the card **AI apps** in the section of the account page; in the row "Audit (organization)", who allowed a client app to write and who took it back, and the client app as a target of a record |
+| `release-notes.md` | the consents in the section of the admin UI's version that brings them (a new version needs its section: the UI's test `release-notes.test.ts` fails without it) |
 
 ## Cut off one client
 
@@ -362,7 +445,7 @@ For a client with a stable id: a CIMD metadata URL. Not for a dynamically regist
 param mcpDeniedClientIds = ['<id>']
 ```
 
-Pull request, what-if (only `prod-2s-api-fa/appsettings`: `+ Auth__TokenExchange__DeniedClientIds__0`), then create. The Function App restarts, and the client's live tokens end with it: the API answers them `401` and refuses its exchanges with "The client app the person signed in with is blocked for this deployment. Use another app, sform or the admin UI." The MCP server forgets a token the API refuses, so the person sees that text from the next exchange on.
+Pull request, what-if (only `prod-2s-api-fa/appsettings`: `+ Auth__TokenExchange__DeniedClientIds__0`), then create. The Function App restarts, and the client's live tokens end with it, whatever consents people gave it: the API answers them `401` and refuses its exchanges with "The client app the person signed in with is blocked for this deployment. Use another app, sform or the admin UI." The MCP server forgets a token the API refuses, so the person sees that text from the next exchange on.
 
 **In an emergency**, set the app setting by hand first, then commit the same entry before the next run of `main.bicep`: the template removes settings set by hand, and a run without the entry lets the client in again.
 
@@ -443,6 +526,8 @@ If scanners stay the cost even with a short cool-down, the next steps are rule-b
 ## Later: the custom AuthKit domain
 
 When [424-247](https://linear.app/424fun/issue/424-247/add-the-custom-authkit-domain-auth42fornet-before-the-first-customer) sets `authKitDomain = 'auth.42for.net'` and `authKitCustomDomain = true`, the same run of `main.bicep` moves the server's issuer (`Mcp__Authentication__Issuer`) to `https://auth.42for.net` and removes the API's additional issuer, which would then equal `Auth__AuthKit__Issuer` (the API refuses to start with the same domain in both). Its what-if shows both changes. MCP clients find the new authorization server in the resource metadata and register again; people sign in once more. Dynamic client registration and the resource indicator are settings of the WorkOS environment and stay.
+
+The template refuses the custom domain while `mcpUntrustedClientRestrictions` names `ReadOnlyWithoutConsent` ([Let people allow an app to write](#let-people-allow-an-app-to-write)): with one issuer an app could approve its own write consent. Set `'ReadOnly'` again in the same pull request. Write consents and the custom domain go together only once the API checks the client of its bearer tokens ([424-313](https://linear.app/424fun/issue/424-313)).
 
 With the custom domain both issuers are the same, and only `aud` keeps the token of a self-registered client off the API's routes ([424-302](https://linear.app/424fun/issue/424-302/arch-production-turns-on-the-mcp-token-exchange-with-no-client-allow)). Switch only if the check 9 of [phase 1](#1-workos-staging-check-s6) answered `401` both times, and run it again against production right after the switch (`$authkit = 'https://auth.42for.net'`, the route `https://api.2s.42for.net/api/v1/access/account`). A `200` there means any self-registered client can call the API with the person's full rights: set `authKitCustomDomain = false` again until the API checks the client of its bearer tokens.
 
