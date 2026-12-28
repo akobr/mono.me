@@ -1,10 +1,10 @@
 using System.IO.Compression;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Platform.UI.Admin.Automation.Support;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Playwright;
 using TUnit.Assertions.Enums;
 using static Microsoft.Playwright.Assertions;
@@ -26,26 +26,60 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Modeling;
 public sealed partial class ModelingExportImportTests : PlatformTest
 {
     private const string FolderFormat = "Folder of JSON files";
-    private const string GitFormat = "Git repository";
-
-    // Validates retries up to 1, so the configuration {"retries":5} of the same archive breaks it.
-    private const string BreakingSchema = """{"type":"object","properties":{"retries":{"type":"integer","maximum":1}}}""";
 
     // The four kinds in their order, as the cards and export.json's Include list them.
     private static readonly string[] Kinds = ["Annotations", "Schemas", "Templates", "Configurations"];
+
+    // The model of Export_FolderOfJsonFiles_ChecksBackInUnchanged (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationKeyModel>> RoundTrips()
+        => JsonModels.Read<AnnotationKeyModel>(typeof(ModelingExportImportTests), nameof(Export_FolderOfJsonFiles_ChecksBackInUnchanged));
+
+    // The model of Export_KindsAndGitFormat_ShapeTheArchive (JsonModels).
+    public static IEnumerable<TestDataRow<ExportSelectionModel>> Selections()
+        => JsonModels.Read<ExportSelectionModel>(typeof(ModelingExportImportTests), nameof(Export_KindsAndGitFormat_ShapeTheArchive));
+
+    // The model of Import_CheckThenImportNow_CreatesAnnotation (JsonModels).
+    public static IEnumerable<TestDataRow<ImportedArchivesModel>> CheckedImports()
+        => JsonModels.Read<ImportedArchivesModel>(typeof(ModelingExportImportTests), nameof(Import_CheckThenImportNow_CreatesAnnotation));
+
+    // The model of Import_SkipExisting_KeepsItAfterReload (JsonModels).
+    public static IEnumerable<TestDataRow<ImportedArchivesModel>> SkippingImports()
+        => JsonModels.Read<ImportedArchivesModel>(typeof(ModelingExportImportTests), nameof(Import_SkipExisting_KeepsItAfterReload));
+
+    // The model of Import_FaultyArchive_ReportsEveryProblem (JsonModels).
+    public static IEnumerable<TestDataRow<FaultyImportModel>> FaultyImports()
+        => JsonModels.Read<FaultyImportModel>(typeof(ModelingExportImportTests), nameof(Import_FaultyArchive_ReportsEveryProblem));
+
+    // The model of Import_BreakingSchema_FailsUnlessForced (JsonModels).
+    public static IEnumerable<TestDataRow<ImportedArchivesModel>> BreakingImports()
+        => JsonModels.Read<ImportedArchivesModel>(typeof(ModelingExportImportTests), nameof(Import_BreakingSchema_FailsUnlessForced));
+
+    // The model of Import_EndedElsewhere_ToastShowsResult (JsonModels).
+    public static IEnumerable<TestDataRow<ImportedArchivesModel>> LeftImports()
+        => JsonModels.Read<ImportedArchivesModel>(typeof(ModelingExportImportTests), nameof(Import_EndedElsewhere_ToastShowsResult));
+
+    // The model of Import_OverwriteExisting_UpdatesDocument (JsonModels).
+    public static IEnumerable<TestDataRow<ImportedArchivesModel>> OverwritingImports()
+        => JsonModels.Read<ImportedArchivesModel>(typeof(ModelingExportImportTests), nameof(Import_OverwriteExisting_UpdatesDocument));
 
     // MOD-EXI-01: Export the view as a folder of JSON files and check it back in.
     // An Administrator exports every kind of the view as a folder of JSON files: the download is named after the
     // organization, project, view and UTC time, its export.json names the view and the four kinds, and it holds the
     // test's new responsibility. Checked back in, the archive writes nothing and lists no document of the test's key,
     // because an unchanged document is not listed (on the mock every document is unchanged). Another test may change a
-    // deployed view between the export and the check, so only the test's key is asserted there.
+    // deployed view between the export and the check, so only the test's key is asserted there. The key comes from the
+    // JSON model (ModelingExportImportTests.json).
     [Test]
+    [MethodDataSource(nameof(RoundTrips))]
     [TestCase(151)]
     [UserRole(Role.Admin)]
-    public async Task Export_FolderOfJsonFiles_ChecksBackInUnchanged()
+    public async Task Export_FolderOfJsonFiles_ChecksBackInUnchanged(AnnotationKeyModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Key;
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
@@ -92,31 +126,41 @@ public sealed partial class ModelingExportImportTests : PlatformTest
     // Without Schemas and Configurations the export counts only annotations and templates, and the zip holds only those
     // folders besides export.json, whose Include names the two kinds. Without any kind the card asks for one and
     // disables Export. With every kind as a Git repository the name gets "-git-", and the zip is a repository
-    // (.git/HEAD) without export.json. Nothing is created.
+    // (.git/HEAD) without export.json. Nothing is created. The kinds of the first export and the format of the second
+    // come from the JSON model (ModelingExportImportTests.json).
     [Test]
+    [MethodDataSource(nameof(Selections))]
     [TestCase(153)]
     [UserRole(Role.Admin)]
-    public async Task Export_KindsAndGitFormat_ShapeTheArchive()
+    public async Task Export_KindsAndGitFormat_ShapeTheArchive(ExportSelectionModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var transfer = new ModelingExportImportPage(App, Routes);
         await transfer.OpenCardsAsync();
 
         await Step(1, "Uncheck \"Schemas\" and \"Configurations\" and click \"Export\"");
-        await transfer.ExportKind("Schemas").SetCheckedAsync(false);
-        await transfer.ExportKind("Configurations").SetCheckedAsync(false);
+        foreach (var kind in Kinds.Except(model.Kinds))
+        {
+            await transfer.ExportKind(kind).SetCheckedAsync(false);
+        }
+
         var folder = await ExportAsync(transfer, AnnotationsAndTemplatesToast());
         await Assert.That(folder.SuggestedFilename).Matches(ExportName(git: false));
         await Step(2, "Open the zip");
         using (var zip = OpenArchive(folder))
         {
-            await Assert.That(Included(Manifest(zip))).IsEquivalentTo(new[] { "Annotations", "Templates" }, CollectionOrdering.Matching);
+            await Assert.That(Included(Manifest(zip))).IsEquivalentTo(model.Kinds, CollectionOrdering.Matching);
             await Assert.That(EntryNames(zip).Where(name => name != "export.json"))
-                .All(name => name.StartsWith("annotations/", StringComparison.Ordinal) || name.StartsWith("templates/", StringComparison.Ordinal));
+                .All(name => model.Kinds.Any(kind => name.StartsWith($"{kind.ToLowerInvariant()}/", StringComparison.Ordinal)));
         }
 
         await Step(3, "Uncheck \"Annotations\" and \"Templates\"");
-        await transfer.ExportKind("Annotations").SetCheckedAsync(false);
-        await transfer.ExportKind("Templates").SetCheckedAsync(false);
+        foreach (var kind in model.Kinds)
+        {
+            await transfer.ExportKind(kind).SetCheckedAsync(false);
+        }
+
         await Expect(transfer.ExportKindError).ToBeVisibleAsync();
         await Expect(transfer.ExportButton).ToBeDisabledAsync();
 
@@ -127,7 +171,7 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         }
 
         await Expect(transfer.ExportKindError).ToBeHiddenAsync();
-        await transfer.ExportFormat(GitFormat).CheckAsync();
+        await transfer.ExportFormat(model.Format).CheckAsync();
         var git = await ExportAsync(transfer);
         await Assert.That(git.SuggestedFilename).Matches(ExportName(git: true));
         using (var zip = OpenArchive(git))
@@ -141,24 +185,26 @@ public sealed partial class ModelingExportImportTests : PlatformTest
     // MOD-EXI-03: Check an archive with a new annotation, then Import now.
     // A zip with a new responsibility and a file that is no document: the check would create the annotation and ignore
     // the other file, lists the annotation without a link (it does not exist yet), and offers Import now, which imports
-    // the same file for real. The created annotation is linked, and its detail has the archive's title.
+    // the same file for real. The created annotation is linked, and its detail has the archive's title. The archive
+    // comes from the JSON model (ModelingExportImportTests.json).
     [Test]
+    [MethodDataSource(nameof(CheckedImports))]
     [TestCase(155)]
     [UserRole(Role.Admin)]
-    public async Task Import_CheckThenImportNow_CreatesAnnotation()
+    public async Task Import_CheckThenImportNow_CreatesAnnotation(ImportedArchivesModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var title = $"AT import {PlatformData.RunSlug}";
-        var fileName = $"{PlatformData.RunSlug}-import.zip";
-        var archive = new ViewArchiveBuilder()
-            .AddAnnotation(key, new { Title = title })
-            .Add("notes.txt", $"Not a document of the view ({PlatformData.RunSlug}).")
-            .ToPayload(fileName);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var archive = model.Archives[0];
+        var fileName = archive.FileName;
+        var key = archive.Annotations[0].Key;
 
         var transfer = new ModelingExportImportPage(App, Routes);
         await transfer.OpenCardsAsync();
         await Step(1, "Choose the zip and click \"Check\"");
-        await transfer.ChooseArchiveAsync(archive);
+        await transfer.ChooseArchiveAsync(PayloadOf(archive));
         await transfer.CheckAsync(fileName);
         await Expect(transfer.ResultDescription(fileName)).ToHaveTextAsync($"{fileName}: 1 to create, 0 unchanged.");
 
@@ -181,37 +227,40 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await Step(5, "Follow the link of the new responsibility");
         await transfer.DocumentLink(key).ClickAsync();
         await App.ExpectAtAsync(Routes.Annotation(key));
-        await Expect(new AnnotationDetail(App, Routes).Title).ToHaveValueAsync(title);
+        await Expect(new AnnotationDetail(App, Routes).Title).ToHaveValueAsync(archive.Annotations[0].Title);
     }
 
     // MOD-EXI-04: Skip keeps an existing document, and the result shows again after a reload.
     // A first import creates a responsibility. A second archive with a different title for it and a new responsibility,
     // imported with Skip, creates only the new one and keeps the existing one (DocumentExists, linked). The chip
     // "Skipped 1" filters the documents to it. After a reload the result is still there, without Import now, and the
-    // existing annotation still has the first title.
+    // existing annotation still has the first title. The two archives come from the JSON model
+    // (ModelingExportImportTests.json).
     [Test]
+    [MethodDataSource(nameof(SkippingImports))]
     [TestCase(156)]
     [UserRole(Role.Admin)]
-    public async Task Import_SkipExisting_KeepsItAfterReload()
+    public async Task Import_SkipExisting_KeepsItAfterReload(ImportedArchivesModel declared)
     {
-        var existing = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var added = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var first = $"First {PlatformData.RunSlug}";
-        var fileA = $"{PlatformData.RunSlug}-skip-a.zip";
-        var fileB = $"{PlatformData.RunSlug}-skip-b.zip";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("a", PlatformData.AnnotationPart());
+        Placeholders.Set("b", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var fileA = model.Archives[0].FileName;
+        var fileB = model.Archives[1].FileName;
+        var existing = model.Archives[1].Annotations[0].Key;
+        var added = model.Archives[1].Annotations[1].Key;
 
         var transfer = new ModelingExportImportPage(App, Routes);
         await transfer.OpenCardsAsync();
         await Step(1, "Choose the first zip and click \"Import\"");
-        await transfer.ChooseArchiveAsync(new ViewArchiveBuilder().AddAnnotation(existing, new { Title = first }).ToPayload(fileA));
+        await transfer.ChooseArchiveAsync(PayloadOf(model.Archives[0]));
         await transfer.ImportAsync(fileA);
         await Expect(transfer.DocumentRow(existing).GetByText("Created", new() { Exact = true })).ToBeVisibleAsync();
 
         await Step(2, "Choose the second zip, choose \"Skip\" and click \"Import\"");
-        await transfer.ChooseArchiveAsync(new ViewArchiveBuilder()
-            .AddAnnotation(existing, new { Title = $"Second {PlatformData.RunSlug}" })
-            .AddAnnotation(added, new { Title = $"New {PlatformData.RunSlug}" })
-            .ToPayload(fileB));
+        await transfer.ChooseArchiveAsync(PayloadOf(model.Archives[1]));
         await transfer.ExistingDocuments("Skip").CheckAsync();
         await transfer.ImportAsync(fileB);
         await Expect(transfer.ResultDescription(fileB)).ToHaveTextAsync($"{fileB}: 1 created, 0 unchanged, 1 skipped.");
@@ -238,7 +287,7 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await Step(6, "Follow the link of the existing responsibility");
         await transfer.DocumentLink(existing).ClickAsync();
         await App.ExpectAtAsync(Routes.Annotation(existing));
-        await Expect(new AnnotationDetail(App, Routes).Title).ToHaveValueAsync(first);
+        await Expect(new AnnotationDetail(App, Routes).Title).ToHaveValueAsync(model.Archives[0].Annotations[0].Title);
     }
 
     // MOD-EXI-05: A file that is not a zip is refused, and excluded, ignored and invalid files are reported.
@@ -246,26 +295,26 @@ public sealed partial class ModelingExportImportTests : PlatformTest
     // again. A zip with a valid and an invalid annotation, a configuration and a file that is no document, checked
     // without Configurations, would create one annotation and fail the other (InvalidDocument), and counts one excluded
     // and one ignored file; the chip "Fails 1" filters to the invalid one. Nothing is written: one upload is refused,
-    // the other is a dry run.
+    // the other is a dry run. The two files and the kind left out come from the JSON model
+    // (ModelingExportImportTests.json).
     [Test]
+    [MethodDataSource(nameof(FaultyImports))]
     [TestCase(171)]
     [UserRole(Role.Admin)]
-    public async Task Import_FaultyArchive_ReportsEveryProblem()
+    public async Task Import_FaultyArchive_ReportsEveryProblem(FaultyImportModel declared)
     {
-        var valid = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var invalid = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var fileName = $"{PlatformData.RunSlug}-faulty.zip";
-        var archive = new ViewArchiveBuilder()
-            .AddAnnotation(valid, new { Title = $"A {PlatformData.RunSlug}" })
-            .AddConfiguration(valid, """{"retries":1}""")
-            .Add($"annotations/{invalid}.json", "{ not json")
-            .Add("notes.txt", $"Not a document of the view ({PlatformData.RunSlug}).")
-            .ToPayload(fileName);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("a", PlatformData.AnnotationPart());
+        Placeholders.Set("b", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var fileName = model.Archive.FileName;
+        var valid = model.Archive.Annotations[0].Key;
 
         var transfer = new ModelingExportImportPage(App, Routes);
         await transfer.OpenCardsAsync();
         await Step(1, "Choose not-a-zip.zip and click \"Import\"");
-        await transfer.ChooseArchiveAsync(ViewArchiveBuilder.NotAZip("not-a-zip.zip", "not a zip"));
+        await transfer.ChooseArchiveAsync(ViewArchiveBuilder.NotAZip(model.NotAZip.Path, model.NotAZip.Text));
         await transfer.ImportButton.ClickAsync();
         await Expect(transfer.ImportFailed).ToBeVisibleAsync(new() { Timeout = ModelingExportImportPage.TransferTimeoutMs });
         if (Target.IsMock)
@@ -278,20 +327,20 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await Expect(transfer.ImportButton).ToBeEnabledAsync();
 
         await Step(2, "Choose the zip, uncheck \"Configurations\" and click \"Check\"");
-        await transfer.ChooseArchiveAsync(archive);
-        await transfer.ImportKind("Configurations").SetCheckedAsync(false);
+        await transfer.ChooseArchiveAsync(PayloadOf(model.Archive));
+        await transfer.ImportKind(model.ExcludedKind).SetCheckedAsync(false);
         await transfer.CheckAsync(fileName);
         await Expect(transfer.ResultDescription(fileName)).ToHaveTextAsync($"{fileName}: 1 to create, 0 unchanged, 1 failed.");
 
         await Step(3, "Read \"Summary\"");
-        await Expect(transfer.SummaryRow("Configurations")).ToHaveCountAsync(0);
+        await Expect(transfer.SummaryRow(model.ExcludedKind)).ToHaveCountAsync(0);
         await ExpectSummaryAsync(transfer, "Annotations", ["1", "0", "0", "0", "1", "0", string.Empty, string.Empty], "Annotations: 1 to create, 0 unchanged, 1 failed");
         await ExpectSummaryAsync(transfer, "Total", ["1", "0", "0", "0", "1", "0", "1", "1"], "Total: 1 to create, 0 unchanged, 1 failed, 1 excluded and 1 ignored files");
 
         await Step(4, "Read the row of the invalid annotation");
 
         // The message of an invalid document is the parser's, which differs between the mock and the API.
-        var failed = transfer.DocumentRow(invalid);
+        var failed = transfer.DocumentRow(model.Invalid);
         await Expect(failed.GetByText("Fails", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(failed.GetByText("InvalidDocument", new() { Exact = true })).ToBeVisibleAsync();
 
@@ -311,21 +360,27 @@ public sealed partial class ModelingExportImportTests : PlatformTest
     // without force the schema fails (SchemaViolation) and the rest is imported, so no schema is stored. With "Store
     // schemas and configurations that break each other" a second such archive stores the schema with a SchemaViolation
     // warning (the forced configuration warns too: "Warnings 2"), and its link opens the stored schema. Only the test's
-    // own keys are written.
+    // own keys are written. The two archives come from the JSON model (ModelingExportImportTests.json).
     [Test]
+    [MethodDataSource(nameof(BreakingImports))]
     [TestCase(172)]
     [UserRole(Role.Admin)]
-    public async Task Import_BreakingSchema_FailsUnlessForced()
+    public async Task Import_BreakingSchema_FailsUnlessForced(ImportedArchivesModel declared)
     {
-        var refused = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var forced = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var fileX = $"{PlatformData.RunSlug}-force-x.zip";
-        var fileY = $"{PlatformData.RunSlug}-force-y.zip";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("x", PlatformData.AnnotationPart());
+        Placeholders.Set("y", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var fileX = model.Archives[0].FileName;
+        var fileY = model.Archives[1].FileName;
+        var refused = model.Archives[0].Annotations[0].Key;
+        var forced = model.Archives[1].Annotations[0].Key;
 
         var transfer = new ModelingExportImportPage(App, Routes);
         await transfer.OpenCardsAsync();
         await Step(1, "Choose the first zip and click \"Import\"");
-        await transfer.ChooseArchiveAsync(BreakingArchive(refused).ToPayload(fileX));
+        await transfer.ChooseArchiveAsync(PayloadOf(model.Archives[0]));
         await transfer.ImportAsync(fileX);
 
         var refusedSchema = transfer.DocumentRow(refused, "Annotation schema");
@@ -336,7 +391,7 @@ public sealed partial class ModelingExportImportTests : PlatformTest
 
         await Step(2, "Check \"Store schemas and configurations that break each other\", choose the second zip and click \"Import\"");
         await transfer.ForceCheckbox.CheckAsync();
-        await transfer.ChooseArchiveAsync(BreakingArchive(forced).ToPayload(fileY));
+        await transfer.ChooseArchiveAsync(PayloadOf(model.Archives[1]));
         await transfer.ImportAsync(fileY);
 
         var forcedSchema = transfer.DocumentRow(forced, "Annotation schema");
@@ -350,7 +405,7 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         var schema = new ModelingSchemaPage(App, Routes);
         await transfer.DocumentLink(forced, "Annotation schema").ClickAsync();
         await App.ExpectAtAsync(Routes.AnnotationSchema(forced));
-        await Expect(schema.Document.Content).ToContainTextAsync(MaximumOne());
+        await Expect(schema.Document.Content).ToContainTextAsync(MaximumOfRetries(model.Archives[1].Annotations[0].Schema!));
 
         await Step(4, "Open the schema of the refused responsibility");
         await schema.OpenAnnotationAsync(refused);
@@ -361,18 +416,25 @@ public sealed partial class ModelingExportImportTests : PlatformTest
     // MOD-EXI-07: The toaster reports an import that ended after leaving the page.
     // The import is started and the page left for Annotations while it runs. An import the page does not show gets a
     // toast when it ends, "Imported <file>" with its counts, whose "Show the result" returns to the page with the
-    // result. Had the import ended before the page was left, there would be no toast, and the test fails.
+    // result. Had the import ended before the page was left, there would be no toast, and the test fails. The archive
+    // comes from the JSON model (ModelingExportImportTests.json).
     [Test]
+    [MethodDataSource(nameof(LeftImports))]
     [TestCase(173)]
     [UserRole(Role.Admin)]
-    public async Task Import_EndedElsewhere_ToastShowsResult()
+    public async Task Import_EndedElsewhere_ToastShowsResult(ImportedArchivesModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var fileName = $"{PlatformData.RunSlug}-toast.zip";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var archive = model.Archives[0];
+        var fileName = archive.FileName;
+        var key = archive.Annotations[0].Key;
         var transfer = new ModelingExportImportPage(App, Routes);
         await transfer.OpenCardsAsync();
         await Step(1, "Choose the zip, click \"Import\" and go to \"Annotations\"");
-        await transfer.ChooseArchiveAsync(new ViewArchiveBuilder().AddAnnotation(key, new { Title = $"AT toast {PlatformData.RunSlug}" }).ToPayload(fileName));
+        await transfer.ChooseArchiveAsync(PayloadOf(archive));
 
         // The progress shows once the upload went through; the mock's job ends about 2 seconds later.
         await transfer.ImportButton.ClickAsync();
@@ -397,16 +459,20 @@ public sealed partial class ModelingExportImportTests : PlatformTest
     // "Existing documents" starts with Overwrite. A first archive creates a responsibility; a second one with another
     // title for it, checked with the default, would update it: the check links the existing annotation and offers
     // Import now, whose real run updates it (had the check written, the run would find nothing to change). The detail
-    // shows the second title.
+    // shows the second title. The two archives come from the JSON model (ModelingExportImportTests.json).
     [Test]
+    [MethodDataSource(nameof(OverwritingImports))]
     [TestCase(175)]
     [UserRole(Role.Admin)]
-    public async Task Import_OverwriteExisting_UpdatesDocument()
+    public async Task Import_OverwriteExisting_UpdatesDocument(ImportedArchivesModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var second = $"Second {PlatformData.RunSlug}";
-        var fileA = $"{PlatformData.RunSlug}-overwrite-a.zip";
-        var fileB = $"{PlatformData.RunSlug}-overwrite-b.zip";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("a", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var fileA = model.Archives[0].FileName;
+        var fileB = model.Archives[1].FileName;
+        var key = model.Archives[1].Annotations[0].Key;
 
         var transfer = new ModelingExportImportPage(App, Routes);
         await Step(1, "Open the Export & Import tab");
@@ -416,13 +482,13 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await Expect(transfer.OverwriteDescription).ToBeVisibleAsync();
 
         await Step(2, "Choose the first zip and click \"Import\"");
-        await transfer.ChooseArchiveAsync(new ViewArchiveBuilder().AddAnnotation(key, new { Title = $"First {PlatformData.RunSlug}" }).ToPayload(fileA));
+        await transfer.ChooseArchiveAsync(PayloadOf(model.Archives[0]));
         await transfer.ImportAsync(fileA);
         await Expect(transfer.ResultDescription(fileA)).ToHaveTextAsync($"{fileA}: 1 created, 0 unchanged.");
         await Expect(transfer.DocumentRow(key).GetByText("Created", new() { Exact = true })).ToBeVisibleAsync();
 
         await Step(3, "Choose the second zip, keep \"Overwrite\" and click \"Check\"");
-        await transfer.ChooseArchiveAsync(new ViewArchiveBuilder().AddAnnotation(key, new { Title = second }).ToPayload(fileB));
+        await transfer.ChooseArchiveAsync(PayloadOf(model.Archives[1]));
         await transfer.CheckAsync(fileB);
         await Expect(transfer.ResultDescription(fileB)).ToHaveTextAsync($"{fileB}: 1 to update, 0 unchanged.");
         await Expect(transfer.ImportNowButton).ToBeVisibleAsync();
@@ -446,7 +512,7 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await Step(7, "Follow the link of the responsibility");
         await transfer.DocumentLink(key).ClickAsync();
         await App.ExpectAtAsync(Routes.Annotation(key));
-        await Expect(new AnnotationDetail(App, Routes).Title).ToHaveValueAsync(second);
+        await Expect(new AnnotationDetail(App, Routes).Title).ToHaveValueAsync(model.Archives[1].Annotations[0].Title);
     }
 
     private static ZipArchive OpenArchive(DownloadedFile file)
@@ -481,16 +547,36 @@ public sealed partial class ModelingExportImportTests : PlatformTest
     [GeneratedRegex("^Exported ")]
     private static partial Regex ExportedToast();
 
-    [GeneratedRegex(@"""maximum"":\s*1\b")]
-    private static partial Regex MaximumOne();
-
-    // An annotation of the key, its configuration {"retries":5} and an annotation schema that it breaks.
-    private ViewArchiveBuilder BreakingArchive(string key)
+    // The maximum of the schema's property retries, as the editor shows it, compact or pretty-printed.
+    private static Regex MaximumOfRetries(JsonObject schema)
     {
-        return new ViewArchiveBuilder()
-            .AddAnnotation(key, new { Title = $"AT force {PlatformData.RunSlug}" })
-            .AddConfiguration(key, """{"retries":5}""")
-            .AddAnnotationSchema(key, BreakingSchema);
+        return new Regex($"\"maximum\":\\s*{schema["properties"]!["retries"]!["maximum"]!.GetValue<int>()}\\b");
+    }
+
+    // The zip of a model's archive: each annotation with its configuration and its schema, then the other files.
+    private static FilePayload PayloadOf(ImportArchive archive)
+    {
+        var builder = new ViewArchiveBuilder();
+        foreach (var annotation in archive.Annotations)
+        {
+            builder.AddAnnotation(annotation.Key, new { annotation.Title });
+            if (annotation.Configuration is { } configuration)
+            {
+                builder.AddConfiguration(annotation.Key, configuration);
+            }
+
+            if (annotation.Schema is { } schema)
+            {
+                builder.AddAnnotationSchema(annotation.Key, schema);
+            }
+        }
+
+        foreach (var file in archive.Files ?? [])
+        {
+            builder.Add(file.Path, file.Text);
+        }
+
+        return builder.ToPayload(archive.FileName);
     }
 
     // export-<org>-<project>-<view>[-git]-<yyyyMMdd>-<HHmmss>Z.zip of the target view (UTC).

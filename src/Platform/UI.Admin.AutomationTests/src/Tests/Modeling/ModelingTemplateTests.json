@@ -1,0 +1,22 @@
+{
+  // MOD-TPL-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Templates_CreateEditAndDelete_KeepsVersions": [
+    {
+      "$name": "retries-raised",
+      "type": "rst",
+      "v1": { "owner": "at-<run>", "retries": 2 },
+      "v2": { "owner": "at-<run>", "retries": 3 }
+    }
+  ],
+
+  // MOD-TPL-02
+  "Templates_ConcurrentChange_OpensConflictDialog": [
+    {
+      "$name": "retries-changed-by-two-writers",
+      "type": "rst",
+      "saved": { "retries": 2 },
+      "draft": { "retries": 5 },
+      "elsewhere": [{ "retries": 9 }, { "retries": 7 }]
+    }
+  ]
+}

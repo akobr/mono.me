@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Data;
@@ -17,8 +16,38 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Modeling;
 [Area(Area.Modeling)]
 public sealed partial class ModelingSchemaTests : PlatformTest
 {
-    // An object schema with one titled string property, which the form preview renders as the field "Ticket".
-    private const string TicketSchema = """{"type":"object","properties":{"ticket":{"type":"string","title":"Ticket"}}}""";
+    // The types that can descend below a responsibility, in the order of New schema's "Annotation type".
+    private static readonly string[] TypesBelowResponsibility =
+    [
+        PlatformData.Unit,
+        PlatformData.Usage,
+        PlatformData.Execution,
+        PlatformData.UnitOfExecution,
+    ];
+
+    // The model of Schemas_CreateAnnotationSchema_ListsVersionOne (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationSchemaModel>> AnnotationSchemas()
+        => JsonModels.Read<AnnotationSchemaModel>(typeof(ModelingSchemaTests), nameof(Schemas_CreateAnnotationSchema_ListsVersionOne));
+
+    // The model of Schemas_NewSchemaDialog_OpensDescendantTypeEditor (JsonModels).
+    public static IEnumerable<TestDataRow<DescendantSchemaModel>> DescendantSchemas()
+        => JsonModels.Read<DescendantSchemaModel>(typeof(ModelingSchemaTests), nameof(Schemas_NewSchemaDialog_OpensDescendantTypeEditor));
+
+    // The model of Schemas_CreateAndDeleteTypeSchema_UpdatesTypeRow (JsonModels).
+    public static IEnumerable<TestDataRow<TypeSchemaModel>> TypeSchemas()
+        => JsonModels.Read<TypeSchemaModel>(typeof(ModelingSchemaTests), nameof(Schemas_CreateAndDeleteTypeSchema_UpdatesTypeRow));
+
+    // The model of Schemas_InvalidDocument_BlocksSaveUntilFixed (JsonModels).
+    public static IEnumerable<TestDataRow<InvalidSchemasModel>> InvalidSchemas()
+        => JsonModels.Read<InvalidSchemasModel>(typeof(ModelingSchemaTests), nameof(Schemas_InvalidDocument_BlocksSaveUntilFixed));
+
+    // The model of Schemas_BreakingChange_SaveAnywayForcesIt (JsonModels).
+    public static IEnumerable<TestDataRow<BreakingSchemaModel>> BreakingSchemas()
+        => JsonModels.Read<BreakingSchemaModel>(typeof(ModelingSchemaTests), nameof(Schemas_BreakingChange_SaveAnywayForcesIt));
+
+    // The model of Schemas_FormPreview_RendersObjectSchema (JsonModels).
+    public static IEnumerable<TestDataRow<SchemaPreviewModel>> Previews()
+        => JsonModels.Read<SchemaPreviewModel>(typeof(ModelingSchemaTests), nameof(Schemas_FormPreview_RendersObjectSchema));
 
     // The model of Schemas_VersionsAndDelete_KeepHistoryToRestore (JsonModels).
     public static IEnumerable<TestDataRow<SchemaHistoryModel>> Histories()
@@ -27,14 +56,20 @@ public sealed partial class ModelingSchemaTests : PlatformTest
     // MOD-SCH-01: Create an annotation schema for a new annotation.
     // The schema of a new responsibility does not exist yet: its editor names the annotation, applies to none of the
     // view's configurations and offers Create, not Delete. A valid document saves as v1 with Ctrl+S, after which the
-    // schema can be deleted, and the list's "Annotation schemas" links it with v1.
+    // schema can be deleted, and the list's "Annotation schemas" links it with v1. The key and the schema come from the
+    // JSON model (ModelingSchemaTests.json).
     [Test]
+    [MethodDataSource(nameof(AnnotationSchemas))]
     [Elementary]
     [TestCase(92)]
     [UserRole(Role.Editor)]
-    public async Task Schemas_CreateAnnotationSchema_ListsVersionOne()
+    public async Task Schemas_CreateAnnotationSchema_ListsVersionOne(AnnotationSchemaModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Annotation;
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
@@ -49,7 +84,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Expect(schema.DeleteButton).ToHaveCountAsync(0);
 
         await Step(2, "Replace \"Schema document\" with an object schema");
-        await schema.SetDocumentAsync(TicketSchema);
+        await schema.SetDocumentAsync(model.Schema.ToJsonString());
         await Expect(schema.DocumentIssues).ToHaveCountAsync(0);
         await Expect(schema.CreateButton).ToBeEnabledAsync();
 
@@ -73,14 +108,24 @@ public sealed partial class ModelingSchemaTests : PlatformTest
     // The dialog starts with a type schema of Execution and closes on Cancel without navigating. A descendant-type
     // schema needs a picked key: below a responsibility four types can descend, below a unit of execution none, which
     // disables the type and Open editor. Open editor opens the editor of Execution below the responsibility, whose
-    // starter document saves as v1 and is listed under "Descendant-type schemas".
+    // starter document saves as v1 and is listed under "Descendant-type schemas". The keys and the type come from the
+    // JSON model (ModelingSchemaTests.json).
     [Test]
+    [MethodDataSource(nameof(DescendantSchemas))]
     [TestCase(93)]
     [UserRole(Role.Editor)]
-    public async Task Schemas_NewSchemaDialog_OpensDescendantTypeEditor()
+    public async Task Schemas_NewSchemaDialog_OpensDescendantTypeEditor(DescendantSchemaModel declared)
     {
-        var unitOfExecution = PlatformData.AnnotationKey(PlatformData.UnitOfExecution);
-        var responsibility = PlatformData.AncestorKey(unitOfExecution, PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        Placeholders.Set("u", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var unitOfExecution = model.UnitOfExecution;
+        var responsibility = model.Responsibility;
+        var typeName = TypeAppearanceEditor.BuiltInName(model.Type);
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(unitOfExecution);
@@ -127,18 +172,18 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Step(6, "Pick the responsibility again, choose \"Execution\" and click \"Open editor\"");
 
         // The key of the unit of execution left no type; with the responsibility again the select takes the first type
-        // that can descend (Unit), so Execution, the third, is picked again.
+        // that can descend (Unit), so the type of the model is picked again, by its position.
         await dialog.PickKeyAsync(responsibility);
         await ExpectTypeLabelAsync(dialog.TypeSelect, "Unit");
         await dialog.OpenTypeSelectAsync();
-        await dialog.PickTypeAtAsync(2);
-        await ExpectTypeLabelAsync(dialog.TypeSelect, "Execution");
+        await dialog.PickTypeAtAsync(Array.IndexOf(TypesBelowResponsibility, model.Type));
+        await ExpectTypeLabelAsync(dialog.TypeSelect, typeName);
         await dialog.OpenEditorAsync();
-        await App.ExpectAtAsync(Routes.DescendantSchema(responsibility, PlatformData.Execution));
+        await App.ExpectAtAsync(Routes.DescendantSchema(responsibility, model.Type));
         await Expect(schema.Document.Content).ToBeVisibleAsync();
         if (Target.IsMock)
         {
-            await Expect(schema.Panel.Root).ToHaveAccessibleNameAsync($"Execution schema below {responsibility}");
+            await Expect(schema.Panel.Root).ToHaveAccessibleNameAsync($"{typeName} schema below {responsibility}");
         }
 
         await Step(7, "Press Ctrl+S in the editor");
@@ -147,14 +192,14 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Step(8, "Close the detail");
         await schema.Panel.CloseAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("schemas"));
-        var row = schema.DescendantSchemaRow(responsibility, PlatformData.Execution);
+        var row = schema.DescendantSchemaRow(responsibility, model.Type);
         await Expect(row).ToContainTextAsync("v1");
         await Expect(row.GetByRole(AriaRole.Link, new() { Name = responsibility, Exact = true })).ToHaveAttributeAsync("href", AppRoutes.HrefEndingWith(Routes.Annotation(responsibility)));
-        var below = row.Locator($"a[href$=\"{Routes.DescendantSchema(responsibility, PlatformData.Execution)}\"]");
+        var below = row.Locator($"a[href$=\"{Routes.DescendantSchema(responsibility, model.Type)}\"]");
         await Expect(below).ToBeVisibleAsync();
         if (Target.IsMock)
         {
-            await Expect(below).ToHaveTextAsync("Execution below");
+            await Expect(below).ToHaveTextAsync($"{typeName} below");
         }
     }
 
@@ -163,19 +208,23 @@ public sealed partial class ModelingSchemaTests : PlatformTest
     // deployed target; the mock gives every view its base documents). The Responsibility schema starts with the starter
     // document and Create; saved as v1 its row shows v1. The typed delete ("delete") removes it, and the editor offers
     // Create with the starter document again, unchanged, so closing asks nothing; the row shows "No schema" again. A
-    // type schema validates every configuration of the type in the view, hence the disposable project.
+    // type schema validates every configuration of the type in the view, hence the disposable project. The type and its
+    // schema come from the JSON model (ModelingSchemaTests.json).
     [Test]
+    [MethodDataSource(nameof(TypeSchemas))]
     [TestCase(96)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Schemas_CreateAndDeleteTypeSchema_UpdatesTypeRow()
+    public async Task Schemas_CreateAndDeleteTypeSchema_UpdatesTypeRow(TypeSchemaModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var project = await CreateDisposableProjectAsync();
         var schema = new ModelingSchemaPage(App, project);
         await Step(1, "Open the Schemas tab");
         await schema.OpenSchemaListAsync();
         await Expect(schema.SchemaListRows("Type schemas")).ToHaveCountAsync(7);
-        await Expect(schema.TypeSchemaRow(PlatformData.Responsibility)).ToContainTextAsync("No schema");
+        await Expect(schema.TypeSchemaRow(model.Type)).ToContainTextAsync("No schema");
         if (!Target.IsMock)
         {
             // The mock gives every view its base documents (the schemas of cnt, exe and uxe, one annotation schema and
@@ -185,26 +234,26 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         }
 
         await Step(2, "Click the Responsibility link");
-        await schema.TypeSchemaLink(PlatformData.Responsibility).ClickAsync();
-        await App.ExpectAtAsync(project.TypeSchema(PlatformData.Responsibility));
+        await schema.TypeSchemaLink(model.Type).ClickAsync();
+        await App.ExpectAtAsync(project.TypeSchema(model.Type));
         await Expect(Page.GetByRole(AriaRole.Region, new() { Name = "Responsibility schema", Exact = true })).ToBeVisibleAsync();
         await Expect(schema.Panel.Root.GetByText("Validates every responsibility configuration of the view.", new() { Exact = true })).ToBeVisibleAsync();
         await schema.Document.ExpectTextAsync(ModelingSchemaPage.StarterDocument);
         await Expect(schema.CreateButton).ToBeVisibleAsync();
 
         await Step(3, "Replace the document and press Ctrl+S");
-        await schema.CreateAsync("""{"type":"object","properties":{"enabled":{"type":"boolean"}}}""");
+        await schema.CreateAsync(model.Schema.ToJsonString());
         await Expect(schema.DeleteButton).ToBeVisibleAsync();
 
         await Step(4, "Close the detail");
         await schema.Panel.CloseAsync();
-        await Expect(schema.TypeSchemaRow(PlatformData.Responsibility)).ToContainTextAsync("v1");
-        await Expect(schema.TypeSchemaRow(PlatformData.Responsibility)).Not.ToContainTextAsync("No schema");
+        await Expect(schema.TypeSchemaRow(model.Type)).ToContainTextAsync("v1");
+        await Expect(schema.TypeSchemaRow(model.Type)).Not.ToContainTextAsync("No schema");
 
         await Step(5, "Open the Responsibility row again and click \"Delete\"");
 
         // The toast of the save covers the save bar on a phone, and a pointer on it keeps it open.
-        await schema.TypeSchemaLink(PlatformData.Responsibility).ClickAsync();
+        await schema.TypeSchemaLink(model.Type).ClickAsync();
         await Expect(App.Toast("Schema saved (v1)")).ToBeHiddenAsync();
         await schema.DeleteButton.ClickAsync();
         var delete = schema.DeleteDialog("Responsibility schema");
@@ -224,19 +273,25 @@ public sealed partial class ModelingSchemaTests : PlatformTest
 
         await Step(7, "Close the detail");
         await LeaveDeletedSchemaAsync(schema);
-        await Expect(schema.TypeSchemaRow(PlatformData.Responsibility)).ToContainTextAsync("No schema");
+        await Expect(schema.TypeSchemaRow(model.Type)).ToContainTextAsync("No schema");
     }
 
     // MOD-SCH-04: Meta-schema and syntax errors block saving a schema, and Revert restores it.
     // The editor checks a document against the JSON Schema meta-schema and its syntax before anything is sent: an
     // unknown type lists its issue and has no form preview, a syntax error shows its line; both disable Create. A valid
-    // document saves as v1, and Revert undoes a later change.
+    // document saves as v1, and Revert undoes a later change. The three documents and the change come from the JSON
+    // model (ModelingSchemaTests.json).
     [Test]
+    [MethodDataSource(nameof(InvalidSchemas))]
     [TestCase(99)]
     [UserRole(Role.Editor)]
-    public async Task Schemas_InvalidDocument_BlocksSaveUntilFixed()
+    public async Task Schemas_InvalidDocument_BlocksSaveUntilFixed(InvalidSchemasModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Annotation;
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
@@ -244,7 +299,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         var schema = new ModelingSchemaPage(App, Routes);
         await Step(1, "Open the schema and enter an unknown type");
         await schema.OpenAnnotationAsync(key);
-        await schema.SetDocumentAsync("""{"type":"objekt"}""");
+        await schema.SetDocumentAsync(model.UnknownType.ToJsonString());
         await Expect(schema.DocumentIssues).ToContainTextAsync(AnyOfIssue());
         await Expect(schema.CreateButton).ToBeDisabledAsync();
         await schema.ShowPreviewPaneAsync();
@@ -252,18 +307,18 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await schema.ShowSchemaPaneAsync();
 
         await Step(2, "Enter a document with a syntax error");
-        await schema.SetDocumentAsync("""{"type":""");
+        await schema.SetDocumentAsync(model.SyntaxError);
         await Expect(schema.SyntaxError).ToBeVisibleAsync();
         await Expect(schema.CreateButton).ToBeDisabledAsync();
 
         await Step(3, "Enter a valid schema and press Ctrl+S");
-        await schema.SetDocumentAsync(LimitSchema(10));
+        await schema.SetDocumentAsync(model.Valid.ToJsonString());
         await Expect(schema.SyntaxError).ToHaveCountAsync(0);
         await Expect(schema.DocumentIssues).ToHaveCountAsync(0);
         await schema.CreateWithCurrentDocumentAsync();
 
         await Step(4, "Change 10 to 20");
-        await schema.ReplaceInDocumentAsync("10", "20");
+        await schema.ReplaceInDocumentAsync(model.Change.From, model.Change.To);
         await Expect(schema.SaveButton).ToBeEnabledAsync();
         await Expect(schema.RevertButton).ToBeEnabledAsync();
 
@@ -272,7 +327,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         // Revert is beside Save, under the toast of the save.
         await Expect(App.Toast("Schema saved (v1)")).ToBeHiddenAsync();
         await schema.RevertButton.ClickAsync();
-        await Expect(schema.Document.Content).ToContainTextAsync(Maximum(10));
+        await Expect(schema.Document.Content).ToContainTextAsync(MaximumOf(model.Valid));
         await Expect(schema.SaveButton).ToBeDisabledAsync();
         await Expect(schema.RevertButton).ToBeDisabledAsync();
     }
@@ -280,13 +335,19 @@ public sealed partial class ModelingSchemaTests : PlatformTest
     // MOD-SCH-05: A schema that breaks a configuration lists it, and Save anyway forces it.
     // A new responsibility with its own configuration {"retries": 5} gets an annotation schema with a maximum of 1: the
     // save is refused with the alert "Existing configurations would not comply", whose table links the configuration
-    // with its view and error. Save anyway asks once more and then saves the schema as v1 anyway.
+    // with its view and error. Save anyway asks once more and then saves the schema as v1 anyway. The configuration and
+    // the schema come from the JSON model (ModelingSchemaTests.json).
     [Test]
+    [MethodDataSource(nameof(BreakingSchemas))]
     [TestCase(101)]
     [UserRole(Role.Editor)]
-    public async Task Schemas_BreakingChange_SaveAnywayForcesIt()
+    public async Task Schemas_BreakingChange_SaveAnywayForcesIt(BreakingSchemaModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Annotation;
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
@@ -295,7 +356,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await configuration.OpenAsync(key);
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
-        await configuration.SetDocumentAsync("{\"retries\": 5}");
+        await configuration.SetDocumentAsync(model.Configuration.ToJsonString());
         await configuration.SaveAsync(2);
 
         var schema = new ModelingSchemaPage(App, Routes);
@@ -304,7 +365,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Expect(schema.AppliesTo).ToHaveTextAsync(ModelingSchemaPage.AppliesToConfigurations(1));
 
         await Step(2, "Enter a schema with a maximum of 1 and press Ctrl+S");
-        await schema.SetDocumentAsync("""{"type":"object","properties":{"retries":{"type":"integer","maximum":1}}}""");
+        await schema.SetDocumentAsync(model.Schema.ToJsonString());
         await Expect(schema.CreateButton).ToBeEnabledAsync();
         await schema.Document.PressSaveAsync();
         await Expect(schema.NonCompliant).ToBeVisibleAsync();
@@ -333,13 +394,19 @@ public sealed partial class ModelingSchemaTests : PlatformTest
     // MOD-SCH-06: The form preview renders the schema and keeps sample data.
     // An object schema renders as a form whose field fills the sample data, which Reset sample empties; a schema that is
     // not an object schema has no preview. Revert of a schema that does not exist returns to the starter document, and
-    // with nothing saved its Versions say "No schema, no history". Below 1280 px the preview is the tab "Preview".
+    // with nothing saved its Versions say "No schema, no history". Below 1280 px the preview is the tab "Preview". The
+    // two schemas and the sample come from the JSON model (ModelingSchemaTests.json).
     [Test]
+    [MethodDataSource(nameof(Previews))]
     [TestCase(103)]
     [UserRole(Role.Editor)]
-    public async Task Schemas_FormPreview_RendersObjectSchema()
+    public async Task Schemas_FormPreview_RendersObjectSchema(SchemaPreviewModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Annotation;
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
@@ -347,15 +414,15 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         var schema = new ModelingSchemaPage(App, Routes);
         await Step(1, "Open the schema and enter an object schema");
         await schema.OpenAnnotationAsync(key);
-        await schema.SetDocumentAsync(TicketSchema);
+        await schema.SetDocumentAsync(model.Schema.ToJsonString());
         await schema.ShowPreviewPaneAsync();
-        var ticket = schema.PreviewField("Ticket");
+        var ticket = schema.PreviewField(model.Schema["properties"]!["ticket"]!["title"]!.GetValue<string>());
         await Expect(ticket).ToBeVisibleAsync();
 
         await Step(2, "Fill \"Ticket\" with AT-1 and open \"Sample data\"");
-        await ticket.FillAsync("AT-1");
+        await ticket.FillAsync(model.Ticket);
         await schema.SampleDataSummary.ClickAsync();
-        await Expect(schema.SampleData).ToContainTextAsync(TicketSample());
+        await Expect(schema.SampleData).ToContainTextAsync(TicketSample(model.Ticket));
 
         await Step(3, "Click \"Reset sample\"");
         await schema.ResetSampleButton.ClickAsync();
@@ -364,7 +431,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
 
         await Step(4, "Enter an array schema");
         await schema.ShowSchemaPaneAsync();
-        await schema.SetDocumentAsync("""{"type":"array"}""");
+        await schema.SetDocumentAsync(model.WithoutPreview.ToJsonString());
         await schema.ShowPreviewPaneAsync();
         await Expect(schema.NoPreview).ToBeVisibleAsync();
         await Expect(schema.NoPreviewDescription).ToBeVisibleAsync();
@@ -477,22 +544,16 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Expect(schema.AnnotationSchemaRow(key)).ToHaveCountAsync(0);
     }
 
-    // An object schema with an integer "limit" of the maximum.
-    private static string LimitSchema(int maximum)
-    {
-        return """{"type":"object","properties":{"limit":{"type":"integer","maximum":""" + maximum.ToString(CultureInfo.InvariantCulture) + "}}}";
-    }
-
-    // "maximum": <n> as the editor shows it, compact or pretty-printed.
-    private static Regex Maximum(int maximum)
-    {
-        return new Regex($"\"maximum\":\\s*{maximum}\\b");
-    }
-
-    // The maximum of the schema's property limit, as the editor shows it.
+    // The maximum of the schema's property limit, as the editor shows it, compact or pretty-printed.
     private static Regex MaximumOf(JsonObject schema)
     {
-        return Maximum(schema["properties"]!["limit"]!["maximum"]!.GetValue<int>());
+        return new Regex($"\"maximum\":\\s*{schema["properties"]!["limit"]!["maximum"]!.GetValue<int>()}\\b");
+    }
+
+    // "ticket": "<value>" as the sample data show it.
+    private static Regex TicketSample(string value)
+    {
+        return new Regex($"\"ticket\":\\s*\"{Regex.Escape(value)}\"");
     }
 
     // A deleted schema's editor holds the starter document, unchanged (424-158): the editor is clean, and leaving
@@ -516,9 +577,6 @@ public sealed partial class ModelingSchemaTests : PlatformTest
 
     [GeneratedRegex(@"/type\s+must match a schema in anyOf")]
     private static partial Regex AnyOfIssue();
-
-    [GeneratedRegex(@"""ticket"":\s*""AT-1""")]
-    private static partial Regex TicketSample();
 
     [GeneratedRegex("^Schema saved")]
     private static partial Regex SchemaSavedTitle();

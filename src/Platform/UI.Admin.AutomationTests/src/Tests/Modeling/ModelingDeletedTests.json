@@ -1,0 +1,40 @@
+{
+  // MOD-DEL-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Deleted_ShowCascaded_ListsDescendants": [
+    {
+      "$name": "subject-with-context",
+      "subjects": [{ "key": "sbt.<s>", "context": "cnt.<s>.<c>" }]
+    }
+  ],
+
+  // MOD-DEL-02
+  "Deleted_Restore_WithAndWithoutDescendants": [
+    {
+      "$name": "two-subjects-with-contexts",
+      "subjects": [
+        { "key": "sbt.<s1>", "context": "cnt.<s1>.<c1>" },
+        { "key": "sbt.<s2>", "context": "cnt.<s2>.<c2>" }
+      ]
+    }
+  ],
+
+  // MOD-DEL-03
+  "Deleted_BulkRestore_RestoresSelection": [
+    {
+      "$name": "two-subjects",
+      "subjects": [{ "key": "sbt.<a>" }, { "key": "sbt.<b>" }]
+    }
+  ],
+
+  // MOD-DEL-04
+  "Deleted_DeletePermanently_NeedsTypedConfirmation": [
+    {
+      "$name": "one-with-context-two-without",
+      "subjects": [
+        { "key": "sbt.<s>", "context": "cnt.<s>.<c>" },
+        { "key": "sbt.<q1>" },
+        { "key": "sbt.<q2>" }
+      ]
+    }
+  ]
+}

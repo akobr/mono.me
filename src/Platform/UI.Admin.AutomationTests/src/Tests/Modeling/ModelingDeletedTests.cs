@@ -1,6 +1,6 @@
-using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -16,19 +16,42 @@ public sealed class ModelingDeletedTests : PlatformTest
     // From this width the table shows its Descendants column.
     private const int DescendantsColumnWidth = 768;
 
+    // The model of Deleted_ShowCascaded_ListsDescendants (JsonModels).
+    public static IEnumerable<TestDataRow<DeletedSubjectsModel>> Cascades()
+        => JsonModels.Read<DeletedSubjectsModel>(typeof(ModelingDeletedTests), nameof(Deleted_ShowCascaded_ListsDescendants));
+
+    // The model of Deleted_Restore_WithAndWithoutDescendants (JsonModels).
+    public static IEnumerable<TestDataRow<DeletedSubjectsModel>> Restores()
+        => JsonModels.Read<DeletedSubjectsModel>(typeof(ModelingDeletedTests), nameof(Deleted_Restore_WithAndWithoutDescendants));
+
+    // The model of Deleted_BulkRestore_RestoresSelection (JsonModels).
+    public static IEnumerable<TestDataRow<DeletedSubjectsModel>> BulkRestores()
+        => JsonModels.Read<DeletedSubjectsModel>(typeof(ModelingDeletedTests), nameof(Deleted_BulkRestore_RestoresSelection));
+
+    // The model of Deleted_DeletePermanently_NeedsTypedConfirmation (JsonModels).
+    public static IEnumerable<TestDataRow<DeletedSubjectsModel>> Purges()
+        => JsonModels.Read<DeletedSubjectsModel>(typeof(ModelingDeletedTests), nameof(Deleted_DeletePermanently_NeedsTypedConfirmation));
+
     // MOD-DEL-01: Deleted lists the root of a deletion and Show cascaded adds its descendants.
     // Deleting a subject deletes its context with it, but the list shows only the subject, the root of the deletion,
     // with one descendant. Show cascaded (?cascaded=1) lists the context too, with the subject as its root and the
     // badge "root" on the subject; off again, the context is gone. The details of the subject show it read-only with
-    // the banner of a deleted annotation, and close with Escape.
+    // the banner of a deleted annotation, and close with Escape. The subject and its context come from the JSON model
+    // (ModelingDeletedTests.json).
     [Test]
+    [MethodDataSource(nameof(Cascades))]
     [TestCase(196)]
     [UserRole(Role.Editor)]
-    public async Task Deleted_ShowCascaded_ListsDescendants()
+    public async Task Deleted_ShowCascaded_ListsDescendants(DeletedSubjectsModel declared)
     {
-        var context = PlatformData.AnnotationKey(PlatformData.Context);
-        var subject = PlatformData.AncestorKey(context, PlatformData.Subject);
-        await CreateAndDeleteAsync([context], [subject]);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var subject = model.Subjects[0].Key;
+        var context = model.Subjects[0].Context!;
+        await CreateAndDeleteAsync(model.Subjects);
 
         var deleted = new ModelingDeletedPage(App, Routes);
         await Step(1, "Open the Deleted tab of Modeling");
@@ -67,17 +90,26 @@ public sealed class ModelingDeletedTests : PlatformTest
     // MOD-DEL-02: Restore a deletion with and without its descendants.
     // Two subjects are deleted with their contexts. Restore brings the first back with its context; Restore without
     // descendants brings the second back alone, so its context stays deleted and becomes a root of its own. The first
-    // subject's context is an annotation of the view again.
+    // subject's context is an annotation of the view again. The subjects and their contexts come from the JSON model
+    // (ModelingDeletedTests.json).
     [Test]
+    [MethodDataSource(nameof(Restores))]
     [TestCase(199)]
     [UserRole(Role.Editor)]
-    public async Task Deleted_Restore_WithAndWithoutDescendants()
+    public async Task Deleted_Restore_WithAndWithoutDescendants(DeletedSubjectsModel declared)
     {
-        var firstContext = PlatformData.AnnotationKey(PlatformData.Context);
-        var firstSubject = PlatformData.AncestorKey(firstContext, PlatformData.Subject);
-        var secondContext = PlatformData.AnnotationKey(PlatformData.Context);
-        var secondSubject = PlatformData.AncestorKey(secondContext, PlatformData.Subject);
-        await CreateAndDeleteAsync([firstContext, secondContext], [firstSubject, secondSubject]);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s1", PlatformData.AnnotationPart());
+        Placeholders.Set("c1", PlatformData.AnnotationPart());
+        Placeholders.Set("s2", PlatformData.AnnotationPart());
+        Placeholders.Set("c2", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var firstSubject = model.Subjects[0].Key;
+        var firstContext = model.Subjects[0].Context!;
+        var secondSubject = model.Subjects[1].Key;
+        var secondContext = model.Subjects[1].Context!;
+        await CreateAndDeleteAsync(model.Subjects);
 
         var deleted = new ModelingDeletedPage(App, Routes);
         await Step(1, "Open the Deleted tab of Modeling");
@@ -111,15 +143,21 @@ public sealed class ModelingDeletedTests : PlatformTest
     // MOD-DEL-03: Bulk restore of selected deletions.
     // Selecting two deleted subjects shows the toolbar "Bulk actions" with "2 selected"; Clear selection unchecks them
     // and hides it. Selected again, the toolbar's Restore restores both at once ("2 annotations restored"), and they
-    // are annotations of the view again.
+    // are annotations of the view again. The subjects come from the JSON model (ModelingDeletedTests.json).
     [Test]
+    [MethodDataSource(nameof(BulkRestores))]
     [TestCase(201)]
     [UserRole(Role.Editor)]
-    public async Task Deleted_BulkRestore_RestoresSelection()
+    public async Task Deleted_BulkRestore_RestoresSelection(DeletedSubjectsModel declared)
     {
-        var first = PlatformData.AnnotationKey(PlatformData.Subject);
-        var second = PlatformData.AnnotationKey(PlatformData.Subject);
-        await CreateAndDeleteAsync([first, second], [first, second]);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("a", PlatformData.AnnotationPart());
+        Placeholders.Set("b", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var first = model.Subjects[0].Key;
+        var second = model.Subjects[1].Key;
+        await CreateAndDeleteAsync(model.Subjects);
 
         var deleted = new ModelingDeletedPage(App, Routes);
         await Step(1, "Open the Deleted tab and select both subjects");
@@ -153,17 +191,25 @@ public sealed class ModelingDeletedTests : PlatformTest
     // An Administrator deletes a deleted subject with its context permanently: the confirmation names the descendant
     // and is enabled only with the typed key; afterwards neither the subject nor (with Show cascaded) its context is
     // listed. Two selected subjects are deleted permanently with the typed count. Only the test's own deletions are
-    // purged.
+    // purged. The subjects come from the JSON model (ModelingDeletedTests.json).
     [Test]
+    [MethodDataSource(nameof(Purges))]
     [TestCase(203)]
     [UserRole(Role.Admin)]
-    public async Task Deleted_DeletePermanently_NeedsTypedConfirmation()
+    public async Task Deleted_DeletePermanently_NeedsTypedConfirmation(DeletedSubjectsModel declared)
     {
-        var context = PlatformData.AnnotationKey(PlatformData.Context);
-        var subject = PlatformData.AncestorKey(context, PlatformData.Subject);
-        var first = PlatformData.AnnotationKey(PlatformData.Subject);
-        var second = PlatformData.AnnotationKey(PlatformData.Subject);
-        await CreateAndDeleteAsync([context, first, second], [subject, first, second]);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        Placeholders.Set("q1", PlatformData.AnnotationPart());
+        Placeholders.Set("q2", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var subject = model.Subjects[0].Key;
+        var context = model.Subjects[0].Context!;
+        var first = model.Subjects[1].Key;
+        var second = model.Subjects[2].Key;
+        await CreateAndDeleteAsync(model.Subjects);
 
         var deleted = new ModelingDeletedPage(App, Routes);
         await deleted.OpenAsync();
@@ -206,16 +252,16 @@ public sealed class ModelingDeletedTests : PlatformTest
         await Expect(deleted.Row(second)).ToHaveCountAsync(0);
     }
 
-    // Bulk creates the keys (with their missing ancestors), then deletes each of the others in its detail (More
-    // actions, Delete), which deletes its descendants with it.
-    private async Task CreateAndDeleteAsync(string[] create, string[] delete)
+    // Bulk creates the subjects, one with a context by the context's key (its missing ancestor is created with it), then
+    // deletes each subject in its detail (More actions, Delete), which deletes its context with it.
+    private async Task CreateAndDeleteAsync(DeletedSubject[] subjects)
     {
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
-        await annotations.BulkCreateAsync(create);
+        await annotations.BulkCreateAsync([.. subjects.Select(subject => subject.Context ?? subject.Key)]);
 
         var detail = new AnnotationDetail(App, Routes);
-        foreach (var key in delete)
+        foreach (var key in subjects.Select(subject => subject.Key))
         {
             await detail.OpenAsync(key);
             await Expect(detail.MoreActionsButton).ToBeVisibleAsync();

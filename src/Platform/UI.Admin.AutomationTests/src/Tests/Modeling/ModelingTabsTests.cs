@@ -1,6 +1,6 @@
-using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -12,6 +12,14 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Modeling;
 [Area(Area.Modeling)]
 public sealed class ModelingTabsTests : PlatformTest
 {
+    // The model of Modeling_Contributor_GetsNoAdministratorFeatures (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationKeyModel>> DeletedSubjects()
+        => JsonModels.Read<AnnotationKeyModel>(typeof(ModelingTabsTests), nameof(Modeling_Contributor_GetsNoAdministratorFeatures));
+
+    // The model of Modeling_LeaveDirtySchemaEditor_AsksToDiscard (JsonModels).
+    public static IEnumerable<TestDataRow<SchemaDraftModel>> Drafts()
+        => JsonModels.Read<SchemaDraftModel>(typeof(ModelingTabsTests), nameof(Modeling_LeaveDirtySchemaEditor_AsksToDiscard));
+
     // MOD-TAB-01: Modeling opens on Schemas and every tab opens its own page.
     // The plain …/modeling opens Schemas, and an Administrator gets the five tabs in their order. Each click opens its
     // tab's page, browser Back returns to the tab before, and the arrow keys only move the focus until Enter opens the
@@ -19,6 +27,7 @@ public sealed class ModelingTabsTests : PlatformTest
     // disables it (MOD-CMP-01).
     [Test]
     [TestCase(14)]
+    [NoInputModel("It only opens the tabs of Modeling by clicks, browser Back and the keyboard, and looks at their pages.")]
     [UserRole(Role.Admin)]
     public async Task Modeling_OpenTabs_EachTabOpensItsPage()
     {
@@ -78,6 +87,7 @@ public sealed class ModelingTabsTests : PlatformTest
     // an Administrator and their lock to a Contributor. A template of a type code the app does not know says so.
     [Test]
     [TestCase(40)]
+    [NoInputModel("It only opens the old links of the pages of Modeling and the template of an unknown type, and looks at where they lead.")]
     [UserRole(Role.Editor)]
     public async Task Modeling_OldUrls_RedirectToModelingTabs()
     {
@@ -162,6 +172,7 @@ public sealed class ModelingTabsTests : PlatformTest
     // selected, with its key picker.
     [Test]
     [TestCase(42)]
+    [NoInputModel("It only opens the tabs and two details of Modeling as a Reader and looks at what they offer.")]
     [UserRole(Role.Reader)]
     public async Task Modeling_Reader_BrowsesReadOnly()
     {
@@ -258,13 +269,19 @@ public sealed class ModelingTabsTests : PlatformTest
     // MOD-TAB-04: A Contributor gets four tabs, the Administrators only lock and no Delete permanently.
     // A Contributor's header has no Export & Import, and its URL shows the lock "Administrators only" under the four
     // other tabs with none selected. On Deleted, the subject the test deleted offers the restores but not Delete
-    // permanently, in its row menu and in the bulk toolbar of a selection; the bulk Restore brings it back.
+    // permanently, in its row menu and in the bulk toolbar of a selection; the bulk Restore brings it back. The subject
+    // comes from the JSON model (ModelingTabsTests.json).
     [Test]
+    [MethodDataSource(nameof(DeletedSubjects))]
     [TestCase(43)]
     [UserRole(Role.Contributor)]
-    public async Task Modeling_Contributor_GetsNoAdministratorFeatures()
+    public async Task Modeling_Contributor_GetsNoAdministratorFeatures(AnnotationKeyModel declared)
     {
-        var subject = PlatformData.AnnotationKey(PlatformData.Subject);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var subject = model.Key;
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(subject);
@@ -322,6 +339,7 @@ public sealed class ModelingTabsTests : PlatformTest
     // 1024 px the detail covers the tabs or the navigation, so the detail's steps are left out there.
     [Test]
     [TestCase(44)]
+    [NoInputModel("It only turns on Show cascaded, opens a template, moves between Modeling and other sections, and looks at what comes back.")]
     [UserRole(Role.Editor)]
     public async Task Modeling_ReturnFromOtherSection_RestoresLastTab()
     {
@@ -373,14 +391,20 @@ public sealed class ModelingTabsTests : PlatformTest
     // MOD-TAB-06: A dirty schema editor asks Discard changes? before another tab opens.
     // After its first save (v1) the schema of a new responsibility is clean; a change marks the page title with "● " and
     // a click on another tab asks "Discard changes?". Keep editing stays with the draft, Discard opens the tab and drops
-    // it, so the schema still holds v1. Desktop only: below 1024 px the detail covers the tabs.
+    // it, so the schema still holds v1. Desktop only: below 1024 px the detail covers the tabs. The schema and its
+    // change come from the JSON model (ModelingTabsTests.json).
     [Test]
+    [MethodDataSource(nameof(Drafts))]
     [TestCase(46)]
     [UserRole(Role.Editor)]
     [DesktopOnly]
-    public async Task Modeling_LeaveDirtySchemaEditor_AsksToDiscard()
+    public async Task Modeling_LeaveDirtySchemaEditor_AsksToDiscard(SchemaDraftModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Annotation;
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
@@ -389,12 +413,12 @@ public sealed class ModelingTabsTests : PlatformTest
         var schema = new ModelingSchemaPage(App, Routes);
         await Step(1, "Open the schema, replace the document and press Ctrl+S");
         await schema.OpenAnnotationAsync(key);
-        await schema.CreateAsync("""{"type":"object","properties":{"note":{"type":"string"}}}""");
+        await schema.CreateAsync(model.Schema.ToJsonString());
         await Expect(schema.SaveButton).ToBeDisabledAsync();
         await Expect(Page).Not.ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
 
         await Step(2, "Change \"string\" to \"number\" in the editor");
-        await schema.ReplaceInDocumentAsync("\"string\"", "\"number\"");
+        await schema.ReplaceInDocumentAsync(model.Change.From, model.Change.To);
         await Expect(Page).ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
         await Expect(schema.SaveButton).ToBeEnabledAsync();
 
@@ -408,7 +432,7 @@ public sealed class ModelingTabsTests : PlatformTest
         await discard.KeepEditingAsync();
         await App.ExpectAtAsync(Routes.AnnotationSchema(key));
         await modeling.ExpectSelectedAsync("Schemas");
-        await Expect(schema.Document.Content).ToContainTextAsync("\"number\"");
+        await Expect(schema.Document.Content).ToContainTextAsync(model.Change.To);
 
         await Step(5, "Click the tab \"Templates\", then \"Discard\"");
         await modeling.Tab("Templates").ClickAsync();
@@ -419,7 +443,7 @@ public sealed class ModelingTabsTests : PlatformTest
 
         await Step(6, "Open the schema again");
         await schema.OpenAnnotationAsync(key);
-        await Expect(schema.Document.Content).ToContainTextAsync("\"string\"");
-        await Expect(schema.Document.Content).Not.ToContainTextAsync("\"number\"");
+        await Expect(schema.Document.Content).ToContainTextAsync(model.Change.From);
+        await Expect(schema.Document.Content).Not.ToContainTextAsync(model.Change.To);
     }
 }
