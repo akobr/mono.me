@@ -2,7 +2,7 @@
 
 The expected list and the order of new features.
 
-The versions here are steps of the plan, not versions of the published package. Items with a link are done in the `main` branch.
+The versions here are steps of the plan, not versions of the published package. The items of version 1.1 are done in the `main` branch.
 
 ## Version 1.1
 

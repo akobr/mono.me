@@ -159,8 +159,11 @@ When nothing has changed since the last beta, the tool ends with `No changes has
 ```bash
 mrepo update version 2.0.0            # answer y
 git commit -am "chore: set the final version 2.0.0"
+git push                              # or merge the commit to main with a pull request
 mrepo release                         # answer y, and type 2.0.0
 ```
+
+For the whole repository this is not enough, because its `version.json` is not in `src`. Change a file in `src` in the same commit.
 
 The notes of `2.0.0` have only the changes since the last beta. Copy the changes of the betas into them by hand.
 
@@ -282,6 +285,7 @@ cd ../..                                        # from src/Shop to the root
 git switch main
 git restore src/Shop/version.json
 git clean -f docs/Shop/release-notes/1.1.0.md
+git pull --tags                                 # get the changes of the others
 git branch -D release/Shop/v.1.1.0
 git push origin --delete release/Shop/v.1.1.0   # only when the old branch was pushed
 
@@ -311,7 +315,8 @@ Before the merge, close the pull request and delete the branch. After the merge,
 
 ```bash
 git revert <release commit>
-git branch -D release/Shop/v.1.1.0          # when it is still there, the next release would crash
+git branch -D release/Shop/v.1.1.0              # when it is still there, the next release crashes
+git push origin --delete release/Shop/v.1.1.0   # when it is still there, the next push is rejected
 git tag -d Shop/v.1.1.0
 git push origin --delete Shop/v.1.1.0
 ```

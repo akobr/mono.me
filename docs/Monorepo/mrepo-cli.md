@@ -72,6 +72,8 @@ Short name `new repo`. Creates the files of a mono-repository in the current fol
 
 In a folder with files it asks once more, because it replaces the files with the same names.
 
+It needs some help in two cases: [on Linux and macOS](getting-started.md#linux-and-macos) some files get a wrong name, and without StyleCop it crashes when the folder `src` does not exist yet.
+
 ### `new workstead`
 
 ```bash
@@ -263,7 +265,7 @@ After a crash, `Total mayhem, the tool is broken!`, the reason is on the last li
 
 The newest version on NuGet is `1.2.0-g946c3335e0` from March 2024. This documentation describes the code in the `main` branch. The published version differs in this:
 
-- It needs the .NET 8 runtime, and creates projects for .NET 8 and test projects for .NET 6. Change `TargetFramework` in the test project before you reference the tested one.
+- It needs the .NET 8 runtime, and creates projects for .NET 8 and test projects for .NET 6. Change `TargetFramework` in the test project to `net8.0`, otherwise the tests need the .NET 6 runtime and cannot reference the tested project.
 - **`build` and `run` work only on Windows.** On Linux and macOS they crash, because the tool starts the program `powershell`.
 - There are no `trigger` commands.
 - `new project` does not offer TUnit, and `dotnetVersion` in `mrepo.json` is ignored.
@@ -281,11 +283,16 @@ Scripts and errors:
 - After a crash the reason is only in the log file.
 - A mistake in `mrepo.json` ends with exit code `1`, without the place of the mistake. An item defined twice is not reported.
 
-To use the newest code, build the tool from the repository:
+### Install the newest code
+
+Build the tool from the repository and install your own package:
 
 ```bash
 git clone https://github.com/akobr/mono.me.git
-dotnet run --project mono.me/src/Monorepo/Cli/src -- --version
+dotnet pack mono.me/src/Monorepo/Cli/src -o mrepo-package
+dotnet tool uninstall 42.Monorepo.Cli --global      # when the published version is installed
+dotnet tool install 42.Monorepo.Cli --global --prerelease --source ./mrepo-package
+mrepo --version
 ```
 
 It prints a version such as `1.1.36`. The number is lower than the published `1.2.0`, but the code is newer.

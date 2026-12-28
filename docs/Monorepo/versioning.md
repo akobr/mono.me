@@ -20,6 +20,8 @@ A repository created by `mrepo new repository` has the versioning in every proje
 <PackageReference Include="42.Monorepo.GitVersioning" PrivateAssets="all" />
 ```
 
+When the repository does not use [central package versions](dependency-management.md#how-it-works), write the version into the same line, otherwise the build fails with `NU1015`: `Version="1.2.3"`.
+
 ## Version with two or three parts
 
 The `version` in `version.json` has two or three parts and can end with a prerelease:
@@ -68,13 +70,14 @@ To specify an exact version for any project or an entire workstead just simply a
 ```json
 {
   "version": "1.2",
+  "inherit": true,
   "pathFilters": [ "." ]
 }
 ```
 
 The `pathFilters` is quite important because the default behavior of the versioning library is to calculate version height by all commits in entire repository. With the filter `.`, which is relative to the `version.json`, the version will be bumped when a commit was made within that subtree. For more information how to specify filters, please refer to the [original documentation](https://github.com/dotnet/Nerdbank.GitVersioning/blob/main/docfx/docs/path-filters.md).
 
-> If you need to inherit some important settings you can add `inherit` property with value `true` and the version file higher in the structure is used as the parent.
+> `inherit` takes the other settings from the version file above. Keep it: without the `publicReleaseRefSpec` of the root file, all packages get a suffix with the commit, such as `1.2.4-gbfd376d4ec`.
 
 ### A workstead with single version
 
@@ -108,6 +111,7 @@ A workstead with a single `version.json` file:
 ```json
 {
   "version": "2.1",
+  "inherit": true,
   "pathFilters": [ "." ]
 }
 ```
@@ -135,6 +139,7 @@ A workstead with a single `version.json` file:
 ```json
 {
   "version": "2.1",
+  "inherit": true,
   "hierarchicalVersion": true
 }
 ```
