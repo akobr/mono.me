@@ -13,6 +13,7 @@ This review covers [the plan](../2026-12-27%20Store%20crumb%20inputs%20and%20out
 `EventKeys` in `src/Crumble/Runtime.Core/src/Events/` has the types, the names of the two properties and `SetEvent`. The code that starts crumbs for time, message and volume events calls it before each start.
 
 - **Deviation:** the method takes a source and an id, and not the id alone. It joins the two with a `/`, so the id looks the same for all types of events.
+- **Deviation:** the plan calls this an *action* or a *trigger*. While the pull request was open, 424-192 made *event* the one name for it, so the branch was rebased onto that change. What the plan calls `ActionKeys`, `SetAction()`, `ActionType` and `ActionId` is `EventKeys`, `SetEvent()`, `EventType` and `EventId`, also in the table and in the properties of the context. `EventId` is a text, such as `orders/42`, and not the `Guid` that it was before.
 - The path of a blob is in `EventId` also without the full store mode. The documentation says so.
 
 ### 2. Settings
@@ -70,6 +71,8 @@ As planned. The silo needs no setting for the full store mode any more. The silo
 
 The fixture of the integration tests no longer creates the table. `ClusterTests` runs a silo with message events and two crumbs, and starts a run again with the example of the documentation.
 
+After the rebase onto 424-192, all 863 tests of Crumble passed on the local machine, 62 of them on Azurite in containers.
+
 **The rules were broken one at a time, to see a test fail.** 29 such changes were made in the code of the journal, for example no merge at the end, no second guard, no cancelled upload, no check for lost parts. Two of them only made the tests hang, and two were not noticed. The tests were changed, and now each of the 29 fails a test within seconds.
 
 ### 10. Documentation
@@ -126,7 +129,7 @@ Each finding was checked against the code first.
 
 ### Review of PR #294 by Grok
 
-It was written for the commit `488dac470`. Each finding was tested with the real classes over a faked storage. None led to a change.
+It was written for an earlier state of the pull request, with the full store mode off by default. Each finding was tested with the real classes over a faked storage. None led to a change.
 
 | Finding | Verdict |
 |---|---|
@@ -155,6 +158,5 @@ The plan was written with only its summary. The whole coding plan came into the 
 
 ## Not checked
 
-- **The integration tests in containers on the local machine.** Docker Desktop did not answer there. They ran against a local Azurite of the same kind without a container, and in containers in the job `journal` of `Crumble.AllTests`.
-- **The Playground under Aspire**, for the same reason. It builds.
+- **The Playground under Aspire.** Docker Desktop did not answer when the Playground was tried. It builds, also after the rebase.
 - **Azure itself.** The rights, the time until a new role works, the prices and the 2,000 writes a second are from the documentation of Azure.
