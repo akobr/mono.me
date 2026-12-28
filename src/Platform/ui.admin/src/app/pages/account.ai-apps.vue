@@ -140,11 +140,11 @@ const blocked = computed(() =>
 )
 
 // Without an answer the app may be allowed already, so the page doesn't say that it isn't.
-const failureText = computed(() =>
-  isUnanswered(failure.value)
-    ? { title: texts.unanswered, description: `${describeError(failure.value).message} ${texts.unansweredHint}` }
-    : { title: texts.failed, description: errorMessage(failure.value) },
-)
+const failureTextOf = (error: unknown) =>
+  isUnanswered(error)
+    ? { title: texts.unanswered, description: `${describeError(error).message} ${texts.unansweredHint}` }
+    : { title: texts.failed, description: errorMessage(error) }
+const failureText = computed(() => failureTextOf(failure.value))
 
 // A day, unless the person chose before a new sign-in reloaded the page.
 const hours = ref(defaultConsentHours)
@@ -201,7 +201,14 @@ async function allow() {
       await router.replace('/account')
     }
   } catch (error) {
-    if (isNoRequest(error)) {
+    if (request.value?.Code !== asked.Code) {
+      // Another request is on the screen by now: the answer says nothing about it.
+      if (!isStepUpRequired(error)) {
+        const { title, description } = failureTextOf(error)
+        toast.add({ title, description: `${key}: ${description}`, color: 'error' })
+        void invalidateAiApps(queryClient, key)
+      }
+    } else if (isNoRequest(error)) {
       await lookAgain()
       // It waits after all: without a word the click would look lost.
       failure.value = request.value && error

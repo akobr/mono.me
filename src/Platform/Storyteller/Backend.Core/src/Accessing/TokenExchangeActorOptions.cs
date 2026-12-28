@@ -60,6 +60,20 @@ public class TokenExchangeActorOptions
             : restrictions.Concat(UntrustedClientRestrictions).Distinct(StringComparer.Ordinal).ToArray();
     }
 
+    // Whether a write consent of a person has an effect for some client: ReadOnly wins over ReadOnlyWithoutConsent. The
+    // trusted clients get other restrictions than the rest, so ReadOnly for the rest alone keeps the consents for them.
+    public bool OffersWriteConsents()
+    {
+        return Offers(GetRestrictions(null))
+            || (TrustedClientIds.Any(trusted => !string.IsNullOrWhiteSpace(trusted)) && Offers(GetRestrictions()));
+
+        static bool Offers(IReadOnlyList<string> restrictions)
+        {
+            return restrictions.Contains(ActorRestrictions.ReadOnlyWithoutConsent, StringComparer.Ordinal)
+                && !restrictions.Contains(ActorRestrictions.ReadOnly, StringComparer.Ordinal);
+        }
+    }
+
     // False for null (a subject token that names no client). Entries are trimmed and compared ordinally: a trust list must
     // not widen, as a registrant may pick a case variant of a trusted id (Keycloak) and URL paths are case-sensitive.
     public bool IsTrustedClient(string? clientId)

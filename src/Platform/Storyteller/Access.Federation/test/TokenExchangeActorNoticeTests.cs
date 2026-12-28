@@ -149,6 +149,29 @@ public class TokenExchangeActorNoticeTests
         alone.Entries.ShouldNotContain(entry => entry.Level == LogLevel.Warning);
     }
 
+    // The trusted clients get only the actor's own restrictions: here they write with a consent, and the rest only reads.
+    [Fact]
+    public async Task StartAsync_ReadOnlyForTheUntrustedClientsAlone_DoesNotCallTheConsentsUseless()
+    {
+        var logger = await StartAsync(new TokenExchangeOptions
+        {
+            Enabled = true,
+            Actors =
+            [
+                new TokenExchangeActorOptions
+                {
+                    Id = "mcp",
+                    SubjectAudiences = ["https://mcp.example/mcp"],
+                    TrustedClientIds = ["client_trusted"],
+                    Restrictions = [ActorRestrictions.ReadOnlyWithoutConsent],
+                    UntrustedClientRestrictions = [ActorRestrictions.ReadOnly],
+                },
+            ],
+        });
+
+        logger.Entries.ShouldNotContain(entry => entry.Level == LogLevel.Warning);
+    }
+
     // AllowSecrets takes NoSecretReveal from the actor's own policy: without AllowedClientIds, only the restrictions of
     // the untrusted clients can keep the person's secrets from a client nobody vetted.
     [Fact]

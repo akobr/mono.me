@@ -21,6 +21,7 @@ public interface IWriteConsentService
     Task<bool> RevokeAsync(string accountId, string consentId, AccessCaller caller, CancellationToken cancellationToken = default);
 
     // The consent by which the party may write now; null when there is none, it has ended, or it was given for an earlier
-    // project of the same name. Never cached, so a revoked consent stops the next write; an error of the storage throws.
+    // project of the same name. Never cached, so a revoked consent stops the writes as soon as the read sees the revoke
+    // (Session consistency: at once or a moment later on another instance); an error of the storage throws.
     Task<WriteConsent?> FindConsentAsync(WriteConsentParty party, CancellationToken cancellationToken = default);
 }

@@ -556,7 +556,7 @@ An allowed write is recorded with the person, and with the app in `Via` and `Via
 ### When a write consent ends
 
 - **At its time.** The next write answers `403 WriteConsentRequired`. The app keeps reading.
-- **When the person revokes it.** The next write is refused. A write that is already running ends.
+- **When the person revokes it.** The next write is refused. Another instance of the API refuses it as soon as its read sees the revoke (Session consistency, normally a moment). A write that is already running ends.
 - **When the person loses the role.** Every write answers `403 AccessDenied`, although the consent stays in the list. When the person gets the role back before its end, the app writes again.
 - **When the project is deleted.** Its writes answer `404 ProjectDeleted`. A restored project keeps its consents. The [purge](#the-purge) removes them and the waiting requests.
 - **When the operator changes the settings.** `ReadOnly` in place of `ReadOnlyWithoutConsent`, or the app's client id in the denied clients, stops the writes once the API runs with the new settings (see [Client apps of the exchange](authentication.md#client-apps-of-the-exchange)). The consent stays stored: when the operator turns the setting back before its end, it holds again.

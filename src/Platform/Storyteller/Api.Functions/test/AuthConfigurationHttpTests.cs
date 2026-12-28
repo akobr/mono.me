@@ -193,6 +193,29 @@ public class AuthConfigurationHttpTests
         AuthConfigurationHttp.Describe(options).TokenExchange.WriteConsents.ShouldBeFalse();
     }
 
+    // The clients of TrustedClientIds get the actor's own restrictions alone, so an actor may ask them for a consent and let
+    // every other client only read. A blank entry trusts nobody.
+    [Theory]
+    [InlineData("client_trusted", "ReadOnlyWithoutConsent", "ReadOnly", true)]
+    [InlineData(" ", "ReadOnlyWithoutConsent", "ReadOnly", false)]
+    [InlineData("client_trusted", "ReadOnlyWithoutConsent,ReadOnly", "", false)]
+    [InlineData("client_trusted", "", "ReadOnlyWithoutConsent,ReadOnly", false)]
+    [InlineData("client_trusted", "", "ReadOnlyWithoutConsent", true)]
+    public void Describe_TellsTheWriteConsentsOfTrustedClientsToo(string trusted, string restrictions, string untrustedClientRestrictions, bool expected)
+    {
+        var actor = new TokenExchangeActorOptions
+        {
+            Id = "mcp",
+            TrustedClientIds = [trusted],
+            Restrictions = restrictions.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            UntrustedClientRestrictions = untrustedClientRestrictions.Split(',', StringSplitOptions.RemoveEmptyEntries),
+        };
+
+        AuthConfigurationHttp.Describe(
+            new UserAuthenticationOptions { Provider = IdentityProviderKind.AuthKit, AuthKit = new AuthKitOptions { ClientId = "client_123" } },
+            new TokenExchangeOptions { Enabled = true, Actors = [actor] }).TokenExchange.WriteConsents.ShouldBe(expected);
+    }
+
     // The step-up of users (Auth:StepUp, 424-264): on by default only under AuthKit and only in Release builds, with the
     // window in seconds.
     [Theory]
