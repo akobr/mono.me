@@ -1,6 +1,6 @@
 # Crumble: architecture overview
 
-This document describes how Crumble is built today: the code in `src/Crumble/` as of 2026-12-27. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
+This document describes how Crumble is built today: the code in `src/Crumble/` as of 2026-12-28. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
 
 ## In one paragraph
 
@@ -359,6 +359,24 @@ The silos of the Playground run all three, the time and the volume events with a
 | `[TimeEvent]` | `TimeEventAttribute`, `DateTime` | The time the occurrence was due, in UTC |
 | `[MessageEvent]` | `MessageEventAttribute`, `MessageModel` | The model, or its text when the crumb takes a `string` |
 | `[VolumeEvent]` | `VolumeEventAttribute`, `string` | The path of the blob: its name, without the container |
+
+**An event registered by hand has to set `CrumbKey`, `Event` and `Executor`.** One that leaves any of them out does not compile (`CS9035`). This one starts a crumb every hour:
+
+```csharp
+builder.Services.Configure<EventRegistryOptions>(static registry => registry.RegisterEvent(
+    new EventModel<TimeEventAttribute, DateTime>
+    {
+        CrumbKey = CrumbKeys.Reports.Create,
+        Event = new TimeEventAttribute("0 * * * *"),
+        Executor = static (services, dueTime) => services
+            .GetRequiredService<IFlowClient>()
+            .StartCrumbAsync(CrumbKeys.Reports.Create, dueTime),
+    }));
+```
+
+- **Only the `Executor` decides which crumb runs.** The `CrumbKey` names it in the log, and tells the crumbs of a queue or a volume apart. So both need the key of the same crumb.
+- **The `Executor` of a message has to wait for its crumb**, with `ExecuteCrumbAsync`, because the message counts as done when the delegate ends. The one of a time or a volume event should only start the crumb.
+- **`IsSingleAndSynchronized` is optional, and `false` without a value.** The model does not take it from the crumb. Only the volume events use it: with `true` they start the crumb for changed blobs too, see [Volumes](#volumes).
 
 ### Time events
 
