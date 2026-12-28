@@ -1,0 +1,343 @@
+name: Platform.Cli-release
+run-name: ${{ github.event_name == 'pull_request' && github.event.pull_request.title || inputs.publish && 'Publish sform without .NET' || 'Build sform without .NET (dry run)' }}
+
+# Releases sform for machines without .NET: the standalone builds as a GitHub release with their checksums, and the npm
+# package @42for.net/sform. Every build is made and tested on a machine of its own system (src/Platform/Cli/standalone),
+# packed once, tested again as an installed npm package, and exactly those files are published. Without publish the run is
+# a dry run that keeps them as the artifact sform-release; so is the run of a pull request that changes the builds.
+# The dotnet tool on nuget.org is not part of it. Spec: docs/Platform/Cli/specs/2026-12-28 Use sform without .NET.md,
+# section 5.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to npm and as a GitHub release; without it, build and test only
+        required: true
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - 'src/Platform/Cli/standalone/**'
+      - 'src/Platform/Cli/src/Cli.csproj'
+      - 'src/Platform/Cli/src/app.config.json'
+      - '.github/workflows/Platform.Cli-release.yml'
+
+# A newer push to a pull request cancels its run, and nothing cancels a release.
+concurrency:
+  group: cli-release-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The token of this run only reads this repository; the job of the GitHub release may write its contents. npm is written
+# with the secret NPM_TOKEN of the environment prod.42.Platform.Cli, which only publish-npm uses.
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  STANDALONE_DIR: src/Platform/Cli/standalone
+  OUTPUT_DIR: .artifacts/sform-standalone
+  NODE_VERSION: '24'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # Inputs reach the scripts only through env:, never as ${{ }} in a script.
+      - name: Check the run
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          if [ "$PUBLISH" = true ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::sform is published from main only; run the workflow from main, or without publish for a dry run."
+            exit 1
+          fi
+
+      # The whole history: the versioning computes the version from it.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The release binary is pinned by its SHA-256 (actionlint_1.7.12_checksums.txt), as in Platform.Deployment.yml.
+      - name: actionlint
+        if: github.event_name == 'pull_request'
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -sSfL -o "$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color .github/workflows/Platform.Cli-release.yml .github/workflows/Platform.Cli.UnitTests.yml
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # A released version is never replaced: the archives of one are what its checksums say.
+      - name: Read the version
+        id: version
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          version=$(node "$STANDALONE_DIR/src/version.mjs")
+          tag="Platform/Cli/v.$version"
+          existing=$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/tags/$tag")
+
+          if [ "$PUBLISH" = true ] && [ -n "$existing" ]; then
+            echo "::error::The release $tag exists already; the next commit to src/Platform/Cli gives sform a new version."
+            exit 1
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sform $version" >> "$GITHUB_STEP_SUMMARY"
+
+  # A pull request runs this workflow by itself.
+  tests:
+    name: Tests
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/Platform.Cli.UnitTests.yml
+
+  build:
+    name: Build ${{ matrix.rid }}
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each on a machine of its own system, Linux on the older one of the hosted runners: a newer glibc runs it too.
+        include:
+          - rid: win-x64
+            runner: windows-latest
+          - rid: win-arm64
+            runner: windows-11-arm
+          - rid: linux-x64
+            runner: ubuntu-22.04
+          - rid: linux-arm64
+            runner: ubuntu-22.04-arm
+          - rid: osx-x64
+            runner: macos-15-intel
+          - rid: osx-arm64
+            runner: macos-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      RID: ${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Test the scripts and the launcher
+        working-directory: ${{ env.STANDALONE_DIR }}
+        run: npm test
+
+      - name: Build
+        run: node "$STANDALONE_DIR/src/build.mjs" --rid "$RID" --version "$VERSION"
+
+      - name: Run it
+        run: node "$STANDALONE_DIR/src/smoke.mjs" --version "$VERSION"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.rid }}
+          path: ${{ env.OUTPUT_DIR }}/archives/*
+          if-no-files-found: error
+          overwrite: true
+          include-hidden-files: true
+          compression-level: 0
+          retention-days: 7
+
+  pack:
+    name: Pack
+    needs: [ check, build ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: build-*
+          path: ${{ env.OUTPUT_DIR }}/archives
+          merge-multiple: true
+
+      - name: Checksums and npm packages
+        run: |
+          node "$STANDALONE_DIR/src/checksums.mjs"
+          node "$STANDALONE_DIR/src/npm.mjs" --version "$VERSION"
+          mkdir -p out/npm
+          cp "$OUTPUT_DIR"/archives/* out/
+          cp "$OUTPUT_DIR"/npm/*.tgz out/npm/
+          (cd out && sha256sum -c SHA256SUMS)
+          ls -lR out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sform-release
+          path: out/
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+
+  npm-test:
+    name: npm on ${{ matrix.package }}
+    needs: [ check, pack ]
+    runs-on: ${{ matrix.runner }}
+    # On Linux an image without .NET, ICU and OpenSSL, as the one of an app in Node.
+    container: ${{ matrix.container }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: win32-x64
+            runner: windows-latest
+          - package: win32-arm64
+            runner: windows-11-arm
+          - package: linux-x64
+            runner: ubuntu-latest
+            container: node:24-bookworm-slim
+          - package: linux-arm64
+            runner: ubuntu-24.04-arm
+            container: node:24-bookworm-slim
+          - package: darwin-x64
+            runner: macos-15-intel
+          - package: darwin-arm64
+            runner: macos-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        if: ${{ !matrix.container }}
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sform-release
+          path: out
+
+      # The package of this system is given with the launcher, as npm has none of them yet; it leaves out the others,
+      # which are optional.
+      - name: Install the packages, and run sform
+        run: |
+          mkdir app
+          (
+            cd app
+            npm init --yes > /dev/null
+            npm install --no-audit --no-fund \
+              "../out/npm/42for.net-sform-$PACKAGE-$VERSION.tgz" "../out/npm/42for.net-sform-$VERSION.tgz"
+            npx --no -- sform --version
+          )
+          node "$STANDALONE_DIR/src/smoke.mjs" --version "$VERSION" --command app/node_modules/@42for.net/sform/sform.js
+
+  publish-npm:
+    name: Publish to npm
+    needs: [ check, tests, pack, npm-test ]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: prod.42.Platform.Cli
+    # The OIDC token of the provenance statement, which names this run and its commit.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sform-release
+          path: out
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          registry-url: https://registry.npmjs.org
+
+      # The launcher last, so that it is never there without its builds. A version that npm has already is skipped: a run
+      # that failed half-way can run again. latest is named, as npm asks for a tag for a prerelease.
+      - name: Publish the packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::error::Set the secret NPM_TOKEN of the environment prod.42.Platform.Cli to an npm token that may publish in the scope @42for.net."
+            exit 1
+          fi
+
+          for package in out/npm/42for.net-sform-[a-z]*.tgz "out/npm/42for.net-sform-$VERSION.tgz"; do
+            name=$(tar -xzOf "$package" package/package.json | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).name')
+
+            if npm view "$name@$VERSION" version > /dev/null 2>&1; then
+              echo "$name@$VERSION is on npm already."
+            else
+              npm publish "./$package" --access public --tag latest --provenance
+            fi
+          done
+
+  release:
+    name: GitHub release
+    needs: [ check, publish-npm ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sform-release
+          path: out
+
+      # The tag has the format of mrepo. Never the latest release of the repository, which holds many projects.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          tag="Platform/Cli/v.$VERSION"
+          notes="sform, the command line of the 2S Platform, without .NET. How to install it: https://42for.net/cli/sform#install."
+          notes+=$'\n\n'"The same version on npm: \`npm install --save-dev @42for.net/sform@$VERSION\`."
+          notes+=$'\n\n'"\`SHA256SUMS\` has the checksums of the archives: \`sha256sum -c --ignore-missing SHA256SUMS\`."
+
+          url=$(gh release create "$tag" --target "$GITHUB_SHA" --title "sform $VERSION" --notes "$notes" --prerelease --latest=false \
+            out/sform-* out/SHA256SUMS)
+          echo "Release $tag: $url" >> "$GITHUB_STEP_SUMMARY"

@@ -53,7 +53,7 @@ export function unpack(archive, folder) {
 
 // The version of the CLI as npm writes it, which the archives, the packages and the release have in common.
 export function readVersion() {
-  const version = run('dotnet', ['msbuild', join(repositoryRoot, 'src/Platform/Cli/src/Cli.csproj'), '-t:GetBuildVersion', '-getProperty:NpmPackageVersion']).trim();
+  const version = run('dotnet', ['msbuild', '-restore', join(repositoryRoot, 'src/Platform/Cli/src/Cli.csproj'), '-t:GetBuildVersion', '-getProperty:NpmPackageVersion']).trim();
 
   if (!isVersion(version)) {
     throw new Error(`The versioning gave no version of sform, but '${version}'.`);
