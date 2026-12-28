@@ -109,7 +109,7 @@ Everything we serve, at a glance. You usually install **one** of the first four 
 | `42.Platform.Storyteller.`<br>`Abstractions.Annotations` | NuGet, comes along | Keys and models: `AnnotationKey`, `FullKey`, `AnnotationType` | [C# SDK](csharp-sdk#the-packages-that-come-along) |
 | `42.Platform.Storyteller.`<br>`KeyValues.ClientEncryption` | NuGet, comes along | Encrypt a secret on your side, so not even the platform can read it | [C# SDK](csharp-sdk#secrets-the-platform-cannot-read) |
 | `@42for.net/2splatform.sdk` | npm | The whole API for TypeScript, with Vue Query, Zod and MSW mocks | [TypeScript SDK](typescript-sdk) |
-| `42.Platform.Cli` (`sform`) | NuGet, a dotnet tool; [without .NET](/cli/sform#install) from npm or GitHub | The platform's command line, for you and for your pipelines | [sform & CI](cli) |
+| `42.Platform.Cli` (`sform`) | NuGet, a dotnet tool; soon also [without .NET](/cli/sform#install) | The platform's command line, for you and for your pipelines | [sform & CI](cli) |
 | `sform run` | comes with `sform` | Your app in any language starts with its configuration in the environment | [Node & Python](node-python) |
 | The GitHub Action | `uses:` in a workflow | A resolved configuration in the environment of a GitHub Actions job | [sform & CI](cli#the-github-action) |
 | The MCP server | an address of your deployment | Your AI assistant browses the catalog as you, and edits it where the deployment allows | [AI assistants](mcp) |

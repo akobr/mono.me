@@ -39,7 +39,7 @@ sform account set -p house.main       # your default project
 [Install](/cli/sform#install) on the `sform` page has the archives, their checksums, and what a slim Linux needs.
 
 ::: warning Almost there
-The npm package and the archives arrive with the first public release of `sform`. Until then it is a dotnet tool that you pack [from the repository](/cli/github-action#until-sform-is-published), and needs the .NET SDK. Everything below works the same, without `npx`.
+The npm package and the archives arrive with the first public release of `sform`. Until then you build `sform` from the repository with the .NET SDK, see [Install](/cli/sform#install). Everything below works the same, without `npx`; only the container needs the npm package.
 :::
 
 You also need the role `ContributorWithSecrets` on the project, because your app gets its secrets too.
@@ -107,7 +107,7 @@ sform run exe.northwind.invoicing.production -- python main.py
 }
 ```
 
-`npm run dev` is all your team has to know. Inside `scripts`, `sform` needs no `npx`.
+`npm run dev` starts it all. Inside `scripts`, `sform` needs no `npx`.
 == Python tools
 ```bash
 sform run exe.northwind.invoicing.production -- uvicorn main:app --reload
@@ -116,6 +116,10 @@ sform run exe.northwind.invoicing.production -- uv run main.py
 ```
 
 With an active virtual environment, `python` is the one of that environment.
+:::
+
+::: tip Secrets ask who you are
+On the hosted platform, a configuration with secrets needs a [sign-in](/cli/sform#sign-in) of the last 10 minutes at every start. When yours is older, nothing starts, and `sform` tells you how to sign in again. A context with development values and no secrets never asks.
 :::
 
 ::: tip Give your laptop a context of its own
