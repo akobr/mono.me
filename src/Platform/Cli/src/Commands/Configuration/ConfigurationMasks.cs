@@ -78,12 +78,15 @@ internal static partial class ConfigurationMasks
     }
 
     // Whether an engine got an expression that may need a secret. What it made of one that the API withheld, such as a part of
-    // the expression, cannot be recognized in its result. What a $definition writes stands in the document as it is, for FindUnresolved,
-    // unless another engine gets it: the one of the object binding around, or of one that the $definition writes.
-    public static bool HasObjectBindingThatMayNeedSecrets(IReadOnlyDictionary<string, string> effective)
+    // the expression, cannot be recognized in its result. What a $definition writes stands in the document as it is, for
+    // FindUnresolved, unless another engine gets it: the one of the object binding around, or of one that the $definition
+    // writes. A field of an annotation or a copied text may hold an expression too. The engine gets it as the text it is, and what
+    // the API leaves of it in the result has an @.
+    public static bool HasObjectBindingThatMayNeedSecrets(IReadOnlyList<DocumentLeaf> resolved, IReadOnlyDictionary<string, string> effective)
     {
         return FindObjectBindings(effective).Any(binding => binding.Given.Any(expression => MayNeedSecret(expression, effective))
-            || (binding.Starts.Count > 0
+            || (binding.Given.Count > 0 && resolved.Any(value => value.Kind == DocumentValueKind.String && value.Value.Contains('@', StringComparison.Ordinal) && IsWithin(value.Path, binding.Path)))
+            || ((binding.Given.Count > 0 || binding.Starts.Count > 0)
                 && (IsOfContext(binding.Path) || effective.Keys.Any(path => IsWithin(path, binding.Path) && path.EndsWith(WrittenObjectBindingKind, StringComparison.Ordinal)))));
     }
 
@@ -239,8 +242,8 @@ internal static partial class ConfigurationMasks
     [GeneratedRegex("""@config\s*\((?:\s*"(?<query>[^"\\]*)"\s*\))?""", RegexOptions.CultureInvariant)]
     private static partial Regex ConfigCall();
 
-    // Not a field of an annotation, nor a copy without an expression in it. Anything else may be a pair, whose level the
-    // expression does not say.
+    // Not a field of an annotation, nor a copy without an expression in it, which are the same with and without secrets.
+    // Anything else may be a pair, whose level the expression does not say.
     private static bool MayNeedSecret(string expression, IReadOnlyDictionary<string, string> effective)
     {
         return !CallWithoutPair().IsMatch(expression) || FindCopied(expression, effective).Any(IsExpression);

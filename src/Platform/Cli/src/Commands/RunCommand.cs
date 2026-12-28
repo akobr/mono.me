@@ -222,7 +222,7 @@ public class RunCommand : BaseContextCommand
         var effectiveValues = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(ConfigurationReads.ToToken(effective.Content)));
         var unresolved = ConfigurationMasks.FindUnresolved(values, effectiveValues);
 
-        if (secretsWithheld is not null && (unresolved.Count > 0 || ConfigurationMasks.HasObjectBindingThatMayNeedSecrets(effectiveValues)))
+        if (secretsWithheld is not null && (unresolved.Count > 0 || ConfigurationMasks.HasObjectBindingThatMayNeedSecrets(values, effectiveValues)))
         {
             var hint = ConfigurationReads.WithheldHint(secretsWithheld);
             Console.WriteErrorLine($"The API withheld the secrets of the configuration ({secretsWithheld}): the values of secret bindings are their expressions.{(hint is null ? string.Empty : " " + hint)}");

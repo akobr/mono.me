@@ -206,11 +206,26 @@ public class ConfigurationMasksTests
     [InlineData("""{ "host": "sql", "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "@config(\"/host\")" } } }""", false)]
     [InlineData("""{ "db": { "password": "@db.password" }, "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "@config(\"/db\")" } } }""", true)]
     [InlineData("""{ "db": { "password": "@db.password" }, "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "@config(\"/missing\")" } } }""", true)]
+    [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": { "$binding": "jsone", "$definition": { "$eval": "y" }, "$context": { "y": "@annotation(\"/tier\")" } } } } }""", true)]
     public void HasObjectBindingThatMayNeedSecrets_IsAboutWhatTheEngineGetsOrWrites(string content, bool expected)
     {
         var effective = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(JObject.Parse(content)));
 
-        ConfigurationMasks.HasObjectBindingThatMayNeedSecrets(effective).ShouldBe(expected);
+        ConfigurationMasks.HasObjectBindingThatMayNeedSecrets([], effective).ShouldBe(expected);
+    }
+
+    // What an annotation or a copied text holds is not in the document, or not as an expression, but in the result.
+    [Theory]
+    [InlineData("@annotation(\\\"/ref\\\")", """{ "b": "gold", "mail": "ada@acme.com" }""", false)]
+    [InlineData("@annotation(\\\"/ref\\\")", """{ "b": "@db.password" }""", true)]
+    [InlineData("@annotation(\\\"/ref\\\")", """{ "b": { "url": "app:@db.password@sql" } }""", true)]
+    [InlineData("@config(\\\"/t\\\")", """{ "t": "pw=@db.password", "b": "@db.password" }""", true)]
+    [InlineData("gold", """{ "b": "ada@acme.com" }""", false)]
+    public void HasObjectBindingThatMayNeedSecrets_IsAboutTheResultOfAField(string given, string resolved, bool expected)
+    {
+        var effective = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(JObject.Parse($$"""{ "t": "pw=@db.password", "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "{{given}}" } } }""")));
+
+        ConfigurationMasks.HasObjectBindingThatMayNeedSecrets(ConfigurationMasks.ReadValues(JObject.Parse(resolved)), effective).ShouldBe(expected);
     }
 
     // An object with another $binding is stored data.
