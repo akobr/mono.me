@@ -126,7 +126,7 @@ function pairObservations(older, newer, read) {
 
 // The values of two observations of one kind that are to compare: { path, older, newer } with the lines of both. An
 // array is its elements, one line each, so one that is put in does not move the others; a stream that is missing is an
-// empty one. A text that reads like another kind of value of either side is quoted: "3" is not 3.
+// empty one. Where a text reads like another kind of value of either side, all texts are quoted: "3" is not 3.
 function valuesOf(older, newer, path = '$') {
   const has = (value, name) => Object.hasOwn(value, name)
   if (isObject(older) && isObject(newer)) {
@@ -134,12 +134,15 @@ function valuesOf(older, newer, path = '$') {
     return names.flatMap(name => valuesOf(has(older, name) ? older[name] : undefined, has(newer, name) ? newer[name] : undefined, pathOf(path, name)))
   }
 
-  const itemsOf = value => (value === undefined ? [] : Array.isArray(value) ? value : [value])
-  const others = new Set([older, newer].flatMap(itemsOf).filter(item => typeof item !== 'string').map(lineOf))
-  const lines = [older, newer].map(value => itemsOf(value).map(item => (typeof item === 'string' && others.has(item) ? JSON.stringify(item) : lineOf(item))))
   // A list of one value is not the value, also where the two are one text only after the normalisation.
   const isListOfOne = (list, value) => Array.isArray(list) && list.length === 1 && value !== undefined && !Array.isArray(value)
-  return [{ path, older: isListOfOne(older, newer) ? [lineOf(older)] : lines[0], newer: isListOfOne(newer, older) ? [lineOf(newer)] : lines[1] }]
+  const itemsOf = (value, other) => (value === undefined ? [] : Array.isArray(value) && !isListOfOne(value, other) ? value : [value])
+  const lists = [itemsOf(older, newer), itemsOf(newer, older)]
+  const isText = item => typeof item === 'string'
+  const others = new Set(lists.flat().filter(item => !isText(item)).map(lineOf))
+  const isQuoted = lists.flat().some(item => isText(item) && others.has(item))
+  const [left, right] = lists.map(items => items.map(item => (isQuoted && isText(item) ? JSON.stringify(item) : lineOf(item))))
+  return [{ path, older: left, newer: right }]
 }
 
 const indentOf = line => line.length - line.trimStart().length

@@ -316,11 +316,13 @@ export function mapNames(pairs, { pairs: known, certain } = { pairs: [], certain
 // sides can have another number of them.
 export const sameNames = (older, newer, map) => older.length === newer.length && older.every((name, index) => map.get(name) === newer[index])
 
-// Whether pairs of one text whose names break the map hold the same names in another order, as a list that is sorted by
-// them. A name that the map does not know is as good as any other such name of the other side.
+// Whether pairs of one text whose names break the map are the same texts in another order, as a list that is sorted by
+// the names. Two names that change places inside one text are another text. A name that the map does not know is as good as
+// any other such name of the other side.
 export function onlyOrdered(pairs, map) {
   const known = new Set(map.values())
-  const older = pairs.flatMap(([names]) => names.map(name => map.get(name) ?? '')).sort()
-  const newer = pairs.flatMap(([, names]) => names.map(name => (known.has(name) ? name : ''))).sort()
-  return older.length === newer.length && older.every((name, index) => name === newer[index])
+  const textOf = names => names.map(name => `${name}\n`).join('')
+  const older = pairs.map(([names]) => textOf(names.map(name => map.get(name) ?? ''))).sort()
+  const newer = pairs.map(([, names]) => textOf(names.map(name => (known.has(name) ? name : '')))).sort()
+  return older.every((text, index) => text === newer[index])
 }

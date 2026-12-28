@@ -80,6 +80,25 @@ describe('reading a WebM', () => {
     }
   })
 
+  it('knows a file as cut in the head of a group, and between the head and its block', () => {
+    // The last group has a head of three bytes, then its block; the cluster around it has no known size.
+    const bytes = recorded()
+    const from = bytes.lastIndexOf(Buffer.from([0xa0, 0x40]))
+    for (const more of [1, 2, 3, 4, 5]) {
+      const webm = readWebm(bytes.subarray(0, from + more))
+      assert.deepEqual([webm.isCut, webm.durationMs, webm.frames.length], [true, 1000, 3], `${more} bytes more`)
+    }
+  })
+
+  it('knows a file as cut in the head of a cluster, or before its first frame', () => {
+    const bytes = recorded()
+    const from = bytes.lastIndexOf(Buffer.from([0x1f, 0x43, 0xb6, 0x75]))
+    for (const more of [4, 8, 12, 13, 16]) {
+      const webm = readWebm(bytes.subarray(0, from + more))
+      assert.deepEqual([webm.isCut, webm.durationMs, webm.frames.length], [true, 40, 2], `${more} bytes more`)
+    }
+  })
+
   it('misses nothing when only the index after the frames was cut', () => {
     const cues = element(0x1c53bb6b, [Buffer.alloc(20)])
     for (const isEndless of [true, false]) {

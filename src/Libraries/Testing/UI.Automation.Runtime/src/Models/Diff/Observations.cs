@@ -101,8 +101,8 @@ internal static partial class Observations
 
     // The values of two observations of one kind that are to compare, with their paths and the lines of both, objects
     // property by property in the newer one's order, the older one's own after them. An array is its elements, one line
-    // each, so one that is put in does not move the others; a stream that is missing is an empty one. A text that reads
-    // like another kind of value of either side is quoted: "3" is not 3.
+    // each, so one that is put in does not move the others; a stream that is missing is an empty one. Where a text
+    // reads like another kind of value of either side, all texts are quoted: "3" is not 3.
     public static IEnumerable<(string Path, IReadOnlyList<string> Older, IReadOnlyList<string> Newer)> ValuesOf(JsonNode? older, JsonNode? newer)
     {
         return ValuesOf(Root, (true, older), (true, newer));
@@ -201,28 +201,20 @@ internal static partial class Observations
 
     private static (string Path, IReadOnlyList<string> Older, IReadOnlyList<string> Newer) LinesOf(string path, (bool Present, JsonNode? Node) older, (bool Present, JsonNode? Node) newer)
     {
-        static IReadOnlyList<JsonNode?> ItemsOf((bool Present, JsonNode? Node) value) => value switch
+        // A list of one value is not the value, also where the two are one text only after the normalisation.
+        static IReadOnlyList<JsonNode?> ItemsOf((bool Present, JsonNode? Node) value, (bool Present, JsonNode? Node) other) => value switch
         {
             { Present: false } => [],
+            { Node: JsonArray { Count: 1 } } when other is { Present: true, Node: not JsonArray } => [value.Node],
             { Node: JsonArray items } => [.. items],
             _ => [value.Node],
         };
 
-        var (left, right) = (ItemsOf(older), ItemsOf(newer));
-        var values = left.Concat(right).Where(item => !JsonStrings.TryGetString(item, out _)).Select(JsonText.LineOf).ToHashSet(StringComparer.Ordinal);
-        IReadOnlyList<string> Read(IReadOnlyList<JsonNode?> items)
-        {
-            return [.. items.Select(item => JsonStrings.TryGetString(item, out var text) && values.Contains(text) ? JsonText.JsonOf(item) : JsonText.LineOf(item))];
-        }
-
-        var (before, after) = (Read(left), Read(right));
-
-        // A list of one value is not the value, also where the two are one text only after the normalisation.
-        if (left.Count == 1 && right.Count == 1 && (older.Node is JsonArray) != (newer.Node is JsonArray))
-        {
-            return older.Node is JsonArray ? (path, [JsonText.LineOf(older.Node)], after) : (path, before, [JsonText.LineOf(newer.Node)]);
-        }
-
-        return (path, before, after);
+        var (left, right) = (ItemsOf(older, newer), ItemsOf(newer, older));
+        List<JsonNode?> all = [.. left, .. right];
+        var values = all.Where(item => !JsonStrings.TryGetString(item, out _)).Select(JsonText.JsonOf).ToHashSet(StringComparer.Ordinal);
+        var isQuoted = all.Exists(item => JsonStrings.TryGetString(item, out var text) && values.Contains(text));
+        Func<JsonNode?, string> read = isQuoted ? JsonText.JsonOf : JsonText.LineOf;
+        return (path, [.. left.Select(read)], [.. right.Select(read)]);
     }
 }

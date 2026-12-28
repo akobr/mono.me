@@ -5,7 +5,7 @@
 // Everything stays in the browser: files become blob: URLs, and the page's CSP allows no connection but to the helper
 // that serves it.
 import { createComparison } from './compare.js'
-import { entryOf, isOfOneCase, loadComparison } from './compare-load.js'
+import { entryOf, isOfOneCase, loadComparison, newestFirst } from './compare-load.js'
 import { byId, element, keepsKey, reveal } from './dom.js'
 import { droppedItems, hasFiles, itemsOf } from './files.js'
 import { createPane } from './pane.js'
@@ -141,15 +141,22 @@ async function openFiles(items, signal = begin()) {
     element('button', { type: 'button', class: 'set', onclick: () => open(library, entry) },
       element('span', { class: 'base' }, entry.label),
       element('span', { class: 'parts' }, partsOf(entry.set))))))
-  offerComparison(library)
-  show('chooser')
+  await offerComparison(library, signal)
+  if (!signal.aborted) {
+    show('chooser')
+  }
 }
 
-// Two of the dropped recordings to compare: the newest and the next one of its case, unless the viewer chooses others.
-function offerComparison(library) {
+// Two of the dropped recordings to compare: the two newest of a case, unless the viewer chooses others. The names of the
+// files tell the case and the day, their timelines which one of a day was first.
+async function offerComparison(library, signal) {
   const { entries } = library
-  const newer = entries.find(entry => entries.some(other => other !== entry && isOfOneCase(other, entry))) ?? entries[0]
-  const older = entries.find(entry => entry !== newer && isOfOneCase(entry, newer)) ?? entries[1]
+  const first = entries.find(entry => entries.some(other => other !== entry && isOfOneCase(other, entry)))
+  const [newer, older] = await newestFirst(first ? entries.filter(entry => isOfOneCase(entry, first)) : entries.slice(0, 2), { signal }).catch(() => entries)
+  if (signal.aborted) {
+    return
+  }
+
   for (const [id, chosen] of [['pick-newer', newer], ['pick-older', older]]) {
     byId(id).replaceChildren(...entries.map(entry => element('option', { value: entry.key }, entry.label)))
     byId(id).value = chosen.key

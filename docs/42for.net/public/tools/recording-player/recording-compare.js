@@ -42,7 +42,7 @@ function eventsOf(events, normalize) {
   return rows
 }
 
-// The number of a step with its occurrence, by which steps pair when their likeness is not known: the second step 2 is
+// The number of a step behind its occurrence, by which steps pair when their likeness is not known: the second step 2 is
 // not the first. A step without a number of the case has its title in place of it.
 function numberSteps(rows, titleOf) {
   const seen = new Map()
@@ -50,7 +50,7 @@ function numberSteps(rows, titleOf) {
     const number = row.key === 'preparation' ? 'preparation' : row.caseStep !== null ? `step:${row.caseStep}` : `title:${titleOf(row)}`
     const occurrence = (seen.get(number) ?? 0) + 1
     seen.set(number, occurrence)
-    row.number = occurrence === 1 ? number : `${number}#${occurrence}`
+    row.number = `${occurrence}|${number}`
   }
 
   return rows

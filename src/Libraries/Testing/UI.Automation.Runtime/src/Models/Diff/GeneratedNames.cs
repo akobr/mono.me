@@ -74,13 +74,16 @@ internal sealed partial class GeneratedNames
         return older.Count == newer.Count && older.Zip(newer).All(pair => string.Equals(map.GetValueOrDefault(pair.First), pair.Second, StringComparison.Ordinal));
     }
 
-    // Whether pairs of one text whose names break the map hold the same names in another order, as a list that is sorted by
-    // them. A name that the map does not know is as good as any other such name of the other side.
+    // Whether pairs of one text whose names break the map are the same texts in another order, as a list that is sorted by
+    // the names. Two names that change places inside one text are another text. A name that the map does not know is as good
+    // as any other such name of the other side.
     public bool AreOnlyOrdered(IReadOnlyList<(IReadOnlyList<string> Older, IReadOnlyList<string> Newer)> pairs)
     {
+        static string TextOf(IEnumerable<string> names) => string.Concat(names.Select(name => $"{name}\n"));
+
         var known = map.Values.ToHashSet(StringComparer.Ordinal);
-        var older = pairs.SelectMany(pair => pair.Older).Select(name => map.GetValueOrDefault(name, string.Empty)).Order(StringComparer.Ordinal);
-        var newer = pairs.SelectMany(pair => pair.Newer).Select(name => known.Contains(name) ? name : string.Empty).Order(StringComparer.Ordinal);
+        var older = pairs.Select(pair => TextOf(pair.Older.Select(name => map.GetValueOrDefault(name, string.Empty)))).Order(StringComparer.Ordinal);
+        var newer = pairs.Select(pair => TextOf(pair.Newer.Select(name => known.Contains(name) ? name : string.Empty))).Order(StringComparer.Ordinal);
         return older.SequenceEqual(newer, StringComparer.Ordinal);
     }
 

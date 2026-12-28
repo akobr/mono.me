@@ -311,6 +311,23 @@ test.describe('while they play', () => {
     await expect(view.locator('#compare-marks .mark')).toHaveCount(0)
     await expect(view.locator('#picture-text')).toHaveText('Nothing in the picture differs.')
   })
+
+  test('strong colours are the same ones where only one of the videos can be decoded', async ({ page: view, testinySite, video }) => {
+    await view.addInitScript(() => {
+      const ask = VideoDecoder.isConfigSupported.bind(VideoDecoder)
+      let asked = 0
+      VideoDecoder.isConfigSupported = async config => (++asked === 1 ? ask(config) : { supported: false })
+      globalThis.askedDecoder = () => asked
+    })
+    const colored = [{ fromMs: 0, color: '#00ff00', boxes: ['#ff0000', '#0000ff', '#00ffff', '#ff00ff'].map((color, index) => ({ x: index / 5, y: 0, w: 0.2, h: 0.9, color })) }]
+    const url = await testinySite({ cases, sets: [
+      setOf(older, { date: '2026-12-08', commit: '2b20650', video: await video(older, colored, { labels: false }) }),
+      setOf(newer, { date: '2026-12-24', commit: '3e91e25', video: await video(newer, colored, { labels: false }) }),
+    ] })
+    await view.goto(`${url}${Link}`)
+    await expect(found(view)).toHaveText('The picture differs at the end of 0 of 4 steps.', { timeout: 20_000 })
+    expect(await view.evaluate(() => globalThis.askedDecoder())).toBe(2)
+  })
 })
 
 test.describe('the reading', () => {

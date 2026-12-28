@@ -56,7 +56,7 @@ internal static class StepPairs
             var occurrence = occurrences[number] = occurrences.GetValueOrDefault(number) + 1;
             steps.Add(new ComparedStep(
                 new OutputChangeStep(index, caseStep, occurrence, normalized),
-                occurrence == 1 ? number : string.Create(CultureInfo.InvariantCulture, $"{number}#{occurrence}"),
+                string.Create(CultureInfo.InvariantCulture, $"{occurrence}|{number}"),
                 text.Normalize(expected ?? string.Empty),
                 EventsOf(events, text)));
         }

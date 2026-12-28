@@ -93,7 +93,7 @@ export function compareInputs(older, newer, names) {
   if (!both && models.some(Boolean)) {
     add('Declared model', models[0]?.name, models[1]?.name)
   } else if (both && hashes[0] !== hashes[1]) {
-    const linesOf = model => (model ? JSON.stringify(model.value, null, 2).split('\n') : [])
+    const linesOf = model => (model ? (JSON.stringify(model.value, null, 2) ?? '').split('\n') : [])
     add('Declared model', models[0]?.name, models[1]?.name, { lines: lineDiff(linesOf(models[0]), linesOf(models[1])) })
   }
 
@@ -107,7 +107,7 @@ export function compareInputs(older, newer, names) {
   if (both) {
     const labels = [...new Set([...targetNamesOf(older.input), ...targetNamesOf(newer.input)])].map(name => name.slice(1, -1))
     for (const name of labels) {
-      add(name[0].toUpperCase() + name.slice(1), older.input.run[name], newer.input.run[name])
+      add(name[0].toUpperCase() + name.slice(1), older.input.run?.[name], newer.input.run?.[name])
     }
 
     if (older.input.run?.seed !== newer.input.run?.seed || older.input.run?.testSeed !== newer.input.run?.testSeed) {

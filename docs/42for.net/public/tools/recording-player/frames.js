@@ -52,22 +52,24 @@ function collect(grid) {
       cells.push(isSame ? cells.at(-1) : picture)
       kept += isSame ? 0 : 1
     },
-    // size is what the result takes in bytes, by which it is kept or dropped.
-    result: durationMs => ({ grid, times, cells, durationMs, size: kept * grid.width * grid.height }),
+    // size is what the result takes in bytes, by which it is kept or dropped: its pictures, and a time and a reference for
+    // each frame.
+    result: durationMs => ({ grid, times, cells, durationMs, size: kept * grid.width * grid.height + times.length * 16 }),
   }
 }
 
 // Reads the cells of decoded frames; frame.copyTo gives the plane of the brightness as it is, twice as fast as a canvas.
+// Only the brightness of BT.709 is the one that the pixels of a canvas give; what has another one goes over a canvas.
 function createReader(grid) {
   let buffer = new Uint8Array(0)
   let context = null
   return async frame => {
     const { width, height } = frame.visibleRect
-    if (PlanarFormats.has(frame.format)) {
+    if (PlanarFormats.has(frame.format) && frame.colorSpace?.matrix === 'bt709') {
       const size = frame.allocationSize()
       buffer = buffer.length < size ? new Uint8Array(size) : buffer
       const [{ offset, stride }] = await frame.copyTo(buffer)
-      return cellsOfPlane(buffer, { width, height, offset, stride, isFullRange: frame.colorSpace?.fullRange === true }, grid)
+      return cellsOfPlane(buffer, { width, height, offset, stride, isFullRange: frame.colorSpace.fullRange === true }, grid)
     }
 
     context ??= new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true, alpha: false })

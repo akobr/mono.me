@@ -27,7 +27,8 @@ const Ids = {
 // The elements whose children are read; every other one is skipped by its size.
 const Parents = new Set([Ids.Segment, Ids.Info, Ids.Tracks, Ids.TrackEntry, Ids.Video, Ids.Cluster, Ids.BlockGroup])
 
-const Blocks = new Set([Ids.SimpleBlock, Ids.Block])
+// The elements that hold a frame, or begin what holds one: where a file ends inside one of them, frames are missing.
+const Frames = new Set([Ids.Cluster, Ids.Timecode, Ids.BlockGroup, Ids.SimpleBlock, Ids.Block])
 
 // The names that WebCodecs has for the codecs of a WebM.
 const Codecs = { V_VP8: 'vp8', V_VP9: 'vp09.00.10.08', V_AV1: 'av01.0.08M.08' }
@@ -73,7 +74,9 @@ export function readWebm(buffer) {
   let scale = 1_000_000
   let duration = 0
   let clusterTime = 0
-  let clusterEnd = 0
+  let framesEnd = 0
+  // Whether a cluster of unknown size began that has no frame yet.
+  let isWaiting = false
   let isCut = false
   // The block of the group that is read, and whether the group refers to another one, in whatever order they come.
   let group = { block: null, refers: false }
@@ -83,6 +86,7 @@ export function readWebm(buffer) {
   const float = (at, end) => (end - at === 4 ? view.getFloat32(at) : end - at === 8 ? view.getFloat64(at) : 0)
 
   const addBlock = (at, end, isSimple) => {
+    isWaiting = false
     const track = numberAt(bytes, at)
     const head = at + track.length
     if (head + 3 > end) {
@@ -133,7 +137,7 @@ export function readWebm(buffer) {
         throw error
       }
 
-      isCut = Blocks.has(id?.value)
+      isCut = Frames.has(id?.value)
       break
     }
 
@@ -141,10 +145,13 @@ export function readWebm(buffer) {
     if (Parents.has(id.value)) {
       if (id.value === Ids.TrackEntry) {
         tracks.push({ number: 0, type: 0, codec: '', width: 0, height: 0 })
-      } else if (id.value === Ids.Cluster) {
-        clusterEnd = size.isUnknown ? 0 : from + size.value
       } else if (id.value === Ids.BlockGroup) {
         group = { block: null, refers: false }
+      }
+
+      if (Frames.has(id.value)) {
+        isWaiting = size.isUnknown
+        framesEnd = Math.max(framesEnd, size.isUnknown ? 0 : from + size.value)
       }
 
       at = from
@@ -158,7 +165,7 @@ export function readWebm(buffer) {
     const end = from + size.value
     if (end > bytes.length) {
       // The end of the file is missing: what came before it is a recording too. An index after the frames is no loss.
-      isCut = Blocks.has(id.value)
+      isCut = Frames.has(id.value)
       break
     }
 
@@ -166,8 +173,9 @@ export function readWebm(buffer) {
     at = end
   }
 
-  // A file that ends exactly after a frame is told by its cluster, which says how long it is.
-  isCut ||= clusterEnd > bytes.length
+  // A file that ends exactly after an element is told by the cluster or the group around it: it says how long it is, or has
+  // no frame.
+  isCut ||= framesEnd > bytes.length || isWaiting
 
   const video = tracks.find(track => track.type === VideoTrack)
   if (!video) {

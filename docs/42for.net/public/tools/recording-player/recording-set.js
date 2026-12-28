@@ -208,6 +208,8 @@ export function parseVtt(text) {
   return cues
 }
 
+const isObject = value => value !== null && typeof value === 'object'
+
 // The timeline in the text of a timeline.json; throws when the text is not one.
 export function readTimeline(text) {
   let timeline
@@ -223,6 +225,11 @@ export function readTimeline(text) {
 
   if (!Array.isArray(timeline.steps ?? [])) {
     throw new Error('The timeline has no list of steps.')
+  }
+
+  const steps = timeline.steps ?? []
+  if (!steps.every(isObject) || ![timeline, ...steps].every(({ events }) => !Array.isArray(events) || events.every(isObject))) {
+    throw new Error('The timeline has a step or an event without its data.')
   }
 
   return timeline
@@ -340,8 +347,8 @@ function readModel(content, prefix, what) {
   return model
 }
 
-// The input model in the text of an input.json, and the output model in that of an output.json; each throws when the
-// text is not one.
+// The input model in the text of an input.json, and the output model in that of an output.json, without what is no step;
+// each throws when the text is not one.
 export const readInput = content => readModel(content, InputSchemaPrefix, 'input model')
 
 export function readOutput(content) {
@@ -350,7 +357,7 @@ export function readOutput(content) {
     throw new Error('The output model has no list of steps.')
   }
 
-  return output
+  return { ...output, steps: output.steps.filter(isObject) }
 }
 
 const objectOf = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : {})
