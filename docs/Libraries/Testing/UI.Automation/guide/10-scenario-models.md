@@ -2,7 +2,7 @@
 
 ## What you will learn
 
-How one test method runs a family of cases, with its variants kept as data in a JSON file next to the class. What the file holds, the data its variants share, how `JsonModels` turns it into TUnit's data rows, and how each variant gets an id and a case of its own. How a model names the keys a test generates, and how the test fills them in. What a single long test gains from a model. When a family of tests should become one method, and when it should not.
+How one test method runs a family of cases, with its variants kept as data in a JSON file next to the class. What the file holds, the data its variants share, how `JsonModels` turns it into TUnit's data rows, and how each variant gets an id and a case of its own. How a model names the keys a test generates, and how the test fills them in. What a single test gains from a model, what counts as its data, and how a test without data says so. When a family of tests should become one method, and when it should not.
 
 ## A test as data plus steps
 
@@ -316,7 +316,7 @@ Each run of `sform` goes into the output model of its step by itself, named by i
 
 ## One case with a model
 
-**The problem.** A long test hides its data. The keys it creates, the documents it pastes and the values it expects back are built between its clicks, so a reader has to work them out from the code. Its recording shows the page, and its **Model** tab only the names that the run generated.
+**The problem.** A test hides its data. The keys it creates, the documents it pastes and the values it expects back are built between its clicks, so a reader has to work them out from the code. Its recording shows the page, and its **Model** tab only the names that the run generated.
 
 **The concept.** A model is not only for a family of cases. A method with one variant keeps the steps in the code and the data in the file, and the data reads on its own. The rules are the same, with three habits:
 
@@ -324,7 +324,7 @@ Each run of `sform` goes into the output model of its step by itself, named by i
 - **The model speaks the language of the case.** The case says `uxe.<s>.<r>.<c1>.<u>`, so the test names its generated parts `s`, `r`, `c1` and `u`, and the model writes the key like the case. The outputs of the recording then read like the case, too, because each value becomes its name again.
 - **What follows from the data is computed from it.** A count of the created annotations or the value of a pair comes from the model. A text of the product, such as `Schema deleted`, stays literal in the step.
 
-It is worth it when the data has a shape of its own: a tree of keys, two versions of a document, the files of an import. A test that needs one generated key gains nothing from a file.
+In the admin suite this is the rule, not a choice: every test of a case has a model, also one that creates a single key, or it says why it has none ([A test without data](#a-test-without-data)). A reader then finds the data of every test in the same place, and the **Model** tab of every recording shows what the test was given. The CLI suite uses models for its families only.
 
 **Example.** The admin suite's test of an annotation's lineage creates a unit of execution and five executions, and the platform creates their ancestors. The model shows them at a glance:
 
@@ -362,6 +362,86 @@ The schema test's model holds the two versions it saves, and the test looks for 
 
 **Reference.** [Placeholders and `Fill`](../readme.md#placeholders-and-fill), and [Write a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#write-a-test) in the admin suite.
 
+## What is data
+
+**The problem.** A test is full of literals: keys, names of buttons, messages, numbers. When each author decides alone which of them go into the model, one model holds the text of a toast, and the next one leaves out the filter that the test types.
+
+**The concept.** The model holds what the test gives to the product. The code holds how it gives it, and what the product must answer.
+
+| In the model | In the code |
+|---|---|
+| What the test creates: annotation keys, key/value pairs, documents, names of projects, views and machines, titles, labels, e-mail addresses | Expected results: messages, headings, badges, counts of the product |
+| What it enters: a filter, a search text, a date, the lines of an import | Names of controls, tabs, pages and routes |
+| What it picks as its parameter: the role of an invitation, the level of a secret, the kind of a machine's credentials | The scenario of the mock, time-outs, the texts of the steps |
+| The size of a generated text or key, and a day counted from today | What follows from the data: the test computes it |
+
+- **A value that is entered and expected back is data once.** The model has it, and the check reads it from the model.
+- **A generated value is a placeholder**, named as the case names it. A name of the target or the run (`organization`, `project`, `view`, `run`, `base-url`, `user`) is taken. `Set` with one of them would give two values one name: the outputs could not tell the test's project from the target's, and `Fill` would put in the generated one.
+- **A size or an offset stays a number.** The test makes the text of 501 characters or computes the day. A date as a placeholder would rename every equal date of the page in the output model.
+- **The place where a test works is no data.** The target's project is not in the model, and a disposable project is only when creating it is a step of the case.
+- **The name of a control is no data, also when the test types it.** An action that the test runs by its name through the command palette (`App.RunCommandAsync("Pin the sidebar")`) stays in the code. A text typed into the palette to find a page or an annotation is a search, so it is data.
+
+**Example.** The audit filters of the admin suite: the secret that the test creates, a view that does not exist, and the two days of the date filters, counted back from today:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Tests/Monitoring/MonitorAuditTests.json#$.MonitorAudit_ApplyFilters_NarrowsEvents -->
+```json
+[
+  {
+    "$name": "yesterday-and-today",
+    "secret": { "key": "<key>", "value": "<value>", "level": "Standard" },
+    "missingView": "<missing-view>",
+    "toDaysAgo": 1,
+    "fromDaysAgo": 0
+  }
+]
+```
+
+**What goes wrong.**
+
+- A name in the model that says the test instead of the data: `$name: "filters-narrow-events"` repeats the method. `yesterday-and-today` says what this variant has that another one would not.
+- A model with one member called `Value`. Name the member after what it is (`Filter`, `Key`, `MissingView`), so the file reads without the code.
+- A step's title built from the model. The title of `Step(n, "…")` is a fixed text that names the action, also where it repeats a value of the model. The narration check compares only the numbers of the steps with the case, so it would not find the difference.
+
+**Reference.** [Placeholders and `Fill`](#placeholders-and-fill) above, and [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules) in the admin suite.
+
+## A test without data
+
+**The problem.** Some tests give nothing to the product. They open a page by its old link, look at it as a Reader, or sign out. An empty model would say nothing, and a test without one looks forgotten.
+
+**The concept.** Such a test says so with `[NoInputModel("<reason>")]`, directly below its `[TestCase]`. The reason is one sentence that names what the test does. It holds only for a test that creates, enters, generates and picks nothing. A test that needs one generated key, or types one filter, has data and gets a model.
+
+A check without a target holds the suite to it: `ScenarioModelsCheck.UnmodelledTests` lists each test of a case that has neither a model nor a reason, or has both. The attribute changes nothing in the run, and the recording selector leaves it out, so a new or a better reason asks for no new recording.
+
+**Example.** The attribute of the admin suite, and a test that opens the tabs of Monitor by their old links:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Attributes/NoInputModelAttribute.cs#NoInputModelAttribute -->
+```csharp
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class NoInputModelAttribute(string reason) : Attribute
+{
+    public string Reason { get; } = reason;
+}
+```
+
+```text
+[Test]
+[TestCase(11)]
+[NoInputModel("It only opens Monitor by its old links and with an unknown tab, and looks at the tabs.")]
+[UserRole(Role.Admin)]
+public async Task Monitor_OpenOldLinks_OpensTheirTabs()
+```
+
+**What goes wrong.** The check names the test and what to do:
+
+- `<Class>.<Method> links a case, but has no input model and does not say why; give it an entry in <Class>.json (JsonModels.Read), or [NoInputModel("<reason>")] when it creates, enters, generates and picks nothing.`
+- `<Class>.<Method> has an input model in <Class>.json and [NoInputModel]; remove the one that is not true.`
+- `<Class>.<Method> has [NoInputModel] without a reason; say in one sentence what the test does.`
+- `<Class>.<Method> has [NoInputModel], but links no case; only a test of a case needs a model or a reason.`
+
+A test with a reason that starts to create something keeps its attribute, and the check cannot see it. Look at the reason when you change such a test.
+
+**Reference.** The exceptions of the admin suite are listed with their reasons in [Tests without an input model](../../../../Platform/UI.Admin.AutomationTests/test-cases.md#tests-without-an-input-model).
+
 ## When a family of tests becomes one method
 
 **The problem.** Not every pair of similar tests is a family. A merge of tests that differ in a role, a mode of the catalogue or a step moves their differences into conditions inside one method. The method then reads as none of its cases, and its recording as none of them either.
@@ -377,7 +457,7 @@ Keep tests apart when they differ in anything else. The admin suite's most simil
 Each suite has its own rules:
 
 - **The CLI suite.** Every variant has a `$case`, and the method has no `[TestCase]`: one row of the catalogue is one case. The rows stay under the headings of their kinds in `test-cases.md`, and their Test cells name the method's class: `SchemaRestoreTests.Schema_Restore(type)`. `CatalogueTests.EveryAutomatedCase_MatchesItsRow` checks each variant against its row, without a target.
-- **The admin suite.** A variant links its `$case`, or else the method's `[TestCase]`. Its four tools read the variants as tests: the narration checks hold the method's steps to each variant's case, the case snapshot names `<Class>.<Method>(<variant>)` (or `<Class>.<Method>` for a case that several variants share), and the recording selector and the freshness check take each variant with its model's hash ([09, The recording selector](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). `ScenarioModelsCheck` (the test `ScenarioModelsTests.TheModelsOfTheAssembly_MatchTheirTests`, category `Checks`, no target) holds every embedded model file to its test: a key is a public `[Test]` method with `[MethodDataSource]` that takes its model as its only parameter, each variant binds to that model, no `$labels` is a category of the suite (`PlatformCategories`), and every data source that returns `TestDataRow<…>` reads without an error. Three admin tests have a model with one variant ([One case with a model](#one-case-with-a-model)); none has a family yet.
+- **The admin suite.** A variant links its `$case`, or else the method's `[TestCase]`. Its four tools read the variants as tests: the narration checks hold the method's steps to each variant's case, the case snapshot names `<Class>.<Method>(<variant>)` (or `<Class>.<Method>` for a case that several variants share), and the recording selector and the freshness check take each variant with its model's hash ([09, The recording selector](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). `ScenarioModelsCheck` (the test `ScenarioModelsTests.TheModelsOfTheAssembly_MatchTheirTests`, category `Checks`, no target) holds every embedded model file to its test: a key is a public `[Test]` method with `[MethodDataSource]` that takes its model as its only parameter, each variant binds to that model, no `$labels` is a category of the suite (`PlatformCategories`), and every data source that returns `TestDataRow<…>` reads without an error and returns the variants of its own test. A second test, `EveryTestOfACase_HasAModelOrSaysWhyNot`, asks every test of a case for its model or its reason ([A test without data](#a-test-without-data)). So far each model has one variant ([One case with a model](#one-case-with-a-model)); the suite has no family yet.
 
 **Example.** What `sform` names per kind and the model does not hold, computed in one place from its kind:
 
