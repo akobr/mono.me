@@ -33,7 +33,9 @@ export function npm(args, options) {
 const windowsTar = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
 
 export function pack(archive, folder, names) {
-  if (archive.endsWith('.zip')) {
+  if (archive.endsWith('.zip') && process.platform !== 'win32') {
+    run('zip', ['-q', '-r', '-X', archive, ...names], { cwd: folder });
+  } else if (archive.endsWith('.zip')) {
     run(windowsTar, ['-a', '-c', '-f', archive, '-C', folder, ...names]);
   } else {
     // macOS would add the extended attributes of a file as a second one.
@@ -62,6 +64,7 @@ export function readVersion() {
   return version;
 }
 
+// A version of Semantic Versioning without build metadata, which npm drops.
 export function isVersion(value) {
-  return /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(value ?? '');
+  return /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/.test(value ?? '');
 }

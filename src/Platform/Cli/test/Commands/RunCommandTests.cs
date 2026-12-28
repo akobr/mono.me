@@ -244,6 +244,7 @@ public class RunCommandTests
     [Theory]
     [InlineData("""{ "db": { "host": "db.local" }, "mail": "ada@example.com" }""", """{ "db": { "host": "@db.host" }, "mail": "ada@example.com" }""")]
     [InlineData("""{ "db": { "host": "db.local" }, "mail": "ada@example.com" }""", """{ "db": { "$binding": "jsone", "$definition": { "host": { "$eval": "host" } }, "$context": { "host": "db.local" } }, "mail": "ada@example.com" }""")]
+    [InlineData("""{ "db": { "host": "db.local" }, "mail": "ada@example.com" }""", """{ "db": { "$binding": "jsone", "$definition": { "host": { "$eval": "host" } }, "$context": { "host": "@annotation(\"/host\")" } }, "mail": "ada@example.com" }""")]
     public async Task WithheldSecrets_OfAConfigurationWithoutAny_StartTheCommand(string resolved, string effective)
     {
         SetupResolved(resolved, withheld: "step-up-required");
@@ -342,7 +343,23 @@ public class RunCommandTests
         Variables()["APP_NODE_OPTIONS"].ShouldBe("--require ./x.js");
     }
 
-    // They mean something to the runner of GitHub Actions only, and an app may well have them.
+    // An interactive shell runs the file that ENV names, and the commands in it.
+    [Theory]
+    [InlineData("/tmp/rc")]
+    [InlineData("$(id)")]
+    [InlineData("`id`")]
+    [InlineData("C:\\\\rc")]
+    public async Task Env_AsAShellReadsIt_IsRefused(string value)
+    {
+        SetupResolved($$"""{ "env": "{{value}}" }""");
+
+        var exitCode = await Execute(Key, "--", "sh");
+
+        ShouldHaveRefused(exitCode, "These names would change how programs start or what they load, and are never set: ENV ($.env). --prefix gives the variables other names.");
+        (await Execute(Key, "--prefix", "APP_", "--", "sh")).ShouldBe(ExitCodes.SUCCESS);
+    }
+
+    // They mean something to the runner of GitHub Actions only, and an app may well have them, as env with a plain word.
     [Fact]
     public async Task TheNamesOfTheRunner_AreVariables()
     {

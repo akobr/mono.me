@@ -36,6 +36,8 @@ sform account set -p house.main       # your default project
 ```
 :::
 
+Installed with npm? Then type `npx sform` in the terminal, also where this page says `sform`.
+
 [Install](/cli/sform#install) on the `sform` page has the archives, their checksums, and what a slim Linux needs.
 
 ::: warning Almost there
@@ -93,7 +95,7 @@ sform run exe.northwind.invoicing.production -- python main.py
 ```
 :::
 
-`NOK, 3 retries`. Every variable is a string, as always in an environment, so numbers and booleans are yours to parse.
+Python prints `NOK, 3 retries`, and Node answers it on `http://localhost:3000`. Every variable is a string, as always in an environment, so numbers and booleans are yours to parse.
 
 ## Make it a habit
 

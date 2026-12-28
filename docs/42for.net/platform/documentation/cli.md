@@ -83,4 +83,6 @@ The whole story, including [secrets](/cli/github-action#secrets-need-more-than-a
 | `42` | Nothing to do: no changes |
 | `44` | Not authorized: the sign-in failed, or the API said `401` or `403` |
 
-`sform run` ends with the code of the app it started, and says "Nothing was started." when there was none. Scripts can tell "fix it" (`2`, `44`) from "retry it" (`3`) without parsing a word of output.
+Scripts can tell "fix it" (`2`, `44`) from "retry it" (`3`) without parsing a word of output.
+
+`sform run` is the exception: it ends with the code of the app it started, and that may be a `3` too. Only when standard error says "Nothing was started." is the code one of the table. So don't retry a `3` without looking, or the app runs twice.

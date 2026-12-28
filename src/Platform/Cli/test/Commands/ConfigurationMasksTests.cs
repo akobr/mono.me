@@ -114,6 +114,8 @@ public class ConfigurationMasksTests
     [InlineData("""{ "which": "/db/password", "copy": "@config(@config(\"/which\"))" }""", """{ "which": "/db/password", "copy": "@db.password" }""", "$.copy")]
     [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "url": "@[app:@config(\"/db/password\")\\@${host}]" }, "$context": { "host": "sql" } } }""", """{ "b": { "url": "app:@db.password@sql" } }""", "$.b.url")]
     [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "'@config(\"/db/' + k + '\")'" }, "$context": { "k": "password" } } }""", """{ "b": "@db.password" }""", "$.b")]
+    [InlineData("""{ "copy": "@[postgres://app:@config(\"/db/password\")\\@sql/x]", "example": "postgres://app:@db.password@sql/x" }""", """{ "copy": "postgres://app:@db.password@sql/x", "example": "postgres://app:@db.password@sql/x" }""", "$.copy")]
+    [InlineData("""{ "example": "app:@db.password@sql", "b": { "$binding": "jsone", "$definition": { "url": "app:${pw}@sql" }, "$context": { "pw": "@db.password" } } }""", """{ "example": "app:@db.password@sql", "b": { "url": "app:@db.password@sql" } }""", "$.b.url")]
     public void FindUnresolved_FindsTheExpressionThatConfigCopied(string effective, string resolved, string expected)
     {
         FindUnresolved(effective, resolved).ShouldBe(expected);
@@ -130,6 +132,7 @@ public class ConfigurationMasksTests
     [InlineData("""{ "company": "@acme", "social": "@annotation(\"/social\")" }""", """{ "company": "Acme Inc.", "social": { "handle": "@acme" } }""")]
     [InlineData("""{ "database": "@db", "host": "db.internal", "b": { "$binding": "jsone", "$definition": "app:${pw}@${host}", "$context": { "pw": "@db_password", "host": "@config(\"/host\")" } } }""", """{ "database": "main", "host": "db.internal", "b": "app:s3cr3t@db.internal" }""")]
     [InlineData("""{ "npm": { "$binding": "jsone", "$definition": { "scope": "@[\\@acme]", "token": { "$eval": "token" } }, "$context": { "token": "@acme.npm.token" } } }""", """{ "npm": { "scope": "@acme", "token": "s3cr3t" } }""")]
+    [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "name": { "$eval": "name" }, "from": "noreply@acme.com", "to": { "$eval": "to" } }, "$context": { "name": "@acme", "to": "ada@acme.com" } } }""", """{ "b": { "name": "Acme Inc.", "from": "noreply@acme.com", "to": "ada@acme.com" } }""")]
     public void FindUnresolved_OfAResolvedDocument_IsEmpty(string effective, string resolved)
     {
         FindUnresolved(effective, resolved).ShouldBeEmpty();
@@ -197,11 +200,17 @@ public class ConfigurationMasksTests
     [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": { "$binding": "jsone", "$definition": "@db.password" } } } }""", true)]
     [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$$binding": "jsone", "$$definition": { "$$eval": "x" }, "$$context": { "x": "@db.password" } } } }""", true)]
     [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$$binding": "jsone", "$$definition": { "$$eval": "x" }, "$$context": { "x": "a@b.c" } } } }""", false)]
-    public void HasObjectBindingWithExpression_IsAboutWhatTheEngineGetsOrWrites(string content, bool expected)
+    [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "@annotation(\"/tier\")", "y": "@annotation( \"$.tier\" , \"Subject\" )" } } }""", false)]
+    [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "@annotation(@db.path)" } } }""", true)]
+    [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "@[@annotation(\"/tier\"):@db.password]" } } }""", true)]
+    [InlineData("""{ "host": "sql", "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "@config(\"/host\")" } } }""", false)]
+    [InlineData("""{ "db": { "password": "@db.password" }, "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "@config(\"/db\")" } } }""", true)]
+    [InlineData("""{ "db": { "password": "@db.password" }, "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "@config(\"/missing\")" } } }""", true)]
+    public void HasObjectBindingThatMayNeedSecrets_IsAboutWhatTheEngineGetsOrWrites(string content, bool expected)
     {
         var effective = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(JObject.Parse(content)));
 
-        ConfigurationMasks.HasObjectBindingWithExpression(effective).ShouldBe(expected);
+        ConfigurationMasks.HasObjectBindingThatMayNeedSecrets(effective).ShouldBe(expected);
     }
 
     // An object with another $binding is stored data.

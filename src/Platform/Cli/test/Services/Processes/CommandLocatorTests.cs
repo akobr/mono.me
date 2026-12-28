@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using _42.Platform.Cli.Services.Processes;
 using Shouldly;
@@ -59,6 +61,45 @@ public class CommandLocatorTests
 
         Unix("/opt/bin:/usr/bin").Find("node").ShouldBe(_fileSystem.Path.GetFullPath(second));
         Unix("/opt/bin").Find("node").ShouldBeNull();
+    }
+
+    // A name of Unix may hold a backslash, a space at its end and a quote.
+    [Theory]
+    [InlineData("/opt/tools ", "node")]
+    [InlineData("/opt/\"tools\"", "node")]
+    [InlineData("/opt/tools", "my\\tool")]
+    public void OnUnix_ANameStaysAsItIs(string folder, string program)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no such names.");
+        var file = _fileSystem.Path.Combine(folder, program);
+        _fileSystem.AddFile(file, new MockFileData(string.Empty));
+
+        Unix($"/usr/bin:{folder}").Find(program).ShouldBe(file);
+    }
+
+    // The bits of the owner count for the owner, whatever others may do.
+    [Fact]
+    public void OnUnix_AFileThatOnlyOthersMayStart_IsSkipped()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, "Windows has no execute bits, and root may start a file with any.");
+        var folder = Directory.CreateTempSubdirectory("sform-locator-");
+
+        try
+        {
+            var file = Path.Combine(folder.FullName, "tool");
+            File.WriteAllText(file, "#!/bin/sh");
+            var locator = new CommandLocator(new FileSystem(), name => name == "PATH" ? folder.FullName : null);
+
+            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+            locator.Find("tool").ShouldBeNull();
+
+            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            locator.Find("tool").ShouldBe(file);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     private static string P(string path) => MockUnixSupport.Path(path);

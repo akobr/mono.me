@@ -67,7 +67,7 @@ if (mode === 'wait') {
 `);
 
 function environment(variables) {
-  const inherited = Object.entries(process.env).filter(([name]) => !/^(STORYTELLER_|SFORM_|PORT$)/i.test(name));
+  const inherited = Object.entries(process.env).filter(([name]) => !/^(STORYTELLER_|SFORM_|DB__|PORT$)/i.test(name));
 
   return {
     ...Object.fromEntries(inherited),
@@ -208,10 +208,10 @@ const checks = {
     const before = filesOf(dirname(command));
     const user = join(work, 'user');
     mkdirSync(user);
-    const result = await sform(['story', 'config', 'exe.shop.web.missing'], { variables: { SFORM_HOME: '', HOME: user } });
-    assert.notEqual(result.code, 0, JSON.stringify(result));
+    const result = await sform(['run', 'exe.shop.web.prod', '--', process.execPath, app], { variables: { SFORM_HOME: '', HOME: user } });
+    assert.equal(result.code, 23, JSON.stringify(result));
     assert.deepEqual(filesOf(dirname(command)), before);
-    assert.ok(filesOf(user).every((file) => file.includes('.42for.net')), filesOf(user).join());
+    assert.ok(filesOf(user).length > 0 && filesOf(user).every((file) => file.includes('.42for.net')), filesOf(user).join());
   },
 };
 

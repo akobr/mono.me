@@ -19,7 +19,7 @@ internal static class SearchPath
     }
 
     // The first file of a folder and an extension that exists and matches; null when there is none. A name with a folder
-    // is looked for there only.
+    // is looked for there only. On Unix a backslash, a space and a quote are characters of a name like any other.
     public static string? Find(
         IFileSystem fileSystem,
         string executable,
@@ -28,10 +28,10 @@ internal static class SearchPath
         bool isWindows,
         Func<string, bool> isMatch)
     {
-        var hasFolder = executable.IndexOfAny(['/', '\\']) >= 0;
+        var hasFolder = executable.Contains('/', StringComparison.Ordinal) || (isWindows && executable.Contains('\\', StringComparison.Ordinal));
         IEnumerable<string> folders = hasFolder
             ? [string.Empty]
-            : (searchPath ?? string.Empty).Split(isWindows ? ';' : ':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            : ReadFolders(searchPath ?? string.Empty, isWindows);
 
         foreach (var folder in folders)
         {
@@ -39,7 +39,7 @@ internal static class SearchPath
             {
                 try
                 {
-                    var candidate = hasFolder ? executable + extension : fileSystem.Path.Combine(folder.Trim('"'), executable + extension);
+                    var candidate = hasFolder ? executable + extension : fileSystem.Path.Combine(folder, executable + extension);
 
                     if (fileSystem.File.Exists(candidate) && isMatch(candidate))
                     {
@@ -54,5 +54,12 @@ internal static class SearchPath
         }
 
         return null;
+    }
+
+    private static IEnumerable<string> ReadFolders(string searchPath, bool isWindows)
+    {
+        return isWindows
+            ? searchPath.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(folder => folder.Trim('"'))
+            : searchPath.Split(':', StringSplitOptions.RemoveEmptyEntries);
     }
 }

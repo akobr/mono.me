@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.IO.Abstractions;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 namespace _42.Platform.Cli.Services.Processes;
 
@@ -19,7 +19,7 @@ internal sealed class CommandLocator
     private readonly Func<string, bool> _isExecutable;
 
     public CommandLocator(IFileSystem fileSystem, Func<string, string?> getVariable)
-        : this(fileSystem, getVariable, OperatingSystem.IsWindows(), path => HasExecuteBit(fileSystem, path))
+        : this(fileSystem, getVariable, OperatingSystem.IsWindows(), IsExecutableForUser)
     {
     }
 
@@ -43,18 +43,10 @@ internal sealed class CommandLocator
         return path is null ? null : _fileSystem.Path.GetFullPath(path);
     }
 
-    private static bool HasExecuteBit(IFileSystem fileSystem, string path)
+    // Asked of the system: an execute bit may be one for other users only.
+    private static bool IsExecutableForUser(string path)
     {
-        const UnixFileMode execute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
-
-        try
-        {
-            return OperatingSystem.IsWindows() || (fileSystem.File.GetUnixFileMode(path) & execute) != 0;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
+        return NativeMethods.Access(path, NativeMethods.X_OK) == 0;
     }
 
     // On Windows app.exe as it is, and app or python3.12, whose dot starts no such extension, with those of PATHEXT.
@@ -66,5 +58,14 @@ internal sealed class CommandLocator
         }
 
         return SearchPath.ReadExtensions(_getVariable("PATHEXT")).Where(extension => StartableExtensions.Contains(extension)).ToList();
+    }
+
+    private static class NativeMethods
+    {
+        // The same number on Linux and macOS.
+        public const int X_OK = 1;
+
+        [DllImport("libc", EntryPoint = "access")]
+        public static extern int Access([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int mode);
     }
 }

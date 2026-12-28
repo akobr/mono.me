@@ -64,8 +64,9 @@ test('a release talks to the hosted platform, which names its own sign-in', () =
 });
 
 test('a version is one of npm', () => {
-  assert.ok(isVersion('0.8.218') && isVersion('0.8.218-alpha') && isVersion(version));
+  assert.ok(isVersion('0.8.218') && isVersion('0.8.218-alpha') && isVersion('0.8.218-alpha.g0123abc') && isVersion('1.0.0-0.x-y') && isVersion(version));
   assert.ok(!isVersion('0.8.218-alpha+abc') && !isVersion('v1.2.3') && !isVersion('') && !isVersion(undefined));
+  assert.ok(!isVersion('1.2.3-..') && !isVersion('1.2.3-alpha.') && !isVersion('1.2.3-') && !isVersion('1.2.3-01') && !isVersion('1.02.3'));
 });
 
 test('SHA256SUMS lists the archives, and a packed file comes out as it went in', () => {
