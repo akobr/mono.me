@@ -196,8 +196,19 @@ export async function openTenant(
   ).toBeVisible()
 }
 
-/** Serious and critical WCAG 2.1 A/AA violations of the current page. */
+/**
+ * Serious and critical WCAG 2.1 A/AA violations of the current page. It waits for the running animations that end: axe
+ * measures the labels of two tabs in the middle of their change of color, below the contrast they have a moment later.
+ */
 export async function expectAccessible(page: Page, exclude: string[] = []): Promise<void> {
+  await page.evaluate(async () => {
+    const ending = document
+      .getAnimations()
+      .filter(
+        ({ playState, effect }) => playState === 'running' && Number.isFinite(effect?.getComputedTiming().endTime),
+      )
+    await Promise.allSettled(ending.map(({ finished }) => finished))
+  })
   let builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
   for (const selector of exclude) {
     builder = builder.exclude(selector)
