@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.IO.Abstractions;
 using _42.CLI.Toolkit;
@@ -72,7 +73,9 @@ namespace _42.Monorepo.Cli
             builder.AddJsonFile(Constants.APPLICATION_CONFIG_JSON, false, false);
 
             // The history of the triggers reads only commits, so a mrepo.json that somebody is just editing cannot stop it.
-            if (_commandLine?.Arguments is [CommandNames.TRIGGER, CommandNames.HISTORY, ..])
+            if (_commandLine?.Arguments is [var command, var subcommand, ..]
+                && command.Equals(CommandNames.TRIGGER, StringComparison.OrdinalIgnoreCase)
+                && subcommand.Equals(CommandNames.HISTORY, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }

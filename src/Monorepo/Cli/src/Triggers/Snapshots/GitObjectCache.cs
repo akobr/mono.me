@@ -32,7 +32,7 @@ public sealed class GitObjectCache(IRepository repository)
     /// </summary>
     public IReadOnlyList<GitEntry> GetEntries(ObjectId tree)
     {
-        return GetOrRead(tree, id => repository.Lookup<Tree>(id).Select(entry => new GitEntry(entry.Name, entry.TargetType, entry.Target.Id)).ToArray());
+        return GetOrRead(tree, id => Find<Tree>(id).Select(entry => new GitEntry(entry.Name, entry.TargetType, entry.Target.Id)).ToArray());
     }
 
     /// <summary>
@@ -41,7 +41,14 @@ public sealed class GitObjectCache(IRepository repository)
     public T Read<T>(ObjectId blob, Func<string, T> parse)
         where T : class
     {
-        return GetOrRead(blob, id => parse(repository.Lookup<Blob>(id).GetContentText()));
+        return GetOrRead(blob, id => parse(Find<Blob>(id).GetContentText()));
+    }
+
+    // The lookup of an object that is missing, as in a partial clone, returns nothing. Every other way to read one throws this.
+    private T Find<T>(ObjectId id)
+        where T : GitObject
+    {
+        return repository.Lookup<T>(id) ?? throw new NotFoundException($"The object {id} is missing.");
     }
 
     private T GetOrRead<T>(ObjectId id, Func<ObjectId, T> read)

@@ -46,8 +46,8 @@ internal sealed record HistorySelection
 
         var notes = new List<string>();
         var (from, to) = request.Range is null
-            ? GetDefaultRange(repository, notes)
-            : GetRange(repository, request.Range);
+            ? GetDefaultRange(repository, request.Kind, notes)
+            : GetRange(repository, request.Range, notes);
 
         var commits = GetCommits(repository, from?.Tip, to.Tip);
 
@@ -63,7 +63,7 @@ internal sealed record HistorySelection
         };
     }
 
-    private static ((string Name, Commit Tip)? From, (string Name, Commit Tip) To) GetRange(IRepository repository, string range)
+    private static ((string Name, Commit Tip)? From, (string Name, Commit Tip) To) GetRange(IRepository repository, string range, List<string> notes)
     {
         if (range.Contains("...", StringComparison.Ordinal))
         {
@@ -75,40 +75,55 @@ internal sealed record HistorySelection
 
         if (separator < 0)
         {
-            throw new TriggerException($"'{range}' is no range. Write '{range}..HEAD' for the commits after it, or '{range}~1..{range}' for the commit itself.");
+            var itself = Find(range).Tip.Parents.Any() ? $", or '{range}~1..{range}' for the commit itself" : string.Empty;
+            throw new TriggerException($"'{range}' is no range. Write '{range}..HEAD' for the commits after it{itself}.");
         }
 
         return (Find(range[..separator]), Find(range[(separator + SEPARATOR.Length)..]));
 
         (string Name, Commit Tip) Find(string revision)
         {
-            var name = string.IsNullOrWhiteSpace(revision) ? HEAD : revision.Trim();
+            var name = revision.Trim();
 
-            return repository.FindCommit(name) is { } commit
-                ? (name, commit)
-                : throw new TriggerException($"'{name}' is no commit of this repository.");
+            // The short name of HEAD, which the library does not know. '@{1}' is something else.
+            if (name is "" or ['@'] or ['@', '~' or '^', ..])
+            {
+                name = $"{HEAD}{name.TrimStart('@')}";
+            }
+
+            if (repository.FindCommit(name) is not { } commit)
+            {
+                throw new TriggerException($"'{name}' is no commit of this repository.");
+            }
+
+            if (repository.FindBranchBehindTag(name) is { } branch)
+            {
+                notes.Add($"'{name}' is a tag and a branch, and the tag counts, as in git. The branch is '{branch}'.");
+            }
+
+            return (name, commit);
         }
     }
 
-    private static ((string Name, Commit Tip)? From, (string Name, Commit Tip) To) GetDefaultRange(IRepository repository, List<string> notes)
+    private static ((string Name, Commit Tip)? From, (string Name, Commit Tip) To) GetDefaultRange(IRepository repository, TriggerKind kind, List<string> notes)
     {
         var to = repository.Head.Tip
             ?? throw new TriggerException("The repository has no commit yet.");
 
         var defaultBranch = repository.FindDefaultBranch()
-            ?? throw new TriggerException("The default branch is unknown: there is no origin/HEAD, main or master. Name the commits: <from>..<to>, such as HEAD~50..HEAD.");
+            ?? throw new TriggerException($"The default branch is unknown: there is no origin/HEAD, main or master. Name the commits and the branch: <from>..<to> {(kind is TriggerKind.Push ? "--branch" : "--target")} <name>.");
 
         var name = repository.GetDisplayName(defaultBranch.Name);
 
         if (!repository.IsAncestor(to, defaultBranch.Tip))
         {
-            notes.Add($"No range is given, so these are the commits that '{name}' does not have. Name others with <from>..<to>, such as HEAD~50..HEAD.");
+            notes.Add($"No range is given, so these are the commits that '{name}' does not have. Name others with <from>..<to>, such as HEAD~1..HEAD.");
             return ((name, defaultBranch.Tip), (HEAD, to));
         }
 
         if (repository.Info.IsHeadDetached || repository.Head.FriendlyName != defaultBranch.Name)
         {
-            notes.Add($"No range is given, and '{name}' has all commits of HEAD. Name others with <from>..<to>, such as HEAD~50..HEAD.");
+            notes.Add($"No range is given, and '{name}' has all commits of HEAD. Name others with <from>..<to>, such as HEAD~1..HEAD.");
             return ((name, defaultBranch.Tip), (HEAD, to));
         }
 

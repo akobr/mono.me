@@ -56,25 +56,20 @@ internal sealed partial class TriggersConfigurationReader
     /// <exception cref="TriggerException">The configuration is not valid; the messages name every problem and its place.</exception>
     public static TriggersConfiguration Read(string json)
     {
-        JsonDocument document;
-
         try
         {
-            document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-        }
-        catch (JsonException exception)
-        {
-            throw new TriggerException($"{Constants.MONOREPO_CONFIG_JSON} is no valid JSON: {exception.Message}");
-        }
-
-        using (document)
-        {
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
             var reader = new TriggersConfigurationReader();
             var configuration = reader.ReadRoot(document.RootElement);
 
             return reader._errors.Count > 0
                 ? throw new TriggerException(reader._errors.Select(error => $"{Constants.MONOREPO_CONFIG_JSON}: {error}").ToList())
                 : configuration;
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+        {
+            // The second one is for half of a character, such as '\ud800', which is found only when its text is read.
+            throw new TriggerException($"{Constants.MONOREPO_CONFIG_JSON} is no valid JSON: {exception.Message}");
         }
     }
 

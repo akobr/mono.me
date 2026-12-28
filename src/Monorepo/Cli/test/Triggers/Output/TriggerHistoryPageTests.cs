@@ -178,7 +178,7 @@ public sealed partial class TriggerHistoryPageTests : IDisposable
         _shop.Git.Checkout("feat/a", isNew: true);
         _shop.Change("feat: 1", "src/Shop/Core/a.cs");
         _shop.Change("fix: 2", "src/Shop/Core/b.cs");
-        _shop.Change("feat: 3", "src/Shop/Core/c.cs");
+        _shop.Change("Feat: 3", "src/Shop/Core/c.cs");
         _shop.Git.Checkout("main");
         _shop.Change("docs: 4", "a.md");
         _shop.MergeInto("feat/a");
@@ -187,6 +187,16 @@ public sealed partial class TriggerHistoryPageTests : IDisposable
 
         GetTexts(step.GetProperty("types")).ShouldBe(["feat", "fix"], ignoreOrder: true);
         step.GetProperty("commits").GetArrayLength().ShouldBe(4);
+    }
+
+    [Theory]
+    [InlineData(false, "commit")]
+    [InlineData(true, "step")]
+    public void ThePageCountsStepsOrCommits(bool asOne, string expected)
+    {
+        _shop.CommitShop();
+
+        GetData(TriggerHistoryPage.Create(_shop.Replay(new HistoryRequest { AsOne = asOne }), "1")).GetProperty("unit").GetString().ShouldBe(expected);
     }
 
     [Fact]

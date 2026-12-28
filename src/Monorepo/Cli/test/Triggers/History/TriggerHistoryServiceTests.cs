@@ -262,6 +262,42 @@ public sealed class TriggerHistoryServiceTests : IDisposable
     }
 
     [Fact]
+    public void ANameThatOnlyAnUnplannedCommitCanHaveIsNotDenied()
+    {
+        _shop.CommitShop();
+        _shop.Change("docs", "a.txt");
+        Git.Commit("feat: new", ("src/Shop/New/New.csproj", Projects.Referencing()), ("mrepo.json", "{"));
+
+        var history = _shop.Replay(new HistoryRequest { Range = "main~2..main", Filter = new HistoryFilter { Item = "src/Shop/New", Event = "publish" } });
+
+        history.Notes.ShouldBe(
+        [
+            "No commit of the range that can be planned has the item 'src/Shop/New'.",
+            "No commit of the range that can be planned declares the event 'publish'.",
+        ]);
+    }
+
+    [Theory]
+    [InlineData("main")]
+    [InlineData("origin/main")]
+    [InlineData("refs/heads/main")]
+    [InlineData("refs/remotes/origin/main")]
+    public void ABranchCanHaveItsLongName(string name)
+    {
+        _shop.CommitShop();
+        Git.Repository.Network.Remotes.Add("origin", "https://example.com/repository.git");
+        Git.Repository.Refs.Add("refs/remotes/origin/main", Git.Head.Id);
+        _shop.Change("feat: api", "src/Shop/Api/a.cs");
+
+        var push = _shop.Replay(new HistoryRequest { Range = "main~1..main", Branch = name });
+        var pullRequest = _shop.Replay(new HistoryRequest { Range = "main~1..main", Kind = TriggerKind.PullRequest, Target = name, Source = $"gone/{name}" });
+
+        push.Context.Branch.ShouldBe("main");
+        push.Steps.Single().Started.Select(started => started.Planned.Event).ShouldBe(["verify", "deploy"]);
+        pullRequest.Context.ShouldBe(new PlanContext(TriggerKind.PullRequest) { Source = $"gone/{name}", Target = "main" });
+    }
+
+    [Fact]
     public void NothingOfTheRepositoryChanges()
     {
         _shop.CommitShop();
@@ -299,6 +335,63 @@ public sealed class TriggerHistoryServiceTests : IDisposable
 
         _shop.Replay("main~1..main").Steps.Single().Commits.Single()
             .ShouldBe(new HistoryCommit(commit.Sha, "feat(shop): x", "Ann", author.When, committer.When) { Type = "feat" });
+    }
+
+    [Theory]
+    [InlineData("1767268800 +1459", "1767268800 +0000")]
+    [InlineData("1767268800 +0000", "253402300800 +0000")]
+    public void ADateThatCannotBeReadDoesNotStopTheReplay(string written, string committed)
+    {
+        var first = _shop.CommitShop();
+        var text = $"tree {first.Tree.Sha}\nparent {first.Sha}\nauthor Ann <a@example.com> {written}\ncommitter Bob <b@example.com> {committed}\n\nfix: far away\n";
+        var id = Git.Repository.ObjectDatabase.Write<Commit>(System.Text.Encoding.UTF8.GetBytes(text));
+        Git.Repository.Refs.UpdateTarget("refs/heads/main", id.Sha);
+
+        var step = _shop.Replay("main~1..main").Steps.Single();
+
+        step.Commits.Single().ShouldBe(new HistoryCommit(id.Sha, "fix: far away", "unknown", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch) { Type = "fix" });
+        step.Notes.ShouldBe([$"The author and the dates of {id.Sha[..7]} cannot be read."]);
+        step.Plan.ShouldNotBeNull();
+    }
+
+    [Theory]
+    [InlineData("mrepo.json", "{ \"items\": [{ \"path\": \"\\ud800\" }] }", true)]
+    [InlineData("src/Shop/Web/package.json", "{ \"dependencies\": { \"a\": \"\\ud800\" } }", false)]
+    public void HalfOfACharacterDoesNotStopTheReplay(string file, string text, bool isError)
+    {
+        _shop.CommitShop();
+        Git.Commit("fix: broken", (file, text));
+        Git.Commit("fix: right", (file, file == "mrepo.json" ? HistorySandbox.CONFIGURATION : "{}"));
+
+        var steps = _shop.Replay("main~2..main").Steps;
+
+        steps[0].Errors.ShouldBeEmpty();
+        steps[1].Errors.Any(error => error.StartsWith("mrepo.json is no valid JSON: ")).ShouldBe(isError);
+        steps[1].Plan?.Notes.Single().ShouldStartWith("src/Shop/Web/package.json cannot be read, so its dependencies are unknown: ");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AMissingObjectIsAnError(bool isPartialClone)
+    {
+        // As in a clone with '--filter=blob:none', which has only the files of the checked-out commit.
+        var first = _shop.CommitShop();
+        Git.Commit("build: other", ("mrepo.json", HistorySandbox.CONFIGURATION + " "));
+        var id = first["mrepo.json"].Target.Sha;
+        var file = Path.Combine(Git.Path, ".git", "objects", id[..2], id[2..]);
+        File.SetAttributes(file, FileAttributes.Normal);
+        File.Delete(file);
+        Git.Repository.Config.Set("remote.origin.promisor", isPartialClone);
+
+        var message = Should.Throw<TriggerException>(() => _shop.Replay()).Message;
+
+        message.ShouldStartWith($"The git repository cannot be read: The object {id} is missing.");
+        message.EndsWith("Get them with 'git fetch --refetch --no-filter'.").ShouldBe(isPartialClone);
+
+        Git.Repository.Reset(ResetMode.Soft, first);
+        Should.Throw<TriggerException>(() => _shop.CreatePlan(GitHubRun.Push(new string('0', 40), first.Sha))).Message
+            .ShouldBe($"The git repository cannot be read: The object {id} is missing.");
     }
 
     [Fact]

@@ -10,6 +10,7 @@ internal static class RepositoryExtensions
     private const string REMOTES_PREFIX = "refs/remotes/";
     private const string REMOTE_PREFIX = $"{REMOTES_PREFIX}origin/";
     private const string LOCAL_PREFIX = "refs/heads/";
+    private const string TAGS_PREFIX = "refs/tags/";
     private const string WORKTREES_FOLDER = "/worktrees/";
 
     private static readonly string[] CommonDefaultBranches = ["main", "master"];
@@ -110,6 +111,23 @@ internal static class RepositoryExtensions
         }
     }
 
+    /// <summary>
+    /// Finds the longer name of a branch that has the same name as a tag, because git takes the tag.
+    /// </summary>
+    /// <returns>The name, such as <c>heads/v1</c>; null when the revision is not both.</returns>
+    public static string? FindBranchBehindTag(this IRepository repository, string revision)
+    {
+        if (!Reference.IsValidName(TAGS_PREFIX + revision) || repository.Refs[TAGS_PREFIX + revision] is null)
+        {
+            return null;
+        }
+
+        return new[] { LOCAL_PREFIX, REMOTES_PREFIX }
+            .Where(prefix => repository.Refs[prefix + revision] is not null)
+            .Select(prefix => (prefix + revision)["refs/".Length..])
+            .FirstOrDefault();
+    }
+
     public static bool IsAncestor(this IRepository repository, Commit ancestor, Commit commit)
     {
         return repository.ObjectDatabase.FindMergeBase(ancestor, commit)?.Id == ancestor.Id;
@@ -153,13 +171,14 @@ internal static class RepositoryExtensions
         }
     }
 
-    // Git writes only into the folder of the clone that it is shallow. The one of a linked worktree is '.git/worktrees/<name>'.
+    // Git writes only into the folder of the clone that it is shallow. The one of a linked worktree is '.git/worktrees/<name>'. What is
+    // deeper is no worktree, but a submodule in one, with a history of its own.
     private static bool IsWorktreeOfShallowClone(IRepository repository)
     {
         var path = repository.Info.Path.Replace('\\', '/');
         var index = path.LastIndexOf(WORKTREES_FOLDER, StringComparison.Ordinal);
 
-        if (index < 0 || !Repository.IsValid(path[..index]))
+        if (index < 0 || path[(index + WORKTREES_FOLDER.Length)..].Trim('/').Contains('/') || !Repository.IsValid(path[..index]))
         {
             return false;
         }

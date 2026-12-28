@@ -2,6 +2,7 @@ using _42.Monorepo.Cli.Triggers;
 using _42.Monorepo.Cli.Triggers.History;
 using _42.Monorepo.Cli.Triggers.Output;
 using _42.Monorepo.Cli.UnitTests.Triggers.Testing;
+using LibGit2Sharp;
 using Shouldly;
 using Xunit;
 
@@ -127,6 +128,36 @@ public sealed class TriggerHistoryWriterTests : IDisposable
         lines[4].ShouldBe("  2 commits, 2 changed files, 3 affected items: ., src/Shop/Core, src/Shop/Web");
     }
 
+    [Theory]
+    [InlineData(1, "1 commit cannot be planned, so nobody knows whether it fits.")]
+    [InlineData(2, "2 commits cannot be planned, so nobody knows whether they fit.")]
+    public void AFilterSaysHowManyCommitsNobodyKnows(int count, string expected)
+    {
+        _shop.CommitShop();
+
+        for (var number = 0; number < count; number++)
+        {
+            _shop.Git.Commit("build: break it", ("mrepo.json", "{" + new string(' ', number)));
+        }
+
+        var history = _shop.Replay(new HistoryRequest { Range = $"main~{count}..main", Filter = new HistoryFilter { Item = "src/Shop" } });
+
+        TriggerHistoryWriter.DescribeRange(history).ShouldEndWith(expected);
+    }
+
+    [Fact]
+    public void ANoteOfAPlanIsWrittenOnce()
+    {
+        _shop.CommitShop();
+        _shop.Git.Commit("fix: unreadable", ("src/Shop/Web/Web.csproj", "<Project"));
+        var trailer = _shop.Git.Commit("ci: again\n\nMrepo-Trigger: deploy src/Shop/Api\n\nPlease.", ("a.txt", "1"));
+
+        var text = GetText(_shop.Replay("main~2..main"));
+
+        text.Split('\n').Count(line => line.StartsWith("  Note: src/Shop/Web/Web.csproj cannot be read")).ShouldBe(1);
+        text.Split('\n').Count(line => line.StartsWith("  Note: ") && line.Contains("Mrepo-Trigger") && line.Contains(Short(trailer))).ShouldBe(1);
+    }
+
     [Fact]
     public void NothingToReplayIsSaid()
     {
@@ -146,11 +177,20 @@ public sealed class TriggerHistoryWriterTests : IDisposable
     [Fact]
     public void ACommitCannotWriteCommandsIntoALog()
     {
-        _shop.CommitShop();
-        _shop.Change("::error::x \u001b[31m \u202Ereversed", "::warning::a.txt".Replace(':', '_'));
-        _shop.Git.Commit("##[group]x", ("mrepo.json", "{"));
+        var first = _shop.CommitShop();
 
-        foreach (var line in TriggerHistoryWriter.CreateText(_shop.Replay(), true))
+        // Windows has no such file, but git does. The list of the changed files begins a line with its name.
+        var database = _shop.Git.Repository.ObjectDatabase;
+        var tree = TreeDefinition.From(first).Add("::warning::a.txt", database.CreateBlob(new MemoryStream()), Mode.NonExecutableFile);
+        var file = database.CreateCommit(first.Author, first.Author, "::error::x \u001b[31m \u202Ereversed", database.CreateTree(tree), [first], false);
+        tree.Add("mrepo.json", database.CreateBlob(new MemoryStream("{"u8.ToArray())), Mode.NonExecutableFile);
+        var broken = database.CreateCommit(first.Author, first.Author, "##[group]x", database.CreateTree(tree), [file], false);
+
+        var lines = TriggerHistoryWriter.CreateText(_shop.Replay($"{first.Sha}..{broken.Sha}"), true).ToList();
+
+        lines.ShouldContain("    : :warning::a.txt");
+
+        foreach (var line in lines)
         {
             line.TrimStart().ShouldNotStartWith("::");
             line.ShouldNotContain("##[");
@@ -164,7 +204,7 @@ public sealed class TriggerHistoryWriterTests : IDisposable
         return string.Join('\n', TriggerHistoryWriter.CreateText(history, withReasons));
     }
 
-    private static string Short(LibGit2Sharp.Commit commit)
+    private static string Short(Commit commit)
     {
         return commit.Sha[..7];
     }

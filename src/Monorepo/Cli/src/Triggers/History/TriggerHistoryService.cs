@@ -44,11 +44,11 @@ public sealed class TriggerHistoryService(
 
         if (request.Kind is TriggerKind.Push)
         {
-            return new TriggerContext(TriggerKind.Push, range) { Branch = request.Branch ?? GetDefaultBranch("--branch") };
+            return new TriggerContext(TriggerKind.Push, range) { Branch = GetBranchName(request.Branch) ?? GetDefaultBranch("--branch") };
         }
 
-        var target = request.Target ?? GetDefaultBranch("--target");
-        var source = request.Source ?? FindSource();
+        var target = GetBranchName(request.Target) ?? GetDefaultBranch("--target");
+        var source = GetBranchName(request.Source) ?? FindSource();
 
         // The commits of the target itself came from pull requests, but nobody knows from which branches.
         if (source is null || (request.Source is null && source == target))
@@ -58,6 +58,12 @@ public sealed class TriggerHistoryService(
         }
 
         return new TriggerContext(TriggerKind.PullRequest, range) { Source = source, Target = target };
+
+        // The conditions of an event know no 'origin/main'. A branch that is gone keeps the name that somebody wrote.
+        string? GetBranchName(string? name)
+        {
+            return name is null ? null : repository.FindBranchName(name) ?? name;
+        }
 
         // To no branch, nothing would start, and the history would look quiet.
         string GetDefaultBranch(string option)
@@ -70,7 +76,7 @@ public sealed class TriggerHistoryService(
         {
             if (selection.To.Name != "HEAD")
             {
-                return repository.FindBranchName(selection.To.Name);
+                return repository.FindBranchBehindTag(selection.To.Name) is null ? repository.FindBranchName(selection.To.Name) : null;
             }
 
             return repository.Info.IsHeadDetached ? null : repository.Head.FriendlyName;
@@ -92,13 +98,23 @@ public sealed class TriggerHistoryService(
 
         return (
             new ChangeSet(changes.Files.Where(files.Contains).ToList(), commits),
-            [$"It merges {known} {(known == 1 ? "commit" : "commits")} that '{selection.From?.Name}' already has. What they changed does not count here."]);
+            [$"It merges {known} {(known == 1 ? "commit" : "commits")} that '{selection.From?.Name}' already has. What {(known == 1 ? "it" : "they")} changed does not count here."]);
     }
 
-    private static HistoryCommit CreateCommit(IRepository repository, RangeCommit rangeCommit)
+    private static HistoryCommit CreateCommit(IRepository repository, RangeCommit rangeCommit, List<string> notes)
     {
         var commit = repository.Lookup<Commit>(rangeCommit.Id);
-        return new HistoryCommit(commit.Sha, rangeCommit.Subject, commit.Author.Name, commit.Author.When, commit.Committer.When) { Type = rangeCommit.Type };
+
+        try
+        {
+            return new HistoryCommit(commit.Sha, rangeCommit.Subject, commit.Author.Name, commit.Author.When, commit.Committer.When) { Type = rangeCommit.Type };
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // Git takes a year after 9999 and a time zone of 15 hours. The library then reads neither the author nor the dates.
+            notes.Add($"The author and the dates of {ReasonText.Shorten(commit.Sha)} cannot be read.");
+            return new HistoryCommit(commit.Sha, rangeCommit.Subject, "unknown", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch) { Type = rangeCommit.Type };
+        }
     }
 
     private static IEnumerable<string> FindUnknownNames(HistoryFilter filter, IReadOnlyList<HistoryStep> steps)
@@ -110,16 +126,19 @@ public sealed class TriggerHistoryService(
             yield break;
         }
 
+        // The others can have it.
+        var range = planned.Count < steps.Count ? "the range that can be planned" : "the range";
+
         if (filter.Item is not null && !planned.Any(step => step.AllItems.Any(filter.Contains)))
         {
-            yield return $"No commit of the range has the item '{filter.Item}'.";
+            yield return $"No commit of {range} has the item '{filter.Item}'.";
         }
 
         if (filter.Event is not null
             && !planned.Any(step => step.Started.Any(started => started.Planned.Event == filter.Event)
                 || step.Plan!.Skipped.Any(skipped => skipped.Event == filter.Event)))
         {
-            yield return $"No commit of the range declares the event '{filter.Event}'.";
+            yield return $"No commit of {range} declares the event '{filter.Event}'.";
         }
     }
 
@@ -127,7 +146,8 @@ public sealed class TriggerHistoryService(
     private static bool IsPartialClone(IRepository repository)
     {
         return repository.Config.Any(entry => entry.Key.StartsWith("remote.", StringComparison.OrdinalIgnoreCase)
-            && entry.Key.EndsWith(".promisor", StringComparison.OrdinalIgnoreCase));
+            && entry.Key.EndsWith(".promisor", StringComparison.OrdinalIgnoreCase)
+            && entry.Value.Equals("true", StringComparison.OrdinalIgnoreCase));
     }
 
     private TriggerHistory Replay(IRepository repository, HistoryRequest request)
@@ -157,12 +177,13 @@ public sealed class TriggerHistoryService(
     {
         cache.StartCommit();
         var range = context.Range;
-        var (changes, notes) = RemoveKnownCommits(changeDetector.Detect(repository, range), selection);
+        var (changes, knownNotes) = RemoveKnownCommits(changeDetector.Detect(repository, range), selection);
+        var notes = new List<string>(knownNotes);
         var snapshot = new GitCommitSnapshot(repository.Lookup<Commit>(range.Head), cache);
 
         var step = new HistoryStep(range.Base, range.Head)
         {
-            Commits = changes.Commits.Select(commit => CreateCommit(repository, commit)).ToList(),
+            Commits = changes.Commits.Select(commit => CreateCommit(repository, commit, notes)).ToList(),
             ChangedFiles = range.Base is null ? snapshot.Files : changes.Files,
             Notes = notes,
         };

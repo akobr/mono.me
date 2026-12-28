@@ -25,6 +25,8 @@ internal static class TriggerHistoryWriter
 
         IEnumerable<string> CreateLines()
         {
+            var knownNotes = new HashSet<string>();
+
             yield return $"{DescribeReplay(history)} {TriggerHistory.NOTICE}";
             yield return DescribeRange(history);
 
@@ -38,7 +40,7 @@ internal static class TriggerHistoryWriter
                 yield return string.Empty;
                 yield return DescribeStep(history, step);
 
-                foreach (var line in CreateStep(step, history.Filter, withReasons))
+                foreach (var line in CreateStep(step, history.Filter, withReasons, knownNotes))
                 {
                     yield return line.Length > 0 ? $"  {line}" : line;
                 }
@@ -87,8 +89,15 @@ internal static class TriggerHistoryWriter
             _ => (history.Steps.Count, $"started '{filter.Event}' for '{filter.Item}'"),
         };
 
+        var consequence = (filter.IsEmpty, history.Unplanned) switch
+        {
+            (true, _) => string.Empty,
+            (_, 1) => ", so nobody knows whether it fits",
+            _ => ", so nobody knows whether they fit",
+        };
+
         var unplanned = history.Unplanned > 0
-            ? $" {Count(history.Unplanned, name)} cannot be planned{(filter.IsEmpty ? string.Empty : ", so nobody knows whether it fits")}."
+            ? $" {Count(history.Unplanned, name)} cannot be planned{consequence}."
             : string.Empty;
 
         return $"{range}: {Count(history.Replayed, name)}, {(count < 1 ? "none" : count)} {fits}.{unplanned}";
@@ -132,7 +141,7 @@ internal static class TriggerHistoryWriter
         return string.Join(", ", parts);
     }
 
-    private static IEnumerable<string> CreateStep(HistoryStep step, HistoryFilter filter, bool withReasons)
+    private static IEnumerable<string> CreateStep(HistoryStep step, HistoryFilter filter, bool withReasons, HashSet<string> knownNotes)
     {
         yield return step.Plan is null || filter.Item is not null || withReasons
             ? DescribeChanges(step)
@@ -163,13 +172,13 @@ internal static class TriggerHistoryWriter
             }
         }
 
-        foreach (var line in withReasons ? TriggerPlanWriter.CreateDetails(step.Plan, true) : CreateSummary(step, step.Plan))
+        foreach (var line in withReasons ? TriggerPlanWriter.CreateDetails(step.Plan, true) : CreateSummary(step, step.Plan, knownNotes))
         {
             yield return line;
         }
     }
 
-    private static IEnumerable<string> CreateSummary(HistoryStep step, TriggerPlan plan)
+    private static IEnumerable<string> CreateSummary(HistoryStep step, TriggerPlan plan, HashSet<string> knownNotes)
     {
         if (plan.UnknownRange is not null)
         {
@@ -195,6 +204,12 @@ internal static class TriggerHistoryWriter
         foreach (var problem in plan.Problems)
         {
             yield return $"Problem: {problem}";
+        }
+
+        // Such as a trailer that does not count, but also a project that nobody can read, which every commit would repeat.
+        foreach (var note in plan.Notes.Where(knownNotes.Add))
+        {
+            yield return $"Note: {note}";
         }
     }
 

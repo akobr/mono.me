@@ -100,7 +100,7 @@ public sealed class HistorySelectionTests : IDisposable
         steps[0].ChangedFiles.ShouldBeEmpty();
         steps[0].Started.ShouldBeEmpty();
         steps[0].Commits.Count.ShouldBe(1);
-        steps[0].Notes.Single().ShouldBe("It merges 1 commit that 'main' already has. What they changed does not count here.");
+        steps[0].Notes.Single().ShouldBe("It merges 1 commit that 'main' already has. What it changed does not count here.");
         steps[1].ChangedFiles.ShouldBe(["src/Shop/Web/a.cs"]);
     }
 
@@ -118,7 +118,7 @@ public sealed class HistorySelectionTests : IDisposable
         var steps = _shop.Replay().Steps;
 
         steps.SelectMany(step => step.ChangedFiles).ShouldBe(["src/Shop/Web/a.cs"]);
-        steps[0].Notes.Single().ShouldStartWith("It merges 2 commits that 'origin/main' already has.");
+        steps[0].Notes.Single().ShouldBe("It merges 2 commits that 'origin/main' already has. What they changed does not count here.");
 
         // The same as the plan of all of it.
         _shop.CreatePlan().ChangedFiles.ShouldBe(["src/Shop/Web/a.cs"]);
@@ -257,12 +257,67 @@ public sealed class HistorySelectionTests : IDisposable
         _shop.Change("fix: 1", "src/Shop/Api/a.cs");
         const string range = "HEAD~1..HEAD";
 
-        Should.Throw<TriggerException>(() => _shop.Replay()).Message.ShouldContain("Name the commits: <from>..<to>");
+        Should.Throw<TriggerException>(() => _shop.Replay()).Message.ShouldEndWith("Name the commits and the branch: <from>..<to> --branch <name>.");
         Should.Throw<TriggerException>(() => _shop.Replay(range)).Message.ShouldEndWith("Name the branch: --branch <name>.");
         Should.Throw<TriggerException>(() => _shop.Replay(new HistoryRequest { Range = range, Kind = TriggerKind.PullRequest }))
             .Message.ShouldEndWith("Name the branch: --target <name>.");
 
         _shop.Replay(new HistoryRequest { Range = range, Branch = "main" }).Steps.Single().Started.Count.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData("main..@", "feat: 2")]
+    [InlineData("@~1..", "feat: 2")]
+    [InlineData("@^..@", "feat: 2")]
+    [InlineData("@~2..@~1", "feat: 1")]
+    public void HeadHasAShortName(string range, string expected)
+    {
+        _shop.CommitShop();
+        Git.Checkout("feat/a", isNew: true);
+        _shop.Change("feat: 1", "a.txt");
+        _shop.Change("feat: 2", "a.txt");
+        Git.Repository.Refs.UpdateTarget("refs/heads/main", Git.Head.Parents.Single().Sha);
+
+        var history = _shop.Replay(new HistoryRequest { Range = range, Kind = TriggerKind.PullRequest });
+
+        history.Steps.Single().HeadCommit.Subject.ShouldBe(expected);
+        history.Context.Source.ShouldBe(range.EndsWith('1') ? null : "feat/a");
+    }
+
+    [Fact]
+    public void ATagComesBeforeABranchWithItsName()
+    {
+        _shop.CommitShop();
+        _shop.Git.Repository.Tags.Add("x", _shop.Change("feat: tag", "a.txt"));
+        Git.Checkout("x", isNew: true);
+        _shop.Change("feat: branch", "a.txt");
+
+        var tag = _shop.Replay(new HistoryRequest { Range = "main~1..x", Kind = TriggerKind.PullRequest });
+        var branch = _shop.Replay(new HistoryRequest { Range = "main~1..heads/x", Kind = TriggerKind.PullRequest });
+
+        tag.Steps.Single().HeadCommit.Subject.ShouldBe("feat: tag");
+        tag.Context.Source.ShouldBeNull();
+        tag.Notes[0].ShouldBe("'x' is a tag and a branch, and the tag counts, as in git. The branch is 'heads/x'.");
+        branch.Steps.Count.ShouldBe(2);
+        branch.Context.Source.ShouldBe("x");
+        branch.Notes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void ASubmoduleInAWorktreeOfAShallowCloneIsNotShallow()
+    {
+        var first = _shop.CommitShop();
+        File.WriteAllText(Path.Combine(Git.Path, ".git", "shallow"), first.Sha + "\n");
+
+        // Where git keeps such a submodule.
+        var path = Path.Combine(Git.Path, ".git", "worktrees", "topic", "modules", "lib");
+        Repository.Init(path, isBare: true);
+        using var submodule = new Repository(path);
+        var signature = new Signature("Test", "test@example.com", DateTimeOffset.UnixEpoch);
+        var commit = submodule.ObjectDatabase.CreateCommit(signature, signature, "feat: lib", submodule.ObjectDatabase.CreateTree(new TreeDefinition()), [], false);
+        submodule.Refs.Add("refs/heads/lib", commit.Id);
+
+        HistorySelection.Create(submodule, new HistoryRequest { Range = "lib..lib" }).Steps.ShouldBeEmpty();
     }
 
     [Fact]
