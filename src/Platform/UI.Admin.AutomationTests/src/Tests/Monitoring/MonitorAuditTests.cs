@@ -242,9 +242,16 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await exportMenu.OpenAsync();
         await exportMenu.IncludeSecretValues.ClickAsync();
         await Expect(exportMenu.IncludeSecretValues).ToHaveAttributeAsync("aria-checked", "true");
-        var file = await DownloadAsync(() => exportMenu.Format(KeyValueExportMenu.FlatJson).ClickAsync(), 30_000);
-        await Expect(App.Toast("The file contains secret values")).ToBeVisibleAsync();
-        await Expect(App.Notifications.GetByText("Store it where it belongs, then delete it.", new() { Exact = true }).Last).ToBeVisibleAsync();
+
+        // The toast closes after about 5 seconds, so it is checked as soon as the download starts, before the file is read.
+        var file = await DownloadAsync(
+            () => exportMenu.Format(KeyValueExportMenu.FlatJson).ClickAsync(),
+            async _ =>
+            {
+                await Expect(App.Toast("The file contains secret values")).ToBeVisibleAsync();
+                await Expect(App.Notifications.GetByText("Store it where it belongs, then delete it.", new() { Exact = true }).Last).ToBeVisibleAsync();
+            },
+            30_000);
         await Assert.That(file.SuggestedFilename).IsEqualTo($"{project.Organization}-{project.Project}-{AppRoutes.DefaultView}.flat.json");
 
         await Step(6, "Open Monitor's \"Audit\" tab and pick \"PolicyChange\" in \"Operation filter\"");
