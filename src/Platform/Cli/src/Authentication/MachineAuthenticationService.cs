@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Cli.Services;
 using _42.Platform.Storyteller.Sdk.Credentials;
 
 namespace _42.Platform.Cli.Authentication;
@@ -260,6 +261,13 @@ public sealed class MachineAuthenticationService : IAuthenticationService, IMach
             var kind = Settings.GetKind();
             var variables = Settings.GetCredential();
             var endpoint = Settings.GetEndpoint();
+
+            // Before the certificate loads and before the SDK's own client asks for a token, neither of which passes
+            // RequestTargetHandler. A key or a token file for a local API over http needs no cryptography.
+            if (endpoint.Scheme == Uri.UriSchemeHttps || kind is not (MachineSignInKind.ApiKey or MachineSignInKind.TokenFile))
+            {
+                OpenSsl.Require();
+            }
 
             // Loads the certificate.
             credential = CredentialFailures.Guard(() => variables.CreateCredential(_fileSystem, _time));

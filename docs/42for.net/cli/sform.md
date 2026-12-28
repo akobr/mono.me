@@ -52,7 +52,7 @@ The programs are not signed yet. Windows may show "Windows protected your PC" fo
 dotnet tool install 42.Platform.Cli --global --prerelease
 ```
 
-**What Linux needs.** The builds without .NET run on systems with glibc, such as Ubuntu 22.04 and Debian 12 or newer, and not on Alpine. For HTTPS they need OpenSSL and `ca-certificates`, which slim container images leave out: `apt-get install openssl ca-certificates`. Without OpenSSL, `sform` ends with "No usable version of libssl was found". To keep your session, `sform` needs `libsecret` and a keyring. Without them it says so and ends with exit code `2`; keep the session in a file instead, see [Where sform keeps its files](#where-sform-keeps-its-files). A machine that signs in with [variables](#sign-in-from-a-pipeline) needs no keyring.
+**What Linux needs.** The builds without .NET run on systems with glibc, such as Ubuntu 22.04 and Debian 12 or newer, and not on Alpine. For HTTPS they need OpenSSL and `ca-certificates`, which slim container images leave out: `apt-get install openssl ca-certificates`. Without OpenSSL, a command that needs HTTPS says so, starts nothing and ends with exit code `2`; `sform --version` and the help work, and no telemetry is sent. To keep your session, `sform` needs `libsecret` and a keyring. Without them it says so and ends with exit code `2`; keep the session in a file instead, see [Where sform keeps its files](#where-sform-keeps-its-files). A machine that signs in with [variables](#sign-in-from-a-pipeline) needs no keyring.
 
 ## Sign in
 
