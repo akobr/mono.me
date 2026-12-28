@@ -12,22 +12,40 @@ namespace _42.Platform.Storyteller.Accessing;
 //
 // A binding is evaluated for whoever reads the resolved configuration, with that caller's right to secrets. So an app that
 // may write but never read a secret must not add one: @secret(...) under a harmless name, or a $binding envelope that
-// gives a secret away bit by bit, would run later for somebody who may read secrets.
+// gives a secret away bit by bit, would run later for somebody who may read secrets. A reference to a secret of a vault is
+// the same one step later: the application that reads the configuration resolves it with its own rights, wherever it finds
+// the text of one.
 public static partial class WriteConsentLimits
 {
     private static readonly string[] EnvelopeParts = ["$binding", "$definition", "$context"];
+
+    // The members of a document's root that a merge write runs and removes (JsonExtensions of Backend.CosmosDb).
+    private static readonly string[] Directives = ["$patch", "$remove"];
 
     // A key of a public pair, written out: it can't reach a secret, because the source declines one.
     [GeneratedRegex(@"\A@(public\([A-Za-z0-9_.]+\)|\([A-Za-z0-9_.]+, ?public\))\z", RegexOptions.CultureInvariant)]
     private static partial Regex PublicBinding { get; }
 
     // The content of a configuration or a template to store in place of the stored one (null when there is none): every
-    // binding in it must already be at the same place.
+    // binding in it, and every reference to a secret, must already be at the same place.
+    //
+    // A stored directive would run in the next merge write of somebody else, whose bindings nobody checks, so it could add
+    // one then. The directives of the app's own write have run by now and are gone.
     public static void EnsureNoNewBinding(JToken content, JToken? stored)
     {
-        if (WriteConsentScope.IsActive && FindNewBinding(content, stored) is { } binding)
+        if (!WriteConsentScope.IsActive)
         {
-            throw NotEnough($"it adds or changes a binding at '{binding.Path}'. A binding runs with the rights of whoever reads the configuration, so a client app may add none but @public(key).");
+            return;
+        }
+
+        if (Directives.FirstOrDefault(name => HasNewMember(content, stored, name)) is { } directive)
+        {
+            throw NotEnough($"it stores a '{directive}', which would run in a later write of somebody else.");
+        }
+
+        if (FindNewBinding(content, stored) is { } binding)
+        {
+            throw NotEnough($"it adds or changes a binding or a reference to a secret at '{binding.Path}'. Both are resolved with the rights of whoever reads the configuration, so a client app may add none but @public(key).");
         }
     }
 
@@ -37,12 +55,12 @@ public static partial class WriteConsentLimits
         if (WriteConsentScope.IsActive && annotation.Values is { Count: > 0 } values
             && FindNewBinding(ToToken(values), stored?.Values is { } storedValues ? ToToken(storedValues) : null) is { } binding)
         {
-            throw NotEnough($"the value '{binding.Path}' of '{annotation.AnnotationKey}' is a binding. A binding runs with the rights of whoever reads the configuration, so a client app may add none.");
+            throw NotEnough($"the value '{binding.Path}' of '{annotation.AnnotationKey}' is a binding or a reference to a secret. Both are resolved with the rights of whoever reads the configuration, so a client app may add none.");
         }
     }
 
-    // The value of a public key/value pair, for the same reason. A reference to a secret of a vault is refused too: the
-    // application that reads the pair resolves it with its own rights. A secret pair is refused by the rights of the caller.
+    // The value of a public key/value pair, for the same reason, whatever content type the app gives it. A secret pair is
+    // refused by the rights of the caller.
     public static void EnsurePlainValue(string key, string value, string? contentType)
     {
         if (!WriteConsentScope.IsActive)
@@ -50,7 +68,7 @@ public static partial class WriteConsentLimits
             return;
         }
 
-        if (KeyValueContentTypes.IsReference(contentType))
+        if (KeyValueContentTypes.IsReference(contentType) || SecretReferences.LooksLikeReference(value))
         {
             throw NotEnough($"the value of '{key}' refers to a secret.");
         }
@@ -79,9 +97,9 @@ public static partial class WriteConsentLimits
             ErrorCodes.WriteConsentNotEnough);
     }
 
-    // The first binding of the content that isn't at the same place of the stored one. An envelope counts as a whole, and
-    // each of its parts makes one: a document is merged over those of its ancestors, so a $definition alone would change
-    // what an ancestor's envelope does with its secrets.
+    // The first binding or reference of the content that isn't at the same place of the stored one. An envelope counts as
+    // a whole, and each of its parts makes one: a document is merged over those of its ancestors, so a $definition alone
+    // would change what an ancestor's envelope does with its secrets.
     internal static JToken? FindNewBinding(JToken content, JToken? stored)
     {
         if (stored is not null && JToken.DeepEquals(content, stored))
@@ -92,7 +110,8 @@ public static partial class WriteConsentLimits
         switch (content)
         {
             case JValue { Type: JTokenType.String } value:
-                return IsBindingString(value.Value<string>()) && !PublicBinding.IsMatch(value.Value<string>()!) ? value : null;
+                var text = value.Value<string>()!;
+                return (IsBindingString(text) && !PublicBinding.IsMatch(text)) || SecretReferences.LooksLikeReference(text) ? value : null;
 
             case JArray array:
                 var storedArray = stored as JArray;
@@ -116,6 +135,13 @@ public static partial class WriteConsentLimits
     private static bool IsBindingString(string? value)
     {
         return value is ['@', ..];
+    }
+
+    private static bool HasNewMember(JToken content, JToken? stored, string name)
+    {
+        return content is JObject document
+            && document.TryGetValue(name, StringComparison.Ordinal, out var member)
+            && !JToken.DeepEquals(member, (stored as JObject)?[name]);
     }
 
     private static bool IsEnvelope(JObject content)

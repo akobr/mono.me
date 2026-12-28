@@ -120,7 +120,7 @@ public record class AccessAuditQuery
 
     public AccessAuditAction? Action { get; init; }
 
-    // The id of the target: an account, a machine, an issuer name or a certificate thumbprint.
+    // The id of the target: an account, a machine, an issuer name, a certificate thumbprint, a view name or a client app.
     public string? Target { get; init; }
 
     public DateTimeOffset? From { get; init; }

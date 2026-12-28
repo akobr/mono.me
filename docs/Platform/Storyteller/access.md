@@ -495,12 +495,12 @@ All five routes are for users: a machine gets `403 AccessDenied`. The four route
 4. **The role.** Without `Contributor` on the project the answer is `403 AccessDenied`: a consent would not help. Debug builds skip this check.
 5. **The target.** A [deleted](#deletion) organization or project answers `404 OrganizationDeleted` or `ProjectDeleted`.
 
-**Looking up** refuses an actor, then a body that is not JSON (`400`) or is too large (`413`). Then it answers `404 WriteConsentRequestNotFound` for a code that is missing, wrong, used or older than 15 minutes, and for a code of another account. The answer is the same for all of them.
+**Looking up** refuses an actor, then a body that is missing or not JSON (`400`) or too large (`413`). Then it answers `404 WriteConsentRequestNotFound` for a code that is missing, wrong, used or older than 15 minutes, and for a code of another account. The answer is the same for all of them.
 
 **Allowing** checks in this order:
 
 1. **The caller.** Every actor gets `403 ActorRestricted`.
-2. **The body.** `400` for one that is not JSON or whose `ExpiresInHours` is not 1 to 168, `413 BodyTooLarge` above 8 KiB.
+2. **The body.** `400` for one that is missing, that is not JSON, or whose `ExpiresInHours` is not 1 to 168, `413 BodyTooLarge` above 8 KiB.
 3. **The code.** `404 WriteConsentRequestNotFound`, as for the lookup.
 4. **The role and the target**, as for asking.
 5. **The sign-in.** One that is not recent answers `401 StepUpRequired`. The code stays valid, so the person signs in again and repeats the request.
@@ -532,10 +532,11 @@ No consent allows:
 | Machines, trusted issuers, certificates, project settings and views | They are credentials and structure. |
 | Members, invitations, grants, access points, the agreements and the exhibition | They are access. A delete of an organization, a project or a view answers `403 ActorRestricted`, as for every actor. |
 
-Three limits hold inside an allowed write too:
+Four limits hold inside an allowed write too:
 
-- **No secret pair.** A write or a delete of a secret pair answers `403 WriteConsentNotEnough`, also for a person whose role writes secrets. For a lower role it answers `403 AccessDenied`, as on a direct call. A public pair can't get a value that refers to a secret (see [References](key-values.md#references)).
-- **No new binding.** A [binding](binding.md) runs with the rights of whoever reads the configuration, so a binding that an app adds could give a secret to the wrong place. A write of a configuration or a template answers `403 WriteConsentNotEnough` when the new content has a binding that the stored content doesn't have at the same place. A binding is a string that starts with `@`, or an object with `$binding`, `$definition` or `$context`, which counts as one whole. `@public(key)` and `@(key, public)` with the key written out are allowed, because they read no secret. The same holds for a patch, for the restore of a version, and for the `Values` of an annotation. Where nothing is stored, every binding is new, so an app can't bring back a deleted configuration that has bindings. The value of a public pair never starts with `@`, `@public(key)` included.
+- **No secret pair.** A write or a delete of a secret pair answers `403 WriteConsentNotEnough`, also for a person whose role writes secrets. For a lower role it answers `403 AccessDenied`, as on a direct call.
+- **No reference to a vault's secret.** An application that resolves [references](configuration-provider.md#secret-references) reads the secret with its own rights, wherever its configuration has the text of one. So a write answers `403 WriteConsentNotEnough` when it adds `kv://…`, `https://…/secrets/…` or a JSON text with such a `uri` as a whole value: to a public pair, whatever its content type says, and to a configuration, a template or the `Values` of an annotation at a place that doesn't have it already.
+- **No new binding.** A [binding](binding.md) runs with the rights of whoever reads the configuration, so a binding that an app adds could give a secret to the wrong place. A write of a configuration or a template answers `403 WriteConsentNotEnough` when the new content has a binding that the stored content doesn't have at the same place. A binding is a string that starts with `@`, or an object with `$binding`, `$definition` or `$context`, which counts as one whole. `@public(key)` and `@(key, public)` with the key written out are allowed, because the platform reads no secret for them. The same holds for a patch, for the restore of a version, and for the `Values` of an annotation. Where nothing is stored, every binding is new, so an app can't bring back a deleted configuration that has bindings. The value of a public pair never starts with `@`, `@public(key)` included. A `$patch` or `$remove` that stays in the stored document is refused too, because the next merge write of somebody else would run it; the directives of the app's own write run at once and are not stored.
 - **No re-creation.** A create of a [deleted](annotation-lifecycle.md#re-create) annotation, or of one below it, answers `409 AnnotationDeleted`, because it would lose what can still be restored. The app restores the annotation first, which a consent allows.
 
 A bulk create (`SetAnnotations`, `SetAnnotationsSimple`) works key by key, so the annotations before the refused one are already created.
@@ -564,6 +565,7 @@ An allowed write is recorded with the person, and with the app in `Via` and `Via
 
 - **Some changes can't be undone.** The old description, objects and lists of an overwritten annotation are gone. The [audit](annotation-lifecycle.md#audit) keeps the old simple values, and cuts long texts. A public pair keeps its versions for a year ([Lifecycle](key-values.md#lifecycle)). A pair that an app deleted is restored by the person, not by the app.
 - **A configuration decides where a secret goes.** An app with a consent can write a plain value next to a binding that is already there, for example another address. The machine that reads the configuration then sends its secret to this address. A person with the role `Contributor` can do the same.
+- **A new `@public(key)` can point to a reference.** The pair is public, but when a person stored a [reference](key-values.md#references) in it, an application that resolves references puts the secret at the place that the app chose. `AllowedVaults` of the [provider](configuration-provider.md#trust-model) limits which secrets an application resolves.
 - **A consent covers every conversation with the app**, on every computer where the person uses it, and the app acts on what it reads. A text that it reads can make it write something the person didn't want.
 - **An app that registers itself again needs a new consent**, because it gets another client id. The old consent holds until its end for the old id.
 - **A client id is a name, not a proof.** A program on the person's own computer can present the client id of another local app, and the person's sign-in completes it.

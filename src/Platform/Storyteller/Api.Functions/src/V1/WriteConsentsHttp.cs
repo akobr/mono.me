@@ -44,7 +44,7 @@ public class WriteConsentsHttp
     [OpenApiResponseWithBody(HttpStatusCode.NotFound, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The organization or the project is deleted (OrganizationDeleted, ProjectDeleted).")]
     [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "There is nothing to ask for: a direct call, or a client app that needs no consent to write (Conflict).")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
-    [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = ForbiddenRole + " A token that names no client app can't ask (ErrorCode ActorReadOnly): a consent is for one app.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = ForbiddenRole + " A token that names no client app can't ask: a consent is for one app.")]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
     public async Task<IActionResult> RequestWriteConsent(
         [HttpTrigger(AuthorizationLevel.Anonymous, Definitions.Methods.Post, Route = Definitions.Routes.Access.V1.AccountWriteConsents)]
@@ -72,7 +72,7 @@ public class WriteConsentsHttp
         }
 
         // The names first (400), then what no consent would change: the role and a deleted project.
-        RouteNames.EnsureOrganizationAndProject(body?.Organization, body?.Project);
+        RouteNames.EnsureOrganizationAndProject(body?.Organization, body?.Project, "body");
         var organization = body!.Organization!;
         var project = body.Project!;
         await request.CheckUserAccessToProjectAsync(_access, organization, project, AccountRole.Contributor);
@@ -140,7 +140,7 @@ public class WriteConsentsHttp
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
     [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(Models.WriteConsentLookup), Required = true, Description = "The code the client app showed.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(Models.WriteConsentRequest), Description = "The request that waits for the person.")]
-    [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The body is not a code.")]
+    [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The body is missing or is not a code.")]
     [OpenApiResponseWithBody(HttpStatusCode.NotFound, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = RequestNotFound)]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenUserOnly)]
@@ -159,7 +159,12 @@ public class WriteConsentsHttp
             return invalidBody;
         }
 
-        var waiting = await FindAsync(request, body?.Code);
+        if (body is null)
+        {
+            return MissingCode();
+        }
+
+        var waiting = await FindAsync(request, body.Code);
         request.MarkNoStore();
         return new OkObjectResult(ToModel(waiting));
     }
@@ -171,7 +176,7 @@ public class WriteConsentsHttp
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
     [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(Models.WriteConsentApproval), Required = true, Description = "The code the client app showed, and for how many hours it may write: 1 to 168 (7 days), 24 when it is left out.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(Models.WriteConsent), Description = "The write consent.")]
-    [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The body is not an approval, or ExpiresInHours is not 1 to 168.")]
+    [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The body is missing or is not an approval, or ExpiresInHours is not 1 to 168.")]
     [OpenApiResponseWithBody(HttpStatusCode.NotFound, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = RequestNotFound + " Or the organization or the project was deleted (OrganizationDeleted, ProjectDeleted).")]
     [OpenApiResponseWithBody(HttpStatusCode.Unauthorized, Definitions.ContentTypes.Json, typeof(ErrorResponse), CustomHeaderType = typeof(StepUpChallengeHeaders), Description = Definitions.Descriptions.ResponseUnauthorizedStepUpUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = ForbiddenRole)]
@@ -190,7 +195,12 @@ public class WriteConsentsHttp
             return invalidBody;
         }
 
-        var hours = body?.ExpiresInHours ?? WriteConsentRules.DefaultExpiresInHours;
+        if (body is null)
+        {
+            return MissingCode();
+        }
+
+        var hours = body.ExpiresInHours ?? WriteConsentRules.DefaultExpiresInHours;
 
         if (hours is < 1 or > WriteConsentRules.MaxExpiresInHours)
         {
@@ -198,7 +208,7 @@ public class WriteConsentsHttp
         }
 
         // What a new sign-in can't fix comes first, and the sign-in last.
-        var waiting = await FindAsync(request, body?.Code);
+        var waiting = await FindAsync(request, body.Code);
         await request.CheckUserAccessToProjectAsync(_access, waiting.Party.Organization, waiting.Party.Project, AccountRole.Contributor);
         request.EnsureRecentSignIn();
 
@@ -209,6 +219,11 @@ public class WriteConsentsHttp
             request.GetAccessCaller(),
             request.FunctionContext.CancellationToken) ?? throw NoRequest();
         return new OkObjectResult(ToModel(consent));
+    }
+
+    private static BadRequestObjectResult MissingCode()
+    {
+        return new BadRequestObjectResult(new ErrorResponse("The code is missing."));
     }
 
     private static NotFoundException NoRequest()
