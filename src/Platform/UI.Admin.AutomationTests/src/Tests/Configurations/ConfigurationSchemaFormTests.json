@@ -1,0 +1,64 @@
+{
+  // CFG-SCH-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The test enters the document in the form.
+  "Configurations_SchemaForm_SavesValue": [
+    {
+      "$name": "required-number-and-flag",
+      "annotation": "<key>",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "retries": { "type": "integer", "minimum": 0, "maximum": 10, "title": "Retries" },
+          "enabled": { "type": "boolean", "title": "Enabled" }
+        },
+        "required": ["retries"]
+      },
+      "document": { "retries": 4, "enabled": true }
+    }
+  ],
+
+  // CFG-SCH-02
+  "Configurations_SchemaViolation_SaveAnywayStoresIt": [
+    {
+      "$name": "value-over-the-maximum",
+      "annotation": "<key>",
+      "schema": { "type": "object", "properties": { "retries": { "type": "integer", "maximum": 10 } } },
+      "document": { "retries": 42 }
+    }
+  ],
+
+  // CFG-SCH-03. The schema is the unit's.
+  "Configurations_InheritedValue_OverrideAndReset": [
+    {
+      "$name": "one-inherited-number",
+      "responsibility": { "annotation": "rst.<r>", "document": { "retries": 2 } },
+      "unit": "unt.<r>.<u>",
+      "schema": { "type": "object", "properties": { "retries": { "type": "integer", "title": "Retries" } } }
+    }
+  ],
+
+  // CFG-SCH-04. The test enters the document in the form: one item of the list, one key of the map.
+  "Configurations_FormListsAndMaps_SaveNestedValues": [
+    {
+      "$name": "one-tier-and-one-header",
+      "annotation": "<key>",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "tiers": {
+            "type": "array",
+            "title": "Tiers",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "title": "Name" },
+                "limit": { "type": "integer", "title": "Limit" }
+              }
+            }
+          },
+          "headers": { "type": "object", "title": "Headers", "additionalProperties": { "type": "string" } }
+        }
+      },
+      "document": { "tiers": [{ "name": "gold" }], "headers": { "x-run": "at-<run>" } }
+    }
+  ]
+}

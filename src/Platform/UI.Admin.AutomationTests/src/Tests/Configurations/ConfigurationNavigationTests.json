@@ -1,0 +1,29 @@
+{
+  // CFG-NAV-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Configurations_List_ShowsVersionAndOpensDetail": [
+    {
+      "$name": "key-filter",
+      "annotation": "<key>",
+      "filter": "key:<key>",
+      "document": { "probe": "<probe>", "count": 7, "enabled": true }
+    }
+  ],
+
+  // CFG-NAV-02. The filter is the run's slug, which every key of the run has.
+  "Configurations_Tabs_KeepFilterAndCloseToList": [
+    {
+      "$name": "run-filter",
+      "annotation": "<key>",
+      "filter": "at-<run>"
+    }
+  ],
+
+  // CFG-NAV-03
+  "Configurations_Section_ReopensLastConfiguration": [
+    {
+      "$name": "key-filter",
+      "annotation": "<key>",
+      "filter": "key:<key>"
+    }
+  ]
+}

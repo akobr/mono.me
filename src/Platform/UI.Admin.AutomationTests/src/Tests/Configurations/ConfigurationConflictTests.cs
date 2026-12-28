@@ -1,5 +1,5 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Platform.UI.Admin.Automation.Steps;
 using _42.Testing.UI.Automation;
@@ -15,28 +15,45 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Configurations;
 [Area(Area.Configurations)]
 public sealed class ConfigurationConflictTests : PlatformTest
 {
-    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+    // The model of Configurations_ConcurrentChange_OverwriteSavesMine (JsonModels).
+    public static IEnumerable<TestDataRow<ConfigurationConflictModel>> Overwrites()
+        => JsonModels.Read<ConfigurationConflictModel>(typeof(ConfigurationConflictTests), nameof(Configurations_ConcurrentChange_OverwriteSavesMine));
+
+    // The model of Configurations_ConcurrentChange_ReloadTakesTheirs (JsonModels).
+    public static IEnumerable<TestDataRow<ConfigurationConflictModel>> Reloads()
+        => JsonModels.Read<ConfigurationConflictModel>(typeof(ConfigurationConflictTests), nameof(Configurations_ConcurrentChange_ReloadTakesTheirs));
+
+    // The model of Configurations_ConcurrentChangeElsewhere_MergesWithoutConflict (JsonModels).
+    public static IEnumerable<TestDataRow<ConfigurationConflictModel>> Merges()
+        => JsonModels.Read<ConfigurationConflictModel>(typeof(ConfigurationConflictTests), nameof(Configurations_ConcurrentChangeElsewhere_MergesWithoutConflict));
 
     // CFG-CON-01: A concurrent change of the same value opens the conflict dialog, and Overwrite saves mine.
     // While this editor holds count 2 unsaved, another writer stores count 7 (v3); the save's test of count 1 fails,
-    // the dialog compares theirs with yours (labelled side by side from 1024 px), and Overwrite stores mine as v4.
+    // the dialog compares theirs with yours (labelled side by side from 1024 px), and Overwrite stores mine as v4. The
+    // documents of both writers come from the JSON model (ConfigurationConflictTests.json).
     [Test]
+    [MethodDataSource(nameof(Overwrites))]
     [TestCase(125)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_ConcurrentChange_OverwriteSavesMine()
+    public async Task Configurations_ConcurrentChange_OverwriteSavesMine(ConfigurationConflictModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, model.Annotation);
+
         var configuration = new ConfigurationDetail(App, Routes);
-        await configuration.OpenAsync(key);
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"count": 1}""");
+        await configuration.OpenAsync(model.Annotation);
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.OneLine(model.Stored));
 
         await Step(1, "Replace the editor text without saving");
-        await configuration.Document.ReplaceAsync("""{"count": 2}""");
+        await configuration.Document.ReplaceAsync(ConfigurationText.OneLine(model.Mine));
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
 
         await Step(2, "Let another writer save count 7");
-        await ChangeAsAnotherWriterAsync(key, new Dictionary<string, object> { ["count"] = 7 }, 3);
-        await Expect(configuration.Editor).ToContainTextAsync("\"count\": 2");
+        await ChangeAsAnotherWriterAsync(model.Annotation, model.Theirs, 3);
+        await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.Member(model.Mine, "count"));
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
 
         await Step(3, "Press Ctrl/Cmd+S");
@@ -52,27 +69,34 @@ public sealed class ConfigurationConflictTests : PlatformTest
 
         await Step(5, "Click the tab \"Effective\"");
         var effective = await configuration.OpenEffectiveAsync();
-        await Expect(effective).ToContainTextAsync("\"count\": 2");
-        await Expect(effective).Not.ToContainTextAsync("\"count\": 7");
+        await Expect(effective).ToContainTextAsync(ConfigurationText.Member(model.Mine, "count"));
+        await Expect(effective).Not.ToContainTextAsync(ConfigurationText.Member(model.Theirs, "count"));
     }
 
     // CFG-CON-02: Reload, discard mine takes the stored version, and Copy mine copies mine.
     // In the conflict dialog Copy mine copies the edited document (2-space JSON) and reads "Copied"; Reload, discard
-    // mine puts the other writer's document (v3) into the editor, with nothing left to save.
+    // mine puts the other writer's document (v3) into the editor, with nothing left to save. The documents of both
+    // writers come from the JSON model (ConfigurationConflictTests.json).
     [Test]
+    [MethodDataSource(nameof(Reloads))]
     [TestCase(140)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_ConcurrentChange_ReloadTakesTheirs()
+    public async Task Configurations_ConcurrentChange_ReloadTakesTheirs(ConfigurationConflictModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
         await InstallClipboardRecorderAsync();
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, model.Annotation);
+
         var configuration = new ConfigurationDetail(App, Routes);
-        await configuration.OpenAsync(key);
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"count": 1}""");
+        await configuration.OpenAsync(model.Annotation);
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.OneLine(model.Stored));
 
         await Step(1, "Replace the text, let another writer save count 7 and press Ctrl/Cmd+S");
-        await configuration.Document.ReplaceAsync("""{"count": 2}""");
-        await ChangeAsAnotherWriterAsync(key, new Dictionary<string, object> { ["count"] = 7 }, 3);
+        await configuration.Document.ReplaceAsync(ConfigurationText.OneLine(model.Mine));
+        await ChangeAsAnotherWriterAsync(model.Annotation, model.Theirs, 3);
         await configuration.Document.PressSaveAsync();
         var conflict = configuration.ConflictDialog;
         await conflict.ExpectOpenAsync();
@@ -80,11 +104,11 @@ public sealed class ConfigurationConflictTests : PlatformTest
         await Step(2, "Click \"Copy mine\"");
         await conflict.CopyMineButton.ClickAsync();
         await Expect(conflict.CopiedButton).ToBeVisibleAsync();
-        await WaitForCopiedTextAsync("{\n  \"count\": 2\n}");
+        await WaitForCopiedTextAsync(ConfigurationText.Indented(model.Mine));
 
         await Step(3, "Click \"Reload, discard mine\"");
         await conflict.ReloadAsync();
-        await Expect(configuration.Editor).ToContainTextAsync("\"count\": 7");
+        await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.Member(model.Theirs, "count"));
         await Expect(configuration.ChangeCounter).ToHaveCountAsync(0);
         await Expect(configuration.SaveButton).ToBeDisabledAsync();
 
@@ -94,24 +118,31 @@ public sealed class ConfigurationConflictTests : PlatformTest
 
     // CFG-CON-03: A concurrent change of another value merges without a conflict.
     // Only replaced and removed values are guarded, so another writer's new key does not conflict with this editor's
-    // replace of count: the save stores v4 without the dialog, and Effective has both changes.
+    // replace of count: the save stores v4 without the dialog, and Effective has both changes. The documents of both
+    // writers come from the JSON model (ConfigurationConflictTests.json).
     [Test]
+    [MethodDataSource(nameof(Merges))]
     [TestCase(150)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_ConcurrentChangeElsewhere_MergesWithoutConflict()
+    public async Task Configurations_ConcurrentChangeElsewhere_MergesWithoutConflict(ConfigurationConflictModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, model.Annotation);
+
         var configuration = new ConfigurationDetail(App, Routes);
-        await configuration.OpenAsync(key);
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"count": 1}""");
+        await configuration.OpenAsync(model.Annotation);
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.OneLine(model.Stored));
 
         await Step(1, "Replace the editor text");
-        await configuration.Document.ReplaceAsync("""{"count": 2}""");
+        await configuration.Document.ReplaceAsync(ConfigurationText.OneLine(model.Mine));
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
 
         await Step(2, "Let another writer add a note");
-        await ChangeAsAnotherWriterAsync(key, new Dictionary<string, object> { ["note"] = "theirs" }, 3);
-        await Expect(configuration.Editor).ToContainTextAsync("\"count\": 2");
+        await ChangeAsAnotherWriterAsync(model.Annotation, model.Theirs, 3);
+        await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.Member(model.Mine, "count"));
         await Expect(configuration.Editor).Not.ToContainTextAsync("\"note\"");
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
 
@@ -121,8 +152,8 @@ public sealed class ConfigurationConflictTests : PlatformTest
 
         await Step(4, "Click the tab \"Effective\"");
         var effective = await configuration.OpenEffectiveAsync();
-        await Expect(effective).ToContainTextAsync("\"count\": 2");
-        await Expect(effective).ToContainTextAsync("\"note\": \"theirs\"");
+        await Expect(effective).ToContainTextAsync(ConfigurationText.Member(model.Mine, "count"));
+        await Expect(effective).ToContainTextAsync(ConfigurationText.Member(model.Theirs, "note"));
     }
 
     // The diff of theirs and yours is side by side with its labels from 1024 px, unified without them below.
@@ -144,7 +175,7 @@ public sealed class ConfigurationConflictTests : PlatformTest
     // the mock with its window.storytellerMock hook (as Grace Hopper; a second page has data of its own there), on a
     // deployed target in a second page of the same sign-in, which opens the configuration, merges the changes into its
     // JSON and saves. This page does not know of the change until it reads the configuration again.
-    private async Task ChangeAsAnotherWriterAsync(string key, Dictionary<string, object> changes, int expectedVersion)
+    private async Task ChangeAsAnotherWriterAsync(string key, JsonObject changes, int expectedVersion)
     {
         if (Target.IsMock)
         {
@@ -162,10 +193,11 @@ public sealed class ConfigurationConflictTests : PlatformTest
             var document = JsonNode.Parse(await configuration.Document.TextAsync())!.AsObject();
             foreach (var (name, value) in changes)
             {
-                document[name] = JsonSerializer.SerializeToNode(value);
+                // A copy: a node belongs to one document, and this one to the model.
+                document[name] = value?.DeepClone();
             }
 
-            await configuration.SetDocumentAsync(document.ToJsonString(IndentedJson));
+            await configuration.SetDocumentAsync(ConfigurationText.Indented(document));
             await configuration.SaveAsync(expectedVersion);
         }
         finally

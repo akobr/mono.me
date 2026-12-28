@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Platform.UI.Admin.Automation.Steps;
 using _42.Testing.UI.Automation;
@@ -13,20 +14,41 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Configurations;
 [Area(Area.Configurations)]
 public sealed partial class ConfigurationNavigationTests : PlatformTest
 {
+    // The model of Configurations_List_ShowsVersionAndOpensDetail (JsonModels).
+    public static IEnumerable<TestDataRow<ListedConfigurationModel>> ListedConfigurations()
+        => JsonModels.Read<ListedConfigurationModel>(typeof(ConfigurationNavigationTests), nameof(Configurations_List_ShowsVersionAndOpensDetail));
+
+    // The model of Configurations_Tabs_KeepFilterAndCloseToList (JsonModels).
+    public static IEnumerable<TestDataRow<ConfigurationFilterModel>> TabFilters()
+        => JsonModels.Read<ConfigurationFilterModel>(typeof(ConfigurationNavigationTests), nameof(Configurations_Tabs_KeepFilterAndCloseToList));
+
+    // The model of Configurations_Section_ReopensLastConfiguration (JsonModels).
+    public static IEnumerable<TestDataRow<ConfigurationFilterModel>> LastConfigurations()
+        => JsonModels.Read<ConfigurationFilterModel>(typeof(ConfigurationNavigationTests), nameof(Configurations_Section_ReopensLastConfiguration));
+
     // CFG-NAV-01: A saved configuration is listed with its version and author, and its row opens the detail.
     // After Create empty and a save (v2) the filtered list counts 1 configuration; the grid's row shows the type's
     // name, the Name, the key, v2, the signed-in user as the author and "just now" (a phone's item the name, v2 and the
     // key). The row's Name cell opens the detail with the filter kept: beside the list from 768 px, over it on a phone.
+    // The filter and the document come from the JSON model (ConfigurationNavigationTests.json).
     [Test]
+    [MethodDataSource(nameof(ListedConfigurations))]
     [TestCase(228)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_List_ShowsVersionAndOpensDetail()
+    public async Task Configurations_List_ShowsVersionAndOpensDetail(ListedConfigurationModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
-        var filter = $"key:{key}";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        Placeholders.Set("probe", PlatformData.Slug());
+        var model = Fill(declared);
+        var key = model.Annotation;
+        var filter = model.Filter;
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, key);
+
         var configuration = new ConfigurationDetail(App, Routes);
         await configuration.OpenFilteredAsync(key, filter);
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, PlatformData.ConfigurationDocument());
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.Indented(model.Document));
 
         await Step(1, "Close the detail");
         await configuration.ConfigurationPanel.CloseAsync();
@@ -83,14 +105,22 @@ public sealed partial class ConfigurationNavigationTests : PlatformTest
     // Opened with the run's filter, every tab link (Effective, Resolved, Versions, Schema, back to Edit) keeps ?q= and
     // shows its content; Close returns to the list with the filter in its box and the key's row. The run's filter is
     // shared by the run's tests, so the count is not checked, and the virtualized grid is scrolled to the key's row
-    // (ExpectListedAsync). The mock has no Responsibility type schema; a deployed target may have one.
+    // (ExpectListedAsync). The mock has no Responsibility type schema; a deployed target may have one. The filter comes
+    // from the JSON model (ConfigurationNavigationTests.json).
     [Test]
+    [MethodDataSource(nameof(TabFilters))]
     [TestCase(229)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_Tabs_KeepFilterAndCloseToList()
+    public async Task Configurations_Tabs_KeepFilterAndCloseToList(ConfigurationFilterModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
-        var filter = PlatformData.RunSlug;
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var key = model.Annotation;
+        var filter = model.Filter;
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, key);
+
         var configuration = new ConfigurationDetail(App, Routes);
         await configuration.OpenAsync(key);
         await configuration.CreateEmptyAsync();
@@ -145,15 +175,23 @@ public sealed partial class ConfigurationNavigationTests : PlatformTest
     // The section remembers its last location in memory (not across a page load): from Annotations, the sidebar's
     // Configurations returns to the configuration's Versions tab with its filter. From within the section the plain
     // list stays plain: after Close, Configurations opens the list without a filter. Desktop only: the full-screen
-    // detail of a phone has no navbar to open the navigation from.
+    // detail of a phone has no navbar to open the navigation from. The filter comes from the JSON model
+    // (ConfigurationNavigationTests.json).
     [Test]
+    [MethodDataSource(nameof(LastConfigurations))]
     [TestCase(230)]
     [UserRole(Role.Editor)]
     [DesktopOnly]
-    public async Task Configurations_Section_ReopensLastConfiguration()
+    public async Task Configurations_Section_ReopensLastConfiguration(ConfigurationFilterModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
-        var filter = $"key:{key}";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var key = model.Annotation;
+        var filter = model.Filter;
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, key);
+
         var configuration = new ConfigurationDetail(App, Routes);
         await configuration.OpenAsync(key);
         await configuration.CreateEmptyAsync();

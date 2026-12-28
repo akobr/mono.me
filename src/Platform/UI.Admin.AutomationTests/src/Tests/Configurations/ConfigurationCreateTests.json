@@ -1,0 +1,41 @@
+{
+  // CFG-CRE-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Configurations_SetDocument_EffectiveShowsIt": [
+    {
+      "$name": "text-number-and-flag",
+      "annotation": "<key>",
+      "document": { "probe": "<probe>", "count": 7, "enabled": true }
+    }
+  ],
+
+  // CFG-CRE-02
+  "Configurations_NewDialog_OffersOnlyKeysWithoutConfiguration": [
+    {
+      "$name": "new-responsibility",
+      "annotation": "<key>",
+      "filter": "key:<key>"
+    }
+  ],
+
+  // CFG-CRE-03. <a> and <b> are A and B of the case.
+  "Configurations_StartFromTemplate_CopiesTypeTemplate": [
+    {
+      "$name": "four-defaults",
+      "project": "<disposable-project>",
+      "template": { "enabled": true, "retries": 3, "mode": "fast", "owner": "at-<run>" },
+      "fromTemplate": "<a>",
+      "empty": "<b>"
+    }
+  ],
+
+  // CFG-CRE-04
+  "Configurations_DeleteOwn_NeedsTypedKey": [
+    {
+      "$name": "wrong-text-then-key",
+      "annotation": "<key>",
+      "filter": "key:<key>",
+      "document": { "probe": "<probe>", "count": 7, "enabled": true },
+      "wrongConfirmation": "x"
+    }
+  ]
+}

@@ -64,27 +64,24 @@ public void AnotherTest_AnotherSessionSeed_OrARetry_GenerateOtherData()
 
 **The problem.** A test needs more than names: sentences, numbers, documents, e-mail addresses. Each value written by hand is one more value that is the same in every run. And each suite needs values that keep its application's rules, such as the characters a key may have.
 
-**The concept.** `SeededData` carries a Bogus `Faker` and its `Randomizer`, `Data.Faker` and `Data.Random`, seeded per attempt. A suite builds its own generators on top of them: a class that takes the test's `SeededData` and knows the application's rules. The admin suite's is `PlatformData` (keys, slugs, titles, documents, e-mail addresses), the CLI suite's `CliData`. The suite's base class creates it once per attempt, so it uses the attempt's seed:
+**The concept.** `SeededData` carries a Bogus `Faker` and its `Randomizer`, `Data.Faker` and `Data.Random`, seeded per attempt. A suite builds its own generators on top of them: a class that takes the test's `SeededData` and knows the application's rules. The admin suite's is `PlatformData` (keys, slugs, titles, descriptions, e-mail addresses), the CLI suite's `CliData`. The suite's base class creates it once per attempt, so it uses the attempt's seed:
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTest.cs#PlatformTest.PlatformData -->
 ```csharp
 protected PlatformData PlatformData => platformData ??= new PlatformData(Data, Session.RunId, Target.EmailDomain, Placeholders);
 ```
 
-**Example.** A generator mixes a name of the run with values from Bogus:
+**Example.** A generator mixes a name of the run with values from Bogus, a sentence here, and keeps the application's limit:
 
-<!-- excerpt: src/Platform/UI.Admin.Automation/src/Data/PlatformData.cs#PlatformData.ConfigurationDocument -->
+<!-- excerpt: src/Platform/UI.Admin.Automation/src/Data/PlatformData.cs#PlatformData.Description -->
 ```csharp
-public string ConfigurationDocument()
+public string Description(int maxLength = MaxDescriptionLength)
 {
-    return JsonSerializer.Serialize(
-        new Dictionary<string, object>
-        {
-            ["probe"] = Slug(),
-            ["count"] = Data.Random.Number(1, 99),
-            ["enabled"] = Data.Random.Bool(),
-        },
-        DocumentOptions);
+    ArgumentOutOfRangeException.ThrowIfGreaterThan(maxLength, MaxDescriptionLength);
+
+    var suffix = $" ({RunSlug})";
+    ArgumentOutOfRangeException.ThrowIfLessThan(maxLength, suffix.Length + 10);
+    return Data.Sentence(maxLength - suffix.Length) + suffix;
 }
 ```
 

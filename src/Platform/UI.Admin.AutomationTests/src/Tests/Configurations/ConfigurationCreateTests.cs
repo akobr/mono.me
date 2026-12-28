@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
@@ -13,18 +12,40 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Configurations;
 [Area(Area.Configurations)]
 public sealed class ConfigurationCreateTests : PlatformTest
 {
+    // The model of Configurations_SetDocument_EffectiveShowsIt (JsonModels).
+    public static IEnumerable<TestDataRow<ConfigurationModel>> Documents()
+        => JsonModels.Read<ConfigurationModel>(typeof(ConfigurationCreateTests), nameof(Configurations_SetDocument_EffectiveShowsIt));
+
+    // The model of Configurations_NewDialog_OffersOnlyKeysWithoutConfiguration (JsonModels).
+    public static IEnumerable<TestDataRow<ConfigurationFilterModel>> NewConfigurations()
+        => JsonModels.Read<ConfigurationFilterModel>(typeof(ConfigurationCreateTests), nameof(Configurations_NewDialog_OffersOnlyKeysWithoutConfiguration));
+
+    // The model of Configurations_StartFromTemplate_CopiesTypeTemplate (JsonModels).
+    public static IEnumerable<TestDataRow<TypeTemplateModel>> Templates()
+        => JsonModels.Read<TypeTemplateModel>(typeof(ConfigurationCreateTests), nameof(Configurations_StartFromTemplate_CopiesTypeTemplate));
+
+    // The model of Configurations_DeleteOwn_NeedsTypedKey (JsonModels).
+    public static IEnumerable<TestDataRow<DeleteOwnModel>> Deletions()
+        => JsonModels.Read<DeleteOwnModel>(typeof(ConfigurationCreateTests), nameof(Configurations_DeleteOwn_NeedsTypedKey));
+
     // CFG-CRE-01: Create empty, save a JSON document, and the Effective tab shows it.
-    // A new responsibility (Bulk create) gets an empty configuration (v1, {}), then a generated document in the JSON
-    // editor (3 changes); after the save (v2) the Effective tab shows every value of the document. A responsibility has
-    // no ancestors and, usually, no type schema or template, so the test depends on none of the target's modeling.
+    // A new responsibility (Bulk create) gets an empty configuration (v1, {}), then a document with a generated value in
+    // the JSON editor (3 changes); after the save (v2) the Effective tab shows every value of the document. A
+    // responsibility has no ancestors and, usually, no type schema or template, so the test depends on none of the
+    // target's modeling. The document comes from the JSON model (ConfigurationCreateTests.json).
     [Test]
+    [MethodDataSource(nameof(Documents))]
     [Elementary]
     [TestCase(3)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_SetDocument_EffectiveShowsIt()
+    public async Task Configurations_SetDocument_EffectiveShowsIt(ConfigurationModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var document = PlatformData.ConfigurationDocument();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        Placeholders.Set("probe", PlatformData.Slug());
+        var model = Fill(declared);
+        var key = model.Annotation;
 
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
@@ -44,8 +65,8 @@ public sealed class ConfigurationCreateTests : PlatformTest
         await Expect(configuration.VersionBadge(1)).ToBeVisibleAsync();
 
         await Step(3, "Replace the editor text with the document");
-        await configuration.SetDocumentAsync(document);
-        await Expect(configuration.Changes(3)).ToBeVisibleAsync();
+        await configuration.SetDocumentAsync(ConfigurationText.Indented(model.Document));
+        await Expect(configuration.Changes(model.Document.Count)).ToBeVisibleAsync();
         await Expect(configuration.SaveButton).ToBeEnabledAsync();
 
         await Step(4, "Press Ctrl/Cmd+S in the editor");
@@ -55,23 +76,29 @@ public sealed class ConfigurationCreateTests : PlatformTest
 
         await Step(5, "Click the tab \"Effective\"");
         var effective = await configuration.OpenEffectiveAsync();
-        foreach (var (name, value) in JsonNode.Parse(document)!.AsObject())
+        foreach (var (name, _) in model.Document)
         {
-            await Expect(effective).ToContainTextAsync($"\"{name}\": {value!.ToJsonString()}");
+            await Expect(effective).ToContainTextAsync(ConfigurationText.Member(model.Document, name));
         }
     }
 
     // CFG-CRE-02: New configuration offers only annotations without their own configuration.
     // A new responsibility has no configuration, so the filtered list is empty and its empty state's New configuration
     // offers the key; Open editor (by Enter, the focus moved to it) opens its empty configuration with the filter kept.
-    // Once Create empty stored v1, the list shows the row with v1 and the dialog no longer offers the key.
+    // Once Create empty stored v1, the list shows the row with v1 and the dialog no longer offers the key. The key and
+    // the filter come from the JSON model (ConfigurationCreateTests.json).
     [Test]
+    [MethodDataSource(nameof(NewConfigurations))]
     [TestCase(63)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_NewDialog_OffersOnlyKeysWithoutConfiguration()
+    public async Task Configurations_NewDialog_OffersOnlyKeysWithoutConfiguration(ConfigurationFilterModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var filter = $"key:{key}";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var key = model.Annotation;
+        var filter = model.Filter;
 
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
@@ -138,24 +165,31 @@ public sealed class ConfigurationCreateTests : PlatformTest
     // CFG-CRE-03: Start from template copies the type template, and Create empty still inherits it.
     // A type template changes every Responsibility configuration of its view, so the test sets it in a project of its
     // own: Start from template stores the template as A's own v1, while B's empty own configuration still shows every
-    // value of the template in Effective (the template is merged before the own content).
+    // value of the template in Effective (the template is merged before the own content). The project, the template and
+    // the keys come from the JSON model (ConfigurationCreateTests.json).
     [Test]
+    [MethodDataSource(nameof(Templates))]
     [TestCase(74)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Configurations_StartFromTemplate_CopiesTypeTemplate()
+    public async Task Configurations_StartFromTemplate_CopiesTypeTemplate(TypeTemplateModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("disposable-project", PlatformData.ProjectKey());
+        Placeholders.Set("a", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        Placeholders.Set("b", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var first = model.FromTemplate;
+        var second = model.Empty;
+
         await Step(1, "Create the project");
-        var project = await CreateDisposableProjectAsync();
-        var template = PlatformData.TemplateDocument();
-        var values = JsonNode.Parse(template)!.AsObject();
-        var first = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var second = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        var project = await CreateDisposableProjectAsync(project: model.Project);
 
         await Step(2, "Create the responsibility template");
         var templates = new ModelingTemplatePage(App, project);
         await templates.OpenAsync(PlatformData.Responsibility);
-        await templates.CreateAsync(template);
+        await templates.CreateAsync(ConfigurationText.Indented(model.Template));
 
         await Step(3, "Bulk create A and B");
         var annotations = new AnnotationsPage(App, project);
@@ -181,9 +215,9 @@ public sealed class ConfigurationCreateTests : PlatformTest
         await Step(6, "Click \"JSON\"");
         await configuration.JsonMode.ClickAsync();
         await App.ExpectQueryAsync("format", "json");
-        foreach (var (name, value) in values)
+        foreach (var (name, _) in model.Template)
         {
-            await Expect(configuration.Editor).ToContainTextAsync($"\"{name}\": {value!.ToJsonString()}");
+            await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.Member(model.Template, name));
         }
 
         await Step(7, "Open B's configuration and click \"Create empty\"");
@@ -194,9 +228,9 @@ public sealed class ConfigurationCreateTests : PlatformTest
 
         await Step(8, "Click the tab \"Effective\"");
         var effective = await configuration.OpenEffectiveAsync();
-        foreach (var (name, value) in values)
+        foreach (var (name, _) in model.Template)
         {
-            await Expect(effective).ToContainTextAsync($"\"{name}\": {value!.ToJsonString()}");
+            await Expect(effective).ToContainTextAsync(ConfigurationText.Member(model.Template, name));
         }
     }
 
@@ -204,13 +238,20 @@ public sealed class ConfigurationCreateTests : PlatformTest
     // Delete own asks for the key: Cancel keeps the configuration, a wrong text keeps Delete disabled, the key enables
     // it. The delete returns the Edit tab to "No configuration yet", and Close goes back to the filtered list, now
     // empty. Version numbers after the delete are not checked: the mock drops the history, a deployed API may keep it.
+    // The document, the filter and the wrong text come from the JSON model (ConfigurationCreateTests.json).
     [Test]
+    [MethodDataSource(nameof(Deletions))]
     [TestCase(81)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_DeleteOwn_NeedsTypedKey()
+    public async Task Configurations_DeleteOwn_NeedsTypedKey(DeleteOwnModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var filter = $"key:{key}";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        Placeholders.Set("probe", PlatformData.Slug());
+        var model = Fill(declared);
+        var key = model.Annotation;
+        var filter = model.Filter;
 
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
@@ -220,7 +261,7 @@ public sealed class ConfigurationCreateTests : PlatformTest
         await configuration.OpenFilteredAsync(key, filter);
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
-        await configuration.SetDocumentAsync(PlatformData.ConfigurationDocument());
+        await configuration.SetDocumentAsync(ConfigurationText.Indented(model.Document));
         await configuration.SaveAsync(2);
 
         var confirmation = configuration.DeleteOwnDialog(key);
@@ -239,7 +280,7 @@ public sealed class ConfigurationCreateTests : PlatformTest
         await configuration.DeleteOwnButton.ClickAsync();
         await confirmation.ExpectOpenAsync();
         var typed = confirmation.Root.GetByRole(AriaRole.Textbox, new() { Name = $"Type {key} to confirm", Exact = true });
-        await typed.FillAsync("x");
+        await typed.FillAsync(model.WrongConfirmation);
         await Expect(confirmation.Button("Delete")).ToBeDisabledAsync();
 
         await Step(4, "Type the key");

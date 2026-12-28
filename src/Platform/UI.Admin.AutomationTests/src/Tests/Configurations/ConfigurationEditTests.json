@@ -1,0 +1,43 @@
+{
+  // CFG-EDT-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The test types "discarded" as YAML.
+  "Configurations_UnsavedChanges_AskBeforeLeaving": [
+    {
+      "$name": "count-changed-extra-added",
+      "annotation": "<key>",
+      "filter": "key:<key>",
+      "stored": { "count": 1 },
+      "draft": { "count": 2, "extra": true },
+      "discarded": { "count": 3 }
+    }
+  ],
+
+  // CFG-EDT-02. Both documents are texts: the first is no JSON, and a reader of the second as JSON could round its number.
+  "Configurations_SyntaxError_BlocksSaveAndFormatSwitch": [
+    {
+      "$name": "missing-value-then-big-number",
+      "annotation": "<key>",
+      "incomplete": "{\"count\": }",
+      "bigNumber": "{\"big\": 12345678901234567890}"
+    }
+  ],
+
+  // CFG-EDT-03. The test types "edited" as YAML.
+  "Configurations_YamlMode_SavesAndKeepsFormat": [
+    {
+      "$name": "count-changed-label-added",
+      "annotation": "<key>",
+      "stored": { "count": 1 },
+      "edited": { "count": 2, "label": "from-yaml" }
+    }
+  ],
+
+  // CFG-EDT-04. Version 1 is the empty document of "Create empty".
+  "Configurations_Versions_CompareShowsDiff": [
+    {
+      "$name": "one-line-changed",
+      "annotation": "<key>",
+      "v2": { "count": 1 },
+      "v3": { "count": 2 }
+    }
+  ]
+}

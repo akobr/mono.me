@@ -1,0 +1,30 @@
+{
+  // CFG-INH-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <r> and <u> are the generated parts of the keys, the
+  // responsibility's and the unit's, as the cases name them.
+  "Configurations_Effective_MergesParentConfiguration": [
+    {
+      "$name": "limit-overridden",
+      "responsibility": { "annotation": "rst.<r>", "document": { "shared": "at-<run>", "limit": 1 } },
+      "unit": { "annotation": "unt.<r>.<u>", "document": { "limit": 2 } }
+    }
+  ],
+
+  // CFG-INH-02. The filter is the run's slug, which every key of the run has.
+  "Configurations_Composition_ShowsStepOfEachLine": [
+    {
+      "$name": "limit-overridden",
+      "responsibility": { "annotation": "rst.<r>", "document": { "shared": "at-<run>", "limit": 1 } },
+      "unit": { "annotation": "unt.<r>.<u>", "document": { "limit": 2 } },
+      "filter": "at-<run>"
+    }
+  ],
+
+  // CFG-INH-03
+  "Configurations_BreadcrumbAndLineage_OpenParent": [
+    {
+      "$name": "unit-of-a-responsibility",
+      "annotation": "unt.<r>.<u>",
+      "filter": "at-<run>"
+    }
+  ]
+}
