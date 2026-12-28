@@ -17,6 +17,13 @@ on:
       - 'src/Platform/Storyteller/Abstractions.Annotations/**'
       - 'src/Platform/Storyteller/KeyValues.ClientEncryption/**'
       - 'src/Platform/Storyteller/conformance/project-settings.json'
+      # Read by the unit tests, which compare the server's tools and texts with them. Not in the paths of push: a push asks for
+      # a deployment, and these files are not in the image.
+      - 'src/Platform/Storyteller/Api.Functions/src/Security/WriteConsentOperations.cs'
+      - 'src/Platform/Storyteller/Backend.Core/src/Accessing/ActorRestrictions.cs'
+      - 'src/Platform/Storyteller/Backend.Core/src/Accessing/Federation/UserTokenExchangeResult.cs'
+      - 'src/Platform/Storyteller/Backend.Core/src/ErrorCodes.cs'
+      - 'src/Platform/ui.admin/src/app/pages/account.ai-apps.vue'
       - 'src/Platform/Aspire.ServiceDefaults/**'
       - 'src/.stylecop/**'
       - 'Directory.Build.props'
