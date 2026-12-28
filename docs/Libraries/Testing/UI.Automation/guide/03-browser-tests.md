@@ -52,7 +52,7 @@ public async Task SignIn_ShowsOrganizations()
 }
 ```
 
-`[Elementary]` is in [06](06-selecting-and-shaping-runs.md), `[TestCase]` in [07](07-cases-and-test-management.md).
+`[Elementary]` is in [06](06-selecting-and-shaping-runs.md), `[TestCase]` in [07](07-cases-and-test-management.md), `[NoInputModel]` in [10](10-scenario-models.md#a-test-without-data).
 
 **What goes wrong.**
 

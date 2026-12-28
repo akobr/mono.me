@@ -624,7 +624,7 @@ In this repository the first fixture is the CLI suite's `annotation-queries` (`A
 
 ## Variants from JSON models
 
-A test method can run once per variant, with its variants kept as data in `<Class>.json` next to `<Class>.cs`. Use it for a family of cases that differ only in their data: the same steps, with another noun, address or annotation. A single long test may keep its data there, too, as one variant ([One case with a model](guide/10-scenario-models.md#one-case-with-a-model)).
+A test method can run once per variant, with its variants kept as data in `<Class>.json` next to `<Class>.cs`. Use it for a family of cases that differ only in their data: the same steps, with another noun, address or annotation. A single test keeps its data there, too, as one variant ([One case with a model](guide/10-scenario-models.md#one-case-with-a-model)); in the admin suite every test of a case does, or says why it has none ([A test without data](guide/10-scenario-models.md#a-test-without-data)).
 
 - **`ScenarioModels`** (`Runtime`, namespace `_42.Testing.UI.Automation.Runtime.Scenarios`) reads and checks the file. It knows no engine.
 - **`JsonModels`** (`Runtime.TUnit`) turns the variants of a method into TUnit's data rows (`TestDataRow<T>`).

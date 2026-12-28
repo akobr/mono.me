@@ -4,7 +4,8 @@ name: Platform.UI.Admin.AutomationTests-checks
 # they build on, in three jobs.
 # 1. The checks of the admin UI's automation tests: those of the test code (category Checks: every regex option of the admin suite, of
 # the code it runs and of the journey suite is one Playwright takes, which it refuses only when the call runs; every
-# JSON model file matches the tests that read it, ScenarioModelsCheck; no step class of Automation.Shared,
+# JSON model file matches the tests that read it and every test of a case has a model or a reason for none,
+# ScenarioModelsCheck; no step class of Automation.Shared,
 # UI.Admin.Automation, Cli.Automation or any of the three suites calls Step or StepAsync, StepClassTests; every test
 # class takes its shared fixtures through keyed properties, SharedFixtureTests; and the development guide's examples
 # match the code they quote and its links resolve, GuideExcerptTests and GuideLinkTests)

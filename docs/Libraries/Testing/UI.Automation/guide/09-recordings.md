@@ -551,7 +551,7 @@ Each suite has the explicit test `OutputDiffUpdate`, which writes `output-diff.j
 ```
 ````
 
-`output-diff.md` begins with the counts, such as `12 outputs compared: 10 same, 2 changed. 3 new (no base), 1 not compared, 2 left out (test did not pass).` It says `No test's output changed.` only when every output was compared and is the same, so not when a test failed. Then it lists the outputs that were not compared, with the reason, the new ones with a note (the case has recordings but none is a base, or the test links no case), and the compared ones with a note. Each changed test is a fold with its case, its layout and its count, `AnnotationCatalogTests.AnnotationTree_Perspectives_ShowEveryPath · case 113 · desktop · 1 change`, then its base and its changes.
+`output-diff.md` begins with the counts, such as `12 outputs compared: 10 same, 2 changed. 3 new (no base), 1 not compared, 2 left out (test did not pass).` It says `No test's output changed.` only when every output was compared and is the same, so not when a test failed. Then it lists the outputs that were not compared, with the reason, the new ones with a note (the case has recordings but none is a base, or the test links no case), and the compared ones with a note. Each changed test is a fold with its variant, its case, its layout and its count, `AnnotationCatalogTests.AnnotationTree_Perspectives_ShowEveryPath (one-unit-of-execution) · case 113 · desktop · 1 change`, then its base and its changes.
 
 **What goes wrong.**
 
