@@ -44,11 +44,12 @@ internal static class VariableRules
             || Prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 
-    // ENV as a shell means it. A plain word is the name of an environment, which many configurations have there.
+    // ENV as a shell means it, a file next to it included. A plain word is the name of an environment, which many
+    // configurations have there.
     public static bool IsShellStartupFile(EnvironmentVariable variable)
     {
         return variable.Name.Equals(ShellStartupFile, StringComparison.OrdinalIgnoreCase)
-            && variable.Value.AsSpan().IndexOfAny("/\\$`") >= 0;
+            && variable.Value.Any(character => !char.IsLetterOrDigit(character) && character is not ('-' or '_'));
     }
 
     // The values no variable can hold, one message per reason, by names and paths only.

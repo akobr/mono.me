@@ -257,6 +257,19 @@ public class RunCommandTests
         ShouldBeSilent();
     }
 
+    // The field holds the expression of a pair, which only the result shows.
+    [Fact]
+    public async Task WithheldSecrets_OfAnAnnotationField_AreRefused()
+    {
+        SetupResolved("""{ "db": { "password": "@db.password" } }""", withheld: "step-up-required");
+        SetupEffective("""{ "db": { "$binding": "jsone", "$definition": { "password": { "$eval": "ref" } }, "$context": { "ref": "@annotation(\"/passwordRef\")" } } }""");
+
+        var exitCode = await Execute(Key, "--", "node");
+
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        _launched.ShouldBeNull();
+    }
+
     // An engine that got the expression may have made anything of it.
     [Fact]
     public async Task WithheldSecrets_OfAnObjectBinding_AreRefused_WhateverItsResult()
@@ -348,6 +361,7 @@ public class RunCommandTests
     [InlineData("/tmp/rc")]
     [InlineData("$(id)")]
     [InlineData("`id`")]
+    [InlineData("rc.sh")]
     [InlineData("C:\\\\rc")]
     public async Task Env_AsAShellReadsIt_IsRefused(string value)
     {
