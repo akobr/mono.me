@@ -40,10 +40,10 @@ on:
   # The tests of a release (Platform.Cli-release.yml); path filters do not apply to a call.
   workflow_call:
 
-# Under workflow_call the context is the caller's, so a push to main never cancels the tests of a release; only a newer
-# push to a pull request cancels a run.
+# Only a newer push to a pull request cancels a run. Under workflow_call the context is the caller's, and each release is in
+# a group of its own: GitHub keeps one waiting run per group, so another would cancel the tests of one that waits.
 concurrency:
-  group: cli-checks-${{ github.workflow }}-${{ github.ref }}
+  group: cli-checks-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

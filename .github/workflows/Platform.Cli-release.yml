@@ -28,8 +28,8 @@ on:
       - '.github/workflows/Platform.Cli-release.yml'
       - '.github/workflows/Platform.Cli.UnitTests.yml'
 
-# A newer push to a pull request cancels its run. Releases wait for each other, and nothing cancels one; a dry run is in a
-# group of its own, as GitHub would let it take the place of a waiting release.
+# A newer push to a pull request cancels its run. A release waits for the one that runs, and nothing cancels that; of those
+# that wait, GitHub keeps the newest. A dry run is in a group of its own, so that it takes no release's place.
 concurrency:
   group: cli-release-${{ github.event_name == 'pull_request' && github.ref || inputs.publish && 'publish' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
