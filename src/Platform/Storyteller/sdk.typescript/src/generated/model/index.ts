@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.90.10793
+ * OpenAPI spec version: 0.10.110.3262
  */
 
 export * from "./accessAuditEntry";
@@ -136,6 +136,7 @@ export * from "./exceptionWrapper";
 export * from "./execution";
 export * from "./executionAnnotationType";
 export * from "./exhibition";
+export * from "./featureState";
 export * from "./federatedIssuer";
 export * from "./federatedIssuerKeySource";
 export * from "./federatedIssuerRequiredClaims";
@@ -235,6 +236,7 @@ export * from "./machineAccessCreateCredentialKind";
 export * from "./machineAccessCredentialKind";
 export * from "./machineAuthenticationPolicy";
 export * from "./machineAuthenticationPolicyCredentialKind";
+export * from "./machineAuthenticationPolicyTurnedOffCredentialKindsItem";
 export * from "./machineCredentialKind";
 export * from "./machineScope";
 export * from "./machineTokenRequest";
@@ -242,6 +244,9 @@ export * from "./machineTokenResponse";
 export * from "./memberRoleUpdate";
 export * from "./memberRoleUpdateRole";
 export * from "./oAuthErrorResponse";
+export * from "./organizationFeatures";
+export * from "./organizationPlanState";
+export * from "./organizationTypeUpdate";
 export * from "./patchConfigurationParams";
 export * from "./permission";
 export * from "./permissionRole";

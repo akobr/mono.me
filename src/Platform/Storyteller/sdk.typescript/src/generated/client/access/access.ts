@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.90.10793
+ * OpenAPI spec version: 0.10.110.3262
  */
 import type {
   AccessAuditResponse,
@@ -35,6 +35,8 @@ import type {
   MachineTokenRequest,
   MachineTokenResponse,
   MemberRoleUpdate,
+  OrganizationFeatures,
+  OrganizationTypeUpdate,
   Permission,
   ProjectSettings,
   ProjectSettingsMergePatch,
@@ -70,7 +72,7 @@ export const getGetAccessAuditUrl = (
 };
 
 /**
- * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
+ * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the types of organizations, the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
  */
 export const getAccessAudit = async (
   key: string,
@@ -156,6 +158,9 @@ export const getCreateAccessPointUrl = () => {
   return `/v1/access/points`;
 };
 
+/**
+ * Creates a project, and its organization when it is new; the caller owns both. A new organization is Personal or Commercial (OrganizationType): without a type, a private person gets a personal one and everybody else a commercial one. An account has one personal organization.
+ */
 export const createAccessPoint = async (
   accessPointCreate?: AccessPointCreate,
   options?: Parameters<typeof storytellerFetch>[1],
@@ -1528,6 +1533,70 @@ export const removeMember = async (
     ...options,
     method: "DELETE",
   });
+};
+
+export const getSetOrganizationTypeUrl = (key: string) => {
+  return `/v1/access/points/${encodeURIComponent(String(key))}/type`;
+};
+
+/**
+ * Makes a personal organization a commercial one. Needs a user with the Owner role, whose account is a business one, and ends the personal plan of the organization. The type the organization has already changes nothing. Only the operator of the platform makes a commercial organization personal.
+ */
+export const setOrganizationType = async (
+  key: string,
+  organizationTypeUpdate: OrganizationTypeUpdate,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<AccessPoint> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return storytellerFetch<AccessPoint>(getSetOrganizationTypeUrl(key), {
+    ...options,
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(organizationTypeUpdate),
+  });
+};
+
+export const getGetOrganizationFeaturesUrl = (key: string) => {
+  return `/v1/access/points/${encodeURIComponent(String(key))}/features`;
+};
+
+/**
+ * The features the organization can use: for each one, for each machine credential kind and for each secret level whether it is available, not offered by this deployment, or not in the plan of the organization. What an available kind or level needs besides is a setting of the project (GetMachineAuthentication, GetKeyValuePolicy). For a user with any role on the organization or on the project of the key.
+ */
+export const getOrganizationFeatures = async (
+  key: string,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<OrganizationFeatures> => {
+  return storytellerFetch<OrganizationFeatures>(
+    getGetOrganizationFeaturesUrl(key),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
 };
 
 export const getGetProjectSettingsUrl = (

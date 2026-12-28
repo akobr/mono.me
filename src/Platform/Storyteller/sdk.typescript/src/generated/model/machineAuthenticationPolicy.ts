@@ -3,15 +3,17 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.90.10793
+ * OpenAPI spec version: 0.10.110.3262
  */
 import type { MachineAuthenticationPolicyCredentialKind } from "./machineAuthenticationPolicyCredentialKind";
+import type { MachineAuthenticationPolicyTurnedOffCredentialKindsItem } from "./machineAuthenticationPolicyTurnedOffCredentialKindsItem";
 import type { MachineCredentialKind } from "./machineCredentialKind";
 
 export interface MachineAuthenticationPolicy {
   EnabledCredentialKinds?: MachineCredentialKind[];
   /** @nullable */
   CredentialKind?: MachineAuthenticationPolicyCredentialKind;
+  TurnedOffCredentialKinds?: MachineAuthenticationPolicyTurnedOffCredentialKindsItem[];
   /** @nullable */
   CertificateLifetimeDays?: number | null;
 }

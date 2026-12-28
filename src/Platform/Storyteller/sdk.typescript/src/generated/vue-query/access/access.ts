@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.90.10793
+ * OpenAPI spec version: 0.10.110.3262
  */
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import type {
@@ -53,6 +53,8 @@ import type {
   MachineTokenResponse,
   MemberRoleUpdate,
   OAuthErrorResponse,
+  OrganizationFeatures,
+  OrganizationTypeUpdate,
   Permission,
   ProjectSettings,
   ProjectSettingsMergePatch,
@@ -91,7 +93,7 @@ export const getGetAccessAuditUrl = (
 };
 
 /**
- * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
+ * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the types of organizations, the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
  */
 export const getAccessAudit = async (
   key: string,
@@ -466,6 +468,9 @@ export const getCreateAccessPointUrl = () => {
   return `/v1/access/points`;
 };
 
+/**
+ * Creates a project, and its organization when it is new; the caller owns both. A new organization is Personal or Commercial (OrganizationType): without a type, a private person gets a personal one and everybody else a commercial one. An account has one personal organization.
+ */
 export const createAccessPoint = async (
   accessPointCreate?: AccessPointCreate,
   options?: Parameters<typeof storytellerFetch>[1],
@@ -506,7 +511,7 @@ export const getCreateAccessPointMutationKey = () =>
   ["createAccessPoint"] as const;
 
 export const getCreateAccessPointMutationOptions = <
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -548,13 +553,13 @@ export type CreateAccessPointMutationResult = NonNullable<
 >;
 export type CreateAccessPointMutationBody =
   BodyType<AccessPointCreate> | undefined;
-export type CreateAccessPointMutationError = ErrorType<void | ErrorResponse>;
+export type CreateAccessPointMutationError = ErrorType<ErrorResponse | void>;
 export type CreateAccessPointMutationVariables = {
   data?: BodyType<AccessPointCreate>;
 };
 
 export const useCreateAccessPoint = <
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
   TContext = unknown,
 >(
   options?: {
@@ -5472,6 +5477,231 @@ export const useRemoveMember = <
 > => {
   return useMutation(getRemoveMemberMutationOptions(options), queryClient);
 };
+export const getSetOrganizationTypeUrl = (key: string) => {
+  return `/v1/access/points/${encodeURIComponent(String(key))}/type`;
+};
+
+/**
+ * Makes a personal organization a commercial one. Needs a user with the Owner role, whose account is a business one, and ends the personal plan of the organization. The type the organization has already changes nothing. Only the operator of the platform makes a commercial organization personal.
+ */
+export const setOrganizationType = async (
+  key: string,
+  organizationTypeUpdate: OrganizationTypeUpdate,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<AccessPoint> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return storytellerFetch<AccessPoint>(getSetOrganizationTypeUrl(key), {
+    ...options,
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(organizationTypeUpdate),
+  });
+};
+
+export const getSetOrganizationTypeMutationKey = () =>
+  ["setOrganizationType"] as const;
+
+export const getSetOrganizationTypeMutationOptions = <
+  TError = ErrorType<ErrorResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setOrganizationType>>,
+    TError,
+    SetOrganizationTypeMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof storytellerFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setOrganizationType>>,
+  TError,
+  SetOrganizationTypeMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetOrganizationTypeMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setOrganizationType>>,
+    SetOrganizationTypeMutationVariables
+  > = (props) => {
+    const { key, data } = props ?? {};
+
+    return setOrganizationType(key, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetOrganizationTypeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setOrganizationType>>
+>;
+export type SetOrganizationTypeMutationBody = BodyType<OrganizationTypeUpdate>;
+export type SetOrganizationTypeMutationError = ErrorType<ErrorResponse | void>;
+export type SetOrganizationTypeMutationVariables = {
+  key: string;
+  data: BodyType<OrganizationTypeUpdate>;
+};
+
+export const useSetOrganizationType = <
+  TError = ErrorType<ErrorResponse | void>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setOrganizationType>>,
+      TError,
+      SetOrganizationTypeMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof storytellerFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationReturnType<
+  Awaited<ReturnType<typeof setOrganizationType>>,
+  TError,
+  SetOrganizationTypeMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getSetOrganizationTypeMutationOptions(options),
+    queryClient,
+  );
+};
+export const getGetOrganizationFeaturesUrl = (key: string) => {
+  return `/v1/access/points/${encodeURIComponent(String(key))}/features`;
+};
+
+/**
+ * The features the organization can use: for each one, for each machine credential kind and for each secret level whether it is available, not offered by this deployment, or not in the plan of the organization. What an available kind or level needs besides is a setting of the project (GetMachineAuthentication, GetKeyValuePolicy). For a user with any role on the organization or on the project of the key.
+ */
+export const getOrganizationFeatures = async (
+  key: string,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<OrganizationFeatures> => {
+  return storytellerFetch<OrganizationFeatures>(
+    getGetOrganizationFeaturesUrl(key),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetOrganizationFeaturesQueryKey = (
+  key: MaybeRefOrGetter<string>,
+) => {
+  return ["v1", "access", "points", key, "features"] as const;
+};
+
+export const getGetOrganizationFeaturesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOrganizationFeatures>>,
+  TError = ErrorType<void | ErrorResponse>,
+>(
+  key: MaybeRefOrGetter<string>,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getOrganizationFeatures>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof storytellerFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = getGetOrganizationFeaturesQueryKey(key);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getOrganizationFeatures>>
+  > = ({ signal }) =>
+    getOrganizationFeatures(toValue(key), { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: computed(
+      () => toValue(key) !== null && toValue(key) !== undefined,
+    ),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getOrganizationFeatures>>,
+    TError,
+    TData
+  >;
+};
+
+export type GetOrganizationFeaturesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOrganizationFeatures>>
+>;
+export type GetOrganizationFeaturesQueryError = ErrorType<void | ErrorResponse>;
+
+export function useGetOrganizationFeatures<
+  TData = Awaited<ReturnType<typeof getOrganizationFeatures>>,
+  TError = ErrorType<void | ErrorResponse>,
+>(
+  key: MaybeRefOrGetter<string>,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getOrganizationFeatures>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof storytellerFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryReturnType<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetOrganizationFeaturesQueryOptions(key, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryReturnType<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = unref(queryOptions).queryKey as DataTag<
+    QueryKey,
+    TData,
+    TError
+  >;
+
+  return query;
+}
+
 export const getGetProjectSettingsUrl = (
   organization: string,
   project: string,
