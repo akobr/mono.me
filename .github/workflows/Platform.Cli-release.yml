@@ -16,15 +16,22 @@ on:
         type: boolean
         default: false
   pull_request:
+    # What the builds are made of; the code of sform itself has the tests of Platform.Cli.UnitTests.yml.
     paths:
       - 'src/Platform/Cli/standalone/**'
       - 'src/Platform/Cli/src/Cli.csproj'
       - 'src/Platform/Cli/src/app.config.json'
+      - 'src/Platform/Cli/src/Configuration/CliPaths.cs'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
       - '.github/workflows/Platform.Cli-release.yml'
+      - '.github/workflows/Platform.Cli.UnitTests.yml'
 
-# A newer push to a pull request cancels its run, and nothing cancels a release.
+# A newer push to a pull request cancels its run. Releases wait for each other, and nothing cancels one; a dry run is in a
+# group of its own, as GitHub would let it take the place of a waiting release.
 concurrency:
-  group: cli-release-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  group: cli-release-${{ github.event_name == 'pull_request' && github.ref || inputs.publish && 'publish' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The token of this run only reads this repository; the job of the GitHub release may write its contents. npm is written
@@ -291,8 +298,9 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           registry-url: https://registry.npmjs.org
 
-      # The launcher last, so that it is never there without its builds. A version that npm has already is skipped: a run
-      # that failed half-way can run again. latest is named, as npm asks for a tag for a prerelease.
+      # The launcher last, so that it is never there without its builds. A package that npm has already is skipped when it
+      # is this one: the failed jobs of a run can run again. Another run builds other files, which must not mix with those
+      # of the first one. latest is named, as npm asks for a tag for a prerelease.
       - name: Publish the packages
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -306,10 +314,15 @@ jobs:
           for package in out/npm/42for.net-sform-[a-z]*.tgz "out/npm/42for.net-sform-$VERSION.tgz"; do
             name=$(tar -xzOf "$package" package/package.json | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).name')
 
-            if npm view "$name@$VERSION" version > /dev/null 2>&1; then
+            published=$(npm view "$name@$VERSION" dist.integrity 2> /dev/null || true)
+
+            if [ -z "$published" ]; then
+              npm publish "./$package" --access public --tag latest --provenance
+            elif [ "$published" = "sha512-$(openssl dgst -sha512 -binary "$package" | base64 -w 0)" ]; then
               echo "$name@$VERSION is on npm already."
             else
-              npm publish "./$package" --access public --tag latest --provenance
+              echo "::error::npm has another build of $name@$VERSION. Run the failed jobs of the run that published it again, or release a new version."
+              exit 1
             fi
           done
 
