@@ -1199,6 +1199,32 @@
         { "older": 3, "newer": null, "how": "not-reached" },
         { "older": null, "newer": 2, "how": "added" }
       ]
+    },
+    {
+      "name": "a Greek title in capitals and in small letters",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "ΑΛΛΑΓΗ ΤΗΣ ΟΔΟΣ",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"First\"", "text": "click button \"First\"" }]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "αλλαγη της οδος",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"Second\"", "text": "click button \"Second\"" }]
+          }
+        ]
+      },
+      "rows": [{ "older": 1, "newer": 1, "how": "paired" }]
     }
   ]
 }

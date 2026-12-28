@@ -93,9 +93,10 @@ export function shareOf(older, newer, leftOut = [], threshold = CellThreshold) {
     return 0
   }
 
+  const isWhole = leftOut.length === 0
   let count = 0
   for (let index = 0; index < older.length; index++) {
-    if (Math.abs(older[index] - newer[index]) > threshold && !leftOut.some(area => area[index])) {
+    if (Math.abs(older[index] - newer[index]) > threshold && (isWhole || !leftOut.some(area => area[index]))) {
       count++
     }
   }
@@ -127,22 +128,29 @@ function coarseOf(cells, grid) {
   return coarse
 }
 
-// The pictures of a stretch by what they show: the group of each, a new one where a picture is not that of the group
-// before. A screen stands still most of the time, so each pair of groups is compared once.
+// The pictures of a stretch by what they show: the group of each, another one where a picture is not that of the group
+// before. A screen stands still most of the time, and what moves on it often goes round, so each pair of groups is
+// compared once.
 function groupsOf(pictures, grid) {
   const groups = []
-  let last = null
+  const known = new Map()
+  let [last, group] = [null, -1]
   const of = pictures.map(cells => {
     if (cells !== last) {
       const coarse = coarseOf(cells, grid)
-      if (groups.length === 0 || !isSamePicture(coarse, groups.at(-1), CoarseThreshold)) {
-        groups.push(coarse)
+      if (group < 0 || !isSamePicture(coarse, groups[group], CoarseThreshold)) {
+        const key = coarse.join()
+        if (!known.has(key)) {
+          known.set(key, groups.push(coarse) - 1)
+        }
+
+        group = known.get(key)
       }
 
       last = cells
     }
 
-    return groups.length - 1
+    return group
   })
   return { groups, of }
 }

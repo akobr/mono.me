@@ -470,6 +470,7 @@ async function findCases(event) {
     return
   }
 
+  begin()
   const project = source.store ? null : offered.projects.find(item => String(item.id) === byId('source-project').value)
   const signal = beginSearch()
   byId('source-sets').replaceChildren()
@@ -479,7 +480,7 @@ async function findCases(event) {
     signal.throwIfAborted()
     sourceStatus(cases.length === 0 ? 'No case matches.' : `${cases.length} case(s). Choose one to see its recordings.`)
     byId('source-cases').replaceChildren(...cases.map(item => element('li', {},
-      element('button', { type: 'button', class: 'set', onclick: () => findSets(project, item) },
+      element('button', { type: 'button', class: 'set', onclick: () => showSets(project, item) },
         element('span', { class: 'base' }, caseLabel(source, item.id)),
         item.title ? element('span', { class: 'parts' }, item.title) : null))))
   } catch (error) {
@@ -487,6 +488,12 @@ async function findCases(event) {
       sourceStatus(error.message)
     }
   }
+}
+
+// The case that the viewer chose, which ends a link that is still looked up.
+function showSets(project, testCase) {
+  begin()
+  findSets(project, testCase)
 }
 
 // Lists the recordings of a case and gives { sets, library }, newest first; null when a later search or an error ended it.

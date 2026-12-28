@@ -1,7 +1,7 @@
 // The pictures of two compared recordings: the stills at the end of the steps, what differs in them and while they play,
 // and the logs of a terminal. The generated videos differ in one box whose place and size are known.
 import { click, filesOf, inputOf, outputOf, timelineOf, visible } from './support/recordings.mjs'
-import { expect, test, timeOf } from './support/site.mjs'
+import { drop, expect, test, timeOf, uploadOf } from './support/site.mjs'
 
 const steps = [
   { title: 'Open the machines', ms: 2000, events: [click('link "Machines"'), visible('heading "Machines"')] },
@@ -57,6 +57,19 @@ const readSlowly = view => view.addInitScript(() => {
 
 // A browser without WebCodecs, which goes through the video instead.
 const seekOnly = view => view.addInitScript(() => delete globalThis.VideoDecoder)
+
+// The video with an empty element behind it, so it is as long as another one.
+function padded(video, length) {
+  const size = Buffer.alloc(8)
+  size.writeBigUInt64BE((1n << 56n) | BigInt(length - video.length - 9))
+  return Buffer.concat([video, Buffer.from([0xec]), size, Buffer.alloc(length - video.length - 9)])
+}
+
+// The video with an empty element in place of the length in its header, as a browser records one.
+function withoutLength(video) {
+  const at = video.indexOf(Buffer.from([0x44, 0x89, 0x01, 0, 0, 0, 0, 0, 0, 0x08]))
+  return Buffer.concat([video.subarray(0, at), Buffer.from([0xec, 0x01, 0, 0, 0, 0, 0, 0, 0x09]), Buffer.alloc(9), video.subarray(at + 18)])
+}
 
 // How strongly a canvas marks the middle of a box, 0 for a hidden one.
 const markAt = (locator, { x, y, w, h }) => locator.evaluate((canvas, [left, top]) => (canvas.hidden
@@ -336,6 +349,55 @@ test.describe('the reading', () => {
     await view.waitForTimeout(300)
     await expect(found(view)).toHaveText('The pictures are not compared: the older video cannot be read.')
     await expect(view.locator('#compare-reading')).toBeHidden()
+  })
+
+  test('goes on by seeking at once when the decoder fails', async ({ page: view, testinySite, video }) => {
+    await view.addInitScript(() => {
+      // A decoder that takes no more, fails and says nothing any more; a wait for it would last longer than the test.
+      const { setTimeout: later } = globalThis
+      globalThis.setTimeout = (act, ms, ...given) => later(act, ms === 10_000 ? 120_000 : ms, ...given)
+      globalThis.VideoDecoder = class extends EventTarget {
+        static isConfigSupported = async () => ({ supported: true })
+        decodeQueueSize = 100
+        state = 'configured'
+        constructor({ error }) {
+          super()
+          this.fail = () => {
+            this.state = 'closed'
+            error(new DOMException('It cannot be decoded.', 'EncodingError'))
+          }
+        }
+
+        configure() {}
+
+        decode() {
+          later(this.fail, 20)
+        }
+      }
+    })
+    const url = await testinySite({ cases, sets: await setsOf(video, Changed) })
+    await view.goto(`${url}${Link}`)
+    await expect(found(view)).toHaveText('The picture differs at the end of 1 of 4 steps.', { timeout: 20_000 })
+  })
+
+  test('knows the length of a video whose header tells none, also by seeking', async ({ page: view, testinySite, video }) => {
+    await seekOnly(view)
+    const [left, right] = [await video(older, scenes(-200), { offsetMs: -200 }), await video(newer, scenes(300, Changed), { offsetMs: 300 })].map(withoutLength)
+    const url = await testinySite({ cases, sets: [setOf(older, { date: '2026-12-08', commit: '2b20650', video: left }), setOf(newer, { date: '2026-12-24', commit: '3e91e25', video: right })] })
+    await view.goto(`${url}${Link}`)
+    await expect(found(view)).toHaveText('The picture differs at the end of 1 of 4 steps.', { timeout: 20_000 })
+  })
+
+  test('is done again for another file of the same name and size', async ({ page: view, publicPage, video }) => {
+    const left = await video(older, scenes(-200), { offsetMs: -200 })
+    const rights = [await video(newer, scenes(300), { offsetMs: 300 }), await video(newer, scenes(300, Changed), { offsetMs: 300 })]
+    const length = Math.max(...rights.map(item => item.length)) + 100
+    await view.goto(publicPage)
+    for (const [index, right] of rights.entries()) {
+      await drop(view, uploadOf(setOf(older, { date: '2026-12-08', commit: '2b20650', video: left }), setOf(newer, { date: '2026-12-24', commit: '3e91e25', video: padded(right, length) })))
+      await view.getByRole('button', { name: 'Compare', exact: true }).click()
+      await expect(found(view)).toHaveText(`The picture differs at the end of ${index} of 4 steps.`)
+    }
   })
 
   for (const [way, prepare] of [['decodes', () => {}], ['seeks', seekOnly]]) {

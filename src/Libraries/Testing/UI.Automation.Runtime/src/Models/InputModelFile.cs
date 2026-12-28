@@ -23,8 +23,8 @@ public sealed record InputModelFile(
     public string Schema { get; init; } = SchemaName;
 
     // A file of this schema, tolerant of properties it does not know; another schema, or a file that is no input model,
-    // is an InvalidDataException. So is a file without the test, the placeholders or the facts of the run. The values of
-    // the target's names (RunFacts.Names) are JsonElements then.
+    // is an InvalidDataException. So is a file without the test, the placeholders, the value of one of them or the facts of
+    // the run. The values of the target's names (RunFacts.Names) are JsonElements then.
     public static InputModelFile Read(string json)
     {
         var root = ModelTest.ReadSchema(json, SchemaName, FileName);
@@ -42,6 +42,7 @@ public sealed record InputModelFile(
         {
             null or { Test: null } => throw new InvalidDataException($"{FileName} holds no test."),
             { Placeholders: null } => throw new InvalidDataException($"{FileName} holds no placeholders."),
+            _ when file.Placeholders.Any(pair => pair.Value is null) => throw new InvalidDataException($"{FileName} holds a placeholder without a value."),
             { Run: null } => throw new InvalidDataException($"{FileName} holds no run."),
             _ => file,
         };

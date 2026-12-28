@@ -107,14 +107,14 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
     }
   }
 
-  // Puts both videos where the position is.
-  function place(exact = true) {
+  // Puts both videos where the position is; those of the exact sides go there at once.
+  function place(exact = Sides) {
     const [times, paces] = [clock.timesAt(position), clock.ratesAt(position)]
     if (together) {
       for (const side of Sides) {
-        drive(side, times[side], paces[side], exact)
+        drive(side, times[side], paces[side], exact.includes(side))
       }
-    } else if (exact) {
+    } else if (exact.length > 0) {
       for (const side of Sides) {
         if (isReady(side)) {
           const time = secondsAt(videos[side], times[side], paces[side] === 0)
@@ -130,6 +130,7 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
       return
     }
 
+    const [from, before] = [position, clock.timesAt(position)]
     position = Math.min(clock.length, position + clamp(now - last, 0, LongestTickMs) * rate)
     last = now
     if (position >= clock.length) {
@@ -137,7 +138,10 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
       return
     }
 
-    place(false)
+    // No recording runs back under the clock, nor faster than it: where one does, a step that moved starts or ends, and its
+    // video jumps, however short the way.
+    const times = clock.timesAt(position)
+    place(Sides.filter(side => times[side] < before[side] - FrameMs || times[side] - before[side] > position - from + FrameMs))
     onPosition(position)
     frame = requestAnimationFrame(tick)
   }

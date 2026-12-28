@@ -226,13 +226,14 @@ function mergeSteps(olderCount, newerCount, { pairs, moved, replaced }) {
 }
 
 // The rows of a recording without steps (a test that was not narrated yet), by the steps of the other one: every event
-// goes to the step of the event it matches, one that matches none to the step of the event before it. A step whose
-// events are all missing is left out, so it comes out as added or removed.
+// goes to the step of the event it matches, one that matches none, or only one elsewhere, to the step of the event before
+// it, so the steps are one after the other in time. A step whose events are all missing is left out, so it comes out as
+// added or removed.
 export function borrowSteps(bare, narrated) {
   const events = bare.flatMap(row => row.events)
   const flat = narrated.flatMap((row, step) => row.events.map(event => ({ event, step })))
   const stepOf = new Map(flat.map(({ event, step }) => [event, step]))
-  const matched = new Map(diffEvents(events, flat.map(({ event }) => event)).filter(item => item.older && item.newer).map(item => [item.older, stepOf.get(item.newer)]))
+  const matched = new Map(diffEvents(events, flat.map(({ event }) => event)).filter(item => item.older && item.newer && item.change !== 'moved').map(item => [item.older, stepOf.get(item.newer)]))
   let step = events.map(event => matched.get(event)).find(found => found !== undefined) ?? 0
   const own = narrated.map(() => [])
   for (const event of events) {

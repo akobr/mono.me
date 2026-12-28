@@ -137,7 +137,8 @@ function valuesOf(older, newer, path = '$') {
   const itemsOf = value => (value === undefined ? [] : Array.isArray(value) ? value : [value])
   const others = new Set([older, newer].flatMap(itemsOf).filter(item => typeof item !== 'string').map(lineOf))
   const lines = [older, newer].map(value => itemsOf(value).map(item => (typeof item === 'string' && others.has(item) ? JSON.stringify(item) : lineOf(item))))
-  const isListOfOne = (list, value) => Array.isArray(list) && list.length === 1 && value !== undefined && !Array.isArray(value) && lines[0][0] === lines[1][0]
+  // A list of one value is not the value, also where the two are one text only after the normalisation.
+  const isListOfOne = (list, value) => Array.isArray(list) && list.length === 1 && value !== undefined && !Array.isArray(value)
   return [{ path, older: isListOfOne(older, newer) ? [lineOf(older)] : lines[0], newer: isListOfOne(newer, older) ? [lineOf(newer)] : lines[1] }]
 }
 

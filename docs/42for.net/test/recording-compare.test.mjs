@@ -235,6 +235,18 @@ test('the steps of a recording without any follow each other in time', () => {
   assert.deepEqual(rows.map(({ older }) => [older.index, older.startMs, older.endMs]), [[null, 0, 2000], [null, 2000, 5000], [null, 5000, 9000]])
 })
 
+test('the steps that a recording borrows are one after the other, also when it did things in another order', () => {
+  const at = (event, startMs) => ({ ...event, startMs })
+  const [first, second, third] = ['First', 'Second', 'Third'].map(name => action('click', `button "${name}"`))
+  const bare = { outcome: 'Passed', video: { durationMs: 4000 }, steps: [], events: [at(second, 1000), at(first, 2000), at(third, 3000)] }
+  const { rows } = compareRecordings(recordingOf(bare), recordingOf(timelineOf([[first], [second], [third]])))
+  const times = rows.filter(({ older }) => older).map(({ older }) => [older.startMs, older.endMs])
+  assert.ok(times.every(([from, to], index) => from <= to && from >= (times[index - 1]?.[1] ?? 0)), JSON.stringify(times))
+  const inside = rows.flatMap(({ older, events }) => events.filter(event => event.older).map(event => [older.startMs, event.older.startMs, older.endMs]))
+  assert.deepEqual(inside.map(([, ms]) => ms).sort(), [1000, 2000, 3000])
+  assert.ok(inside.every(([from, ms, to]) => from <= ms && ms <= to), JSON.stringify(inside))
+})
+
 test('the lines around a change are lines that did not change', () => {
   const page = (first, toast, last) => ({ steps: [{ index: 1, caseStep: 1, title: 'Step 1', observations: { page: { kind: 'aria', aria: ['- heading "Keys"', `- text: ${first}`, '- region "Notifications (F8)":', '  - list:', `    - listitem: ${toast}`, `- text: ${last}`, '- button "New"'] } } }] })
   const at = output => recordingOf(timelineOf([[]]), { output })
@@ -298,6 +310,13 @@ test('a declared model of one side alone is a row without lines', () => {
   const model = { name: 'large', hash: 'a', value: { a: 1 } }
   const [row, ...others] = compareInputs(recordingOf(null, { input: inputOf({ model }) }), recordingOf(null), new Map())
   assert.deepEqual([row.label, row.older, row.newer, row.lines, others], ['Declared model', 'large', null, null, []])
+})
+
+test('a placeholder that both tests have is no other one of the older test', () => {
+  const rowsOf = (older, newer) => compareInputs(recordingOf(null, { input: inputOf({ placeholders: older }) }), recordingOf(null, { input: inputOf({ placeholders: newer }) }), new Map())
+    .map(({ label, older, newer }) => [label, older, newer])
+  assert.deepEqual(rowsOf({ '<first>': 'alpha', '<second>': 'beta' }, { '<second>': 'alpha' }), [['Placeholder <second>', 'beta', 'alpha'], ['Placeholders', '<first>', null]])
+  assert.deepEqual(rowsOf({ '<first>': 'alpha', '<second>': 'beta' }, { '<second>': 'alpha', '<third>': 'alpha' }), [['Placeholder <second>', 'beta', 'alpha'], ['Placeholder', '<first>', '<third>']])
 })
 
 test('the placeholders that differ are muted rows', () => {

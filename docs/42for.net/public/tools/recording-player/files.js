@@ -43,7 +43,7 @@ async function collect(entry, folder, items, depth) {
 
   const path = folder ? `${folder}/${entry.name}` : entry.name
   const reader = entry.createReader()
-  for (;;) {
+  while (items.length < MaxFiles) {
     const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject))
     if (batch.length === 0) {
       break

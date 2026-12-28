@@ -6,7 +6,8 @@ namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
 // its names, and the most votes win; of two pairs with the same number of votes the first one wins. known are the names
 // that both tests gave one placeholder (KnownOf), which have a vote too, or stand before all votes when they are certain.
 // A test may make a word part of such a name, as in <name>-changed; the name with another word is another one, whatever
-// the votes.
+// the votes: an older name that had its newer one by votes takes the one that it leaves. Only where that is a name of a
+// placeholder, or one with a word too, both stay as they were voted.
 internal sealed partial class GeneratedNames
 {
     // at-<date>-<time>-<4>, the first part that all names of a run have.
@@ -57,7 +58,7 @@ internal sealed partial class GeneratedNames
             return text.Normalize(value, names).Length > 0 && names is [var name] && string.Equals(name, value, StringComparison.Ordinal);
         }
 
-        var target = ComparisonText.TargetNamesOf(older);
+        var target = ComparisonText.TargetNamesOf(older).Concat(ComparisonText.TargetNamesOf(newer)).ToHashSet(StringComparer.Ordinal);
         List<KeyValuePair<string, string>> NamesOf(InputModelFile input, ComparisonText text) => [.. input.Placeholders.Where(pair => !target.Contains(pair.Key) && IsName(pair.Value, text))];
 
         var left = NamesOf(older, olderText);
@@ -66,10 +67,11 @@ internal sealed partial class GeneratedNames
         return new KnownNames(pairs, AreCertain: pairs.Count == left.Count && pairs.Count == right.Count);
     }
 
-    // Whether the older names are the newer ones by the map; a name that neither side knows is no difference.
+    // Whether the older names are the newer ones by the map. A text may hold what only looks like a replaced name, so the
+    // sides can have another number of them.
     public bool AreSame(IReadOnlyList<string> older, IReadOnlyList<string> newer)
     {
-        return older.Index().All(item => string.Equals(map.GetValueOrDefault(item.Item), newer.ElementAtOrDefault(item.Index), StringComparison.Ordinal));
+        return older.Count == newer.Count && older.Zip(newer).All(pair => string.Equals(map.GetValueOrDefault(pair.First), pair.Second, StringComparison.Ordinal));
     }
 
     // Whether pairs of one text whose names break the map hold the same names in another order, as a list that is sorted by
@@ -117,13 +119,30 @@ internal sealed partial class GeneratedNames
             .Where(pair => pair.Older.Split('-').Length > PartsOfARun && string.Equals(map.GetValueOrDefault(pair.Older), pair.Newer, StringComparison.Ordinal))
             .OrderByDescending(pair => pair.Older.Length)
             .ToList();
+        var holders = map.ToDictionary(pair => pair.Value, string? (pair) => pair.Key, StringComparer.Ordinal);
         foreach (var name in map.Keys.Where(name => !given.Contains(name)).ToList())
         {
             var root = roots.Find(pair => name.StartsWith(pair.Older, StringComparison.Ordinal) && Words().IsMatch(name[pair.Older.Length..]));
-            if (root.Older is not null)
+            if (root.Older is null)
             {
-                map[name] = root.Newer + name[root.Older.Length..];
+                continue;
             }
+
+            var (voted, own) = (map[name], root.Newer + name[root.Older.Length..]);
+            var holder = holders.GetValueOrDefault(own);
+            if (holder is null || !given.Contains(holder))
+            {
+                holders[voted] = holder;
+                if (holder is not null)
+                {
+                    map[holder] = voted;
+                }
+
+                holders[own] = name;
+                map[name] = own;
+            }
+
+            given.Add(name);
         }
     }
 }

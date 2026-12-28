@@ -75,25 +75,35 @@ export function readWebm(buffer) {
   let clusterTime = 0
   let clusterEnd = 0
   let isCut = false
+  // The block of the group that is read, and whether the group refers to another one, in whatever order they come.
+  let group = { block: null, refers: false }
   const tracks = []
   const blocks = []
   const unsigned = (at, end) => bytes.subarray(at, end).reduce((value, byte) => value * 256 + byte, 0)
+  const float = (at, end) => (end - at === 4 ? view.getFloat32(at) : end - at === 8 ? view.getFloat64(at) : 0)
 
   const addBlock = (at, end, isSimple) => {
     const track = numberAt(bytes, at)
     const head = at + track.length
+    if (head + 3 > end) {
+      throw new Error('Not a WebM: a block without its head.')
+    }
+
     const flags = bytes[head + 2]
     if (flags & 0x06) {
       throw new Error('A WebM with laced blocks cannot be read.')
     }
 
     // Whether a block of a group is a key frame is told by the group: it refers to no other block.
-    blocks.push({ track: track.value, time: clusterTime + view.getInt16(head), isKey: !isSimple || Boolean(flags & 0x80), data: bytes.subarray(head + 3, end) })
+    blocks.push({ track: track.value, time: clusterTime + view.getInt16(head), isKey: isSimple ? Boolean(flags & 0x80) : !group.refers, data: bytes.subarray(head + 3, end) })
+    if (!isSimple) {
+      group.block = blocks.at(-1)
+    }
   }
 
   const readers = {
     [Ids.TimecodeScale]: (at, end) => { scale = unsigned(at, end) || scale },
-    [Ids.Duration]: (at, end) => { duration = end - at === 4 ? view.getFloat32(at) : view.getFloat64(at) },
+    [Ids.Duration]: (at, end) => { duration = float(at, end) },
     [Ids.TrackNumber]: (at, end) => { tracks.at(-1).number = unsigned(at, end) },
     [Ids.TrackType]: (at, end) => { tracks.at(-1).type = unsigned(at, end) },
     [Ids.CodecId]: (at, end) => { tracks.at(-1).codec = new TextDecoder().decode(bytes.subarray(at, end)).replace(/\0+$/, '') },
@@ -102,7 +112,12 @@ export function readWebm(buffer) {
     [Ids.Timecode]: (at, end) => { clusterTime = unsigned(at, end) },
     [Ids.SimpleBlock]: (at, end) => addBlock(at, end, true),
     [Ids.Block]: (at, end) => addBlock(at, end, false),
-    [Ids.ReferenceBlock]: () => { blocks.at(-1).isKey = false },
+    [Ids.ReferenceBlock]: () => {
+      group.refers = true
+      if (group.block) {
+        group.block.isKey = false
+      }
+    },
   }
 
   // One walk over all elements: after a parent comes its first child, which also reads a parent of unknown size.
@@ -128,6 +143,8 @@ export function readWebm(buffer) {
         tracks.push({ number: 0, type: 0, codec: '', width: 0, height: 0 })
       } else if (id.value === Ids.Cluster) {
         clusterEnd = size.isUnknown ? 0 : from + size.value
+      } else if (id.value === Ids.BlockGroup) {
+        group = { block: null, refers: false }
       }
 
       at = from
@@ -162,7 +179,7 @@ export function readWebm(buffer) {
     throw new Error('The WebM has no frames.')
   }
 
-  const lastMs = Math.max(...frames.map(frame => frame.timeUs)) / 1000
+  const lastMs = frames.reduce((last, { timeUs }) => Math.max(last, timeUs), 0) / 1000
   return {
     codec: Codecs[video.codec] ?? null,
     width: video.width,

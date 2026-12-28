@@ -66,6 +66,10 @@ export function createClock(rows, lengths) {
     add([both, total.older], [both, total.newer])
   }
 
+  // The rows whose time is known, one after the other. They are so on the clock of both; where only the older side has
+  // times, a step that moved stands elsewhere among them.
+  const inTime = starts.map((start, index) => ({ start, index })).filter(({ start }) => start !== null).sort((left, right) => left.start - right.start)
+
   const segmentAt = position => segments.find(segment => position < segment.to) ?? segments.at(-1) ?? { from: 0, to: 1, older: [0, 0], newer: [0, 0] }
   const clock = {
     // Whether the steps of both recordings are known on the clock.
@@ -75,12 +79,12 @@ export function createClock(rows, lengths) {
     // Where a row starts, null for one whose time is not known, and how long it takes.
     startOf: index => starts[index] ?? null,
     lengthOf(index) {
-      const start = clock.startOf(index)
-      return start === null ? 0 : (starts.slice(index + 1).find(next => next !== null) ?? length) - start
+      const at = inTime.findIndex(row => row.index === index)
+      return at < 0 ? 0 : (inTime[at + 1]?.start ?? length) - inTime[at].start
     },
 
     // The row at a position, -1 for none.
-    rowAt: position => starts.findLastIndex(start => start !== null && start <= position),
+    rowAt: position => inTime.findLast(({ start }) => start <= position)?.index ?? -1,
 
     // The times of both recordings, { older, newer } in ms.
     timesAt(position) {

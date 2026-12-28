@@ -140,6 +140,12 @@ describe('the names of recording sets', () => {
     assert.deepEqual(listed.map(set => [set.variant, set.files.length]), [[null, 1], ['two-words', 2], ['type', 2]])
   })
 
+  it('lists no set of which only something else is there', () => {
+    const names = ['case-12-20261225-abcdef0.png', 'case-12-20261224-3e91e25.png', 'case-12-20261224-3e91e25.timeline.json']
+    assert.deepEqual(storeSetsOf('12', names.map(name => ({ name, size: 1, lastModified: 1 }))).map(set => [set.base, set.files.length]), [['case-12-20261224-3e91e25', 2]])
+    assert.deepEqual(setsOf(names.map((filename, index) => ({ id: index + 1, blob_id: `b${index}`, filename }))).map(set => set.base), ['case-12-20261224-3e91e25'])
+  })
+
   it('accepts leap day only in a leap year', () => {
     assert.equal(setFileOf('case-SCH-TYP-06-20240229-abc.webm')?.date, '2024-02-29')
     assert.equal(setFileOf('case-SCH-TYP-06-20230229-abc.webm'), null)

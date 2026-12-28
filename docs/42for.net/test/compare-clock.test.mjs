@@ -79,6 +79,13 @@ test('without the times of one side both play from their starts, and the rows ar
   assert.deepEqual(clock.ratesAt(3000), { older: 1, newer: 0 })
 })
 
+test('without the times of the newer side a step that moved is where the older one has it', () => {
+  const unknown = { startMs: null, endMs: null }
+  const clock = createClock([row(step(0, 1000), unknown), row(step(2000, 3000), unknown), row(step(1000, 2000), unknown)], { older: 3000, newer: 3000 })
+  assert.deepEqual([0, 1, 2].map(index => [clock.startOf(index), clock.lengthOf(index)]), [[0, 1000], [2000, 1000], [1000, 1000]])
+  assert.deepEqual([500, 1500, 2500, 3000].map(clock.rowAt), [0, 2, 1, 1])
+})
+
 test('the rows of a comparison have no times on a side whose timeline does not tell them', () => {
   const recordingOf = (...ms) => {
     const timeline = timelineOf({ preparation: { ms: 1000, events: [open('machines')] }, steps: ms.map((ms, index) => ({ title: `Step ${index + 1}`, ms })) })

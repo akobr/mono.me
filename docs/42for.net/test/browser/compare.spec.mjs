@@ -227,6 +227,30 @@ test.describe('the way through it', () => {
     await expect.poll(() => timeOf(right)).toBeCloseTo(before, -1)
   })
 
+  test('a video goes back at once to a short step that moved', async ({ page: view, testinySite, video }) => {
+    const [first, second] = ['First', 'Second'].map(name => ({ title: `Choose the ${name}`, ms: 300, events: [click(`radio "${name}"`)] }))
+    const last = { title: 'Save', ms: 1500, events: [click('button "Save"')] }
+    const [left, right] = [timelineOf({ steps: [first, second, last], startedAt: '2026-12-08T10:00:00Z' }), timelineOf({ steps: [second, first, last] })]
+    const url = await testinySite({ cases, sets: [
+      setOf(left, {}, { date: '2026-12-08', commit: '2b20650', video: await video(left, colors(left)) }),
+      setOf(right, {}, { date: '2026-12-24', commit: '3e91e25', video: await video(right, colors(right)) }),
+    ] })
+    await view.goto(`${url}${Link}/step-1`)
+    await expect(rows(view).locator('.status')).toHaveText(['Same', 'Same', 'Moved', 'Same'])
+    await expect.poll(() => timeOf(view.locator('#video-older'))).toBeCloseTo(1300, -1)
+
+    const played = await view.evaluate(() => new Promise(done => {
+      const times = []
+      const watch = () => {
+        times.push(Math.round(document.getElementById('video-older').currentTime * 1000))
+        times.at(-1) > 1700 ? done(times) : requestAnimationFrame(watch)
+      }
+      document.getElementById('compare-play').click()
+      requestAnimationFrame(watch)
+    }))
+    expect(played.filter(ms => ms > 1000 && ms < 1290).length, JSON.stringify(played)).toBeGreaterThan(3)
+  })
+
   test('both videos play together when it is not known where the steps of one are', async ({ page: view, testinySite, video }) => {
     const times = () => view.evaluate(() => ['older', 'newer'].map(side => document.getElementById(`video-${side}`).currentTime * 1000))
     for (const files of [{ left: { timeline: null } }, { right: { timeline: null } }, { right: { timeline: { ...newer, steps: [] } } }]) {

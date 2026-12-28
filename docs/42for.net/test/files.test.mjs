@@ -33,6 +33,13 @@ test('a wrong drop is not read to its bottom', async () => {
   assert.deepEqual(pathsOf(await droppedItems(dropOf(deep(['1', '2', '3', '4', '5', '6'])))).map(path => path.split('/').at(-1)), ['1.webm', '2.webm', '3.webm', '4.webm', '5.webm'])
 })
 
+test('a folder with more files than a run has is not read to its end', async () => {
+  let asked = 0
+  const endless = { isDirectory: true, name: 'all', createReader: () => ({ readEntries: resolve => resolve(asked++ < 200 ? Array.from({ length: 100 }, (_, index) => file(`${asked}-${index}.webm`)) : []) }) }
+  assert.equal((await droppedItems(dropOf(endless))).length, 5000)
+  assert.equal(asked, 50)
+})
+
 test('files without folders are the files of the drop', async () => {
   const files = [{ name: 'recording.webm' }]
   assert.deepEqual(await droppedItems({ items: [{ kind: 'file', webkitGetAsEntry: () => null }], files }), [{ name: 'recording.webm', folder: '', file: files[0] }])

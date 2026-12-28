@@ -10,8 +10,6 @@ import {
   readReview,
   readTimeline,
   reviewOf,
-  setFileOf,
-  setKeyOf,
   srtToVtt,
   stepsOf,
 } from './recording-set.js'
@@ -52,9 +50,6 @@ export async function readRecording(set, { signal } = {}) {
   const size = timeline?.video?.size
   return {
     base: set.base,
-    key: setKeyOf(set.base),
-    // { caseId, date, commit, variant } of a published set, null for the files of a run's artifacts.
-    name: setFileOf(`${set.base}.webm`),
     timeline,
     rows: timeline ? stepsOf(timeline) : read.chapters ? chaptersOf(parseVtt(read.chapters)) : [],
     durationMs: Number(timeline?.video?.durationMs) || 0,

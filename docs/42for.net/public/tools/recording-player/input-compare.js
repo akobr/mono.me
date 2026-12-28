@@ -52,19 +52,17 @@ function comparePlaceholders(older, newer, names) {
   const [normalizeOlder, normalizeNewer] = [older, newer].map(side => normalizerOf(side))
   const targets = new Set([...targetNamesOf(older.input), ...targetNamesOf(newer.input)])
   const differs = (from, to) => normalizeOlder(from) !== normalizeNewer(to) && !(isPath(String(from)) && isPath(String(to)))
-  const byValue = new Map(Object.entries(right).reverse().map(([name, value]) => [value, name]))
-  const used = new Set()
+  const used = new Set(Object.keys(left).filter(name => Object.hasOwn(right, name)))
+  const byValue = new Map(Object.entries(right).filter(([name]) => !used.has(name)).reverse().map(([name, value]) => [value, name]))
   const renamed = []
   const gone = []
-  for (const [name, value] of Object.entries(left)) {
-    const to = Object.hasOwn(right, name) ? name : byValue.get(replaceAll(String(value), names)) ?? null
-    if (to === null || (to !== name && used.has(to))) {
+  for (const [name, value] of Object.entries(left).filter(([name]) => !used.has(name))) {
+    const to = byValue.get(replaceAll(String(value), names)) ?? null
+    if (to === null || used.has(to)) {
       gone.push(name)
     } else {
       used.add(to)
-      if (to !== name) {
-        renamed.push([name, to])
-      }
+      renamed.push([name, to])
     }
   }
 
