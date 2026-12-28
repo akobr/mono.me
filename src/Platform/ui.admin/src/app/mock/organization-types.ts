@@ -73,13 +73,17 @@ export function newOrganizationType(
     const refusal = needsBusinessAccount(signedUpAs)
     return refusal ? { refusal } : { type }
   }
-  // The name counts only while that organization is personal: a switch to commercial frees it.
+  // The name counts only while that organization is personal, also deleted: a switch to commercial and a purge free it.
   const personal = db.personalOrganization
+  const purgeAfter = personal ? db.accessPoints[personal]?.Deletion?.PurgeAfter : undefined
+  const wayOut = purgeAfter
+    ? `It is deleted, but counts until it is purged: after ${purgeAfter.slice(0, 19).replace('T', ' ')}Z, or a few minutes after you delete it for good. You can also restore it and switch it to a commercial one.`
+    : 'An account has one: switch it to a commercial one first.'
   return personal && organizationTypeOf(db, personal) === 'Personal'
     ? {
         refusal: {
           status: 409,
-          message: `The account '${db.user.id}' has a personal organization already, '${personal}'. An account has one: switch it to a commercial one first.`,
+          message: `The account '${db.user.id}' has a personal organization already, '${personal}'. ${wayOut}`,
           code: 'PersonalOrganizationExists',
         },
       }

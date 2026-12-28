@@ -4,6 +4,7 @@ import {
   createAccessPoint,
   createAccount,
   createMachineAccess,
+  deleteAccessPoint,
   deleteKeyValue,
   exportKeyValues,
   getAccessAudit,
@@ -17,6 +18,7 @@ import {
   importKeyValues,
   issueSharedCertificate,
   protectKeyValues,
+  purgeAccessPoint,
   resetMachineAccess,
   setKeyValue,
   setKeyValuePolicy,
@@ -142,6 +144,25 @@ describe('the type of an organization', () => {
     // a commercial one doesn't count
     await setOrganizationType('ada-home', { Type: 'Commercial' })
     await createAccessPoint({ Organization: 'ada-car', OrganizationType: 'Personal', Project: 'trips' })
+    expect((await getAccessPoint('ada-car')).Type).toBe('Personal')
+  })
+
+  // A restore would give the account a second one (424-390).
+  it('counts while its organization is deleted, until the purge, which takes its plan along', async () => {
+    await createAccessPoint({ Organization: 'ada-home', OrganizationType: 'Personal', Project: 'garden' })
+    setPlan({ Plan: 'PersonalPlus' }, 'ada-home')
+    const { PurgeAfter } = await deleteAccessPoint('ada-home', { confirm: 'ada-home' })
+    const another = () => createAccessPoint({ Organization: 'ada-car', OrganizationType: 'Personal', Project: 'trips' })
+    const until = PurgeAfter!.slice(0, 19).replace('T', ' ')
+    expect(await refusal(another())).toEqual({
+      status: 409,
+      errorCode: 'PersonalOrganizationExists',
+      message: `The account '${mockUser.id}' has a personal organization already, 'ada-home'. It is deleted, but counts until it is purged: after ${until}Z, or a few minutes after you delete it for good. You can also restore it and switch it to a commercial one.`,
+    })
+
+    await purgeAccessPoint('ada-home', { confirm: 'ada-home' })
+    expect(loadDb().plans).not.toHaveProperty('ada-home')
+    await another()
     expect((await getAccessPoint('ada-car')).Type).toBe('Personal')
   })
 

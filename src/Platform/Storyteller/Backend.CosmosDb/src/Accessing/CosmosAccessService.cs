@@ -1426,7 +1426,8 @@ public class CosmosAccessService : IAccessService
     }
 
     // The account with the name of its personal organization, or ConflictException when it has another one: an
-    // organization that is still personal and names the account. One that was purged, or that became commercial, is free.
+    // organization that is still personal and names the account, a deleted one too, because it can be restored. One that
+    // was purged, or that became commercial, is free.
     private async Task<AccountEntity> ClaimPersonalOrganizationAsync(Container container, AccountEntity? account, AccessPointCreate model)
     {
         if (account is null)
@@ -1443,7 +1444,7 @@ public class CosmosAccessService : IAccessService
 
             if (current?.IsPersonalOf(account.Id) == true)
             {
-                throw OrganizationTypeRules.PersonalOrganizationExists(account.Id, name);
+                throw OrganizationTypeRules.PersonalOrganizationExists(account.Id, name, current.Deletion?.PurgeAfter);
             }
         }
 

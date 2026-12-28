@@ -484,7 +484,7 @@ public class ConfigurationConditionalReadTests
     {
         var (http, configurations) = Create(() => Stored(), Resolve("db-1"));
         var availability = new SwitchableAvailability();
-        await using var provider = new ServiceCollection()
+        await using var provider = new ServiceCollection().WithNoDeletions()
             .AddConditionalReads(new ConfigurationBuilder().Build())
             .AddSingleton<IDeploymentAvailability>(availability)
             .BuildServiceProvider();
@@ -528,7 +528,7 @@ public class ConfigurationConditionalReadTests
                 availability.TurnEverythingOn();
                 return resolve(configuration, readsSecrets);
             });
-        await using var provider = new ServiceCollection()
+        await using var provider = new ServiceCollection().WithNoDeletions()
             .AddConditionalReads(new ConfigurationBuilder().Build())
             .AddSingleton<IDeploymentAvailability>(availability)
             .BuildServiceProvider();

@@ -318,6 +318,7 @@ function purgeData(db: MockDb, points: string[], scopePrefix: string): void {
     delete db.issuers?.[key]
     delete db.keyValuePolicies?.[key]
     delete db.keyValueAudit?.[key]
+    delete db.plans?.[key]
   }
   const pointSet = new Set(points)
   db.invitations = (db.invitations ?? []).filter((invitation) => !pointSet.has(invitation.AccessPointKey ?? ''))

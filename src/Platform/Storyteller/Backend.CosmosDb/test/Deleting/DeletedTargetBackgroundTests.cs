@@ -9,6 +9,7 @@ using _42.Platform.Storyteller.Annotating;
 using _42.Platform.Storyteller.Configuring;
 using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities.Access;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using _42.Platform.Storyteller.KeyValues.Policy;
@@ -65,6 +66,7 @@ public class DeletedTargetBackgroundTests(Startup startup)
             [provider],
             Repositories,
             KeyValueOptions,
+            new AppSettingsAvailability(),
             null,
             Clock,
             null,
@@ -112,6 +114,7 @@ public class DeletedTargetBackgroundTests(Startup startup)
             [provider],
             Repositories,
             KeyValueOptions,
+            new AppSettingsAvailability(),
             null,
             Clock,
             null,

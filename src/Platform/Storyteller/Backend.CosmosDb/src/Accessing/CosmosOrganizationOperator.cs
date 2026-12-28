@@ -4,6 +4,7 @@ using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities.Access;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Options;
@@ -47,10 +48,14 @@ public sealed class CosmosOrganizationOperator : IOrganizationOperator
         {
             var (entity, eTag) = await ReadAsync<AccessPointEntity>(container, $"{AccessPointEntity.IdPrefix}{organization}");
 
-            if (entity is null || !entity.IsOrganization())
+            // The stub a purge leaves only keeps the name for a while.
+            if (entity is null || !entity.IsOrganization() || entity.IsStub())
             {
                 throw new NotFoundException($"The organization '{organization}' doesn't exist.");
             }
+
+            // As every other change of a deleted organization: its Owner restores it first.
+            await DeletedAccessPoints.EnsureActiveAsync(container, entity, _serializerOptions);
 
             var previous = OrganizationTypeRules.Of(entity.Type);
 
@@ -157,11 +162,16 @@ public sealed class CosmosOrganizationOperator : IOrganizationOperator
     // The name on an account counts only while that organization is still its personal one.
     private async Task EnsureNoOtherAsync(Container container, AccountEntity account, string organization)
     {
-        if (account.PersonalOrganization is { } name
-            && name != organization
-            && (await ReadAsync<AccessPointEntity>(container, $"{AccessPointEntity.IdPrefix}{name}")).Item?.IsPersonalOf(account.Id) == true)
+        if (account.PersonalOrganization is not { } name || name == organization)
         {
-            throw OrganizationTypeRules.PersonalOrganizationExists(account.Id, name);
+            return;
+        }
+
+        var (other, _) = await ReadAsync<AccessPointEntity>(container, $"{AccessPointEntity.IdPrefix}{name}");
+
+        if (other?.IsPersonalOf(account.Id) == true)
+        {
+            throw OrganizationTypeRules.PersonalOrganizationExists(account.Id, name, other.Deletion?.PurgeAfter);
         }
     }
 
