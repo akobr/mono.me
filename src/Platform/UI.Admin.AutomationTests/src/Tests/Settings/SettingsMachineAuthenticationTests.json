@@ -1,0 +1,11 @@
+{
+  // SET-MAC-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. ApiKey is the only kind a new project enables.
+  "MachinePolicy_ChangeKindsAndLifetime_IsKept": [
+    {
+      "$name": "certificate-by-default-for-30-days",
+      "credentialKinds": ["ApiKey", "Certificate"],
+      "defaultKind": "Certificate",
+      "certificateLifetimeDays": 30
+    }
+  ]
+}

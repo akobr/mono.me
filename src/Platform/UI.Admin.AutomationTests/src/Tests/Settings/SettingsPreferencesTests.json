@@ -1,0 +1,35 @@
+{
+  // SET-PRF-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Preferences_ChangeAndReset_RestoresDefaults": [
+    {
+      "$name": "comfortable-yaml-and-a-type-name",
+      "rowDensity": "Comfortable",
+      "documentFormat": "YAML",
+      "annotationEditing": "YAML",
+      "dateFormat": "d mmm yyyy",
+      "typeCode": "exe",
+      "typeName": "Run"
+    }
+  ],
+
+  // SET-PRF-02
+  "Preferences_PersonalDateFormat_WinsOverProject": [
+    {
+      "$name": "us-format-over-dotted-format",
+      "pair": { "key": "<key>", "value": "<value>" },
+      "projectFormat": "dd.mm.yyyy",
+      "personalFormat": "mm/dd/yyyy"
+    }
+  ],
+
+  // SET-PRF-03
+  "Preferences_PersonalTypeName_WinsOverProject": [
+    {
+      "$name": "run-over-red-job",
+      "typeCode": "exe",
+      "projectName": "Job",
+      "projectColor": "Red",
+      "personalName": "Run"
+    }
+  ]
+}

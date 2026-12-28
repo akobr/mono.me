@@ -1,0 +1,28 @@
+{
+  // SET-KEY-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "SecretKeys_RotateStandardKey_ShowsNewVersion": [
+    {
+      "$name": "standard-secret",
+      "level": "Standard",
+      "secret": { "key": "<key>", "value": "<value>" }
+    }
+  ],
+
+  // SET-KEY-02. The keys are generated: a JWK of the short size, a PEM of the recipient's.
+  "Recipients_AddDisableRemove_RefusesInvalidKeys": [
+    {
+      "$name": "no-key-2048-bits-then-3072-bits",
+      "recipient": { "name": "<name>", "id": "<recipient>", "keyBits": 3072 },
+      "invalidKey": "not a key",
+      "shortKeyBits": 2048
+    }
+  ],
+
+  // SET-KEY-03
+  "SecretKeys_AllowHsm_CreatesAndRotatesHsmKey": [
+    {
+      "$name": "hsm",
+      "level": "HSM"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  // SET-BRW-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Settings_DefaultTimeZone_NewAnnotationStartsInIt": [
+    {
+      "$name": "tokyo",
+      "timeZone": "Asia/Tokyo",
+      "search": "Tokyo",
+      "annotation": "sbt.<s>"
+    }
+  ],
+
+  // SET-BRW-02
+  "Settings_DateFormat_ChangesShownDates": [
+    {
+      "$name": "dotted-format",
+      "pair": { "key": "<key>", "value": "<value>" },
+      "projectFormat": "dd.mm.yyyy"
+    }
+  ],
+
+  // SET-BRW-03
+  "Settings_CustomizeType_ShowsOnTemplates": [
+    {
+      "$name": "execution-as-red-job-with-rocket",
+      "typeCode": "exe",
+      "name": "Job",
+      "color": "Red",
+      "icon": "Rocket"
+    }
+  ],
+
+  // SET-BRW-04
+  "Settings_ResetTypes_RestoresBuiltInNames": [
+    {
+      "$name": "batch-subject-and-gray-long-unit",
+      "renamedType": "sbt",
+      "name": "Batch",
+      "plural": "Batch runs",
+      "recoloredType": "unt",
+      "color": "Gray",
+      "nameLength": 45
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  // SET-PRJ-02 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Settings_SaveDescription_ShowsOnOrganizationOverview": [
+    {
+      "$name": "501-and-500-characters",
+      "refused": 501,
+      "saved": 500
+    }
+  ]
+}
