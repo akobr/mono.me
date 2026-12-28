@@ -151,6 +151,8 @@ export const approvalTexts = {
   allowed: (project: string) => `The app may write in ${project}`,
   allowedUntil: (time: string) => `Until ${time}. Tell it to try the change again.`,
   failed: 'The app was not allowed to write',
+  unanswered: 'No answer came: the app may be allowed already',
+  unansweredHint: 'Look at the AI apps on your account page before you try again.',
 
   ended: 'The request has ended',
   endedDescription: 'A request waits for 15 minutes. Ask the app for a new code.',
@@ -163,7 +165,7 @@ export const approvalTexts = {
   lookupFailed: 'The request could not be loaded',
   notOffered: "Apps can't ask for write access here",
   notOfferedDescription:
-    'The operator of this platform has not turned it on. Apps the operator trusts may write wherever your role allows it, and all others only read.',
+    'The operator of this platform has not turned it on. The operator decides which apps may write wherever your role allows it, and which only read.',
   toAccount: 'Go to your account',
 } as const
 

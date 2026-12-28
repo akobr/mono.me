@@ -32,7 +32,7 @@ import {
   waitingText,
 } from '@/utils/ai-apps'
 import { formatDateTime } from '@/utils/dates'
-import { errorMessage, isUnanswered, writeFailureTitle } from '@/utils/errors'
+import { describeError, errorMessage, isUnanswered } from '@/utils/errors'
 import { returnFocus } from '@/utils/focus'
 
 definePage({ meta: { layout: 'bare' } })
@@ -124,7 +124,9 @@ const now = useNow({ interval: 10_000 })
 const project = computed(() => (request.value ? projectKeyOf(request.value) : ''))
 const role = computed(() => getRole(session.accessMap, project.value))
 const refused = ref(false)
-const roleTooLow = computed(() => refused.value || !hasRole(role.value, requiredRole))
+// Unknown while the account could not be loaded: then the API decides, and refuses a role that is too low.
+const roleKnown = computed(() => session.accountStatus === 'ready' && !refused.value)
+const roleTooLow = computed(() => refused.value || (roleKnown.value && !hasRole(role.value, requiredRole)))
 const ended = computed(
   () => !!request.value && hasEndedSince(request.value.ExpiresAt, lookup.dataUpdatedAt.value, now.value),
 )
@@ -135,6 +137,13 @@ const blocked = computed(() =>
     : ended.value
       ? { icon: 'i-lucide-hourglass', title: texts.ended, description: texts.endedDescription }
       : undefined,
+)
+
+// Without an answer the app may be allowed already, so the page doesn't say that it isn't.
+const failureText = computed(() =>
+  isUnanswered(failure.value)
+    ? { title: texts.unanswered, description: `${describeError(failure.value).message} ${texts.unansweredHint}` }
+    : { title: texts.failed, description: errorMessage(failure.value) },
 )
 
 // A day, unless the person chose before a new sign-in reloaded the page.
@@ -150,8 +159,9 @@ const allowing = ref(false)
 const failure = shallowRef<unknown>()
 const allowButton = useTemplateRef<{ $el: HTMLElement }>('allowButton')
 
+// The code of the data, which a failed refetch keeps: the same request after a Retry keeps the choice too.
 watch(
-  () => request.value?.Code,
+  () => lookup.data.value?.Code,
   (found) => {
     if (found) {
       hours.value = takeConsentChoice(found) ?? defaultConsentHours
@@ -256,7 +266,7 @@ async function allow() {
           <dd class="flex min-w-0 flex-wrap items-center gap-2">
             <span class="font-mono wrap-anywhere text-highlighted">{{ project }}</span>
             <!-- not the role this page knew, once the API found a lower one -->
-            <span v-if="!refused" class="flex items-center gap-1 text-xs text-muted">
+            <span v-if="roleKnown" class="flex items-center gap-1 text-xs text-muted">
               {{ texts.yourRole }} <RoleBadge :role="role" />
             </span>
           </dd>
@@ -337,8 +347,8 @@ async function allow() {
           color="error"
           variant="subtle"
           icon="i-lucide-circle-alert"
-          :title="writeFailureTitle(failure, texts.failed)"
-          :description="errorMessage(failure)"
+          :title="failureText.title"
+          :description="failureText.description"
         />
       </template>
 
