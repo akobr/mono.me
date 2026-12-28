@@ -7,8 +7,10 @@ namespace _42.Monorepo.Cli.Triggers.Ranges;
 
 internal static class RepositoryExtensions
 {
-    private const string REMOTE_PREFIX = "refs/remotes/origin/";
+    private const string REMOTES_PREFIX = "refs/remotes/";
+    private const string REMOTE_PREFIX = $"{REMOTES_PREFIX}origin/";
     private const string LOCAL_PREFIX = "refs/heads/";
+    private const string WORKTREES_FOLDER = "/worktrees/";
 
     private static readonly string[] CommonDefaultBranches = ["main", "master"];
 
@@ -72,6 +74,42 @@ internal static class RepositoryExtensions
         return repository.FindCommit(REMOTE_PREFIX + name) is not null;
     }
 
+    /// <summary>
+    /// Gets the name of a branch as <see cref="FindDefaultBranch"/> prefers it: the one of the remote when it is known.
+    /// </summary>
+    public static string GetDisplayName(this IRepository repository, string branch)
+    {
+        return repository.HasRemoteBranch(branch) ? $"origin/{branch}" : branch;
+    }
+
+    /// <summary>
+    /// Finds the branch that a revision names, without the name of its remote.
+    /// </summary>
+    /// <returns>The name; null for any other revision, such as a hash or a tag.</returns>
+    public static string? FindBranchName(this IRepository repository, string revision)
+    {
+        if (FindReference(LOCAL_PREFIX) is { } localBranch)
+        {
+            return localBranch;
+        }
+
+        return FindReference(REMOTES_PREFIX) is { } remoteBranch
+            && repository.Network.Remotes.FirstOrDefault(remote => remoteBranch.StartsWith($"{remote.Name}/", StringComparison.Ordinal)) is { } remote
+            && remoteBranch != $"{remote.Name}/HEAD"
+                ? remoteBranch[(remote.Name.Length + 1)..]
+                : null;
+
+        // A branch has several names: 'refs/heads/main', 'heads/main' and 'main'.
+        string? FindReference(string prefix)
+        {
+            // Asking for a name that cannot be one, such as 'main~1', throws.
+            return new[] { revision, $"refs/{revision}", prefix + revision }
+                .Where(name => name.StartsWith(prefix, StringComparison.Ordinal) && Reference.IsValidName(name) && repository.Refs[name] is not null)
+                .Select(name => name[prefix.Length..])
+                .FirstOrDefault();
+        }
+    }
+
     public static bool IsAncestor(this IRepository repository, Commit ancestor, Commit commit)
     {
         return repository.ObjectDatabase.FindMergeBase(ancestor, commit)?.Id == ancestor.Id;
@@ -109,10 +147,25 @@ internal static class RepositoryExtensions
     /// <exception cref="TriggerException">The clone is shallow.</exception>
     public static void EnsureFullHistory(this IRepository repository)
     {
-        if (repository.Info.IsShallow)
+        if (repository.Info.IsShallow || IsWorktreeOfShallowClone(repository))
         {
             throw new TriggerException("The clone has only a part of the history, so the range of commits cannot be read. Fetch all of it: 'fetch-depth: 0' of actions/checkout, or 'git fetch --unshallow'.");
         }
+    }
+
+    // Git writes only into the folder of the clone that it is shallow. The one of a linked worktree is '.git/worktrees/<name>'.
+    private static bool IsWorktreeOfShallowClone(IRepository repository)
+    {
+        var path = repository.Info.Path.Replace('\\', '/');
+        var index = path.LastIndexOf(WORKTREES_FOLDER, StringComparison.Ordinal);
+
+        if (index < 0 || !Repository.IsValid(path[..index]))
+        {
+            return false;
+        }
+
+        using var clone = new Repository(path[..index]);
+        return clone.Info.IsShallow;
     }
 
     private static string? GetRemoteHead(IRepository repository)

@@ -9,7 +9,7 @@ using McMaster.Extensions.CommandLineUtils;
 namespace _42.Monorepo.Cli.Commands.Trigger;
 
 [Command(CommandNames.PLAN, Description = "Show which events start for the commits, and why. Nothing runs.")]
-public class TriggerPlanCommand : BaseTriggerCommand
+public class TriggerPlanCommand : BasePlanCommand
 {
     public TriggerPlanCommand(
         IExtendedConsole console,
@@ -57,30 +57,5 @@ public class TriggerPlanCommand : BaseTriggerCommand
         return Task.FromResult(plan.Problems.Count > 0 && canBeFixed
             ? ExitCodes.ERROR_WRONG_INPUT
             : ExitCodes.SUCCESS);
-    }
-
-    private void WriteFile(string? path, string content)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return;
-        }
-
-        try
-        {
-            var fullPath = FileSystem.Path.GetFullPath(path);
-
-            // The root of a drive has none.
-            if (FileSystem.Path.GetDirectoryName(fullPath) is { Length: > 0 } folder)
-            {
-                FileSystem.Directory.CreateDirectory(folder);
-            }
-
-            FileSystem.File.WriteAllText(fullPath, content);
-        }
-        catch (System.Exception exception) when (exception is System.IO.IOException or System.UnauthorizedAccessException)
-        {
-            throw new TriggerException($"'{path}' cannot be written: {exception.Message}");
-        }
     }
 }

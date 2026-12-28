@@ -1,0 +1,118 @@
+using System.IO.Abstractions;
+using System.IO.Abstractions.TestingHelpers;
+using _42.CLI.Toolkit.Output;
+using _42.Monorepo.Cli.Commands.Trigger;
+using _42.Monorepo.Cli.Triggers;
+using _42.Monorepo.Cli.Triggers.History;
+using _42.Monorepo.Cli.Triggers.Planning;
+using McMaster.Extensions.CommandLineUtils;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using Shouldly;
+using Xunit;
+
+namespace _42.Monorepo.Cli.UnitTests.Commands.Trigger;
+
+public class TriggerHistoryCommandTests
+{
+    private readonly Mock<ITriggerHistoryService> _historyService = new();
+    private readonly Mock<ICommandContext> _context = new();
+    private readonly MockFileSystem _fileSystem = new();
+    private readonly StringWriter _output = new();
+    private readonly StringWriter _error = new();
+    private HistoryRequest? _request;
+
+    public TriggerHistoryCommandTests()
+    {
+        _historyService
+            .Setup(service => service.Replay(It.IsAny<HistoryRequest>()))
+            .Callback((HistoryRequest request) => _request = request)
+            .Returns((HistoryRequest request) => new TriggerHistory { Context = new PlanContext(request.Kind) { Branch = "main" }, To = "head", Filter = request.Filter });
+    }
+
+    [Fact]
+    public async Task WithoutOptions_ItReplaysPushesToTheDefaultBranch()
+    {
+        (await RunAsync()).ShouldBe(ExitCodes.SUCCESS);
+
+        _request.ShouldBe(new HistoryRequest());
+        _output.ToString().ShouldStartWith("Replayed as pushes to 'main', commit by commit. This is what should have started, not what really ran.");
+    }
+
+    [Fact]
+    public async Task EveryOptionReachesTheReplay()
+    {
+        (await RunAsync("v1..main", "--as", "pull-request", "--target", "main", "--source", "feat/a", "--as-one", "-i", "./src\\Shop/", "-e", "verify"))
+            .ShouldBe(ExitCodes.SUCCESS);
+
+        _request.ShouldBe(new HistoryRequest
+        {
+            Range = "v1..main",
+            Kind = TriggerKind.PullRequest,
+            Target = "main",
+            Source = "feat/a",
+            AsOne = true,
+            Filter = new HistoryFilter { Item = "src/Shop", Event = "verify" },
+        });
+    }
+
+    [Theory]
+    [InlineData("push")]
+    [InlineData("PUSH")]
+    public async Task APushCanHaveAnotherBranch(string kind)
+    {
+        await RunAsync("--as", kind, "--branch", "release/1");
+
+        _request.ShouldBe(new HistoryRequest { Branch = "release/1" });
+    }
+
+    [Theory]
+    [InlineData("'tag' is no kind of a trigger.", "--as", "tag")]
+    [InlineData("--branch is the branch of a push.", "--as", "pull-request", "--branch", "main")]
+    [InlineData("--source and --target are the branches of a pull request", "--target", "main")]
+    [InlineData("--source and --target are the branches of a pull request", "--as", "push", "--source", "feat/a")]
+    [InlineData("--branch is empty.", "--branch", "")]
+    [InlineData("--item is empty.", "--item", " ")]
+    [InlineData("The range is empty.", "")]
+    public async Task WhatDoesNotFitIsRefused(string expected, params string[] arguments)
+    {
+        (await RunAsync(arguments)).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+
+        _error.ToString().ShouldStartWith($"Error: {expected}");
+        _request.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task AWrongRangeIsAnInputError()
+    {
+        _historyService.Setup(service => service.Replay(It.IsAny<HistoryRequest>())).Throws(new TriggerException("no commit"));
+
+        (await RunAsync("a..b")).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        _error.ToString().ShouldStartWith("Error: no commit");
+    }
+
+    [Fact]
+    public async Task TheWorkingTreeNeedsNoConfiguration()
+    {
+        _context.Setup(context => context.TryFailedIfInvalid()).Throws(new InvalidOperationException());
+
+        (await RunAsync()).ShouldBe(ExitCodes.SUCCESS);
+    }
+
+    private async Task<int> RunAsync(params string[] arguments)
+    {
+        // Through the parser, because the names of the options are what people and scripts use.
+        var console = Mock.Of<IConsole>(c => c.Out == _output && c.Error == _error);
+        await using var services = new ServiceCollection()
+            .AddSingleton(Mock.Of<IExtendedConsole>(c => c.Console == console))
+            .AddSingleton(_context.Object)
+            .AddSingleton(_historyService.Object)
+            .AddSingleton(Mock.Of<IProcessEnvironment>())
+            .AddSingleton<IFileSystem>(_fileSystem)
+            .BuildServiceProvider();
+
+        using var application = new CommandLineApplication<TriggerHistoryCommand>(console);
+        application.Conventions.UseDefaultConventions().UseConstructorInjection(services);
+        return await application.ExecuteAsync(arguments, TestContext.Current.CancellationToken);
+    }
+}

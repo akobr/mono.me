@@ -34,5 +34,6 @@ namespace _42.Monorepo.Cli.Commands
 
         public const string TRIGGER = "trigger";
         public const string PLAN = "plan";
+        public const string HISTORY = "history";
     }
 }

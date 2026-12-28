@@ -2,6 +2,7 @@ using System.IO;
 using System.IO.Abstractions;
 using _42.CLI.Toolkit;
 using _42.Monorepo.Cli.Cache;
+using _42.Monorepo.Cli.Commands;
 using _42.Monorepo.Cli.Configuration;
 using _42.Monorepo.Cli.Extensions;
 using _42.Monorepo.Cli.Features;
@@ -12,8 +13,10 @@ using _42.Monorepo.Cli.Operations.Strategies;
 using _42.Monorepo.Cli.Scripting;
 using _42.Monorepo.Cli.Triggers;
 using _42.Monorepo.Cli.Triggers.Dependencies;
+using _42.Monorepo.Cli.Triggers.History;
 using _42.Monorepo.Cli.Triggers.Ranges;
 using _42.Monorepo.Texo.Core.Markdown;
+using McMaster.Extensions.CommandLineUtils.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -24,9 +27,12 @@ namespace _42.Monorepo.Cli
 {
     public class Startup : IStartup
     {
-        public Startup(IHostEnvironment environment)
+        private readonly CommandLineContext? _commandLine;
+
+        public Startup(IHostEnvironment environment, CommandLineContext? commandLine = null)
         {
             Environment = environment;
+            _commandLine = commandLine;
         }
 
         public IHostEnvironment Environment { get; }
@@ -64,6 +70,12 @@ namespace _42.Monorepo.Cli
         public void ConfigureApplication(IConfigurationBuilder builder)
         {
             builder.AddJsonFile(Constants.APPLICATION_CONFIG_JSON, false, false);
+
+            // The history of the triggers reads only commits, so a mrepo.json that somebody is just editing cannot stop it.
+            if (_commandLine?.Arguments is [CommandNames.TRIGGER, CommandNames.HISTORY, ..])
+            {
+                return;
+            }
 
             var repoRootPath = MonorepoDirectoryFunctions.GetMonorepoRootDirectory();
             var repoConfigFilePath = Path.Combine(repoRootPath, Constants.MONOREPO_CONFIG_JSON);
@@ -119,6 +131,7 @@ namespace _42.Monorepo.Cli
             services.AddSingleton<IDependencyProvider, NpmDependencyProvider>();
             services.AddSingleton<IDependencyProvider, ManualDependencyProvider>();
             services.AddSingleton<ITriggerPlanService, TriggerPlanService>();
+            services.AddSingleton<ITriggerHistoryService, TriggerHistoryService>();
         }
 
         private static void ConfigureOpStrategies(IOpStrategiesRegister register)
