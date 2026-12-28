@@ -75,7 +75,32 @@ public class ForbiddenResponseDocumentFilterTests
 
         added.Responses["403"].Description.ShouldBe($"{Definitions.Descriptions.ResponseForbidden} {Definitions.Descriptions.ForbiddenActorReadOnly}");
         declared.Responses["403"].Description.ShouldBe($"custom {Definitions.Descriptions.ForbiddenActorReadOnly}");
-        Definitions.Descriptions.ForbiddenActorReadOnly.ShouldBe("Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly.");
+        Definitions.Descriptions.ForbiddenActorReadOnly.ShouldBe("Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly, or WriteConsentNotEnough where the person can allow it other changes.");
+    }
+
+    // The writes a person can allow to a client app (WriteConsentOperations, 424-335): their 403 also says that the app may
+    // ask, and what no consent covers.
+    [Theory]
+    [InlineData(OperationType.Post, nameof(AnnotationsHttp.SetAnnotation))]
+    [InlineData(OperationType.Patch, nameof(ConfigurationHttp.PatchConfiguration))]
+    [InlineData(OperationType.Delete, nameof(KeyValuesHttp.DeleteKeyValue))]
+    public void Apply_OperationAWriteConsentCovers_NamesTheConsentInIts403(OperationType method, string operationId)
+    {
+        var added = Operation(Definitions.SecuritySchemas.Manual);
+        added.OperationId = operationId;
+        var declared = Operation(Definitions.SecuritySchemas.Manual);
+        declared.OperationId = operationId;
+        declared.Responses["403"] = new OpenApiResponse { Description = "custom" };
+
+        new ForbiddenResponseDocumentFilter().Apply(null!, Document(added, method));
+        new ForbiddenResponseDocumentFilter().Apply(null!, Document(declared, method));
+        new ForbiddenResponseDocumentFilter().Apply(null!, Document(declared, method));
+
+        added.Responses["403"].Description.ShouldBe($"{Definitions.Descriptions.ResponseForbidden} {Definitions.Descriptions.ForbiddenActorNeedsConsent}");
+        declared.Responses["403"].Description.ShouldBe($"custom {Definitions.Descriptions.ForbiddenActorNeedsConsent}");
+        Definitions.Descriptions.ForbiddenActorNeedsConsent.ShouldContain($"ErrorCode {ErrorCodes.ActorReadOnly}");
+        Definitions.Descriptions.ForbiddenActorNeedsConsent.ShouldContain(ErrorCodes.WriteConsentRequired);
+        Definitions.Descriptions.ForbiddenActorNeedsConsent.ShouldContain(ErrorCodes.WriteConsentNotEnough);
     }
 
     // Once, also when a response object is shared or the filter runs again.
@@ -119,7 +144,7 @@ public class ForbiddenResponseDocumentFilterTests
 
     // Spec 424-390, decision 10: the delete, restore and purge of an organization, a project or a view refuse every actor
     // with ActorRestricted, a ReadOnly one too, so their 403 names that instead of ActorReadOnly, once, whether the filter
-    // adds the 403 or the operation declares its own.
+    // adds the 403 or the operation declares its own. The same goes for the write consents, which only the person gives.
     [Theory]
     [InlineData(OperationType.Delete, nameof(DeletionHttp.DeleteAccessPoint))]
     [InlineData(OperationType.Post, nameof(DeletionHttp.RestoreAccessPoint))]
@@ -127,6 +152,9 @@ public class ForbiddenResponseDocumentFilterTests
     [InlineData(OperationType.Delete, nameof(ViewDeletionHttp.DeleteView))]
     [InlineData(OperationType.Post, nameof(ViewDeletionHttp.RestoreView))]
     [InlineData(OperationType.Post, nameof(ViewDeletionHttp.PurgeView))]
+    [InlineData(OperationType.Delete, nameof(WriteConsentsHttp.RevokeWriteConsent))]
+    [InlineData(OperationType.Post, nameof(WriteConsentsHttp.FindWriteConsentRequest))]
+    [InlineData(OperationType.Post, nameof(WriteConsentsHttp.ApproveWriteConsent))]
     public void Apply_OperationNoActorMayCall_NamesActorRestrictedInIts403(OperationType method, string operationId)
     {
         var added = Operation(Definitions.SecuritySchemas.Manual);

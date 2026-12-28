@@ -166,6 +166,33 @@ public class AuthConfigurationHttpTests
         AuthConfigurationHttp.Describe(options, new TokenExchangeOptions { Enabled = true }).TokenExchange.Enabled.ShouldBeTrue();
     }
 
+    // The admin UI offers write consents only where one has an effect (424-335): for an enabled exchange with an actor whose
+    // clients it doesn't trust may write with a consent, and not under ReadOnly, which wins. The restrictions count as they
+    // apply, so it doesn't matter which of the two settings names them.
+    [Theory]
+    [InlineData(true, "", "ReadOnlyWithoutConsent,NoSecretReveal", true)]
+    [InlineData(true, "ReadOnlyWithoutConsent", "", true)]
+    [InlineData(false, "", "ReadOnlyWithoutConsent,NoSecretReveal", false)]
+    [InlineData(true, "", "ReadOnly,NoSecretReveal", false)]
+    [InlineData(true, "", "ReadOnlyWithoutConsent,ReadOnly", false)]
+    [InlineData(true, "ReadOnly", "ReadOnlyWithoutConsent", false)]
+    [InlineData(true, "", "", false)]
+    public void Describe_TellsWhetherAPersonCanLetAClientAppWrite(bool enabled, string restrictions, string untrustedClientRestrictions, bool expected)
+    {
+        var options = new UserAuthenticationOptions { Provider = IdentityProviderKind.AuthKit, AuthKit = new AuthKitOptions { ClientId = "client_123" } };
+        var actor = new TokenExchangeActorOptions
+        {
+            Id = "mcp",
+            Restrictions = restrictions.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            UntrustedClientRestrictions = untrustedClientRestrictions.Split(',', StringSplitOptions.RemoveEmptyEntries),
+        };
+        var readsOnly = new TokenExchangeActorOptions { Id = "other", UntrustedClientRestrictions = [ActorRestrictions.ReadOnly] };
+
+        AuthConfigurationHttp.Describe(options, new TokenExchangeOptions { Enabled = enabled, Actors = [actor] }).TokenExchange.WriteConsents.ShouldBe(expected);
+        AuthConfigurationHttp.Describe(options, new TokenExchangeOptions { Enabled = enabled, Actors = [readsOnly, actor] }).TokenExchange.WriteConsents.ShouldBe(expected, "another actor doesn't matter");
+        AuthConfigurationHttp.Describe(options).TokenExchange.WriteConsents.ShouldBeFalse();
+    }
+
     // The step-up of users (Auth:StepUp, 424-264): on by default only under AuthKit and only in Release builds, with the
     // window in seconds.
     [Theory]
@@ -191,7 +218,7 @@ public class AuthConfigurationHttpTests
         AuthConfigurationHttp.Describe(options).StepUp.MaxAge.ShouldBe(600);
     }
 
-    // Only the flag: who may act for users stays in the configuration.
+    // Only the flags: who may act for users stays in the configuration.
     [Fact]
     public void Describe_NeverExposesTheActorsOrTheAdditionalIssuers()
     {
@@ -215,7 +242,7 @@ public class AuthConfigurationHttpTests
 
         var json = JsonSerializer.Serialize(configuration);
 
-        json.ShouldContain("\"TokenExchange\":{\"Enabled\":true}");
+        json.ShouldContain("\"TokenExchange\":{\"Enabled\":true,\"WriteConsents\":false}");
         json.ShouldNotContain("mcp-actor");
         json.ShouldNotContain("aaaaaaaa");
         json.ShouldNotContain("mcp.example");

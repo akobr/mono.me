@@ -207,6 +207,55 @@ public class SecretRightsTests
         Should.Throw<StepUpRequiredException>(() => KeyValueAuthorization.EnsureSecretWriteRights(rights));
     }
 
+    // A request that passed by the person's write consent (424-335) writes no secret, whatever the role gives: the write
+    // right is withheld and reported. The refusal says that no consent covers it, also with a stale sign-in: a new sign-in
+    // would not help.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DelegatedUser_ByAWriteConsent_IsWithheldTheWriteRight(bool isRecent)
+    {
+        var request = TestRequests.DelegatedUser([ActorRestrictions.NoSecretReveal, ActorRestrictions.ReadOnlyWithoutConsent], "PUT", client: TestRequests.ClientId)
+            .WithSignIn(isRecent ? TestRequests.RecentSignIn : TestRequests.StaleSignIn);
+        SecretRights rights;
+
+        using (WriteConsentScope.Enter())
+        {
+            rights = await request.GetSecretRightsAsync(new RoleAccess(AccountRole.Owner), new FixedKeyValuePolicies(), Org, Project);
+        }
+
+        rights.CanReadSecrets.ShouldBeFalse();
+        rights.CanWriteSecrets.ShouldBeFalse();
+        rights.IsReadWithheldByActor.ShouldBeTrue();
+        rights.IsWriteWithheldByActor.ShouldBeTrue();
+        rights.IsWriteWithheldByStepUp.ShouldBeFalse();
+
+        var write = Should.Throw<AccessDeniedException>(() => KeyValueAuthorization.EnsureSecretWriteRights(rights));
+        var writeByTheService = await Should.ThrowAsync<AccessDeniedException>(() => KeyValueAuthorization.UnderSecretWriteRuleAsync<bool>(rights, RefusedByTheService));
+
+        write.ErrorCode.ShouldBe(ErrorCodes.WriteConsentNotEnough);
+        writeByTheService.ErrorCode.ShouldBe(ErrorCodes.WriteConsentNotEnough);
+        Should.Throw<AccessDeniedException>(() => KeyValueAuthorization.EnsureSecretReadRights(rights)).ErrorCode.ShouldBe(ErrorCodes.ActorRestricted);
+    }
+
+    // Without the role there is no write right to withhold, so the refusal is the one of a direct user (AccessDenied).
+    // Debug builds (DEV_AUTH) give every user the rights, so there the consent withholds it.
+    [Fact]
+    public async Task Contributor_ByAWriteConsent_IsRefusedTheSecretForTheRole()
+    {
+        SecretRights rights;
+
+        using (WriteConsentScope.Enter())
+        {
+            rights = await TestRequests.DelegatedUser().GetSecretRightsAsync(new RoleAccess(AccountRole.Contributor), new FixedKeyValuePolicies(), Org, Project);
+        }
+
+        rights.CanWriteSecrets.ShouldBeFalse();
+        rights.IsWriteWithheldByActor.ShouldBe(DevAuth);
+        Should.Throw<AccessDeniedException>(() => KeyValueAuthorization.EnsureSecretWriteRights(rights))
+            .ErrorCode.ShouldBe(DevAuth ? ErrorCodes.WriteConsentNotEnough : ErrorCodes.AccessDenied);
+    }
+
     // Machines never need a step-up: a stray judgement does not change their rights.
     [Fact]
     public async Task Machine_WithAStaleJudgement_KeepsItsRights()
