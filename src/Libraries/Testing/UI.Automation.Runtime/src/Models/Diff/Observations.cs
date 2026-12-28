@@ -217,8 +217,8 @@ internal static partial class Observations
 
         var (before, after) = (Read(left), Read(right));
 
-        // A list of one value is not the value.
-        if (left.Count == 1 && right.Count == 1 && (older.Node is JsonArray) != (newer.Node is JsonArray) && string.Equals(before[0], after[0], StringComparison.Ordinal))
+        // A list of one value is not the value, also where the two are one text only after the normalisation.
+        if (left.Count == 1 && right.Count == 1 && (older.Node is JsonArray) != (newer.Node is JsonArray))
         {
             return older.Node is JsonArray ? (path, [JsonText.LineOf(older.Node)], after) : (path, before, [JsonText.LineOf(newer.Node)]);
         }

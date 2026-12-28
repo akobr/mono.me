@@ -3,7 +3,7 @@
 import { olderOf } from './compare-base.js'
 import { Sides } from './compare-clock.js'
 import { compareRecordings } from './recording-compare.js'
-import { readOutput, readTimeline, setFileOf } from './recording-set.js'
+import { readInput, readOutput, readTimeline, setFileOf } from './recording-set.js'
 import { fileOf, readRecording } from './recording.js'
 
 // A recording that can be chosen: { key, label, caseId, date, commit, variant, set }. The key names it among the others,
@@ -13,7 +13,8 @@ export function entryOf(set, { key = set.base, label = set.base } = {}) {
   return { key, label, caseId: name?.caseId ?? null, date: name?.date ?? null, commit: name?.commit ?? null, variant: name?.variant ?? null, set }
 }
 
-// The timeline and the output model of an entry, null without a timeline that can be read.
+// The timeline and the models of an entry, null without a timeline that can be read; the input model only where there is no
+// output model, because either tells the variant.
 async function readFacts({ set }, signal) {
   const read = async (part, reader) => {
     try {
@@ -23,14 +24,17 @@ async function readFacts({ set }, signal) {
       return null
     }
   }
-  const [timeline, output] = await Promise.all([read(set.timeline, readTimeline), read(set.output, readOutput)])
-  return timeline && { timeline, output }
+  const [timeline, output, input] = await Promise.all([read(set.timeline, readTimeline), read(set.output, readOutput), read(set.output ? null : set.input, readInput)])
+  return timeline && { timeline, output, input }
 }
 
-// Whether the names of two entries are of one case, which a store may spell in other letters.
-export const isOfOneCase = (entry, other) => entry.caseId?.toLowerCase() === other.caseId?.toLowerCase()
+// The variant of a recording: by the name of its files, else by its models.
+const variantOf = (entry, { input, output }) => entry.variant ?? output?.test?.variant ?? input?.test?.variant ?? null
 
-const casesOf = timeline => (timeline?.test?.cases ?? []).map(({ id }) => String(id))
+// Whether the names of two entries are of one case, which a store may spell in other letters.
+export const isOfOneCase = (entry, other) => Boolean(entry.caseId) && entry.caseId.toLowerCase() === other.caseId?.toLowerCase()
+
+const casesOf = timeline => (timeline?.test?.cases ?? []).map(({ id }) => String(id ?? '')).filter(Boolean)
 
 // Whether two recordings are of one case, by the names of their files, else by what their timelines say.
 function isSameCase(entry, timeline, other, otherTimeline) {
@@ -38,7 +42,22 @@ function isSameCase(entry, timeline, other, otherTimeline) {
     return isOfOneCase(entry, other)
   }
 
-  return timeline?.test?.id === otherTimeline?.test?.id || casesOf(timeline).some(id => casesOf(otherTimeline).includes(id))
+  const id = timeline?.test?.id
+  return Boolean(id && id === otherTimeline?.test?.id) || casesOf(timeline).some(id => casesOf(otherTimeline).includes(id))
+}
+
+// The candidates with the newest first and with their variants. The helper lists its sets so; the files of a viewer come by
+// their names, which may tell neither, so they are read for it.
+async function inOrder(candidates) {
+  if (!candidates.some(({ set }) => set.timeline?.file)) {
+    return candidates
+  }
+
+  const read = await Promise.all(candidates.map(async candidate => {
+    const facts = await candidate.read()
+    return { candidate: { ...candidate, variant: variantOf(candidate, facts ?? {}) }, at: Date.parse(facts?.timeline.run?.startedAt) || 0 }
+  }))
+  return read.sort((left, right) => right.at - left.at).map(({ candidate }) => candidate)
 }
 
 const isWhole = ({ set }) => Boolean(set.video && set.timeline)
@@ -70,16 +89,16 @@ export async function loadComparison(entries, { newer = null, older = null } = {
   let guess = null
   const reading = readRecording(right.set, { signal })
   if (!left) {
-    const { timeline, output } = await reading
-    const candidates = entries.filter(entry => entry !== right).map(entry => ({
-      ...entry,
-      entry,
-      async read() {
+    const { timeline, input, output } = await reading
+    const candidates = entries.filter(entry => entry !== right).map(entry => {
+      const read = async () => {
         const facts = await readFacts(entry, signal)
         return facts && isSameCase(entry, facts.timeline, right, timeline) ? facts : null
-      },
-    }))
-    const found = await olderOf({ ...right, timeline, output }, candidates)
+      }
+      let reading = null
+      return { ...entry, entry, read: () => (reading ??= read()) }
+    })
+    const found = await olderOf({ ...right, variant: variantOf(right, { input, output }), timeline, output }, await inOrder(candidates))
     if (!found) {
       return { problem: 'alone', key: right.key }
     }
@@ -91,7 +110,7 @@ export async function loadComparison(entries, { newer = null, older = null } = {
   const sides = { newer: { entry: right }, older: { entry: left } };
   [sides.newer.recording, sides.older.recording] = await Promise.all([reading, readRecording(left.set, { signal })])
   signal?.throwIfAborted()
-  const partsOf = ({ entry, recording: { timeline, input, output } }) => ({ timeline, input, output, variant: entry.variant ?? input?.test?.variant ?? null })
+  const partsOf = ({ entry, recording: { timeline, input, output } }) => ({ timeline, input, output, variant: variantOf(entry, { input, output }) })
   return { ...sides, guess, result: compareRecordings(partsOf(sides.older), partsOf(sides.newer)) }
 }
 

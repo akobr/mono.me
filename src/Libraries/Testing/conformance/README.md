@@ -28,7 +28,7 @@ The patterns are in the part of the regular expression syntax that .NET and Java
 ## Running it
 
 ```bash
-cd docs/42for.net && node --test test/comparison-conformance.test.mjs
+(cd docs/42for.net && node --test test/comparison-conformance.test.mjs)
 dotnet test --project src/Libraries/Testing/UI.Automation.Runtime/test --filter-class "*ComparisonConformanceTests"
 ```
 

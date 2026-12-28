@@ -6,7 +6,7 @@ const branchOf = ({ timeline }) => {
   return branch && branch !== 'main' && branch !== 'HEAD' ? branch : null
 }
 const pullRequestOf = ({ timeline }) => timeline?.run?.pullRequest || null
-const commitOf = ({ commit, timeline }) => (commit ?? timeline?.run?.commit ?? '').slice(0, 7)
+const commitOf = ({ commit, timeline }) => (commit ?? timeline?.run?.commit ?? '').slice(0, 7).toLowerCase()
 
 // Whether a recording started before another one: by the times in their timelines, else by the days in their names.
 function isOlder(set, than) {

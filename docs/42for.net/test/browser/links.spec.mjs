@@ -56,6 +56,36 @@ test('the address follows the viewer, and Back opens what was there before', asy
   await expect(current(page)).toHaveText('Open the machines')
 })
 
+test('a search and a case of its list end a link that is still looked up', async ({ page, testinySite }) => {
+  const other = filesOf({ caseId: '13', commit: '3e91e25', timeline: timelineOf({ steps, caseId: '13', caseTitle: 'Another case' }) })
+  const url = await testinySite({ cases, sets: [older, newer, other] })
+  const held = []
+  await page.route(/testiny\/cases\?.*q=TC-12$/, route => held.push(route))
+  const isAsked = count => expect.poll(() => held.length).toBe(count)
+  const release = async () => {
+    await held.at(-1).continue()
+    await page.waitForTimeout(300)
+    await expect(page.locator('#player')).toBeHidden()
+  }
+
+  await page.goto(`${url}#2SP/TC-12/20261208-2b20650`)
+  await isAsked(1)
+  await page.locator('#source-query').fill('13')
+  await page.getByRole('button', { name: 'Find' }).click()
+  await expect(page.locator('#source-cases button')).toHaveText([/TC-13/])
+  await release()
+  await expect(page.locator('#source-sets button')).toHaveCount(0)
+
+  await page.evaluate(() => {
+    location.hash = '#2SP/TC-12/20261224-3e91e25'
+  })
+  await isAsked(2)
+  await page.locator('#source-cases button').click()
+  await expect(page.locator('#source-status')).toHaveText(/^TC-13 · .*: 1 recording/)
+  await release()
+  await expect(page.locator('#source-status')).toHaveText(/^TC-13/)
+})
+
 test('the link is copied in its full form', async ({ page, context, store, storeSite }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await store.add('SCH-TYP-06', filesOf({ caseId: 'SCH-TYP-06', commit: '3a6b6db', variant: 'two-words', timeline: timelineOf({ steps, caseId: 'SCH-TYP-06', caseTitle: 'A type is restored' }) }))

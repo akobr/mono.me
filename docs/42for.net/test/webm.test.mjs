@@ -94,7 +94,35 @@ describe('reading a WebM', () => {
     assert.equal(readWebm(recorded({ codec: 'V_THEORA' })).codec, null)
   })
 
+  // A file with one video track: the content of its first cluster, and of its duration.
+  const single = (blocks, duration = []) => Buffer.concat([Header, element(0x18538067, [
+    element(0x1549a966, duration),
+    element(0x1654ae6b, [element(0xae, [uint(0xd7, 1), uint(0x83, 1), text(0x86, 'V_VP8')])]),
+    element(0x1f43b675, [uint(0xe7, 0), ...blocks], { isEndless: true }),
+  ], { isEndless: true })])
+
+  it('knows the key frame of a group by the group alone, in whatever order its elements come', () => {
+    const [refers, first] = [element(0xfb, [[0xd8]]), element(0xa3, block(1, 0, 0x80, [1]))]
+    const of = time => element(0xa1, block(1, time, 0, [2]))
+    const keysOf = (...blocks) => readWebm(single(blocks)).frames.map(({ isKey }) => isKey)
+    assert.deepEqual(keysOf(first, element(0xa0, [refers, of(40)]), element(0xa0, [of(80)])), [true, false, true])
+    assert.deepEqual(keysOf(first, element(0xa0, [of(40), refers]), element(0xa0, [of(80)])), [true, false, true])
+  })
+
+  it('lasts until its last frame when its header tells no length', () => {
+    const blocks = [0, 40, 80].map(time => element(0xa3, block(1, time, 0x80, [1])))
+    const short = Buffer.alloc(4)
+    short.writeFloatBE(120)
+    assert.deepEqual([[], [element(0x4489, [])], [element(0x4489, [short])]].map(duration => readWebm(single(blocks, duration)).durationMs), [80, 80, 120])
+  })
+
+  it('reads as many frames as a long recording has', () => {
+    const blocks = Array.from({ length: 200_000 }, () => element(0xa3, block(1, 40, 0x80, [1])))
+    assert.equal(readWebm(single(blocks)).frames.length, 200_000)
+  })
+
   it('refuses what it cannot read', () => {
+    assert.throws(() => readWebm(single([element(0xa3, [[0x81, 0x00]]), element(0xa3, block(1, 0, 0x80, [1]))])), /a block without its head/)
     assert.throws(() => readWebm(recorded({ flags: 0x02 })), /laced/)
     assert.throws(() => readWebm(Buffer.from('not a video')), /no EBML header/)
     assert.throws(() => readWebm(Buffer.alloc(0)), /no EBML header/)

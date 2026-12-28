@@ -86,6 +86,11 @@ describe('two stretches of video', () => {
     assert.deepEqual(alignPictures([a, b, c], [a, changed, changed, c], Grid).filter(([o]) => o === 1).map(([, n]) => n), [1, 2])
   })
 
+  it('know a picture that comes back', () => {
+    const pairs = alignPictures([a, b, a, b, c], [a, b, b, a, b, c], Grid)
+    assert.deepEqual(pairs.map(([o, n]) => `${'ababc'[o]}${'abbabc'[n]}`), ['aa', 'bb', 'bb', 'aa', 'bb', 'cc'])
+  })
+
   it('have no pairs when one of them is empty', () => {
     assert.deepEqual(alignPictures([], [a], Grid), [])
   })

@@ -18,8 +18,13 @@ const LongestQueue = 8
 
 const PlanarFormats = new Set(['I420', 'I420A', 'NV12'])
 
-// Waits for an event of a video or a decoder; an error of a video ends the wait at once.
+// Waits for an event of a video or a decoder; an error of a video ends the wait at once, and so does the signal.
 const once = (target, name, timeoutMs, signal) => new Promise((resolve, reject) => {
+  if (signal?.aborted) {
+    reject(signal.reason)
+    return
+  }
+
   const finish = (act, value) => {
     clearTimeout(timer)
     target.removeEventListener(name, done)
@@ -76,12 +81,12 @@ async function decodeFrames(track, { signal, onProgress }) {
   const read = createReader(grid)
   const collected = collect(grid)
   const decoded = []
-  let failure = null
+  // A decoder that failed is closed and gives no event any more, so its error ends the wait for one.
+  const broken = new AbortController()
+  const ended = AbortSignal.any([signal, broken.signal].filter(Boolean))
   const decoder = new VideoDecoder({
     output: frame => decoded.push(frame),
-    error: error => {
-      failure = error
-    },
+    error: error => broken.abort(error),
   })
   let done = 0
   const drain = async () => {
@@ -96,10 +101,7 @@ async function decodeFrames(track, { signal, onProgress }) {
       onProgress?.(++done / track.frames.length)
     }
 
-    signal?.throwIfAborted()
-    if (failure) {
-      throw failure
-    }
+    ended.throwIfAborted()
   }
 
   try {
@@ -107,7 +109,7 @@ async function decodeFrames(track, { signal, onProgress }) {
     for (const { timeUs, isKey, data } of track.frames) {
       decoder.decode(new EncodedVideoChunk({ type: isKey ? 'key' : 'delta', timestamp: timeUs, data }))
       if (decoder.decodeQueueSize > LongestQueue) {
-        await once(decoder, 'dequeue', 10_000, signal)
+        await once(decoder, 'dequeue', 10_000, ended)
       }
 
       await drain()
@@ -153,7 +155,7 @@ async function openVideo(file, signal) {
     video,
     close,
     async seek(ms) {
-      // A closed video has no event any more: a wait that starts then would only end by its timeout.
+      // A closed video has no length any more, so there is no time in it to go to.
       signal?.throwIfAborted()
       const seeked = once(video, 'seeked', 10_000, signal)
       video.currentTime = Math.min(ms / 1000, video.duration)
@@ -183,8 +185,9 @@ async function seekFrames(file, track, { signal, onProgress, ends }) {
   const { video, seek, close } = await openVideo(file, signal)
   try {
     const { videoWidth: width, videoHeight: height } = video
-    // The video of a file that was cut still has the length of its header, and shows its last picture until there.
-    const durationMs = track?.isCut ? track.durationMs : video.duration * 1000
+    // The video of a file that was cut still has the length of its header, and shows its last picture until there; one
+    // whose header tells no length has none.
+    const durationMs = track?.isCut || !Number.isFinite(video.duration) ? track?.durationMs : video.duration * 1000
     if (!Number.isFinite(durationMs) || !(width > 0)) {
       throw new Error('The video has no length or no size.')
     }

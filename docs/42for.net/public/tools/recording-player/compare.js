@@ -252,11 +252,11 @@ export function createComparison({ onPick, onAlone, onMove }) {
     document.title = `${title} · Comparison · Recording player`
     byId('compare-subtitle').textContent = testNameOf((newer.recording.timeline ?? older.recording.timeline)?.test) ?? ''
     const links = Sides.map(side => (shown[side].recording.timeline ? linksOf(shown[side].recording.timeline) : null))
-    const commits = Sides.map(side => String(shown[side].recording.timeline?.run?.commit ?? ''))
+    const commits = Sides.map(side => String(shown[side].recording.timeline?.run?.commit ?? '').toLowerCase())
     const areCommits = links.every(item => item?.commit) && commits[0] !== commits[1]
     byId('compare-chips').replaceChildren(
       ...(links[1] ?? links[0])?.cases.map(item => link(item, 'chip case')) ?? [],
-      ...(areCommits ? [link({ label: `Commits ${links[0].commit.label}…${links[1].commit.label}`, url: `${RepositoryUrl}/compare/${commits[0].toLowerCase()}...${commits[1].toLowerCase()}` }, 'chip')] : []))
+      ...(areCommits ? [link({ label: `Commits ${links[0].commit.label}…${links[1].commit.label}`, url: `${RepositoryUrl}/compare/${commits[0]}...${commits[1]}` }, 'chip')] : []))
     byId('compare-copy').hidden = !place
     byId('compare-copied').textContent = ''
     byId('compare-guess').textContent = guess ? guessText(guess) : ''

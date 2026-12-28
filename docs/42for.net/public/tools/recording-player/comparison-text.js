@@ -66,7 +66,9 @@ export function normalizerOf({ timeline, input }, { named = true } = {}) {
 // normalisation hides.
 export const soften = (text, kind) => Soft.filter(({ only }) => !only || only === kind).reduce((result, { pattern, replacement }) => result.replace(pattern, replacement), text)
 
-const wordsOf = text => String(text ?? '').toLowerCase().match(/<[^<>\s]+>|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? []
+// The words of a text in lower case. JavaScript writes a capital sigma at the end of a word as another small letter than
+// inside it; both are one letter here.
+const wordsOf = text => String(text ?? '').toLowerCase().replaceAll('ς', 'σ').match(/<[^<>\s]+>|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? []
 const isWord = word => /[\p{L}\p{N}]/u.test(word)
 
 // A comparison of more cells than this is not made; the middle of the two lists is then all changed.
@@ -236,7 +238,7 @@ const isWhole = name => name.split('-').length > 4
 // when both tests gave the same placeholders to generated names: a test that makes one name more numbers those after it
 // anew, so <rst-1> is then not the same thing in both.
 export function knownNames(older, newer, normalize) {
-  const targets = targetNamesOf(older.input)
+  const targets = new Set([older, newer].flatMap(({ input }) => [...targetNamesOf(input)]))
   const [left, right] = [[older, normalize.older], [newer, normalize.newer]].map(([{ input }, normalizeSide]) => new Map(Object.entries(input?.placeholders ?? {}).filter(([name, value]) => {
     const names = []
     return !targets.has(name) && typeof value === 'string' && normalizeSide(value, names) && names.length === 1 && names[0] === value
@@ -260,7 +262,8 @@ export function groupsOf(items, keyOf) {
 // after the normalisation ([older names, newer names] each): every pair votes, and the most votes win. known are the
 // names that both tests gave one placeholder (knownNames), which have a vote too, or stand before all votes when they are
 // certain. A test may make a word part of such a name, as in <name>-changed; the name with another word is another one,
-// whatever the votes.
+// whatever the votes: an older name that had its newer one by votes takes the one that it leaves. Only where that is a
+// name of a placeholder, or one with a word too, both stay as they were voted.
 export function mapNames(pairs, { pairs: known, certain } = { pairs: [], certain: false }) {
   const votes = new Map()
   for (const [older, newer] of [...pairs, ...known.map(([from, to]) => [[from], [to]])]) {
@@ -284,18 +287,34 @@ export function mapNames(pairs, { pairs: known, certain } = { pairs: [], certain
 
   const given = new Set(known.map(([from]) => from))
   const roots = known.filter(([from, to]) => isWhole(from) && map.get(from) === to).sort(([left], [right]) => right.length - left.length)
+  const holders = new Map([...map].map(([from, to]) => [to, from]))
   for (const name of [...map.keys()].filter(name => !given.has(name))) {
     const [from, to] = roots.find(([root]) => name.startsWith(root) && /^(-[a-z]+)+$/.test(name.slice(root.length))) ?? []
-    if (from) {
-      map.set(name, to + name.slice(from.length))
+    if (!from) {
+      continue
     }
+
+    const [voted, own] = [map.get(name), to + name.slice(from.length)]
+    const holder = holders.get(own)
+    if (!given.has(holder)) {
+      holders.set(voted, holder)
+      if (holder !== undefined) {
+        map.set(holder, voted)
+      }
+
+      holders.set(own, name)
+      map.set(name, own)
+    }
+
+    given.add(name)
   }
 
   return map
 }
 
-// Whether the older names are the newer ones by the map.
-export const sameNames = (older, newer, map) => older.every((name, index) => map.get(name) === newer[index])
+// Whether the older names are the newer ones by the map. A text may hold what only looks like a replaced name, so the
+// sides can have another number of them.
+export const sameNames = (older, newer, map) => older.length === newer.length && older.every((name, index) => map.get(name) === newer[index])
 
 // Whether pairs of one text whose names break the map hold the same names in another order, as a list that is sorted by
 // them. A name that the map does not know is as good as any other such name of the other side.

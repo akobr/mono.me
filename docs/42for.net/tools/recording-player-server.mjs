@@ -52,7 +52,7 @@ import { createServer } from 'node:http'
 import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { CaseId, SetFile, setFileOf } from '../public/tools/recording-player/recording-set.js'
+import { CaseId, SetFile, classify, setFileOf } from '../public/tools/recording-player/recording-set.js'
 
 // The names of recording sets are the page's (RecordingSetName).
 export { CaseId, SetFile, setFileOf }
@@ -76,6 +76,9 @@ const Types = {
 // misread.
 const StoreName = /^[A-Za-z0-9._-]+$/
 
+// Whether a set has a file that the page knows. Something else can have the name of one, such as a picture next to it.
+const isRecorded = ({ files }) => files.some(({ name }) => classify(name))
+
 // The sets in the blobs of a case, newest first (the largest blob id of a set is its newest upload).
 export function setsOf(blobs) {
   const sets = new Map()
@@ -94,6 +97,7 @@ export function setsOf(blobs) {
   }
 
   return [...sets.values()]
+    .filter(isRecorded)
     .sort((left, right) => right.newest - left.newest)
     .map(({ newest, ...set }) => ({ ...set, files: set.files.sort((left, right) => left.name.localeCompare(right.name)) }))
 }
@@ -152,6 +156,7 @@ export function storeSetsOf(caseId, files) {
   }
 
   return [...sets.values()]
+    .filter(isRecorded)
     .sort((left, right) => right.date.localeCompare(left.date) || right.newest - left.newest || right.base.localeCompare(left.base))
     .map(({ newest, ...set }) => ({ ...set, files: set.files.sort((left, right) => left.name.localeCompare(right.name)) }))
 }

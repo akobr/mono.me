@@ -127,7 +127,7 @@ describe('the client of the helper', () => {
     const recording = await readRecording(set)
     await readRecording(set)
     assert.deepEqual(asked, ['/source', raw('timeline.json'), raw('vtt')])
-    assert.deepEqual([recording.rows.length, recording.captions, recording.durationMs, recording.key, recording.name.commit], [1, 'WEBVTT', 9, '20261224-3e91e25', '3e91e25'])
+    assert.deepEqual([recording.rows.length, recording.captions, recording.durationMs], [1, 'WEBVTT', 9])
     assert.deepEqual(noticesOf(recording), [])
     await assert.rejects(fileOf(recording.video), /case-12-20261224-3e91e25\.webm could not be downloaded \(404\)/)
 
@@ -135,6 +135,10 @@ describe('the client of the helper', () => {
     const newer = source.recordingSet('12', { base, files: listed.files.map(file => ({ ...file, modified: 8 })) })
     await readRecording(newer)
     assert.equal(asked.length, 6)
+
+    // The object of a file tells whether it is still the same one.
+    const [first, again, other] = await Promise.all([set, source.recordingSet('12', listed), newer].map(item => fileOf(item.captions)))
+    assert.deepEqual([first === again, first === other, first.name], [true, false, `${base}.vtt`])
   })
 
   it('names a file it cannot read, and reads the rest', async () => {
@@ -142,7 +146,6 @@ describe('the client of the helper', () => {
     const recording = await readRecording({ base: 'recording', timeline: file('timeline.json', '{'), chapters: file('chapters.vtt', 'WEBVTT\n\n00:00.000 --> 00:01.000\nStep 1 · Open') })
     assert.deepEqual(recording.problems, ['timeline.json: The timeline is not JSON.'])
     assert.equal(recording.rows[0].title, 'Open')
-    assert.equal(recording.name, null)
     assert.equal(noticesOf(recording).length, 3)
   })
 

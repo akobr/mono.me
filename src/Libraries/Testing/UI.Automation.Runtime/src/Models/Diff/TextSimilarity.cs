@@ -17,11 +17,10 @@ internal static class TextSimilarity
     // The words of a text in lower case: a placeholder in angle brackets, a run of letters, digits and '_', or one other
     // symbol. It reads code points and not chars, so a letter or a symbol outside the BMP is one, as with JavaScript's
     // flag u. The lower case of the capital I with a dot is two characters there, and the dot is no letter. A capital sigma
-    // at the end of a word is another small letter there than here, so a Greek title that one recording has in capitals and
-    // the other in small letters is less alike here.
+    // at the end of a word is another small letter there than inside it; both are one letter here.
     public static IReadOnlyList<string> WordsOf(string text)
     {
-        var lower = text.ToLowerInvariant().Replace("\u0130", "i\u0307", StringComparison.Ordinal);
+        var lower = text.ToLowerInvariant().Replace("\u0130", "i\u0307", StringComparison.Ordinal).Replace('\u03c2', '\u03c3');
         var words = new List<string>();
         for (var index = 0; index < lower.Length;)
         {

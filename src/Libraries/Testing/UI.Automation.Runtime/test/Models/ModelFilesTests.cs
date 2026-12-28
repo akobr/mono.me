@@ -129,6 +129,7 @@ public sealed class ModelFilesTests
     [InlineData("""{ "schema": "42.ui-automation.input.v1", "test": {}, "placeholders": { "<rst>": "\ud83d" }, "run": {} }""", "input.json is no input model: ")]
     [InlineData("""{ "schema": "42.ui-automation.input.v1", "placeholders": {}, "run": {} }""", "input.json holds no test.")]
     [InlineData("""{ "schema": "42.ui-automation.input.v1", "test": {}, "run": {} }""", "input.json holds no placeholders.")]
+    [InlineData("""{ "schema": "42.ui-automation.input.v1", "test": {}, "placeholders": { "<rst>": null }, "run": {} }""", "input.json holds a placeholder without a value.")]
     [InlineData("""{ "schema": "42.ui-automation.input.v1", "test": {}, "placeholders": {} }""", "input.json holds no run.")]
     public void InputModel_RefusesAFileOfAnotherSchema_OrWithoutWhatAReaderNeeds(string json, string expected)
     {

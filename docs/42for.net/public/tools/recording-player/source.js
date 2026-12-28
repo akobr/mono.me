@@ -1,5 +1,6 @@
 // The client of the local helper (tools/recording-player-server.mjs): the projects, cases and recording sets of Testiny
-// or of a recording store, and the files of a set, which are downloaded once for everybody who waits for them.
+// or of a recording store, and the files of a set, which are downloaded once for everybody who waits for them: a file is
+// one object as long as it is kept.
 import { classify, rawPathOf, sourceOf } from './recording-set.js'
 import { createShared } from './shared.js'
 
@@ -14,7 +15,7 @@ export function createSource({ fetch: get, limit, parallel } = {}) {
         throw new Error(`${name} could not be downloaded (${response.status}).`)
       }
 
-      return response.blob()
+      return new File([await response.blob()], name)
     },
   })
 
@@ -60,10 +61,10 @@ export function createSource({ fetch: get, limit, parallel } = {}) {
       : `/testiny/sets?project=${encodeURIComponent(project)}&case=${encodeURIComponent(caseId)}`, signal),
 
     // A file of a listed set. A store may hold another file under the same name one day, so its size and time count too.
-    async fileOf(caseId, file, { signal } = {}) {
+    fileOf(caseId, file, { signal } = {}) {
       const path = rawPathOf(found, caseId, file)
       const key = found.store ? `${path}|${file.size}|${file.modified}` : path
-      return new File([await downloads.get(key, { path, name: file.name }, { signal })], file.name)
+      return downloads.get(key, { path, name: file.name }, { signal })
     },
 
     // A listed set as groupFiles gives the set of dropped files; each part is downloaded when it is read.

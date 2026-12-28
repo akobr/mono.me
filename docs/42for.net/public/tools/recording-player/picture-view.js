@@ -20,7 +20,8 @@ const Missing = {
 // The colour of the cells that differ: red, green, blue and alpha.
 const Tint = [234, 88, 12, 130]
 
-// The videos that were read, for every comparison that needs them.
+// The videos that were read, for every comparison that needs them, each by its file object: another file of the viewer may
+// have its name and its size.
 const readings = createShared({ load: ({ file, ends }, options) => readFrames(file, { ...options, ends }), limit: 200 * 1024 * 1024, parallel: 2 })
 
 // A share in percent as a reader wants it: "12 %", "3.4 %".
@@ -267,7 +268,7 @@ export function createPictureView({ settings, onChange }) {
         signal.throwIfAborted()
         const done = { older: 0, newer: 0 }
         tell('Reading the pictures…', 0)
-        const frames = await Promise.all(Sides.map(side => readings.get(`${sides[side].entry.key}|${files[side].name}|${files[side].size}`, { file: files[side], ends: endsOf(recordings[side].rows) }, {
+        const frames = await Promise.all(Sides.map(side => readings.get(files[side], { file: files[side], ends: endsOf(recordings[side].rows) }, {
           signal: reading.signal,
           onProgress(share) {
             if (!reading.signal.aborted) {

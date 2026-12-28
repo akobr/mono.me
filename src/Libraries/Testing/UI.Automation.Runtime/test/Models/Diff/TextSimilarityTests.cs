@@ -12,6 +12,7 @@ public sealed class TextSimilarityTests
     [InlineData("\U0001F600\U0001F600 \U0001D4B3y", "\U0001F600|\U0001F600|\U0001D4B3y")]
     [InlineData("a\ufeffb\u00a0c\u0085d", "a|b|c|\u0085|d")]
     [InlineData("\u0130x", "i|\u0307|x")]
+    [InlineData("\u039f\u03a3 \u03bf\u03c2 \u03a3", "\u03bf\u03c3|\u03bf\u03c3|\u03c3")]
     [InlineData(" ", "")]
     public void WordsOf_SplitsAsJavaScriptDoes(string text, string expected)
     {

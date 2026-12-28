@@ -8,10 +8,12 @@ import { click, filesOf, inputOf, outputOf, timelineOf, visible } from './browse
 
 const steps = [{ title: 'Delete the machine', expected: 'It is gone.', events: [click('button "Delete"'), visible('text "No machines"')] }]
 
-// The entries of sets as the files of a drop give them; reads collects the names of the files that were read.
-function entriesOf(sets, reads = []) {
+// The entries of sets as the files of a drop give them, or as the helper lists them (isListed), whose files are loaded;
+// reads collects the names of the files that were read.
+function entriesOf(sets, reads = [], { isListed = false } = {}) {
   const files = sets.flatMap(({ folder = '', files }) => Object.entries(files).map(([name, content]) => ({ name, folder, file: { name, text: async () => (reads.push(name), content.toString()) } })))
-  return groupFiles(files).map(set => entryOf(set))
+  const partOf = part => (isListed && part.file ? { name: part.name, load: async () => part.file } : part)
+  return groupFiles(files).map(set => entryOf(Object.fromEntries(Object.entries(set).map(([kind, part]) => [kind, partOf(part)]))))
 }
 
 const recorded = ({ date, commit, branch = 'main', startedAt = `${date}T10:00:00Z`, layout, video = Buffer.from('video'), without = [], variant = null, ...more }) => {
@@ -26,7 +28,7 @@ const keyOf = set => set.base
 test('the newest whole recording is compared with the newest older one', async () => {
   const reads = []
   const unfinished = recorded({ date: '2026-12-25', commit: 'aaaaaa4', video: null })
-  const { newer, older, guess, result } = await loadComparison(entriesOf([first, second, third, unfinished], reads))
+  const { newer, older, guess, result } = await loadComparison(entriesOf([first, second, third, unfinished], reads, { isListed: true }))
   assert.deepEqual([older.entry.key, newer.entry.key], [second.base, third.base])
   assert.deepEqual(guess, { objections: [] })
   assert.match(guessText(guess), /newest one before it with the same variant and layout/)
@@ -72,11 +74,54 @@ test('the files of two runs, whose names tell nothing, belong together by their 
   assert.equal(comparison.older.entry.key, 'run-1/recording')
 })
 
+// A run's artifacts of one test, in a folder of its own.
+const artifacts = (folder, startedAt, { commit, variant = null, without = [], ...more }) => {
+  const timeline = timelineOf({ steps, startedAt, commit: commit.repeat(40), ...more })
+  const models = { 'input.json': inputOf(timeline, { variant }), 'output.json': outputOf(timeline, {}, { variant }) }
+  const files = { 'timeline.json': timeline, 'recording.webm': 'video', ...models }
+  return { folder, files: Object.fromEntries(Object.entries(files).filter(([name]) => !without.includes(name)).map(([name, content]) => [name, Buffer.from(JSON.stringify(content))])) }
+}
+const olderOfRun = async (...runs) => (await loadComparison(entriesOf(runs), { newer: 'run-current/recording' })).older?.entry.key ?? null
+
+test('of dropped runs the last one before is taken, whatever the names of their folders', async () => {
+  const current = artifacts('run-current', '2026-12-25T10:00:00Z', { commit: 'c' })
+  assert.equal(await olderOfRun(artifacts('run-z', '2026-12-20T10:00:00Z', { commit: 'a' }), artifacts('run-a', '2026-12-24T10:00:00Z', { commit: 'b' }), current), 'run-a/recording')
+})
+
+test('of dropped runs one of the same variant is taken, which only their models tell', async () => {
+  const [number, type] = ['number', 'type'].map(variant => ({ variant, without: variant === 'type' ? ['output.json'] : [] }))
+  const current = artifacts('run-current', '2026-12-25T10:00:00Z', { commit: 'c', variant: 'type' })
+  const older = artifacts('run-a', '2026-12-20T10:00:00Z', { commit: 'a', ...type })
+  assert.equal(await olderOfRun(older, artifacts('run-b', '2026-12-24T10:00:00Z', { commit: 'b', ...number }), current), 'run-a/recording')
+  const { guess } = await loadComparison(entriesOf([artifacts('run-b', '2026-12-24T10:00:00Z', { commit: 'b', ...number }), current]), { newer: 'run-current/recording' })
+  assert.deepEqual(guess, { objections: ['variant'] })
+})
+
+test('a run without its timeline has no older one that it is known to be of one case with', async () => {
+  const [older, current] = [artifacts('run-a', '2026-12-20T10:00:00Z', { commit: 'a' }), artifacts('run-current', '2026-12-25T10:00:00Z', { commit: 'c', without: ['timeline.json'] })]
+  assert.equal(await olderOfRun(older, current), null)
+})
+
+test('two runs whose timelines tell no test are not of one case', async () => {
+  const unknown = (folder, startedAt, id) => {
+    const run = artifacts(folder, startedAt, { commit: folder.at(-1) })
+    const timeline = JSON.parse(run.files['timeline.json'])
+    delete timeline.test.id
+    timeline.test.cases = id ? [{ id }] : [{}]
+    return { ...run, files: { ...run.files, 'timeline.json': Buffer.from(JSON.stringify(timeline)) } }
+  }
+  assert.equal(await olderOfRun(unknown('run-a', '2026-12-20T10:00:00Z', '13'), unknown('run-current', '2026-12-25T10:00:00Z', '12')), null)
+  assert.equal(await olderOfRun(unknown('run-a', '2026-12-20T10:00:00Z'), unknown('run-current', '2026-12-25T10:00:00Z')), null)
+  assert.equal(await olderOfRun(unknown('run-a', '2026-12-20T10:00:00Z', '12'), unknown('run-current', '2026-12-25T10:00:00Z', '12')), 'run-a/recording')
+})
+
 test('what speaks against the page\'s choice is told', async () => {
   const same = recorded({ date: '2026-12-10', commit: 'aaaaaa3', branch: 'feat/x' })
   const phone = recorded({ date: '2026-12-12', commit: 'aaaaaa6', layout: 'phone' })
   assert.deepEqual((await loadComparison(entriesOf([same, third]))).guess, { objections: ['commit'] })
   assert.deepEqual((await loadComparison(entriesOf([phone, third]))).guess, { objections: ['layout'] })
+  const capital = recorded({ date: '2026-12-10', commit: 'AAAAAA3' })
+  assert.deepEqual((await loadComparison(entriesOf([capital, third]))).guess, { objections: ['commit'] })
   assert.equal(guessText({ objections: ['variant', 'commit'] }), 'The page chose the older recording, because the case has no better one: its test has other data (another variant) and it is of the same commit.')
 })
 
