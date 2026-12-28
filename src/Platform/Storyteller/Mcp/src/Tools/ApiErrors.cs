@@ -68,6 +68,23 @@ public static class ApiErrors
         "Do not retry: tell the person to ask the owner of the organization about its plan. get_organization_features says "
         + "what is Available.";
 
+    // The API's ErrorCode for a change a write consent of the person would allow, but the person gave none for this client
+    // app in this project, or it ended or was revoked (the actor's ReadOnlyWithoutConsent restriction).
+    public const string WriteConsentRequiredCode = "WriteConsentRequired";
+
+    public const string WriteConsentRequiredMessage =
+        "The person has not allowed this client app to write in this project, or the time they allowed has ended, so the "
+        + "change was not made. Call request_write_access with the organization and the project, show the person the code "
+        + "and the link it returns, wait until they say they allowed it, and then repeat the change.";
+
+    // The API's ErrorCode for a change no write consent allows. The API's own message names the reason (a secret pair, a
+    // new binding, ...) and is copied; this one stands for a tool the server refuses itself.
+    public const string WriteConsentNotEnoughCode = "WriteConsentNotEnough";
+
+    public const string WriteConsentNotEnoughMessage =
+        "No write consent of the person covers this change, so it was not made, and asking for one does not help. The person "
+        + "makes it themselves, in the admin UI or with sform: tell them what you wanted to do and why.";
+
     // The API's ErrorCode for what needs a recent sign-in of the person (Auth:StepUp, RFC 9470): a 401 with the window in
     // Details.MaxAge and in the WWW-Authenticate challenge.
     public const string StepUpRequiredCode = Sdk.StepUp.ErrorCode;
@@ -131,6 +148,15 @@ public static class ApiErrors
         {
             message = ActorReadOnlyMessage;
             hint = null;
+        }
+        else if (string.Equals(errorCode, WriteConsentRequiredCode, StringComparison.Ordinal))
+        {
+            message = WriteConsentRequiredMessage;
+            hint = null;
+        }
+        else if (string.Equals(errorCode, WriteConsentNotEnoughCode, StringComparison.Ordinal) && string.IsNullOrWhiteSpace(message))
+        {
+            message = WriteConsentNotEnoughMessage;
         }
         else if (status == 422)
         {

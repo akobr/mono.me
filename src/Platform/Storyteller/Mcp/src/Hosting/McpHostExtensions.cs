@@ -52,7 +52,8 @@ public static class McpHostExtensions
                 filters.AddCallToolFilter(StorytellerCallFilter.Create);
 
                 // tools/list follows the API: it hides the secret tools while the API withholds secrets from the actor,
-                // and the tools that change anything while it lets the person's client app only read.
+                // and the tools that change anything while it lets the person's client app only read (or, with a write
+                // consent of the person, those that no consent can cover).
                 filters.AddListToolsFilter(ToolListFilter.Create);
             })
             .WithStorytellerTools(secretTools);
@@ -83,6 +84,7 @@ public static class McpHostExtensions
             .WithTools<TemplateTools>()
             .WithTools<MachineTools>()
             .WithTools<KeyValueTools>()
+            .WithTools<WriteConsentTools>()
             .WithTools<UnderstandingTools>();
 
         if (secretTools)

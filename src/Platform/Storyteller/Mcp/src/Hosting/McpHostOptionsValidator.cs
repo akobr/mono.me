@@ -37,6 +37,8 @@ public sealed class McpHostOptionsValidator(IHostEnvironment environment) : IVal
             failures.Add($"Mcp:ResourceUrl {resourceProblem}");
         }
 
+        ValidateAdminUiUrl(options.AdminUiUrl, failures);
+
         if (options.Provider == McpIdentityProvider.EntraId)
         {
             ValidateEntraId(authentication, failures);
@@ -59,6 +61,24 @@ public sealed class McpHostOptionsValidator(IHostEnvironment environment) : IVal
         ValidateActor(options.Actor, failures);
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
+
+    // Optional. A path is appended to it, so a query or a fragment would break the link the person gets.
+    private void ValidateAdminUiUrl(string? adminUiUrl, List<string> failures)
+    {
+        if (string.IsNullOrWhiteSpace(adminUiUrl))
+        {
+            return;
+        }
+
+        if (!McpUrls.IsValid(adminUiUrl, environment, out var problem))
+        {
+            failures.Add($"Mcp:AdminUiUrl {problem}");
+        }
+        else if (new Uri(adminUiUrl) is var uri && (uri.Query.Length > 0 || uri.Fragment.Length > 0 || uri.UserInfo.Length > 0))
+        {
+            failures.Add("Mcp:AdminUiUrl must have no user info, query or fragment.");
+        }
     }
 
     // One tenant and listed client apps: Entra ID has no dynamic client registration.

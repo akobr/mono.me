@@ -143,6 +143,27 @@ public class ApiErrorsTests
     }
 
     [Fact]
+    public void WriteConsentRequired_SaysHowToAskThePerson()
+    {
+        var result = ApiErrors.ToResult(Error(403, new Sdk.ErrorResponse { Message = Marker, Hint = Marker, ErrorCode = ApiErrors.WriteConsentRequiredCode }));
+
+        result.Text().ShouldBe($"Storyteller API answered 403 WriteConsentRequired: {ApiErrors.WriteConsentRequiredMessage}");
+        result.StructuredContent!.Value.GetRawText().ShouldNotContain(Marker);
+    }
+
+    // The API names the reason: a secret pair, a new binding, a permanent delete.
+    [Fact]
+    public void WriteConsentNotEnough_KeepsTheReasonOfTheApi()
+    {
+        const string reason = "No write consent of the person covers this change: it writes a secret.";
+
+        ApiErrors.ToResult(Error(403, new Sdk.ErrorResponse { Message = reason, ErrorCode = ApiErrors.WriteConsentNotEnoughCode })).Text()
+            .ShouldBe($"Storyteller API answered 403 WriteConsentNotEnough: {reason}");
+        ApiErrors.ToResult(Error(403, new Sdk.ErrorResponse { ErrorCode = ApiErrors.WriteConsentNotEnoughCode })).Text()
+            .ShouldBe($"Storyteller API answered 403 WriteConsentNotEnough: {ApiErrors.WriteConsentNotEnoughMessage}");
+    }
+
+    [Fact]
     public void ActorRestricted_SaysTheApiWithholdsSecretsFromTheAssistant()
     {
         var response = new Sdk.ErrorResponse
