@@ -1,0 +1,33 @@
+{
+  // ANN-NEW-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The keys have the names of the cases for the parts
+  // that the test generates: <s> the subject, <r> the responsibility, <c> the context; <t> is the title.
+  "NewAnnotation_Execution_CreatesMissingAncestors": [
+    {
+      "$name": "titled-execution",
+      "key": "exe.<s>.<r>.<c>",
+      "title": "<t>",
+      "filter": "subject:<s>"
+    }
+  ],
+
+  // ANN-NEW-02. <a> and <b> are the two halves of the name with a dot.
+  "NewAnnotation_InvalidOrExistingKey_DisablesCreate": [
+    {
+      "$name": "dotted-existing-and-new-name",
+      "existing": "sbt.<s>",
+      "dottedName": "<a>.<b>",
+      "context": "cnt.<s>.<c>",
+      "filter": "key:cnt.<s>"
+    }
+  ],
+
+  // ANN-NEW-04
+  "NewAnnotation_DeletedKey_RestoresOrRecreates": [
+    {
+      "$name": "two-deleted-subjects",
+      "restored": "sbt.<s1>",
+      "title": "<t>",
+      "recreated": "sbt.<s2>"
+    }
+  ]
+}

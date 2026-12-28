@@ -13,18 +13,40 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Annotations;
 [Area(Area.Annotations)]
 public sealed partial class AnnotationBulkCreateTests : PlatformTest
 {
+    // The model of Annotations_CreateResponsibility_AppearsInGrid (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationFilterModel>> Responsibilities()
+        => JsonModels.Read<AnnotationFilterModel>(typeof(AnnotationBulkCreateTests), nameof(Annotations_CreateResponsibility_AppearsInGrid));
+
+    // The model of BulkCreate_CompactLines_CreatesMissingAncestors (JsonModels).
+    public static IEnumerable<TestDataRow<BulkCreateLinesModel>> CompactLines()
+        => JsonModels.Read<BulkCreateLinesModel>(typeof(AnnotationBulkCreateTests), nameof(BulkCreate_CompactLines_CreatesMissingAncestors));
+
+    // The model of BulkCreate_ReviewProblems_BlockUntilRemoved (JsonModels).
+    public static IEnumerable<TestDataRow<BulkCreateReviewModel>> ReviewProblems()
+        => JsonModels.Read<BulkCreateReviewModel>(typeof(AnnotationBulkCreateTests), nameof(BulkCreate_ReviewProblems_BlockUntilRemoved));
+
+    // The model of BulkCreate_DeletedKey_OffersRestore (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationFilterModel>> DeletedKeys()
+        => JsonModels.Read<AnnotationFilterModel>(typeof(AnnotationBulkCreateTests), nameof(BulkCreate_DeletedKey_OffersRestore));
+
     // ANN-BLK-01: Bulk create a responsibility and find it in the grid.
     // The loaded page shows the grid (the list on a phone) and the filter. Bulk create (the toolbar on a wide screen,
     // the command palette on a phone) creates a new responsibility, whose result replaces the form without a toast; the
     // grid filtered by its key shows it, and its detail, opened by the URL, names it. Both are virtualized, so the test
-    // looks at the filtered result only.
+    // looks at the filtered result only. The key and its filter come from the JSON model
+    // (AnnotationBulkCreateTests.json).
     [Test]
+    [MethodDataSource(nameof(Responsibilities))]
     [Elementary]
     [TestCase(2)]
     [UserRole(Role.Editor)]
-    public async Task Annotations_CreateResponsibility_AppearsInGrid()
+    public async Task Annotations_CreateResponsibility_AppearsInGrid(AnnotationFilterModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Key;
         var annotations = new AnnotationsPage(App, Routes);
         await Step(1, "Open the Annotations page");
         await annotations.OpenAsync();
@@ -54,7 +76,7 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
         await bulkCreate.CloseAsync();
 
         await Step(6, "Filter the annotations by the key");
-        await annotations.FilterAsync($"key:{key}");
+        await annotations.FilterAsync(model.Filter);
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
 
         await Step(7, "Open the annotation's page");
@@ -67,15 +89,23 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
     // A typed execution and a compact line (two parts, a usage) are reviewed as two new keys with five missing
     // ancestors; the result lists all seven, the list's keys "From the list" and the rest "Missing ancestor", and
     // "Create more" empties the input for the next list. The subject's filter then counts the five keys of the subject,
-    // whose list the output model observes, and a bulk-created key has no title and no time zone of its own.
+    // whose list the output model observes, and a bulk-created key has no title and no time zone of its own. The two
+    // lines and the filter come from the JSON model (AnnotationBulkCreateTests.json).
     [Test]
+    [MethodDataSource(nameof(CompactLines))]
     [TestCase(18)]
     [UserRole(Role.Editor)]
-    public async Task BulkCreate_CompactLines_CreatesMissingAncestors()
+    public async Task BulkCreate_CompactLines_CreatesMissingAncestors(BulkCreateLinesModel declared)
     {
-        var execution = PlatformData.AnnotationKey(PlatformData.Execution);
-        var subject = execution.Split('.')[1];
-        var compact = $"{subject}.{PlatformData.AnnotationPart()}";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        Placeholders.Set("r2", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var execution = model.Execution;
+        var compact = model.CompactLine;
         var usage = $"{PlatformData.Usage}.{compact}";
         var annotations = new AnnotationsPage(App, Routes);
         await Step(1, "Open the Annotations page and click \"Bulk create\"");
@@ -124,7 +154,7 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
         await Step(6, "Click \"Cancel\" and filter by the subject");
         await bulkCreate.CancelAsync();
         await annotations.WaitForCatalogAsync();
-        await annotations.FilterAsync($"subject:{subject}");
+        await annotations.FilterAsync(model.Filter);
         await Because("the filter shows the 5 annotations of the subject");
         await Expect(annotations.FilterCount).ToHaveTextAsync(AnnotationsPage.FilterCountOf(5));
 
@@ -145,17 +175,23 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
     // 1,001 lines exceed the limit of 1,000 and disable the create. A list with an existing key, a repeated key and five
     // invalid lines is reviewed line by line, each invalid one with its problem; it cannot be created until "Remove
     // invalid lines" leaves the three valid lines, and then only the new key is written, the existing and the repeated
-    // ones counted in the result's description.
+    // ones counted in the result's description. The number of lines, the keys and the invalid lines come from the JSON
+    // model (AnnotationBulkCreateTests.json).
     [Test]
+    [MethodDataSource(nameof(ReviewProblems))]
     [TestCase(64)]
     [UserRole(Role.Editor)]
-    public async Task BulkCreate_ReviewProblems_BlockUntilRemoved()
+    public async Task BulkCreate_ReviewProblems_BlockUntilRemoved(BulkCreateReviewModel declared)
     {
-        var existing = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var subject = PlatformData.AnnotationPart();
-        var created = $"{PlatformData.Subject}.{subject}";
-        var a = PlatformData.AnnotationPart();
-        var b = PlatformData.AnnotationPart();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("a", PlatformData.AnnotationPart());
+        Placeholders.Set("b", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var existing = model.Existing;
+        var created = model.Created;
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(existing);
@@ -163,14 +199,14 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
 
         await Step(1, "Open \"Bulk create\" and enter 1,001 keys");
         var bulkCreate = await annotations.OpenBulkCreateAsync();
-        var tooMany = Enumerable.Range(1, 1001).Select(index => string.Create(CultureInfo.InvariantCulture, $"{created}-{index}")).ToArray();
+        var tooMany = Enumerable.Range(1, model.TooManyKeys).Select(index => string.Create(CultureInfo.InvariantCulture, $"{created}-{index}")).ToArray();
         await bulkCreate.EnterKeysAsync(tooMany);
-        await Expect(bulkCreate.KeysError).ToHaveTextAsync("At most 1,000 keys at once; the list has 1,001.");
-        await Expect(bulkCreate.CreateButton(1001)).ToBeDisabledAsync();
+        await Expect(bulkCreate.KeysError).ToHaveTextAsync(string.Create(CultureInfo.InvariantCulture, $"At most 1,000 keys at once; the list has {model.TooManyKeys:N0}."));
+        await Expect(bulkCreate.CreateButton(model.TooManyKeys)).ToBeDisabledAsync();
 
         await Step(2, "Replace the keys with eight lines");
-        await bulkCreate.EnterKeysAsync(existing, created, created, $"exe.{a}.{b}", $"{a}..{b}", $"{a}/{b}", $"{a}\t{b}", $"{a}.{b}.{a}.{b}.{a}");
-        await Expect(bulkCreate.Summary).ToHaveTextAsync("1 new · 1 already exists · 1 duplicate · 5 invalid");
+        await bulkCreate.EnterKeysAsync([existing, created, created, .. model.Invalid]);
+        await Expect(bulkCreate.Summary).ToHaveTextAsync($"1 new · 1 already exists · 1 duplicate · {model.Invalid.Length} invalid");
 
         await Step(3, "Look at the review of each line");
         await Expect(bulkCreate.ReviewLine(1)).ToContainTextAsync("Exists");
@@ -212,13 +248,19 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
     // ANN-BLK-04: Bulk create over a deleted key offers Restore.
     // A deleted key is not in the catalog, so the review counts it as new; the create looks it up first and asks
     // "Deleted annotations". Cancel writes nothing (only the lookup was sent) and keeps the list; Restore brings the key
-    // back instead of creating it, which the result says, the grid lists, and the key's history records.
+    // back instead of creating it, which the result says, the grid lists, and the key's history records. The key and its
+    // filter come from the JSON model (AnnotationBulkCreateTests.json).
     [Test]
+    [MethodDataSource(nameof(DeletedKeys))]
     [TestCase(67)]
     [UserRole(Role.Editor)]
-    public async Task BulkCreate_DeletedKey_OffersRestore()
+    public async Task BulkCreate_DeletedKey_OffersRestore(AnnotationFilterModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Subject);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Key;
         await InstallRequestRecorderAsync();
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
@@ -260,7 +302,7 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
 
         await Step(5, "Click \"Done\" and filter by the key");
         await bulkCreate.CloseAsync();
-        await annotations.FilterAsync($"key:{key}");
+        await annotations.FilterAsync(model.Filter);
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
 
         await Step(6, "Open the key's history");

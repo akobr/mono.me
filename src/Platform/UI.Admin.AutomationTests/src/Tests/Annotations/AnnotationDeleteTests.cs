@@ -16,20 +16,36 @@ public sealed partial class AnnotationDeleteTests : PlatformTest
     // A date as the app writes it by default, yyyy-mm-dd.
     private const string DatePattern = @"\d{4}-\d{2}-\d{2}";
 
+    // The model of AnnotationDelete_WithDescendants_UndoRestores (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationFilterModel>> Descendants()
+        => JsonModels.Read<AnnotationFilterModel>(typeof(AnnotationDeleteTests), nameof(AnnotationDelete_WithDescendants_UndoRestores));
+
+    // The model of AnnotationDelete_DeletedDetail_RestoresFromBanner (JsonModels).
+    public static IEnumerable<TestDataRow<DeletedContextModel>> DeletedContexts()
+        => JsonModels.Read<DeletedContextModel>(typeof(AnnotationDeleteTests), nameof(AnnotationDelete_DeletedDetail_RestoresFromBanner));
+
     // ANN-DEL-01: Delete from the detail with descendants, then Undo.
     // An execution's responsibility has two descendants (the usage and the execution), which its Delete confirms and
     // deletes with it; the toast says so with the date until which it can be restored, and the responsibility's filter
     // finds nothing. Undo within the toast's 10 seconds restores all three and reopens the detail, and the history
-    // records the deletion and the restore.
+    // records the deletion and the restore. The execution and the responsibility's filter come from the JSON model
+    // (AnnotationDeleteTests.json).
     [Test]
+    [MethodDataSource(nameof(Descendants))]
     [TestCase(220)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationDelete_WithDescendants_UndoRestores()
+    public async Task AnnotationDelete_WithDescendants_UndoRestores(AnnotationFilterModel declared)
     {
-        var execution = PlatformData.AnnotationKey(PlatformData.Execution);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var execution = model.Key;
         var responsibility = PlatformData.AncestorKey(execution, PlatformData.Responsibility);
         var usage = PlatformData.AncestorKey(execution, PlatformData.Usage);
-        var filter = $"responsibility:{responsibility.Split('.')[1]}";
+        var filter = model.Filter;
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         var history = new AnnotationHistory(App);
@@ -90,15 +106,22 @@ public sealed partial class AnnotationDeleteTests : PlatformTest
     // A subject deleted with its context opens with the badge Deleted and the banner of its deletion (who, with how many
     // descendants, until when), without the tabs and without Delete; its context's banner names the subject it went
     // with. Restoring the subject without descendants leaves the context deleted as a root of its own, which Restore then
-    // brings back. A key that never existed is not found.
+    // brings back. A key that never existed is not found. The context and that key come from the JSON model
+    // (AnnotationDeleteTests.json).
     [Test]
+    [MethodDataSource(nameof(DeletedContexts))]
     [TestCase(222)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationDelete_DeletedDetail_RestoresFromBanner()
+    public async Task AnnotationDelete_DeletedDetail_RestoresFromBanner(DeletedContextModel declared)
     {
-        var context = PlatformData.AnnotationKey(PlatformData.Context);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var context = model.Context;
         var subject = PlatformData.AncestorKey(context, PlatformData.Subject);
-        var missing = $"{subject}-missing";
+        var missing = model.Missing;
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         var banner = new DeletedAnnotationBanner(App);

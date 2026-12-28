@@ -1,0 +1,42 @@
+{
+  // ANN-BLK-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The keys have the names of the cases for the parts
+  // that the test generates: <s> a subject, <r> a responsibility, <c> a context.
+  "Annotations_CreateResponsibility_AppearsInGrid": [
+    {
+      "$name": "new-responsibility",
+      "key": "rst.<r>",
+      "filter": "key:rst.<r>"
+    }
+  ],
+
+  // ANN-BLK-02. <r2> is the responsibility of the usage that the compact line names.
+  "BulkCreate_CompactLines_CreatesMissingAncestors": [
+    {
+      "$name": "execution-and-compact-usage",
+      "execution": "exe.<s>.<r>.<c>",
+      "compactLine": "<s>.<r2>",
+      "filter": "subject:<s>"
+    }
+  ],
+
+  // ANN-BLK-03. <a> and <b> are two parts of the invalid lines, which have in this order: too few parts, an empty part, a
+  // slash, a tab and too many parts.
+  "BulkCreate_ReviewProblems_BlockUntilRemoved": [
+    {
+      "$name": "five-invalid-lines",
+      "tooManyKeys": 1001,
+      "existing": "rst.<r>",
+      "created": "sbt.<s>",
+      "invalid": ["exe.<a>.<b>", "<a>..<b>", "<a>/<b>", "<a>\t<b>", "<a>.<b>.<a>.<b>.<a>"]
+    }
+  ],
+
+  // ANN-BLK-04
+  "BulkCreate_DeletedKey_OffersRestore": [
+    {
+      "$name": "deleted-subject",
+      "key": "sbt.<s>",
+      "filter": "key:sbt.<s>"
+    }
+  ]
+}

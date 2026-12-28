@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.TUnit;
@@ -13,15 +12,30 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Annotations;
 [Area(Area.Annotations)]
 public sealed partial class AnnotationRoleTests : PlatformTest
 {
+    // The model of AnnotationAccess_Reader_HasNoCreateActions (JsonModels).
+    public static IEnumerable<TestDataRow<EmptyViewModel>> EmptyViews()
+        => JsonModels.Read<EmptyViewModel>(typeof(AnnotationRoleTests), nameof(AnnotationAccess_Reader_HasNoCreateActions));
+
+    // The model of AnnotationAccess_Contributor_CreatesEditsDeletes (JsonModels).
+    public static IEnumerable<TestDataRow<NewAnnotationModel>> EditedSubjects()
+        => JsonModels.Read<NewAnnotationModel>(typeof(AnnotationRoleTests), nameof(AnnotationAccess_Contributor_CreatesEditsDeletes));
+
     // ANN-ROL-01: A Reader gets no create actions, not even in an empty view.
     // In the Reader's project the annotations page has its filter but neither New, New annotation nor Bulk create, in
     // the navbar or in an empty state; a view nobody wrote to shows the empty state with its text and no buttons. The
-    // test writes nothing, so the view stays unregistered.
+    // test writes nothing, so the view stays unregistered. The view's name comes from the JSON model
+    // (AnnotationRoleTests.json).
     [Test]
+    [MethodDataSource(nameof(EmptyViews))]
     [TestCase(223)]
     [UserRole(Role.Reader)]
-    public async Task AnnotationAccess_Reader_HasNoCreateActions()
+    public async Task AnnotationAccess_Reader_HasNoCreateActions(EmptyViewModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("v", PlatformData.ViewName());
+        var model = Fill(declared);
+
         var annotations = new AnnotationsPage(App, Routes);
         await Step(1, "Open the Annotations page");
         await annotations.OpenAsync();
@@ -29,7 +43,7 @@ public sealed partial class AnnotationRoleTests : PlatformTest
         await annotations.ExpectNoCreateActionsAsync();
 
         await Step(2, "Open the Annotations page of an empty view");
-        var empty = new AnnotationsPage(App, Routes with { View = PlatformData.ViewName() });
+        var empty = new AnnotationsPage(App, Routes with { View = model.View });
         await empty.OpenAsync();
         await Expect(empty.EmptyState).ToBeVisibleAsync();
         await Expect(empty.EmptyStateBlock.GetByText("Create the first annotations, or import them with the sform CLI.", new() { Exact = true })).ToBeVisibleAsync();
@@ -40,14 +54,21 @@ public sealed partial class AnnotationRoleTests : PlatformTest
     // ANN-ROL-02: Exactly a Contributor can create, edit and delete.
     // In the Contributor's project the create actions are there; Bulk create creates a subject, which the filter lists.
     // On the grid its row's checkbox brings the bulk bar, which Clear selection removes. The detail is editable (no
-    // Read-only badge) and saves a title, and Delete removes the subject from the list.
+    // Read-only badge) and saves a title, and Delete removes the subject from the list. The key, the title and the filter
+    // come from the JSON model (AnnotationRoleTests.json).
     [Test]
+    [MethodDataSource(nameof(EditedSubjects))]
     [TestCase(225)]
     [UserRole(Role.Contributor)]
-    public async Task AnnotationAccess_Contributor_CreatesEditsDeletes()
+    public async Task AnnotationAccess_Contributor_CreatesEditsDeletes(NewAnnotationModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Subject);
-        var title = PlatformData.Title();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("t", PlatformData.Title());
+        var model = Fill(declared);
+        var key = model.Key;
+        var title = model.Title;
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         var form = new AnnotationForm(App);
@@ -73,7 +94,7 @@ public sealed partial class AnnotationRoleTests : PlatformTest
         await bulkCreate.CloseAsync();
 
         await Step(3, "Filter by the key, select its row and clear the selection");
-        await annotations.FilterAsync($"key:{key}");
+        await annotations.FilterAsync(model.Filter);
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
         if (Page.ViewportSize is not { Width: < AnnotationsPage.GridWidth })
         {
@@ -104,6 +125,7 @@ public sealed partial class AnnotationRoleTests : PlatformTest
     // read-only JSON document, and no Delete under More actions.
     [Test]
     [TestCase(226)]
+    [NoInputModel("It only opens the first annotation of the Reader's project and looks at what a Reader may not change.")]
     [UserRole(Role.Reader)]
     [MockOnly("the seed annotations of the Reader project, which a Reader cannot create")]
     public async Task AnnotationAccess_Reader_SeesDetailReadOnly()

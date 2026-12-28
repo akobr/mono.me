@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Data;
@@ -14,21 +15,57 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Annotations;
 [Area(Area.Annotations)]
 public sealed partial class AnnotationFormTests : PlatformTest
 {
-    // The Markdown of ANN-FRM-01: a heading, a list, raw HTML, a javascript: link and an https link.
-    private const string MarkdownDescription = "## Endpoints\n\n- api\n- web\n\n<b>bold</b> [x](javascript:alert(1)) [ok](https://example.com)";
+    // The model of AnnotationForm_TitleAndMarkdown_SaveAndPreviewSafely (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationTextsModel>> MarkdownTexts()
+        => JsonModels.Read<AnnotationTextsModel>(typeof(AnnotationFormTests), nameof(AnnotationForm_TitleAndMarkdown_SaveAndPreviewSafely));
+
+    // The model of AnnotationForm_FieldLimits_BlockSave (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationLimitsModel>> FieldLimits()
+        => JsonModels.Read<AnnotationLimitsModel>(typeof(AnnotationFormTests), nameof(AnnotationForm_FieldLimits_BlockSave));
+
+    // The model of AnnotationForm_DisabledAndDates_DriveStatus (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationDatesModel>> Dates()
+        => JsonModels.Read<AnnotationDatesModel>(typeof(AnnotationFormTests), nameof(AnnotationForm_DisabledAndDates_DriveStatus));
+
+    // The model of AnnotationForm_JsonAndYaml_EditAndGuardKeyFields (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationDocumentModel>> Documents()
+        => JsonModels.Read<AnnotationDocumentModel>(typeof(AnnotationFormTests), nameof(AnnotationForm_JsonAndYaml_EditAndGuardKeyFields));
+
+    // The model of AnnotationForm_Labels_CreateReuseAndFilter (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationLabelModel>> SharedLabels()
+        => JsonModels.Read<AnnotationLabelModel>(typeof(AnnotationFormTests), nameof(AnnotationForm_Labels_CreateReuseAndFilter));
+
+    // The model of AnnotationForm_Values_TypedRowsAndDuplicates (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationValuesModel>> ValueRows()
+        => JsonModels.Read<AnnotationValuesModel>(typeof(AnnotationFormTests), nameof(AnnotationForm_Values_TypedRowsAndDuplicates));
+
+    // The model of AnnotationForm_UnitFields_TypeDefinitionAndCronHint (JsonModels).
+    public static IEnumerable<TestDataRow<UnitDefinitionModel>> UnitDefinitions()
+        => JsonModels.Read<UnitDefinitionModel>(typeof(AnnotationFormTests), nameof(AnnotationForm_UnitFields_TypeDefinitionAndCronHint));
+
+    // The model of AnnotationForm_UnsavedChanges_RevertKeepOrDiscard (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationDraftModel>> Drafts()
+        => JsonModels.Read<AnnotationDraftModel>(typeof(AnnotationFormTests), nameof(AnnotationForm_UnsavedChanges_RevertKeepOrDiscard));
 
     // ANN-FRM-01: Title and Markdown description save, and the preview is safe.
     // An empty description previews as "Nothing to preview."; a title and a Markdown description mark the form and the
     // document title as unsaved. The preview renders the heading and the list, shows raw HTML as text, drops the
     // javascript: link and opens the https link in a new tab. Ctrl+S saves both, which a fresh load of the detail shows
-    // with the update in the stamps.
+    // with the update in the stamps. The key, the title and the description come from the JSON model
+    // (AnnotationFormTests.json).
     [Test]
+    [MethodDataSource(nameof(MarkdownTexts))]
     [TestCase(181)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationForm_TitleAndMarkdown_SaveAndPreviewSafely()
+    public async Task AnnotationForm_TitleAndMarkdown_SaveAndPreviewSafely(AnnotationTextsModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Subject);
-        var title = PlatformData.Title();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("t", PlatformData.Title());
+        var model = Fill(declared);
+        var key = model.Key;
+        var title = model.Title;
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         var form = new AnnotationForm(App);
@@ -45,7 +82,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Step(2, "Click \"Write\", fill \"Title\" and a Markdown \"Description\"");
         await form.DescriptionTab("Write").ClickAsync();
         await form.Title.FillAsync(title);
-        await form.Description.FillAsync(MarkdownDescription);
+        await form.Description.FillAsync(model.Description);
         await Expect(form.UnsavedChanges).ToBeVisibleAsync();
         await Because("the browser tab's title marks the unsaved changes");
         await Expect(Page).ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
@@ -72,23 +109,28 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Step(5, "Reload the annotation's page");
         await detail.OpenFormAsync(key);
         await Expect(form.Title).ToHaveValueAsync(title);
-        await Expect(form.Description).ToHaveValueAsync(MarkdownDescription);
+        await Expect(form.Description).ToHaveValueAsync(model.Description);
         await Expect(detail.StampsLink).ToHaveTextAsync(new Regex($@"·\s*Updated .+ by {Regex.Escape(user)}$"));
     }
 
     // ANN-FRM-02: Field limits show their messages and block Save.
     // A title over 200 characters gets its message and Save sends nothing; a relative documentation link gets its own
     // until it is an absolute https URL, which offers "Open the link"; a description over 10,000 characters gets the
-    // count hint and its message. Within the limits the form saves, and a fresh load shows the saved title and link.
+    // count hint and its message. Within the limits the form saves, and a fresh load shows the saved title and link. The
+    // lengths and the links come from the JSON model (AnnotationFormTests.json).
     [Test]
+    [MethodDataSource(nameof(FieldLimits))]
     [TestCase(198)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationForm_FieldLimits_BlockSave()
+    public async Task AnnotationForm_FieldLimits_BlockSave(AnnotationLimitsModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Subject);
-        var name = key.Split('.')[1];
-        var title = PlatformData.Text(200);
-        var link = $"https://example.com/{name}";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Key;
+        var title = PlatformData.Text(model.TitleLength);
+        var link = model.Link;
         await InstallRequestRecorderAsync();
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
@@ -99,7 +141,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Step(1, "Open the subject and fill \"Title\" with 201 characters");
         await detail.OpenFormAsync(key);
 
-        await form.Title.FillAsync(PlatformData.Text(201));
+        await form.Title.FillAsync(PlatformData.Text(model.TooLongTitleLength));
         await Expect(form.FieldMessage("At most 200 characters.")).ToBeVisibleAsync();
 
         await Step(2, "Click \"Save\"");
@@ -112,7 +154,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
 
         await Step(3, "Shorten \"Title\" and fill a relative \"Documentation link\"");
         await form.Title.FillAsync(title);
-        await form.DocumentationLink.FillAsync($"example.com/{name}");
+        await form.DocumentationLink.FillAsync(model.RelativeLink);
         await Expect(form.FieldMessage("At most 200 characters.")).ToHaveCountAsync(0);
         await Expect(form.FieldMessage("Use an absolute http(s) URL.")).ToBeVisibleAsync();
 
@@ -122,12 +164,12 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Expect(form.OpenTheLinkButton).ToBeVisibleAsync();
 
         await Step(5, "Fill \"Description\" with 10,001 characters");
-        await form.Description.FillAsync(PlatformData.Text(10_001));
-        await Expect(form.FieldMessage("10,001 / 10,000")).ToBeVisibleAsync();
+        await form.Description.FillAsync(PlatformData.Text(model.TooLongDescriptionLength));
+        await Expect(form.FieldMessage(string.Create(CultureInfo.InvariantCulture, $"{model.TooLongDescriptionLength:N0} / 10,000"))).ToBeVisibleAsync();
         await Expect(form.FieldMessage("At most 10,000 characters.")).ToBeVisibleAsync();
 
         await Step(6, "Shorten \"Description\" to 9,000 characters and save");
-        await form.Description.FillAsync(PlatformData.Text(9_000));
+        await form.Description.FillAsync(PlatformData.Text(model.DescriptionLength));
         await form.ClickSaveAsync();
         await Because("the character count hint is gone");
         await Expect(form.Panel.Root.GetByText(DescriptionCount())).ToHaveCountAsync(0);
@@ -143,13 +185,19 @@ public sealed partial class AnnotationFormTests : PlatformTest
     // The status follows what is saved: Disabled from the switch, Scheduled from a ValidFrom in the future and Expired
     // from an ExpiresAt in the past (both set in the JSON mode). A ValidFrom after ExpiresAt is refused under the editor
     // and nothing is written; after Revert, clearing Expires in the form makes the subject active again, which the
-    // status filters of the list confirm.
+    // status filters of the list confirm. The key, the dates and the filters come from the JSON model
+    // (AnnotationFormTests.json).
     [Test]
+    [MethodDataSource(nameof(Dates))]
     [TestCase(200)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationForm_DisabledAndDates_DriveStatus()
+    public async Task AnnotationForm_DisabledAndDates_DriveStatus(AnnotationDatesModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Subject);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Key;
         await InstallRequestRecorderAsync();
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
@@ -170,7 +218,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await form.EditDocumentAsync(document =>
         {
             document["IsDisabled"] = false;
-            document["ValidFrom"] = PlatformData.AnnotationInstant(10);
+            document["ValidFrom"] = PlatformData.AnnotationInstant(model.StartsInDays);
         });
         await form.SaveAsync();
         await Expect(detail.StatusBadge).ToHaveTextAsync("Scheduled");
@@ -179,13 +227,13 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await form.EditDocumentAsync(document =>
         {
             document["ValidFrom"] = null;
-            document["ExpiresAt"] = PlatformData.AnnotationInstant(-1);
+            document["ExpiresAt"] = PlatformData.AnnotationInstant(model.ExpiresInDays);
         });
         await form.SaveAsync();
         await Expect(detail.StatusBadge).ToHaveTextAsync("Expired");
 
         await Step(4, "In JSON, start it after it expires and click \"Save\"");
-        await form.EditDocumentAsync(document => document["ValidFrom"] = PlatformData.AnnotationInstant(0));
+        await form.EditDocumentAsync(document => document["ValidFrom"] = PlatformData.AnnotationInstant(model.StartsAfterExpiryInDays));
         await ClearRecordedRequestsAsync();
         await form.SaveButton.ClickAsync();
         await Expect(form.DocumentAlerts.Filter(new() { HasText = "Expires must be after Valid from." })).ToHaveTextAsync("ExpiresAt Expires must be after Valid from.");
@@ -204,23 +252,30 @@ public sealed partial class AnnotationFormTests : PlatformTest
 
         await Step(6, "Close the detail and filter by active, then by expired");
         await detail.CloseAsync();
-        await annotations.FilterAsync($"key:{key} is:active");
+        await annotations.FilterAsync(model.ActiveFilter);
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
-        await annotations.FilterAsync($"key:{key} is:expired");
+        await annotations.FilterAsync(model.ExpiredFilter);
         await Expect(annotations.NoMatchingAnnotations).ToBeVisibleAsync();
     }
 
     // ANN-FRM-04: JSON and YAML modes edit the annotation and guard the key fields.
     // The JSON mode (?format=json) edits the whole annotation and saves a title. A changed AnnotationKey is refused
     // under the editor, disables Save and keeps the mode until it is fixed; after Revert the YAML mode (?format=yaml)
-    // shows the saved title, and Ctrl+Shift+F cycles back to the form, which the URL no longer names.
+    // shows the saved title, and Ctrl+Shift+F cycles back to the form, which the URL no longer names. The keys and the
+    // title come from the JSON model (AnnotationFormTests.json).
     [Test]
+    [MethodDataSource(nameof(Documents))]
     [TestCase(202)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationForm_JsonAndYaml_EditAndGuardKeyFields()
+    public async Task AnnotationForm_JsonAndYaml_EditAndGuardKeyFields(AnnotationDocumentModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Subject);
-        var title = PlatformData.Title();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("t", PlatformData.Title());
+        var model = Fill(declared);
+        var key = model.Key;
+        var title = model.Title;
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         var form = new AnnotationForm(App);
@@ -239,7 +294,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await form.ClickSaveAsync();
 
         await Step(3, "Change \"AnnotationKey\" in the JSON text");
-        await form.EditDocumentAsync(document => document["AnnotationKey"] = $"{key}-changed");
+        await form.EditDocumentAsync(document => document["AnnotationKey"] = model.ChangedKey);
         await Expect(form.DocumentAlerts.Filter(new() { HasText = "is part of the key" })).ToHaveTextAsync("AnnotationKey is part of the key and cannot change.");
         await Expect(form.SaveButton).ToBeDisabledAsync();
 
@@ -272,15 +327,22 @@ public sealed partial class AnnotationFormTests : PlatformTest
     // ANN-FRM-05: Labels: create one, reuse it on a second annotation and filter by it.
     // A new label is created in the first subject's Labels and saved, so the label: filter lists it; in the second
     // subject the same label is a suggestion with its count of 1 and no Create option, and once it is saved there the
-    // filter lists both.
+    // filter lists both. The subjects, the label and the filters come from the JSON model (AnnotationFormTests.json).
     [Test]
+    [MethodDataSource(nameof(SharedLabels))]
     [TestCase(205)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationForm_Labels_CreateReuseAndFilter()
+    public async Task AnnotationForm_Labels_CreateReuseAndFilter(AnnotationLabelModel declared)
     {
-        var first = PlatformData.AnnotationKey(PlatformData.Subject);
-        var second = PlatformData.AnnotationKey(PlatformData.Subject);
-        var label = PlatformData.LabelName();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s1", PlatformData.AnnotationPart());
+        Placeholders.Set("s2", PlatformData.AnnotationPart());
+        Placeholders.Set("l", PlatformData.LabelName());
+        var model = Fill(declared);
+        var first = model.First.Key;
+        var second = model.Second.Key;
+        var label = model.Label;
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         var form = new AnnotationForm(App);
@@ -289,7 +351,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await annotations.WaitForCatalogAsync();
 
         await Step(1, "Open the first subject, create a label and save");
-        await annotations.FilterAsync($"key:{first}");
+        await annotations.FilterAsync(model.First.Filter);
         await annotations.OpenAnnotationFromListAsync(first);
         await Expect(form.Panel.Root.GetByTestId("annotation-identity")).ToHaveTextAsync(first);
         await form.AddLabelAsync(label, existing: false);
@@ -298,7 +360,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
 
         await Step(2, "Close the detail and filter by the label");
         await detail.CloseAsync();
-        await annotations.FilterAsync($"label:{label}");
+        await annotations.FilterAsync(model.LabelFilter);
         await Because("the filter finds 1 annotation");
         await Expect(annotations.FilterCount).ToHaveTextAsync(AnnotationsPage.FilterCountOf(1));
         await Expect(annotations.Item(first)).ToBeVisibleAsync();
@@ -308,7 +370,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         }
 
         await Step(3, "Open the second subject and type the label");
-        await annotations.FilterAsync($"key:{second}");
+        await annotations.FilterAsync(model.Second.Filter);
         await annotations.OpenAnnotationFromListAsync(second);
         await Expect(form.Panel.Root.GetByTestId("annotation-identity")).ToHaveTextAsync(second);
         await form.Labels.FillAsync(label);
@@ -323,7 +385,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
 
         await Step(5, "Close the detail and filter by the label");
         await detail.CloseAsync();
-        await annotations.FilterAsync($"label:{label}");
+        await annotations.FilterAsync(model.LabelFilter);
         await Because("the filter finds 2 annotations");
         await Expect(annotations.FilterCount).ToHaveTextAsync(AnnotationsPage.FilterCountOf(2));
     }
@@ -331,13 +393,24 @@ public sealed partial class AnnotationFormTests : PlatformTest
     // ANN-FRM-06: Values editor: typed rows, duplicate keys and Edit all as JSON.
     // Values starts empty. A string row and a number row are added with their keys, types and values; a third row with
     // a key that is taken is reported as a duplicate until it is removed, and the two rows save. "Edit all as JSON/YAML"
-    // shows the saved map with its types, and has:values lists the subject.
+    // shows the saved map with its types, and has:values lists the subject. The key, the values and the filter come from
+    // the JSON model (AnnotationFormTests.json).
     [Test]
+    [MethodDataSource(nameof(ValueRows))]
     [TestCase(207)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationForm_Values_TypedRowsAndDuplicates()
+    public async Task AnnotationForm_Values_TypedRowsAndDuplicates(AnnotationValuesModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Subject);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Key;
+
+        // The two rows in the order of the model: a text, the type that a new row has, and a number.
+        var (textKey, text) = (model.Values.GetAt(0).Key, model.Values.GetAt(0).Value!.GetValue<string>());
+        var (numberKey, number) = (model.Values.GetAt(1).Key, model.Values.GetAt(1).Value!.ToJsonString());
+
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         var form = new AnnotationForm(App);
@@ -350,29 +423,29 @@ public sealed partial class AnnotationFormTests : PlatformTest
 
         await Step(2, "Add the value \"region\" with \"eu\"");
         await form.AddValueButton.ClickAsync();
-        await form.ValueKey(0).FillAsync("region");
-        await form.Value(0).FillAsync("eu");
-        await Expect(form.ValueKey(0)).ToHaveValueAsync("region");
+        await form.ValueKey(0).FillAsync(textKey);
+        await form.Value(0).FillAsync(text);
+        await Expect(form.ValueKey(0)).ToHaveValueAsync(textKey);
         await Expect(form.ValueType(0)).ToHaveTextAsync("string");
-        await Expect(form.Value(0)).ToHaveValueAsync("eu");
+        await Expect(form.Value(0)).ToHaveValueAsync(text);
 
         await Step(3, "Add the number value \"retries\" with 3");
         await form.AddValueButton.ClickAsync();
-        await form.ValueKey(1).FillAsync("retries");
+        await form.ValueKey(1).FillAsync(numberKey);
         await form.SetValueTypeAsync(1, "number");
-        await form.Value(1).FillAsync("3");
+        await form.Value(1).FillAsync(number);
         await form.Value(1).BlurAsync();
-        await Expect(form.ValueKey(1)).ToHaveValueAsync("retries");
+        await Expect(form.ValueKey(1)).ToHaveValueAsync(numberKey);
         await Expect(form.ValueType(1)).ToHaveTextAsync("number");
-        await Expect(form.Value(1)).ToHaveValueAsync("3");
+        await Expect(form.Value(1)).ToHaveValueAsync(number);
 
         await Step(4, "Add another value with the key \"retries\"");
         await form.AddValueButton.ClickAsync();
-        await form.ValueKey(2).FillAsync("retries");
-        await Expect(form.DuplicateKeys).ToHaveTextAsync("Duplicate keys: retries");
+        await form.ValueKey(2).FillAsync(numberKey);
+        await Expect(form.DuplicateKeys).ToHaveTextAsync($"Duplicate keys: {numberKey}");
 
         await Step(5, "Remove the last \"retries\" and click \"Save\"");
-        await form.RemoveValueButton("retries").Last.ClickAsync();
+        await form.RemoveValueButton(numberKey).Last.ClickAsync();
         await Because("the duplicate message is gone");
         await Expect(form.DuplicateKeys).ToHaveCountAsync(0);
         await form.ClickSaveAsync();
@@ -382,31 +455,38 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Expect(form.ValuesEditAllLabel).ToBeVisibleAsync();
         await form.ValuesEditAllLabel.ClickAsync();
         await Expect(form.ValuesEditAllSwitch).ToBeCheckedAsync();
-        var values = JsonNode.Parse(await TextOfAsync(form.ValuesDocument))?.AsObject();
-        if (values?["region"]?.GetValue<string>() != "eu" || values["retries"]?.GetValue<int>() != 3 || values.Count != 2)
+        var values = JsonNode.Parse(await TextOfAsync(form.ValuesDocument));
+        if (!JsonNode.DeepEquals(values, model.Values))
         {
-            Assert.Fail($"The editor Values should hold {{ \"region\": \"eu\", \"retries\": 3 }}; it holds {values?.ToJsonString()}.");
+            Assert.Fail($"The editor Values should hold {model.Values.ToJsonString()}; it holds {values?.ToJsonString()}.");
         }
 
-        await Expect(form.ValuesDocument.Content).ToContainTextAsync("\"region\": \"eu\"");
-        await Expect(form.ValuesDocument.Content).ToContainTextAsync("\"retries\": 3");
+        await Expect(form.ValuesDocument.Content).ToContainTextAsync($"\"{textKey}\": \"{text}\"");
+        await Expect(form.ValuesDocument.Content).ToContainTextAsync($"\"{numberKey}\": {number}");
 
         await Step(7, "Close the detail and filter the subjects with values");
         await detail.CloseAsync();
-        await annotations.FilterAsync($"key:{key} has:values");
+        await annotations.FilterAsync(model.Filter);
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
     }
 
     // ANN-FRM-07: Unit fields: unit type, definition and the Cron hint.
     // A bulk-created unit starts as UnitType event with the definition unknown. Time explains itself and its Cron
     // definition, a definition without 5 or 6 fields gets the hint (which never blocks), an empty one its message, and
-    // a Cron definition saves, which the JSON mode shows. A responsibility has no Unit fields.
+    // a Cron definition saves, which the JSON mode shows. A responsibility has no Unit fields. The unit, its type and the
+    // definitions come from the JSON model (AnnotationFormTests.json).
     [Test]
+    [MethodDataSource(nameof(UnitDefinitions))]
     [TestCase(218)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationForm_UnitFields_TypeDefinitionAndCronHint()
+    public async Task AnnotationForm_UnitFields_TypeDefinitionAndCronHint(UnitDefinitionModel declared)
     {
-        var unit = PlatformData.AnnotationKey(PlatformData.Unit);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("u", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var unit = model.Unit;
         var responsibility = PlatformData.AncestorKey(unit, PlatformData.Responsibility);
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
@@ -422,14 +502,16 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Expect(form.UnitDefinition).ToHaveValueAsync("unknown");
 
         await Step(2, "Pick \"Time\" in \"Unit type\"");
-        await form.UnitType.FillAsync("Time");
-        await Page.GetByRole(AriaRole.Option, new() { NameRegex = TimeOption() }).ClickAsync();
-        await Expect(form.UnitType).ToHaveValueAsync("Time");
+        await form.UnitType.FillAsync(model.UnitType);
+
+        // The option's name goes on with its description.
+        await Page.GetByRole(AriaRole.Option, new() { NameRegex = new Regex($"^{Regex.Escape(model.UnitType)}") }).ClickAsync();
+        await Expect(form.UnitType).ToHaveValueAsync(model.UnitType);
         await Expect(form.UnitFields.GetByText("A job that runs on a schedule.", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(form.UnitFields.GetByText("A Cron expression. The annotation time zone controls when it runs.", new() { Exact = true })).ToBeVisibleAsync();
 
         await Step(3, "Set \"Unit definition\" to \"*/15 * *\"");
-        await form.UnitDefinition.FillAsync("*/15 * *");
+        await form.UnitDefinition.FillAsync(model.ShortDefinition);
         await Expect(form.UnitCronHint).ToHaveTextAsync("A Cron expression usually has 5 or 6 fields, for example */15 * * * *.");
 
         await Step(4, "Clear \"Unit definition\"");
@@ -437,7 +519,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Expect(form.FieldMessage("Enter a unit definition.")).ToBeVisibleAsync();
 
         await Step(5, "Set \"Unit definition\" to \"0 2 * * *\" and save");
-        await form.UnitDefinition.FillAsync("0 2 * * *");
+        await form.UnitDefinition.FillAsync(model.Definition);
         await Expect(form.FieldMessage("Enter a unit definition.")).ToHaveCountAsync(0);
         await form.ClickSaveAsync();
         await Because("no Cron hint is shown");
@@ -446,13 +528,16 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Step(6, "Switch to \"JSON\"");
         await form.SelectModeAsync("JSON");
         var document = await form.ReadDocumentAsync();
-        if (document["UnitType"]?.GetValue<string>() != "time" || document["UnitDefinition"]?.GetValue<string>() != "0 2 * * *")
+
+        // The document has the type in lower case.
+        var unitType = model.UnitType.ToLowerInvariant();
+        if (document["UnitType"]?.GetValue<string>() != unitType || document["UnitDefinition"]?.GetValue<string>() != model.Definition)
         {
-            Assert.Fail($"The annotation document should hold \"UnitType\": \"time\" and \"UnitDefinition\": \"0 2 * * *\"; it is {document.ToJsonString()}.");
+            Assert.Fail($"The annotation document should hold \"UnitType\": \"{unitType}\" and \"UnitDefinition\": \"{model.Definition}\"; it is {document.ToJsonString()}.");
         }
 
-        await Expect(form.Document.Content).ToContainTextAsync("\"UnitType\": \"time\"");
-        await Expect(form.Document.Content).ToContainTextAsync("\"UnitDefinition\": \"0 2 * * *\"");
+        await Expect(form.Document.Content).ToContainTextAsync($"\"UnitType\": \"{unitType}\"");
+        await Expect(form.Document.Content).ToContainTextAsync($"\"UnitDefinition\": \"{model.Definition}\"");
 
         await Step(7, "Open the unit's responsibility");
         await detail.OpenFormAsync(responsibility);
@@ -464,24 +549,30 @@ public sealed partial class AnnotationFormTests : PlatformTest
     // ANN-FRM-08: Unsaved changes: Revert, Keep editing and Discard.
     // An edited title marks the form as unsaved, and Revert drops it. Edited again, leaving the detail asks "Discard
     // changes?": Keep editing stays with the draft, and Discard on the next guarded navigation (another row on a wide
-    // screen, Back to the list on a phone) goes on without saving.
+    // screen, Back to the list on a phone) goes on without saving. The subjects, their filter and the title come from the
+    // JSON model (AnnotationFormTests.json).
     [Test]
+    [MethodDataSource(nameof(Drafts))]
     [TestCase(219)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationForm_UnsavedChanges_RevertKeepOrDiscard()
+    public async Task AnnotationForm_UnsavedChanges_RevertKeepOrDiscard(AnnotationDraftModel declared)
     {
-        var prefix = PlatformData.AnnotationKeySetPrefix(PlatformData.Subject);
-        var keys = PlatformData.AnnotationKeySet(prefix, 2);
-        var title = PlatformData.Title();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("p", PlatformData.AnnotationKeySetPrefix(PlatformData.Subject).Split('.')[1]);
+        Placeholders.Set("t", PlatformData.Title());
+        var model = Fill(declared);
+        var keys = model.Keys;
+        var title = model.Title;
         var wide = Page.ViewportSize is not { Width: < DetailPanel.OverlayWidth };
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         var form = new AnnotationForm(App);
         var discard = new DiscardChangesDialog(App);
         await annotations.OpenAsync();
-        await annotations.BulkCreateAsync([.. keys]);
+        await annotations.BulkCreateAsync(keys);
         await annotations.WaitForCatalogAsync();
-        await annotations.FilterAsync($"key:{prefix}");
+        await annotations.FilterAsync(model.Filter);
 
         await Step(1, "Open the first subject and fill \"Title\"");
         await annotations.OpenAnnotationFromListAsync(keys[0]);
@@ -553,8 +644,4 @@ public sealed partial class AnnotationFormTests : PlatformTest
     // The segment "year," of a date field.
     [GeneratedRegex("^year")]
     private static partial Regex YearSegment();
-
-    // The option "Time" of Unit type, whose name goes on with its description.
-    [GeneratedRegex("^Time")]
-    private static partial Regex TimeOption();
 }

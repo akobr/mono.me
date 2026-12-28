@@ -1,11 +1,56 @@
 {
-  // ANN-DET-04 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The keys have the names of the case for the parts
+  // ANN-DET-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <s> is the subject's name, which the test generates.
+  "AnnotationDetail_OpenFromList_ClosesBackToTheFilter": [
+    {
+      "$name": "one-subject",
+      "key": "sbt.<s>",
+      "filter": "key:sbt.<s>"
+    }
+  ],
+
+  // ANN-DET-02. <p> is the common start of the subjects.
+  "AnnotationDetail_Keyboard_MovesOpensAndCloses": [
+    {
+      "$name": "three-subjects",
+      "keys": ["sbt.<p>-1", "sbt.<p>-2", "sbt.<p>-3"],
+      "filter": "key:sbt.<p>"
+    }
+  ],
+
+  // ANN-DET-03
+  "AnnotationDetail_MoreActions_CopyAndShowInGraph": [
+    {
+      "$name": "one-subject",
+      "key": "sbt.<s>"
+    }
+  ],
+
+  // ANN-DET-04. The keys have the names of the case for the parts
   // the test generates: <s> the subject, <r> the responsibility, <u> the unit, <c1>, <c2>, … the contexts.
   "AnnotationDetail_Lineage_LinksAncestorsAndDescendants": [
     {
       "$name": "six-executions",
       "unitOfExecution": "uxe.<s>.<r>.<c1>.<u>",
       "executions": ["exe.<s>.<r>.<c2>", "exe.<s>.<r>.<c3>", "exe.<s>.<r>.<c4>", "exe.<s>.<r>.<c5>", "exe.<s>.<r>.<c6>"]
+    }
+  ],
+
+  // ANN-DET-05. <t> is the title.
+  "AnnotationHistory_CreateAndUpdate_ListsEntries": [
+    {
+      "$name": "titled-execution",
+      "key": "exe.<s>.<r>.<c>",
+      "title": "<t>"
+    }
+  ],
+
+  // ANN-DET-06
+  "AnnotationDetail_OldTabUrls_Redirect": [
+    {
+      "$name": "never-created-subject",
+      "key": "sbt.<s>",
+      "filter": "type:exe",
+      "version": "2"
     }
   ]
 }

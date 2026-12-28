@@ -1,0 +1,91 @@
+{
+  // ANN-FRM-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <s> is the subject's name and <t> the title, which
+  // the test generates; <b> in the description is HTML, no placeholder, and stays as it is.
+  "AnnotationForm_TitleAndMarkdown_SaveAndPreviewSafely": [
+    {
+      "$name": "markdown-with-html-and-links",
+      "key": "sbt.<s>",
+      "title": "<t>",
+      "description": "## Endpoints\n\n- api\n- web\n\n<b>bold</b> [x](javascript:alert(1)) [ok](https://example.com)"
+    }
+  ],
+
+  // ANN-FRM-02
+  "AnnotationForm_FieldLimits_BlockSave": [
+    {
+      "$name": "one-character-over-each-limit",
+      "key": "sbt.<s>",
+      "titleLength": 200,
+      "tooLongTitleLength": 201,
+      "descriptionLength": 9000,
+      "tooLongDescriptionLength": 10001,
+      "relativeLink": "example.com/<s>",
+      "link": "https://example.com/<s>"
+    }
+  ],
+
+  // ANN-FRM-03
+  "AnnotationForm_DisabledAndDates_DriveStatus": [
+    {
+      "$name": "starts-in-ten-days-expired-yesterday",
+      "key": "sbt.<s>",
+      "startsInDays": 10,
+      "expiresInDays": -1,
+      "startsAfterExpiryInDays": 0,
+      "activeFilter": "key:sbt.<s> is:active",
+      "expiredFilter": "key:sbt.<s> is:expired"
+    }
+  ],
+
+  // ANN-FRM-04
+  "AnnotationForm_JsonAndYaml_EditAndGuardKeyFields": [
+    {
+      "$name": "title-and-changed-key",
+      "key": "sbt.<s>",
+      "title": "<t>",
+      "changedKey": "sbt.<s>-changed"
+    }
+  ],
+
+  // ANN-FRM-05. <s1> and <s2> are the two subjects, <l> is the label.
+  "AnnotationForm_Labels_CreateReuseAndFilter": [
+    {
+      "$name": "two-subjects-one-label",
+      "first": { "key": "sbt.<s1>", "filter": "key:sbt.<s1>" },
+      "second": { "key": "sbt.<s2>", "filter": "key:sbt.<s2>" },
+      "label": "<l>",
+      "labelFilter": "label:<l>"
+    }
+  ],
+
+  // ANN-FRM-06
+  "AnnotationForm_Values_TypedRowsAndDuplicates": [
+    {
+      "$name": "text-and-number",
+      "key": "sbt.<s>",
+      "values": { "region": "eu", "retries": 3 },
+      "filter": "key:sbt.<s> has:values"
+    }
+  ],
+
+  // ANN-FRM-07. <r> is the responsibility, <u> the unit.
+  "AnnotationForm_UnitFields_TypeDefinitionAndCronHint": [
+    {
+      "$name": "nightly-cron-expression",
+      "unit": "unt.<r>.<u>",
+      "unitType": "Time",
+      "shortDefinition": "*/15 * *",
+      "definition": "0 2 * * *"
+    }
+  ],
+
+  // ANN-FRM-08. <p> is the common start of the subjects.
+  "AnnotationForm_UnsavedChanges_RevertKeepOrDiscard": [
+    {
+      "$name": "two-subjects-one-title",
+      "keys": ["sbt.<p>-1", "sbt.<p>-2"],
+      "filter": "key:sbt.<p>",
+      "title": "<t>"
+    }
+  ]
+}

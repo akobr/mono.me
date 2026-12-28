@@ -13,18 +13,47 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Annotations;
 [Area(Area.Annotations)]
 public sealed partial class AnnotationCatalogTests : PlatformTest
 {
+    // The model of AnnotationTree_Perspectives_ShowEveryPath (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationTreeModel>> Trees()
+        => JsonModels.Read<AnnotationTreeModel>(typeof(AnnotationCatalogTests), nameof(AnnotationTree_Perspectives_ShowEveryPath));
+
+    // The model of AnnotationBulkBar_SelectedRows_ChangeDeleteAndUndo (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationSetLabelModel>> BulkBarRows()
+        => JsonModels.Read<AnnotationSetLabelModel>(typeof(AnnotationCatalogTests), nameof(AnnotationBulkBar_SelectedRows_ChangeDeleteAndUndo));
+
+    // The model of AnnotationCatalog_EmptyView_OffersCreateActions (JsonModels).
+    public static IEnumerable<TestDataRow<EmptyViewModel>> EmptyViews()
+        => JsonModels.Read<EmptyViewModel>(typeof(AnnotationCatalogTests), nameof(AnnotationCatalog_EmptyView_OffersCreateActions));
+
+    // The model of AnnotationCatalog_Reload_ShowsAnnotationsCreatedElsewhere (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationFilterModel>> ElsewhereCreated()
+        => JsonModels.Read<AnnotationFilterModel>(typeof(AnnotationCatalogTests), nameof(AnnotationCatalog_Reload_ShowsAnnotationsCreatedElsewhere));
+
+    // The model of AnnotationCatalog_ReturnFromSection_RestoresPageMemory (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationSetModel>> PageMemories()
+        => JsonModels.Read<AnnotationSetModel>(typeof(AnnotationCatalogTests), nameof(AnnotationCatalog_ReturnFromSection_RestoresPageMemory));
+
     // ANN-CAT-01: Tree shows every path by subject and by responsibility.
     // A unit of execution with its six ancestors in the tree: by subject an execution sits under its context and its
     // usage, and the unit of execution under both copies of it; by responsibility the unit of execution sits under its
     // unit and its execution. A filter expands every matching path and dims the root it keeps without a match, and
-    // checking one copy of a key checks every copy. The grid lists each key once with the same filter.
+    // checking one copy of a key checks every copy. The grid lists each key once with the same filter. The unit of
+    // execution and the filters come from the JSON model (AnnotationCatalogTests.json).
     [Test]
+    [MethodDataSource(nameof(Trees))]
     [TestCase(113)]
     [UserRole(Role.Editor)]
     [DesktopOnly]
-    public async Task AnnotationTree_Perspectives_ShowEveryPath()
+    public async Task AnnotationTree_Perspectives_ShowEveryPath(AnnotationTreeModel declared)
     {
-        var unitOfExecution = PlatformData.AnnotationKey(PlatformData.UnitOfExecution);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        Placeholders.Set("u", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var unitOfExecution = model.UnitOfExecution;
         var subject = PlatformData.AncestorKey(unitOfExecution, PlatformData.Subject);
         var context = PlatformData.AncestorKey(unitOfExecution, PlatformData.Context);
         var usage = PlatformData.AncestorKey(unitOfExecution, PlatformData.Usage);
@@ -44,7 +73,7 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         await Expect(annotations.CollapseAllButton).ToBeVisibleAsync();
 
         await Step(2, "Filter the descendants of the subject");
-        await annotations.FilterAsync($"ancestor:{subject}");
+        await annotations.FilterAsync(model.SubjectFilter);
         await ExpectTreeAsync(annotations, dimmed: subject, (context, 1), (usage, 1), (execution, 2), (unitOfExecution, 2), (responsibility, 0), (unit, 0));
 
         await Step(3, "Check the first copy of the unit of execution");
@@ -56,13 +85,13 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         await Step(4, "Choose \"By responsibility\" and filter by the responsibility");
         await annotations.SelectTreePerspectiveAsync("By responsibility");
         await App.ExpectQueryAsync("by", "responsibility");
-        await annotations.FilterAsync($"ancestor:{responsibility}");
+        await annotations.FilterAsync(model.ResponsibilityFilter);
         await ExpectTreeAsync(annotations, dimmed: responsibility, (unit, 1), (usage, 1), (execution, 1), (unitOfExecution, 2), (subject, 0), (context, 0));
 
         await Step(5, "Click the \"Grid\" tab");
         await annotations.ListModeTab("Grid").ClickAsync();
         await App.ExpectQueryAsync("mode", null);
-        await Expect(annotations.Filter).ToHaveValueAsync($"ancestor:{responsibility}");
+        await Expect(annotations.Filter).ToHaveValueAsync(model.ResponsibilityFilter);
         await Because("the grid lists the four keys of the filter");
         await Expect(annotations.AnnotationRows).ToHaveCountAsync(4);
         foreach (var key in new[] { unit, usage, execution, unitOfExecution })
@@ -74,25 +103,31 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
     // ANN-CAT-02: Bulk bar disables, enables, adds and removes a label, and deletes selected rows with Undo.
     // On three own subjects the bulk bar acts on the checked rows only: Disable and Enable change their status, Label
     // adds a new label to every row and removes it from one, and Delete asks for the number of rows, deletes them with
-    // a toast whose Undo brings them back. Each action clears the selection.
+    // a toast whose Undo brings them back. Each action clears the selection. The subjects, their filter and the label
+    // come from the JSON model (AnnotationCatalogTests.json).
     [Test]
+    [MethodDataSource(nameof(BulkBarRows))]
     [TestCase(114)]
     [UserRole(Role.Editor)]
     [DesktopOnly]
-    public async Task AnnotationBulkBar_SelectedRows_ChangeDeleteAndUndo()
+    public async Task AnnotationBulkBar_SelectedRows_ChangeDeleteAndUndo(AnnotationSetLabelModel declared)
     {
-        var prefix = PlatformData.AnnotationKeySetPrefix(PlatformData.Subject);
-        var keys = PlatformData.AnnotationKeySet(prefix, 3);
-        var label = PlatformData.LabelName();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("p", PlatformData.AnnotationKeySetPrefix(PlatformData.Subject).Split('.')[1]);
+        Placeholders.Set("l", PlatformData.LabelName());
+        var model = Fill(declared);
+        var keys = model.Keys;
+        var label = model.Label;
         var annotations = new AnnotationsPage(App, Routes);
         var bar = annotations.BulkBar;
         await annotations.OpenAsync();
-        await annotations.BulkCreateAsync([.. keys]);
+        await annotations.BulkCreateAsync(keys);
         await annotations.WaitForCatalogAsync();
 
         await Step(1, "Filter by the key prefix and check the first two rows");
-        await annotations.FilterAsync($"key:{prefix}");
-        await Expect(annotations.AnnotationRows).ToHaveCountAsync(3);
+        await annotations.FilterAsync(model.Filter);
+        await Expect(annotations.AnnotationRows).ToHaveCountAsync(keys.Length);
 
         await CheckRowsAsync(annotations, keys[0], keys[1]);
         await Expect(bar.SelectedCount).ToHaveTextAsync("2 selected");
@@ -111,11 +146,11 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
 
         await Step(4, "Select all rows and add a new label");
         await annotations.SelectAllRowsCheckbox.ClickAsync();
-        await Expect(bar.SelectedCount).ToHaveTextAsync("3 selected");
+        await Expect(bar.SelectedCount).ToHaveTextAsync($"{keys.Length} selected");
         await bar.ChooseLabelAsync(label, existing: false);
         await bar.AddLabelButton.ClickAsync();
         await Expect(App.Toast($"Label {label} added")).ToBeVisibleAsync();
-        await ExpectCellsAsync(annotations, "Labels", label, [.. keys]);
+        await ExpectCellsAsync(annotations, "Labels", label, keys);
 
         await Step(5, "Check the first row and remove the label");
         await CheckRowsAsync(annotations, keys[0]);
@@ -154,7 +189,7 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         await Step(8, "Click \"Undo\" in the toast");
         await App.ToastAction(deletedTitle, "Undo").ClickAsync();
         await Expect(App.Toast("2 annotations restored")).ToBeVisibleAsync();
-        await Expect(annotations.AnnotationRows).ToHaveCountAsync(3);
+        await Expect(annotations.AnnotationRows).ToHaveCountAsync(keys.Length);
         foreach (var key in keys)
         {
             await Expect(annotations.Item(key)).ToBeVisibleAsync();
@@ -164,13 +199,18 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
     // ANN-CAT-03: An empty view shows the empty state with create actions.
     // A view nobody wrote to (the API registers a view on its first write) opens with the empty state and its create
     // actions for a Contributor: Bulk create in the view and New annotation open and cancel without writing, so the
-    // view stays empty.
+    // view stays empty. The view's name comes from the JSON model (AnnotationCatalogTests.json).
     [Test]
+    [MethodDataSource(nameof(EmptyViews))]
     [TestCase(145)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationCatalog_EmptyView_OffersCreateActions()
+    public async Task AnnotationCatalog_EmptyView_OffersCreateActions(EmptyViewModel declared)
     {
-        var view = PlatformData.ViewName();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("v", PlatformData.ViewName());
+        var model = Fill(declared);
+        var view = model.View;
         var routes = Routes with { View = view };
         var annotations = new AnnotationsPage(App, routes);
         await Step(1, "Open the Annotations page of a new, empty view");
@@ -207,13 +247,18 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
     // ANN-CAT-04: Reload the catalog shows an annotation created elsewhere.
     // The catalog loads once and never refreshes by itself: a subject that another writer creates meanwhile (on the
     // mock the API from the page, on a deployed target Bulk create in a second page) is not found until "Reload the
-    // catalog" loads it again.
+    // catalog" loads it again. The subject's key and its filter come from the JSON model (AnnotationCatalogTests.json).
     [Test]
+    [MethodDataSource(nameof(ElsewhereCreated))]
     [TestCase(146)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationCatalog_Reload_ShowsAnnotationsCreatedElsewhere()
+    public async Task AnnotationCatalog_Reload_ShowsAnnotationsCreatedElsewhere(AnnotationFilterModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Subject);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Key;
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
 
@@ -240,7 +285,7 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         }
 
         await Step(2, "On the first page, filter by the new subject's key");
-        await annotations.FilterAsync($"key:{key}");
+        await annotations.FilterAsync(model.Filter);
         await Expect(annotations.NoMatchingAnnotations).ToBeVisibleAsync();
         await Because("the count shows that no annotation matches yet");
         await Expect(annotations.FilterCount).ToHaveTextAsync(AnnotationsPage.FilterCountOf(0));
@@ -257,20 +302,25 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
     // The annotations page remembers where it was left when the user comes back from another section through the
     // navigation: the filter always, and on a wide screen also the open detail on its History tab, the checked row and
     // the descending sort by key. Following the navigation's Annotations from within the section opens the plain list
-    // instead. On a phone the detail covers the list and its navigation, so only the filter is checked there.
+    // instead. On a phone the detail covers the list and its navigation, so only the filter is checked there. The
+    // subjects and their filter come from the JSON model (AnnotationCatalogTests.json).
     [Test]
+    [MethodDataSource(nameof(PageMemories))]
     [TestCase(148)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationCatalog_ReturnFromSection_RestoresPageMemory()
+    public async Task AnnotationCatalog_ReturnFromSection_RestoresPageMemory(AnnotationSetModel declared)
     {
-        var prefix = PlatformData.AnnotationKeySetPrefix(PlatformData.Subject);
-        var keys = PlatformData.AnnotationKeySet(prefix, 2);
-        var filter = $"key:{prefix}";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("p", PlatformData.AnnotationKeySetPrefix(PlatformData.Subject).Split('.')[1]);
+        var model = Fill(declared);
+        var keys = model.Keys;
+        var filter = model.Filter;
         var wide = Page.ViewportSize is not { Width: < AnnotationsPage.GridWidth };
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         await annotations.OpenAsync();
-        await annotations.BulkCreateAsync([.. keys]);
+        await annotations.BulkCreateAsync(keys);
         await annotations.WaitForCatalogAsync();
 
         await Step(1, "Filter the keys, sort by \"Key\" descending, check a row");

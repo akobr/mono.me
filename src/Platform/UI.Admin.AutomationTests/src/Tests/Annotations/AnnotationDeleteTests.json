@@ -1,0 +1,21 @@
+{
+  // ANN-DEL-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The keys have the names of the cases for the parts
+  // that the test generates: <s> the subject, <r> the responsibility, <c> the context. The execution brings its
+  // responsibility rst.<r>, which the test deletes with its two descendants, the usage and the execution.
+  "AnnotationDelete_WithDescendants_UndoRestores": [
+    {
+      "$name": "responsibility-with-two-descendants",
+      "key": "exe.<s>.<r>.<c>",
+      "filter": "responsibility:<r>"
+    }
+  ],
+
+  // ANN-DEL-02
+  "AnnotationDelete_DeletedDetail_RestoresFromBanner": [
+    {
+      "$name": "subject-with-one-context",
+      "context": "cnt.<s>.<c>",
+      "missing": "sbt.<s>-missing"
+    }
+  ]
+}

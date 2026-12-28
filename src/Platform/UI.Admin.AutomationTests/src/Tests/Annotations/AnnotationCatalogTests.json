@@ -1,0 +1,48 @@
+{
+  // ANN-CAT-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The keys have the names of the cases for the parts
+  // that the test generates: <s> the subject, <r> the responsibility, <c> the context, <u> the unit.
+  "AnnotationTree_Perspectives_ShowEveryPath": [
+    {
+      "$name": "one-unit-of-execution",
+      "unitOfExecution": "uxe.<s>.<r>.<c>.<u>",
+      "subjectFilter": "ancestor:sbt.<s>",
+      "responsibilityFilter": "ancestor:rst.<r>"
+    }
+  ],
+
+  // ANN-CAT-02. <p> is the common start of the subjects, <l> the label.
+  "AnnotationBulkBar_SelectedRows_ChangeDeleteAndUndo": [
+    {
+      "$name": "three-subjects-one-label",
+      "keys": ["sbt.<p>-1", "sbt.<p>-2", "sbt.<p>-3"],
+      "filter": "key:sbt.<p>",
+      "label": "<l>"
+    }
+  ],
+
+  // ANN-CAT-03. <v> is a new name, which no view has.
+  "AnnotationCatalog_EmptyView_OffersCreateActions": [
+    {
+      "$name": "unregistered-view",
+      "view": "<v>"
+    }
+  ],
+
+  // ANN-CAT-04
+  "AnnotationCatalog_Reload_ShowsAnnotationsCreatedElsewhere": [
+    {
+      "$name": "one-subject",
+      "key": "sbt.<s>",
+      "filter": "key:sbt.<s>"
+    }
+  ],
+
+  // ANN-CAT-05
+  "AnnotationCatalog_ReturnFromSection_RestoresPageMemory": [
+    {
+      "$name": "two-subjects",
+      "keys": ["sbt.<p>-1", "sbt.<p>-2"],
+      "filter": "key:sbt.<p>"
+    }
+  ]
+}
