@@ -3,6 +3,7 @@ using System.Security.Claims;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Api;
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Features;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -178,10 +179,10 @@ public class MachineAccessRulesTests
         var context = CreateContext(new FixedPolicyStore(MachineCredentialKind.Federated), MachineCredentialKind.Federated, plans: plans);
 
         plans.Without(PlatformFeatures.FederatedMachines, FixedPlans.Now.AddTicks(1));
-        await MachineCredentialPolicy.EnsureAllowedAsync(context, "org1", "proj1");
+        await MachineCredentialPolicy.EnsureInPlanAsync(context, "org1");
 
         plans.Without(PlatformFeatures.FederatedMachines, FixedPlans.Now);
-        var exception = await Should.ThrowAsync<AccessDeniedException>(() => MachineCredentialPolicy.EnsureAllowedAsync(context, "org1", "proj1"));
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => MachineCredentialPolicy.EnsureInPlanAsync(context, "org1"));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.FeatureNotInPlan);
         exception.Message.ShouldBe("The plan of the organization 'org1' doesn't include federated machines (FederatedMachines) any more, and its existing machines worked until 2027-03-01 12:00 UTC.");
@@ -193,10 +194,27 @@ public class MachineAccessRulesTests
     {
         var plans = new FixedPlans().Without(PlatformFeatures.FederatedMachines, FixedPlans.Now);
 
-        await MachineCredentialPolicy.EnsureAllowedAsync(
-            CreateContext(new FixedPolicyStore(MachineCredentialKind.ClientCredentials), MachineCredentialKind.ClientCredentials, plans: plans), "org1", "proj1");
+        await MachineCredentialPolicy.EnsureInPlanAsync(
+            CreateContext(new FixedPolicyStore(MachineCredentialKind.ClientCredentials), MachineCredentialKind.ClientCredentials, plans: plans), "org1");
         await Should.ThrowAsync<SecurityTokenException>(() => MachineCredentialPolicy.EnsureAllowedAsync(
             CreateContext(new FixedPolicyStore(MachineCredentialKind.ApiKey), MachineCredentialKind.Federated, plans: plans), "org1", "proj1"));
+    }
+
+    // The whole access check: the plan refuses the machine (403), but not before the deletion of its organization or
+    // project, which revokes it (a plain 401, 424-390).
+    [Fact]
+    public async Task CheckAccess_AFederatedMachineOutsideThePlan_IsToldSo_UnlessItsTargetIsDeleted()
+    {
+        var access = new FederationAccessService();
+        access.Add("org1", "proj1", FederatedMachine());
+        var plans = new FixedPlans().Without(PlatformFeatures.FederatedMachines, FixedPlans.Now);
+        var check = (DeletedTargets deletions) => FederatedRequest(
+                "org1", "proj1", new FixedPolicyStore(MachineCredentialKind.Federated), plans, deletions, Scopes.Annotation.Read, Scopes.Configuration.Read)
+            .CheckAccessToProjectAsync(access, "org1", "proj1", AccountRole.Reader, MachineScope.ConfigurationRead);
+
+        (await Should.ThrowAsync<AccessDeniedException>(() => check(new DeletedTargets()))).ErrorCode.ShouldBe(ErrorCodes.FeatureNotInPlan);
+        await Should.ThrowAsync<SecurityTokenException>(() => check(new DeletedTargets().Organization("org1")));
+        await Should.ThrowAsync<SecurityTokenException>(() => check(new DeletedTargets().Project("org1", "proj1")));
     }
 
     [Fact]
@@ -523,10 +541,22 @@ public class MachineAccessRulesTests
     // The items BearerAuthenticationMiddleware stores for a Storyteller token.
     private static TestHttpRequestData FederatedRequest(string organization, string project, IMachineAuthenticationPolicyStore store, params string[] roles)
     {
-        var services = new ServiceCollection().WithNoDeletions()
+        return FederatedRequest(organization, project, store, UnlimitedOrganizationPlans.Instance, DeletionStateReader.None, roles);
+    }
+
+    private static TestHttpRequestData FederatedRequest(
+        string organization,
+        string project,
+        IMachineAuthenticationPolicyStore store,
+        IOrganizationPlans plans,
+        IDeletionStateReader deletions,
+        params string[] roles)
+    {
+        var services = new ServiceCollection()
+            .AddSingleton(deletions)
             .AddSingleton(store)
             .AddSingleton<IDeploymentAvailability>(new AppSettingsAvailability())
-            .AddSingleton<IOrganizationPlans>(UnlimitedOrganizationPlans.Instance)
+            .AddSingleton(plans)
             .BuildServiceProvider();
         var (context, request) = FunctionTestDoubles.CreateRequest(services);
         var claims = new List<Claim> { new("azp", FederatedMachineId), new("sub", FederatedMachineId) };

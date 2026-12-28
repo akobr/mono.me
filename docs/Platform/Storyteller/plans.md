@@ -277,7 +277,7 @@ The example is shortened. `Features` lists all nine [features](#the-features). `
 { "Message": "The plan of the organization 'acme' doesn't include the protection level 'Byok' (Byok).", "ErrorCode": "FeatureNotInPlan" }
 ```
 
-For something new, the deployment is asked first and the project last. So a new machine of a kind that the deployment turned off always gets `FeatureNotOffered`, and one of a kind that neither the plan nor the project has gets `FeatureNotInPlan`. A call of an existing machine asks the plan last: when the deployment or the project turned its kind off, the answer is `401`, whatever the plan says.
+For something new, the deployment is asked first and the project last. So a new machine of a kind that the deployment turned off always gets `FeatureNotOffered`, and one of a kind that neither the plan nor the project has gets `FeatureNotInPlan`. A call of an existing machine asks the plan last: when the deployment or the project turned its kind off, or its organization or project is [deleted](access.md#deletion), the answer is `401`, whatever the plan says.
 
 ## The code
 
