@@ -7,6 +7,7 @@ using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.Api;
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Features;
 
 using Microsoft.Azure.Functions.Worker;
@@ -31,6 +32,7 @@ public class MachineAuthenticationMiddlewareTests
     private readonly RecordingMiddleware _middleware = new();
     private readonly FakePolicyStore _policyStore = new();
     private readonly FixedPlans _plans = new();
+    private readonly DeletedTargets _deletions = new();
     private readonly FakeApiKeyValidator _apiKeyValidator = new();
     private readonly FakeCertificateValidator _certificateValidator = new();
     private MachineCredentialKind[] _turnedOff = [];
@@ -445,6 +447,24 @@ public class MachineAuthenticationMiddlewareTests
         _plans.AskedForNew.ShouldBeEmpty("a sign-in never waits for the plan to be read again");
     }
 
+    // A deletion revokes the machines (424-390): the answer names no plan then, also when the plan would refuse them.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACertificateOutsideThePlan_OfADeletedTarget_IsUnauthorized(bool isOrganizationDeleted)
+    {
+        _policyStore.Policy = Enable(MachineCredentialKind.Certificate);
+        GiveMachine(MachineCredentialKind.Certificate);
+        _plans.Without(PlatformFeatures.Certificates, FixedPlans.Now);
+        _ = isOrganizationDeleted ? _deletions.Organization("org1") : _deletions.Project("org1", "proj1");
+
+        var (called, _) = await InvokeAsync(sendApiKey: false, sendCertificate: true);
+
+        called.ShouldBeFalse();
+        _middleware.Response!.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        _deletions.Reads.ShouldBe([new DeletionRead("org1", "proj1", true)]);
+    }
+
     // Nobody knows when it ended, so nobody is locked out.
     [Fact]
     public async Task ACertificateOutsideThePlan_WithoutALastDay_Works()
@@ -568,6 +588,7 @@ public class MachineAuthenticationMiddlewareTests
                 DisabledCredentialKinds = _turnedOff,
             }))
             .AddSingleton<IOrganizationPlans>(_plans)
+            .AddSingleton<IDeletionStateReader>(_deletions)
             .AddSingleton<IMachineAuthenticationPolicyStore>(_policyStore)
             .AddSingleton<IApiKeyValidator>(_apiKeyValidator)
             .AddSingleton<IClientCertificateValidator>(_certificateValidator)

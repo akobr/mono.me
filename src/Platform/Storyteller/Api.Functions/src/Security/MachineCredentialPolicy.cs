@@ -32,10 +32,16 @@ public static class MachineCredentialPolicy
             throw new SecurityTokenException(
                 $"The project {organization}.{project} does not enable {Describe(kind)} for machines ({enabled}).");
         }
+    }
 
-        // The last question, for a machine that is right in everything else: whether the plan still has its kind, or had it
-        // until recently.
-        if (context.InstanceServices.GetService<IOrganizationPlans>() is { } plans)
+    // The last question, for a machine that is right in everything else: whether the plan of its organization still has its
+    // kind, or had it until recently (403 FeatureNotInPlan). Asked after the deleted-target gate, so a machine of a deleted
+    // organization or project stays a plain 401.
+    public static async Task EnsureInPlanAsync(FunctionContext context, string organization)
+    {
+        if (context.Items.TryGetValue(FunctionContextItemKeys.MachineCredentialKind, out var value)
+            && value is MachineCredentialKind kind
+            && context.InstanceServices.GetService<IOrganizationPlans>() is { } plans)
         {
             await plans.EnsureMachineWorksAsync(organization, kind, context.CancellationToken);
         }

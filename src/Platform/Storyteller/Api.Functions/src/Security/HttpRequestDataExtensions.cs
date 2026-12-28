@@ -662,7 +662,8 @@ public static class HttpRequestDataExtensions
     // names (400 InvalidName). Machines: the project of the credentials is the route's (401, before anything of it is read), the
     // machine document of the project (401 without it; a federated machine also gets its kind checked), the credential
     // policy (401), the deleted-target gate (401: the machines of a deleted organization or project are refused as if they
-    // were gone, whatever their scopes), what the operation reaches against the annotation restriction of the machine (403
+    // were gone, whatever their scopes and their plan), the plan of the organization for a bearer machine (403
+    // FeatureNotInPlan; the others are checked by MachineAuthenticationMiddleware), what the operation reaches against the annotation restriction of the machine (403
     // AnnotationRestricted), and then the scopes of the operation (403 AccessDenied). Machines have no role and are
     // checked in every build, Debug (DEV_AUTH) too. Users: the checks of CheckUserAccessAsync on the project's access point.
     private static async Task<MachineAnnotationRestriction> CheckAccessAsync(
@@ -694,6 +695,7 @@ public static class HttpRequestDataExtensions
 
             // A machine may take a copy of up to a minute, as it takes its policies.
             await EnsureTargetActiveAsync(request, organization, project, isMachine: true);
+            await MachineCredentialPolicy.EnsureInPlanAsync(request.FunctionContext, organization);
 
             var restriction = MachineAnnotationRestriction.From(machine.AnnotationKey);
             ensureReach(restriction);

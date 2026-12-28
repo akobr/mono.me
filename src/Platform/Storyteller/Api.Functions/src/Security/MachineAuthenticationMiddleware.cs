@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Features;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
@@ -206,7 +207,25 @@ public class MachineAuthenticationMiddleware : IFunctionsWorkerMiddleware
 
         // The last question, for a machine that is right in everything else: whether the plan of its organization still has
         // its kind, or had it until recently. A 403 that says so, which a stranger never gets.
-        await context.InstanceServices.GetRequiredService<IOrganizationPlans>().EnsureMachineWorksAsync(organization, kind, context.CancellationToken);
+        try
+        {
+            await context.InstanceServices.GetRequiredService<IOrganizationPlans>().EnsureMachineWorksAsync(organization, kind, context.CancellationToken);
+        }
+        catch (AccessDeniedException)
+        {
+            // A machine of a deleted organization or project doesn't get it either: the deletion revoked it, so it is
+            // refused as if it were gone. For every other machine the handler's access check looks at the deletion.
+            var deletion = await context.InstanceServices.GetRequiredService<IDeletionStateReader>()
+                .GetStateAsync(organization, project, allowCached: true, context.CancellationToken);
+
+            if (!deletion.IsDeleted())
+            {
+                throw;
+            }
+
+            await RespondUnauthorizedAsync(context, httpReqData);
+            return;
+        }
 
         // Synthesize claims.
         var claims = new List<Claim>
