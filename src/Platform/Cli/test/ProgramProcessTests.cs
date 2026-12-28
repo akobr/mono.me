@@ -107,7 +107,8 @@ public sealed class ProgramProcessTests : IDisposable
         var first = await RunAsync(["account"], variables);
         var second = await RunAsync(["account"], variables);
 
-        api.Stop();
+        // As StandInApi: no Stop before the end of the listener.
+        api.Close();
         await server;
         first.ExitCode.ShouldBe(ExitCodes.SUCCESS, first.ToString());
         second.ExitCode.ShouldBe(ExitCodes.SUCCESS, second.ToString());
@@ -172,7 +173,7 @@ public sealed class ProgramProcessTests : IDisposable
         }
     }
 
-    // Answers every request with the body until the listener stops.
+    // Answers every request with the body until the listener is closed.
     private static async Task ServeAsync(HttpListener listener, ConcurrentQueue<(string Path, string? Key, string? Authorization)> requests, string body, HttpStatusCode status = HttpStatusCode.OK)
     {
         while (true)
@@ -206,7 +207,7 @@ public sealed class ProgramProcessTests : IDisposable
 
         var result = await RunAsync(args, SformProcess.MachineVariables(baseUrl));
 
-        api.Stop();
+        api.Close();
         await server;
         return result;
     }
