@@ -188,7 +188,7 @@ public sealed class KeyValueAvailabilityTests : BaseTestsClass, IDisposable
         await _policies.RotateAsync(Org, project, KeyValueProtection.Hsm, Admin);
         _availability.TurnOff(KeyValueProtection.Hsm);
         var standard = Context.Services.GetServices<IKeyEncryptionProvider>().OfType<FakeKeyEncryptionProvider>().Single(provider => provider.Protection == KeyValueProtection.Standard);
-        await standard.RotateAsync(new KeyValueScope(Org, project), known);
+        await standard.RotateAsync(new KeyValueScope(Org, project, Instance: null), known);
 
         var waiting = await _maintenance.CheckKeysAsync(Org, project, force: true);
         waiting.Rewrap!.Protection.Should().Be(KeyValueProtection.Hsm);

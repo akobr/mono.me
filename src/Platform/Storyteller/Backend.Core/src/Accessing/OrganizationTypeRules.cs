@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace _42.Platform.Storyteller.Accessing;
 
 // Who gets which type of an organization, apart from what is stored: the access service and the operator's command
@@ -70,10 +72,19 @@ public static class OrganizationTypeRules
         }
     }
 
-    public static ConflictException PersonalOrganizationExists(string accountId, string organization)
+    // purgeAfter: the end of the restore window of an organization that is deleted. It still counts, because a restore
+    // would give the account a second one, and it can't be switched, so the way out is another one. The text is also
+    // true once its Owner deleted it for good, which leaves the end as it is and purges it a few minutes later.
+    public static ConflictException PersonalOrganizationExists(string accountId, string organization, DateTimeOffset? purgeAfter = null)
     {
+        var wayOut = purgeAfter is null
+            ? "An account has one: switch it to a commercial one first."
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"It is deleted, but counts until it is purged: after {purgeAfter:u}, or a few minutes after you delete it for good. You can also restore it and switch it to a commercial one.");
+
         return new ConflictException(
-            $"The account '{accountId}' has a personal organization already, '{organization}'. An account has one: switch it to a commercial one first.",
+            $"The account '{accountId}' has a personal organization already, '{organization}'. {wayOut}",
             ErrorCodes.PersonalOrganizationExists);
     }
 

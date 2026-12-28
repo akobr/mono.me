@@ -180,15 +180,18 @@ public class KeyValueEndToEndTests(Startup startup, KeyValueEndToEndVault vault)
         var provider = KeyVaultKeyProvider.CreateStandard(client, options);
         var policies = services.GetRequiredService<IKeyValuePolicyStore>();
         var repositories = services.GetRequiredService<IContainerRepositoryProvider>();
-        var protector = new EnvelopeValueProtector([provider], policies, options);
-        var maintenance = new CosmosKeyValueMaintenanceService(policies, [provider], repositories, options);
+        var availability = new AppSettingsAvailability();
+        var plans = UnlimitedOrganizationPlans.Instance;
+        var protector = new EnvelopeValueProtector([provider], policies, options, availability);
+        var maintenance = new CosmosKeyValueMaintenanceService(policies, [provider], repositories, options, availability);
         var policyService = new CosmosKeyValuePolicyService(
             policies,
             [provider],
             repositories,
             options,
             services.GetRequiredService<IMachineAuthenticationPolicyStore>(),
-            services.GetRequiredService<IOptions<MachineAuthenticationOptions>>());
+            availability,
+            plans);
         var keyValues = new CosmosKeyValueService(
             repositories,
             protector,
@@ -196,6 +199,8 @@ public class KeyValueEndToEndTests(Startup startup, KeyValueEndToEndVault vault)
             options,
             services.GetRequiredService<IJsonSerializationSettingsProvider>(),
             services.GetRequiredService<IOptions<JsonSerializerSettings>>(),
+            availability,
+            plans,
             maintenance: maintenance);
 
         return new InstanceServices(client, keyValues, maintenance, policyService, policies, protector);

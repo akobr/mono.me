@@ -1,4 +1,5 @@
 using _42.Platform.Storyteller.Accessing;
+using _42.Platform.Storyteller.Features;
 using _42.Platform.Storyteller.KeyValues.Protection;
 using Azure;
 using Azure.Security.KeyVault.Keys;
@@ -26,7 +27,7 @@ public class KeyVaultInstanceKeyTests(LowkeyVaultFixture vault)
         var project = NewProject();
         var instance = NewInstance();
         policies.SetInstance(Organization, project, instance);
-        using var protector = new EnvelopeValueProtector([standard, hsm], policies, Options());
+        using var protector = new EnvelopeValueProtector([standard, hsm], policies, Options(), new AppSettingsAvailability());
         var identity = new KeyValueIdentity(Organization, project, "default", "db.password", 1);
         var scope = new KeyValueScope(Organization, project, instance);
 

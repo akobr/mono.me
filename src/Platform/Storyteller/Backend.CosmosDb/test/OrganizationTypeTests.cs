@@ -29,7 +29,10 @@ public class OrganizationTypeTests(Startup startup)
 
     private IOptions<JsonSerializerOptions> SerializerOptions => Context.Services.GetRequiredService<IOptions<JsonSerializerOptions>>();
 
-    private CosmosAccessService Access => new(Repositories, SerializerOptions, timeProvider: _clock);
+    private CosmosAccessService Access => new(Repositories, SerializerOptions, audit: Audit, timeProvider: _clock);
+
+    // A point is created at the time of its record.
+    private AccessAuditRecords Audit => new(Options.Create(new AccessAuditOptions()), _clock);
 
     private CosmosOrganizationOperator Operator => new(Repositories, SerializerOptions, timeProvider: _clock);
 
@@ -51,7 +54,7 @@ public class OrganizationTypeTests(Startup startup)
         stored.CreatedAt.Should().Be(Start);
         stored.TypeChangedAt.Should().BeNull();
         stored.PersonalAccountId.Should().Be(expected == OrganizationTypes.Personal ? id : null);
-        (await ReadPointAsync($"{organization}.base")).CreatedAt.Should().BeNull();
+        (await ReadPointAsync($"{organization}.base")).CreatedAt.Should().Be(Start);
         (await ReadAccountAsync(id)).PersonalOrganization.Should().Be(expected == OrganizationTypes.Personal ? organization : null);
         (await StoredAccessAudit.ReadCoreAsync(Repositories, organization)).Should().ContainSingle().Which.Detail.Should().Be($"Type: {expected}");
     }
@@ -135,6 +138,49 @@ public class OrganizationTypeTests(Startup startup)
 
         (await Access.GetAccessPointAsync(second))!.Type.Should().Be(OrganizationTypes.Personal);
         (await ReadAccountAsync(id)).PersonalOrganization.Should().Be(second);
+    }
+
+    // A deleted personal organization can be restored, so it counts until its purge; the message says what frees the account.
+    [Fact]
+    public async Task Create_WhileThePersonalOrganizationIsDeleted_IsRefusedUntilItsPurge()
+    {
+        var id = NewAccountId();
+        var first = NewOrganizationName();
+        var second = NewOrganizationName();
+        await CreateAccountAsync(id, AgreementSignUps.Business, first, OrganizationTypes.Personal);
+        var commercial = NewOrganizationName();
+        await CreateAsync(id, commercial);
+        await DeleteAsync(first);
+
+        var create = () => CreateAsync(id, second, OrganizationTypes.Personal);
+
+        var refusal = (await create.Should().ThrowAsync<ConflictException>()).Which;
+        refusal.ErrorCode.Should().Be(ErrorCodes.PersonalOrganizationExists);
+        refusal.Message.Should().Contain($"'{first}'").And.Contain("counts until it is purged: after 2027-01-10 09:00:00Z");
+        await OperatorRefusedAsync<ConflictException>(commercial, OrganizationTypes.Personal, null, ErrorCodes.PersonalOrganizationExists);
+
+        // The stub a purge leaves keeps the name only: neither the type nor the account.
+        await PurgeAsync(first);
+        await CreateAsync(id, second, OrganizationTypes.Personal);
+        (await ReadAccountAsync(id)).PersonalOrganization.Should().Be(second);
+    }
+
+    // Nobody changes a deleted organization, the operator neither; the stub of a purged one is no organization.
+    [Fact]
+    public async Task SetType_OfADeletedOrganization_IsRefused()
+    {
+        var id = NewAccountId();
+        var organization = NewOrganizationName();
+        await CreateAccountAsync(id, AgreementSignUps.Business, organization, OrganizationTypes.Personal);
+        await DeleteAsync(organization);
+
+        await RefusedAsync<TargetDeletedException>(organization, OrganizationTypes.Commercial, id, ErrorCodes.OrganizationDeleted);
+        await OperatorRefusedAsync<TargetDeletedException>(organization, OrganizationTypes.Commercial, null, ErrorCodes.OrganizationDeleted);
+        await OperatorRefusedAsync<TargetDeletedException>(organization, OrganizationTypes.Personal, null, ErrorCodes.OrganizationDeleted);
+        (await ReadPointAsync(organization)).Type.Should().Be(OrganizationTypes.Personal);
+
+        await PurgeAsync(organization);
+        await OperatorRefusedAsync<NotFoundException>(organization, OrganizationTypes.Commercial, null, ErrorCodes.NotFound);
     }
 
     // The name of the purged organization is free, and another account took it.
@@ -381,7 +427,7 @@ public class OrganizationTypeTests(Startup startup)
         return Access.CreateAccessPointAsync(NewPoint(ownerId, organization, type), AccessCaller.Account(ownerId));
     }
 
-    private Task<Account> CreateAccountAsync(string id, string? signedUpAs, string? organization = null)
+    private Task<Account> CreateAccountAsync(string id, string? signedUpAs, string? organization = null, string? type = null)
     {
         return Access.CreateAccountAsync(
             new AccountCreate
@@ -391,6 +437,7 @@ public class OrganizationTypeTests(Startup startup)
                 Name = id,
                 Organization = organization,
                 Project = organization is null ? null : "base",
+                OrganizationType = type,
                 Agreement = signedUpAs is null ? null : new AgreementAcceptanceCreate
                 {
                     CustomerLicenseVersion = "0.1",
@@ -433,7 +480,44 @@ public class OrganizationTypeTests(Startup startup)
     private (CosmosAccessService Access, InterceptedRepositoryProvider Storage) InterceptedAccess()
     {
         var storage = new InterceptedRepositoryProvider(Repositories);
-        return (new CosmosAccessService(storage, SerializerOptions, timeProvider: _clock), storage);
+        return (new CosmosAccessService(storage, SerializerOptions, audit: Audit, timeProvider: _clock), storage);
+    }
+
+    // The stamp a delete writes.
+    private async Task DeleteAsync(string organization)
+    {
+        await ReplacePointAsync(await ReadPointAsync(organization) with
+        {
+            Deletion = new AccessPointDeletionEntity
+            {
+                DeletionId = Guid.CreateVersion7(Start).ToString("N"),
+                DeletedAt = Start,
+                DeletedBy = AuditActor.System,
+                PurgeAfter = Start.AddDays(14),
+            },
+        });
+    }
+
+    // The stub a purge leaves (DeletionWorker), without its ttl.
+    private async Task PurgeAsync(string organization)
+    {
+        var point = await ReadPointAsync(organization);
+        await ReplacePointAsync(new AccessPointEntity
+        {
+            Key = point.Key,
+            AccessMap = new(),
+            Deletion = point.Deletion! with { PurgedAt = Start.AddDays(14) },
+            CreatedAt = point.CreatedAt,
+        });
+    }
+
+    private Task ReplacePointAsync(AccessPointEntity point)
+    {
+        return Repositories.GetCore().Container.ReplaceItemAsync(
+            point,
+            point.Id,
+            new PartitionKey(AccessPointEntity.Partition),
+            cancellationToken: TestContext.Current.CancellationToken);
     }
 
     private async Task<AccessPointEntity> ReadPointAsync(string key)

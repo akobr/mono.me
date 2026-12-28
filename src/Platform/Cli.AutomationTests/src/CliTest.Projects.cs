@@ -49,9 +49,11 @@ public abstract partial class CliTest
     }
 
     // Creates an organization of the test's own, "cli-<runId>-org-…", with as many projects as asked, as the leased user
-    // through sform account points create in a pseudo terminal: "Create new" with the organization's name and its first
-    // project, then the organization picked for each further project. Any user may create an organization and becomes the
-    // Owner of it and of its projects. Returns the organization's name and the keys of its projects ("<org>.<project>"),
+    // through sform account points create in a pseudo terminal: "Create new" with the organization's name, the type
+    // Commercial (an account has at most one personal organization; no answer is preselected, and Down picks the first)
+    // and its first project, then the
+    // organization picked for each further project. Any user may create an organization and becomes the Owner of it and
+    // of its projects. Returns the organization's name and the keys of its projects ("<org>.<project>"),
     // whose roles the test may grant (GrantAsync). The default project that points create sets is removed again; the
     // organization, with every project in it, is deleted and purged when the test ends.
     protected async Task<(string Organization, IReadOnlyList<string> Projects)> CreateDisposableOrganizationAsync(int projects = 1)
@@ -68,6 +70,10 @@ public abstract partial class CliTest
             await terminal.SendKeyAsync(TerminalKey.Enter);
             await terminal.ExpectAsync("Name of your organization");
             await terminal.SendLineAsync(organization);
+            await terminal.ExpectAsync("Is your organization personal or commercial?");
+            await terminal.ExpectAsync("Commercial (");
+            await terminal.SendKeyAsync(TerminalKey.Down);
+            await terminal.SendKeyAsync(TerminalKey.Enter);
             await terminal.ExpectAsync("Name of your new project");
             await terminal.SendLineAsync(first);
             (await terminal.WaitForExitAsync()).ShouldSucceed();
