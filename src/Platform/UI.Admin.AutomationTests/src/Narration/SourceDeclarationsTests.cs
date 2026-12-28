@@ -161,6 +161,21 @@ public sealed class SourceDeclarationsTests
         await Assert.That(SourceDeclarations.Changed([before, raw], [raw, before])).IsEmpty();
     }
 
+    // [NoInputModel("…")] in brackets of its own is no part of a declaration: neither the attribute nor another reason
+    // changes one; another attribute does.
+    [Test]
+    public async Task NoInputModel_ChangesNothing()
+    {
+        const string plain = "public sealed class SampleTests { [Test] [TestCase(1)] public Task Looks() => Task.CompletedTask; }";
+        var reasoned = plain.Replace("[TestCase(1)]", "[TestCase(1)] [NoInputModel(\"It only looks.\")]", StringComparison.Ordinal);
+        var reworded = reasoned.Replace("It only looks.", "It only opens a page.", StringComparison.Ordinal);
+        var other = plain.Replace("[TestCase(1)]", "[TestCase(1)] [DesktopOnly]", StringComparison.Ordinal);
+
+        await Assert.That(SourceDeclarations.Changed([plain], [reasoned])).IsEmpty();
+        await Assert.That(SourceDeclarations.Changed([reasoned], [reworded])).IsEmpty();
+        await Assert.That(SourceDeclarations.Changed([plain], [other])).IsEquivalentTo(["SampleTests.Looks"]);
+    }
+
     // A changed overload changes the key of all overloads; a changed base list and an enum member change the type.
     [Test]
     public async Task AnOverload_ABaseListAndAnEnumMember_ChangeTheirKey()

@@ -35,6 +35,11 @@ public sealed class SourceGraphTests
             public Task OpenAsync() => Task.CompletedTask;
         }
 
+        public sealed class NoInputModelAttribute(string reason) : Attribute
+        {
+            public string Reason { get; } = reason;
+        }
+
         public sealed class SignInSteps
         {
             private readonly LoginPage page;
@@ -108,6 +113,7 @@ public sealed class SourceGraphTests
             public async Task ThroughAnInterface() { IPage page = new LoginPage(); await page.OpenAsync(); }
 
             [Test]
+            [NoInputModel("It only opens and closes the settings.")]
             public async Task OnlyTheSettings() { var page = new SettingsPage(); await page.OpenAsync(); await page.CloseAsync(); }
 
             [Test]
@@ -166,6 +172,13 @@ public sealed class SourceGraphTests
         await Assert.That(graph.UsersOf("LoginPage.OpenAsync")).Contains("IPage.OpenAsync");
         await Assert.That(Bound(graph.UsersOf("PageExtensions.CloseAsync"))).IsEquivalentTo(["SampleTests.OnlyTheSettings"]);
         await Assert.That(Bound(graph.UsersOf("LoginPage.default"))).IsEquivalentTo(["SampleTests.WithAnEscapedName"]);
+    }
+
+    // [NoInputModel("…")] changes nothing the test does, so a change of the attribute's class reaches no test.
+    [Test]
+    public async Task NoInputModel_ReachesNoTest()
+    {
+        await Assert.That(Sample.Value.UsersOf("NoInputModelAttribute")).IsEquivalentTo(["NoInputModelAttribute", "NoInputModelAttribute.Reason"]);
     }
 
     // A fixture on the class and the hook of a base class run for every test of the class, through its header; a

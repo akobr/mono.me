@@ -1,4 +1,5 @@
 using System.Reflection;
+using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.Scenarios;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 
@@ -169,6 +170,48 @@ public sealed class ScenarioModelsTests
         await Assert.That(ScenarioModelsCheck.ProblemsOf(typeof(ScenarioModelsTests), _ => null)).IsEmpty();
     }
 
+    // A test of a case has a model or [NoInputModel] with a reason, never both.
+    [Test]
+    [Arguments(nameof(Shapes.WithModel), null)]
+    [Arguments(nameof(Shapes.WithVariantsOfCases), null)]
+    [Arguments(nameof(Shapes.WithAReason), null)]
+    [Arguments(nameof(Shapes.WithoutACase), null)]
+    [Arguments(nameof(ShapesOfOneCase.WithTheCaseOfItsClass), "links a case, but has no input model and does not say why; give it an entry in ShapesOfOneCase.json (JsonModels.Read), or [NoInputModel(\"<reason>\")] when it creates, enters, generates and picks nothing.")]
+    [Arguments(nameof(Shapes.WithNeither), "links a case, but has no input model and does not say why; give it an entry in Shapes.json (JsonModels.Read), or [NoInputModel(\"<reason>\")] when it creates, enters, generates and picks nothing.")]
+    [Arguments(nameof(Shapes.WithDataInCode), "links a case, but has no input model and does not say why; give it an entry in Shapes.json (JsonModels.Read), or [NoInputModel(\"<reason>\")] when it creates, enters, generates and picks nothing.")]
+    [Arguments(nameof(Shapes.WithBoth), "has an input model in Shapes.json and [NoInputModel]; remove the one that is not true.")]
+    [Arguments(nameof(Shapes.WithAReasonOnly), "has [NoInputModel], but links no case; only a test of a case needs a model or a reason.")]
+    [Arguments(nameof(Shapes.WithoutAReason), "has [NoInputModel] without a reason; say in one sentence what the test does.")]
+    public async Task ATestOfACase_HasAModelOrSaysWhyNot(string shape, string? problem)
+    {
+        var models = ScenarioModels.Parse(
+            $$"""
+            {
+              "{{nameof(Shapes.WithModel)}}": [ { "$name": "a" } ],
+              "{{nameof(Shapes.WithVariantsOfCases)}}": [ { "$name": "a", "$case": 12 } ],
+              "{{nameof(Shapes.WithBoth)}}": [ { "$name": "a" } ],
+            }
+            """,
+            "Shapes.json");
+
+        var method = Shape(shape);
+
+        await Assert.That(ScenarioModelsCheck.ModelProblem(method, models)).IsEqualTo(problem is null ? null : $"{method.DeclaringType!.Name}.{shape} {problem}");
+    }
+
+    // The [Test] methods of a class, also of one without a model file; a file that does not parse is a problem of the file,
+    // not of every test.
+    [Test]
+    public async Task TheTestsOfAClass_NeedItsModels()
+    {
+        var missing = ScenarioModelsCheck.UnmodelledTests(typeof(Tests.KeyValues.KeyValueImportExportTests), _ => null);
+        var broken = Assert.Throws<ScenarioModelException>(() => Parse("""{ "Any": [ { "kind": "one" } ] }"""));
+
+        await Assert.That(missing).Contains(problem => problem.StartsWith("KeyValueImportExportTests.KeyValues_ImportReplaceUnderPrefix_UndoRestores links a case, but has no input model", StringComparison.Ordinal));
+        await Assert.That(ScenarioModelsCheck.UnmodelledTests(typeof(Tests.KeyValues.KeyValueImportExportTests), _ => throw broken)).IsEmpty();
+        await Assert.That(ScenarioModelsCheck.UnmodelledTests(typeof(ScenarioModelsTests), _ => null)).IsEmpty();
+    }
+
     // The data sources of TestDataRow<…> are called: JsonModels.Read of a class without models throws, and so does a
     // source that fails while it is enumerated; a source of plain values is not called, and one in another class works.
     [Test]
@@ -184,6 +227,15 @@ public sealed class ScenarioModelsTests
         await Assert.That(ScenarioModelsCheck.DataSourceProblems(typeof(ScenarioModelsTests).GetMethod(nameof(Fixture_TakesItsModel))!)).IsEmpty();
     }
 
+    // Rows with the name of another method are its variants, read with a wrong nameof; the own ones are fine.
+    [Test]
+    public async Task ADataSourceOfAnotherTest_IsAProblem()
+    {
+        await Assert.That(ScenarioModelsCheck.DataSourceProblems(Shape(nameof(Shapes.WithRowsOfAnotherTest))).Single())
+            .IsEqualTo("Shapes.WithRowsOfAnotherTest: its data source Shapes.NamedRows returns the variants of another test: WithNamedRows(one); JsonModels.Read takes nameof(WithRowsOfAnotherTest).");
+        await Assert.That(ScenarioModelsCheck.DataSourceProblems(Shape(nameof(Shapes.WithNamedRows)))).IsEmpty();
+    }
+
     private static ScenarioModelFile Parse(string json)
     {
         return ScenarioModels.Parse(json, Source);
@@ -191,13 +243,14 @@ public sealed class ScenarioModelsTests
 
     private static MethodInfo Shape(string name)
     {
-        return typeof(Shapes).GetMethod(name)!;
+        return typeof(Shapes).GetMethod(name) ?? typeof(ShapesOfOneCase).GetMethod(name)!;
     }
 
     // The model of the fixture: two members, both required.
     public sealed record FixtureModel(FixtureKind Kind, int Count);
 
-    // Methods with data sources that TUnit does not run (no [Test]), for ScenarioModelsCheck.DataSourceProblems.
+    // Methods that TUnit does not run (no [Test]): with data sources for ScenarioModelsCheck.DataSourceProblems, and with
+    // cases and reasons for ScenarioModelsCheck.ModelProblem.
     private static class Shapes
     {
         [MethodDataSource(nameof(ReadModels))]
@@ -224,6 +277,69 @@ public sealed class ScenarioModelsTests
             _ = model;
         }
 
+        [MethodDataSource(nameof(NamedRows))]
+        public static void WithNamedRows(FixtureModel model)
+        {
+            _ = model;
+        }
+
+        [MethodDataSource(nameof(NamedRows))]
+        public static void WithRowsOfAnotherTest(FixtureModel model)
+        {
+            _ = model;
+        }
+
+        [TestCase(1)]
+        public static void WithModel(FixtureModel model)
+        {
+            _ = model;
+        }
+
+        public static void WithVariantsOfCases(FixtureModel model)
+        {
+            _ = model;
+        }
+
+        [TestCase(1)]
+        [NoInputModel("It only opens a page and looks at it.")]
+        public static void WithAReason()
+        {
+        }
+
+        public static void WithoutACase()
+        {
+        }
+
+        [TestCase(1)]
+        public static void WithNeither()
+        {
+        }
+
+        [TestCase(1)]
+        [MethodDataSource(typeof(ScenarioModelsTests), nameof(FixtureRows))]
+        public static void WithDataInCode(FixtureModel model)
+        {
+            _ = model;
+        }
+
+        [TestCase(1)]
+        [NoInputModel("It only opens a page and looks at it.")]
+        public static void WithBoth(FixtureModel model)
+        {
+            _ = model;
+        }
+
+        [NoInputModel("It only opens a page and looks at it.")]
+        public static void WithAReasonOnly()
+        {
+        }
+
+        [TestCase(1)]
+        [NoInputModel(" ")]
+        public static void WithoutAReason()
+        {
+        }
+
         public static IReadOnlyList<TestDataRow<FixtureModel>> ReadModels()
         {
             return JsonModels.Read<FixtureModel>(typeof(Shapes), nameof(WithoutModels));
@@ -235,9 +351,24 @@ public sealed class ScenarioModelsTests
             throw new InvalidOperationException("The rows are not there.");
         }
 
+        // As JsonModels.Read names the variants of WithNamedRows.
+        public static IEnumerable<TestDataRow<FixtureModel>> NamedRows()
+        {
+            return [new TestDataRow<FixtureModel>(new FixtureModel(FixtureKind.One, 1), DisplayName: $"{nameof(WithNamedRows)}(one)")];
+        }
+
         public static IEnumerable<FixtureModel> PlainValues()
         {
             throw new InvalidOperationException("Never called.");
+        }
+    }
+
+    // A method whose case is on its class.
+    [TestCase(1)]
+    private static class ShapesOfOneCase
+    {
+        public static void WithTheCaseOfItsClass()
+        {
         }
     }
 }

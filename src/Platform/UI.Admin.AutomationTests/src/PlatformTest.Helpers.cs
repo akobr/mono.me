@@ -24,25 +24,25 @@ public abstract partial class PlatformTest
 
     // A new project in Target:Organization for a test that changes project-wide state (mode P, [DisposableProject]):
     // OrganizationSteps with New project on the organization overview (OverviewProjectCreator) and a generated key
-    // (PlatformData.ProjectKey()), as an Owner of the organization ([UserRole(Role.Owner)]). Returns once the toast
-    // "Project <key> created" showed and the project's annotations opened (the app's own landing), with the project's
-    // routes in its default view. On a deployed target the project is deleted and purged when the test ends (CleanUpAsync;
-    // one that the API's step-up refuses is left to the maintenance purge), also when its page did not open in time. The
-    // report's property disposableProject names it as <organization>.<project>, and the models and outputs call it
-    // <disposable-project>.
-    protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description = null)
+    // (PlatformData.ProjectKey()), or project, the key of the test's model, where creating the project is a step of its
+    // case; as an Owner of the organization ([UserRole(Role.Owner)]). Returns once the toast "Project <key> created" showed
+    // and the project's annotations opened (the app's own landing), with the project's routes in its default view. On a
+    // deployed target the project is deleted and purged when the test ends (CleanUpAsync; one that the API's step-up
+    // refuses is left to the maintenance purge), also when its page did not open in time. The report's property
+    // disposableProject names it as <organization>.<project>, and the models and outputs call it <disposable-project>, unless the test named its key before (<p2>).
+    protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description = null, string? project = null)
     {
         var routes = AppRoutes.For(Target);
         var organization = new OrganizationSteps(Scope, Target, new OverviewProjectCreator(App, routes, description));
-        var key = PlatformData.ProjectKey();
+        var key = project ?? PlatformData.ProjectKey();
         if (User.HasRole(PlatformRoles.Owner))
         {
             // before the create, so a project whose page fails to open goes too; a cleanup finds one never created gone
             DeleteDisposableTargetAtCleanup($"{Target.Organization}.{key}");
         }
 
-        var project = await organization.CreateDisposableProjectAsync(key);
-        return routes with { Organization = project.Organization, Project = project.Project, View = AppRoutes.DefaultView };
+        var created = await organization.CreateDisposableProjectAsync(key);
+        return routes with { Organization = created.Organization, Project = created.Project, View = AppRoutes.DefaultView };
     }
 
     // Records what the page copies (navigator.clipboard.writeText and write, document.execCommand('copy')) instead of

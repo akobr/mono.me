@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Reflection;
+using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.Scenarios;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Checks;
@@ -17,7 +18,12 @@ namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 //     gives them to the whole method, so a variant labelled PhoneOnly would be selected for the desktop, skipped there
 //     and never recorded (the CLI suite has the same rule, CatalogueVariants);
 //   - a [Test] method whose data source returns TestDataRow<…> and throws: JsonModels.Read throws when the file or the
-//     method's key is missing, and no other check finds it, so the check calls these data sources.
+//     method's key is missing, and no other check finds it, so the check calls these data sources;
+//   - a [Test] method whose data source returns the variants of another method: a copied data source whose
+//     nameof(<Method>) nobody changed gives the test the other test's data and name.
+// A [Test] method belongs to the class that declares it: a test inherited from a base class is checked with the models of
+// the base class, not with those of the classes that run it. The suite has none.
+// And the rule that every test of a case has its data in a model or says why it has none (UnmodelledTests).
 public static class ScenarioModelsCheck
 {
     // The categories the admin UI suite acts on, the constants of PlatformCategories.
@@ -42,6 +48,16 @@ public static class ScenarioModelsCheck
             .. UnreadResources(assembly.GetName().Name ?? assembly.FullName ?? "?", assembly.GetManifestResourceNames(), types),
             .. types.SelectMany(type => ProblemsOf(type, ScenarioModels.Find)),
         ];
+    }
+
+    // Every [Test] method of the assembly that links a case ([TestCase] on it or its class) has exactly one of the two: an
+    // entry in its class's model file, or [NoInputModel("<reason>")]. In the order of the types' full names; a file that
+    // does not parse is a problem of Problems, and its tests are left out here.
+    public static IReadOnlyList<string> UnmodelledTests(Assembly assembly)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+
+        return [.. assembly.GetTypes().OrderBy(type => type.FullName, StringComparer.Ordinal).SelectMany(type => UnmodelledTests(type, ScenarioModels.Find))];
     }
 
     // One file against its test class: its keys, the parameter of each method and the variants' models and labels.
@@ -145,9 +161,56 @@ public static class ScenarioModelsCheck
         return problems;
     }
 
+    // The problems of one type's [Test] methods (ModelProblem), with its model file from find (ScenarioModels.Find).
+    internal static IReadOnlyList<string> UnmodelledTests(Type type, Func<Type, ScenarioModelFile?> find)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(find);
+
+        var tests = type.GetMethods(Declared).Where(IsTest).OrderBy(method => method.Name, StringComparer.Ordinal).ToList();
+        if (tests.Count == 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            var models = find(type);
+            return [.. tests.Select(method => ModelProblem(method, models)).OfType<string>()];
+        }
+        catch (ScenarioModelException)
+        {
+            return [];
+        }
+    }
+
+    // What is wrong between a test, its model and [NoInputModel], or null: a test of a case with neither or with both, and
+    // a [NoInputModel] without a reason or on a test that links no case. A data source written in code is no model: its
+    // data is not in the file next to the class. Called for the [Test] methods of a type, and by the tests for methods
+    // that TUnit does not run.
+    internal static string? ModelProblem(MethodInfo method, ScenarioModelFile? models)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+
+        var type = method.DeclaringType!;
+        var hasModel = models is not null && models.Methods.Contains(method.Name, StringComparer.Ordinal);
+        var hasCase = method.IsDefined(typeof(TestCaseAttribute), inherit: true) || type.IsDefined(typeof(TestCaseAttribute), inherit: true);
+        var problem = (hasModel, hasCase, method.GetCustomAttribute<NoInputModelAttribute>()) switch
+        {
+            (false, true, null) => $"links a case, but has no input model and does not say why; give it an entry in {type.Name}.json (JsonModels.Read), or [NoInputModel(\"<reason>\")] when it creates, enters, generates and picks nothing.",
+            (true, _, not null) => $"has an input model in {type.Name}.json and [NoInputModel]; remove the one that is not true.",
+            (false, false, not null) => "has [NoInputModel], but links no case; only a test of a case needs a model or a reason.",
+            (_, _, { Reason: var reason }) when string.IsNullOrWhiteSpace(reason) => "has [NoInputModel] without a reason; say in one sentence what the test does.",
+            _ => null,
+        };
+
+        return problem is null ? null : $"{type.Name}.{method.Name} {problem}";
+    }
+
     // The problems of the data sources of one method that return TestDataRow<…>: each is called and enumerated as TUnit
     // would, and what it throws is a problem ("<Class>.<Method>: its data source <Source> throws: …", one line per problem
-    // of a ScenarioModelException). A static data source only; one that returns plain values is not called, because it
+    // of a ScenarioModelException), and so are rows of another method, which JsonModels.Read names "<Method>(<$name>)". A
+    // static data source only; one that returns plain values is not called, because it
     // reads no models. Called for the [Test] methods of the assembly, and by the tests for methods that TUnit does not run.
     internal static IReadOnlyList<string> DataSourceProblems(MethodInfo method)
     {
@@ -164,7 +227,8 @@ public static class ScenarioModelsCheck
                 continue;
             }
 
-            var where = $"{method.DeclaringType!.Name}.{method.Name}: its data source {provider.Name}.{source.Name} throws";
+            var where = $"{method.DeclaringType!.Name}.{method.Name}: its data source {provider.Name}.{source.Name}";
+            var others = new List<string>();
             try
             {
                 var arguments = attribute.Arguments is { Length: > 0 } given ? given : null;
@@ -172,7 +236,10 @@ public static class ScenarioModelsCheck
                 {
                     foreach (var row in rows)
                     {
-                        _ = row;
+                        if (DisplayNameOf(row) is { } name && !name.StartsWith($"{method.Name}(", StringComparison.Ordinal))
+                        {
+                            others.Add(name);
+                        }
                     }
                 }
             }
@@ -181,8 +248,13 @@ public static class ScenarioModelsCheck
                 // Invoke wraps what the data source throws; an iterator throws while it is enumerated, unwrapped.
                 var thrown = exception is TargetInvocationException { InnerException: { } inner } ? inner : exception;
                 problems.AddRange(thrown is ScenarioModelException models
-                    ? models.Problems.Select(problem => $"{where}: {problem}")
-                    : [$"{where} {thrown.GetType().Name}: {thrown.Message.ReplaceLineEndings(" ")}"]);
+                    ? models.Problems.Select(problem => $"{where} throws: {problem}")
+                    : [$"{where} throws {thrown.GetType().Name}: {thrown.Message.ReplaceLineEndings(" ")}"]);
+            }
+
+            if (others.Count > 0)
+            {
+                problems.Add($"{where} returns the variants of another test: {string.Join(", ", others)}; JsonModels.Read takes nameof({method.Name}).");
             }
         }
 
@@ -192,6 +264,12 @@ public static class ScenarioModelsCheck
     private static bool IsTest(MethodInfo method)
     {
         return method.IsDefined(typeof(BaseTestAttribute), inherit: true);
+    }
+
+    // The name a TestDataRow<…> gives its test; null for a row without a name.
+    private static string? DisplayNameOf(object? row)
+    {
+        return row?.GetType().GetProperty(nameof(TestDataRow<object>.DisplayName))?.GetValue(row) as string;
     }
 
     // TestDataRow<…>, or a type built of it: IEnumerable<TestDataRow<T>>, an array of them, Func<TestDataRow<T>>, ….
