@@ -35,7 +35,9 @@ const api = createServer((request, response) => {
     case `${project}/exe.shop.web.prod/resolved`:
       return reply({ db: { host: 'db.local', password: secret }, port: 3000 });
     case `${project}/exe.shop.web.withheld/resolved`:
-      return reply({ db: { password: "@kv('db')" } }, { 'X-2S-Secrets-Withheld': 'mtls-required' });
+      return reply({ db: { password: '@db.password' } }, { 'X-2S-Secrets-Withheld': 'mtls-required' });
+    case `${project}/exe.shop.web.withheld`:
+      return reply({ db: { password: '@db.password' } });
     default:
       response.writeHead(404);
       response.end();

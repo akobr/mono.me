@@ -101,11 +101,11 @@ public class ConfigurationMasksTests
     }
 
     // The result of an object binding has other paths than its $context, and the engine may put the expression into a
-    // longer text.
+    // longer text. A resolved pair may hold a text that starts with @, too.
     [Theory]
     [InlineData("""{ "db": { "password": "@db.password", "url": "postgres://app:@db.password@sql/x", "user": "app@db.passwords", "host": "sql" } }""", "$.db", "$.db.password,$.db.url")]
     [InlineData("""{ "db": { "password": "s3cr3t", "url": "postgres://app:s3cr3t@sql/x" }, "mail": "a@db.password" }""", "$.db", "")]
-    [InlineData("""{ "db": { "password": "@computed.name" } }""", "$.db", "$.db.password")]
+    [InlineData("""{ "db": { "password": "@dm1n" } }""", "$.db", "")]
     [InlineData("""{ "db": ["x", "@db.password"], "dbs": "@db.password" }""", "$.db", "$.db[1]")]
     [InlineData("""{ "password": "@db.password" }""", "$", "$.password")]
     public void FindUnresolved_BelowAnObjectBinding_IsEveryStringWithAnExpressionOfIt(string resolved, string binding, string expected)
@@ -117,6 +117,47 @@ public class ConfigurationMasksTests
         var unresolved = ConfigurationMasks.FindUnresolved(ConfigurationMasks.ReadValues(JObject.Parse(resolved)), effective);
 
         string.Join(',', unresolved.Select(value => value.Path)).ShouldBe(expected);
+    }
+
+    // Only what a program itself writes as an expression is one; an @ in a URL or an address is text.
+    [Theory]
+    [InlineData("""{ "cat": ["postgres://", { "var": "user" }, ":", { "var": "pw" }, "@", { "var": "host" }] }""", "postgres://app:s3cr3t@sql", false)]
+    [InlineData("""{ "cat": ["postgres://", { "var": "user" }, ":", { "var": "pw" }, "@", { "var": "host" }] }""", "postgres://app:@db.password@sql", true)]
+    [InlineData("""{ "cat": [{ "var": "user" }, "@example.com"] }""", "app@example.com", false)]
+    [InlineData("\"@[\\\\@acme]\"", "@acme", false)]
+    [InlineData("\"@db.${user}\"", "@db.app", true)]
+    [InlineData("\"@db.${user}\"", "@dm1n", false)]
+    [InlineData("""{ "$eval": "'@db.' + user" }""", "@db.app", true)]
+    [InlineData("""{ "$eval": "'@db.' + user" }""", "s3cr3t", false)]
+    [InlineData("\"@(db.pin, vault)\"", "@(db.pin, vault)", true)]
+    [InlineData("""{ "$binding": "jlogic", "$definition": { "var": "x" }, "$context": { "x": "@db.pin" } }""", "pin @db.pin", true)]
+    public void FindUnresolved_BelowAnObjectBinding_TellsAnExpressionFromAText(string definition, string value, bool expected)
+    {
+        var effective = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(new JObject
+        {
+            ["value"] = new JObject
+            {
+                ["$binding"] = "jsone",
+                ["$definition"] = JToken.Parse(definition),
+                ["$context"] = new JObject { ["user"] = "app", ["pw"] = "@db.password", ["host"] = "sql" },
+            },
+        }));
+
+        var unresolved = ConfigurationMasks.FindUnresolved(ConfigurationMasks.ReadValues(new JObject { ["value"] = value }), effective);
+
+        unresolved.Count.ShouldBe(expected ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData("""{ "a": "@db.password", "b": { "c": "d" } }""", false)]
+    [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "1 + x" }, "$context": { "x": 1, "mail": "a@b.c" } } }""", false)]
+    [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "@db.password" } } }""", true)]
+    [InlineData("""{ "b": { "$binding": "jsone", "$definition": "@db.password" } }""", true)]
+    public void HasObjectBindingWithExpression_IsAboutWhatTheEngineGetsOrWrites(string content, bool expected)
+    {
+        var effective = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(JObject.Parse(content)));
+
+        ConfigurationMasks.HasObjectBindingWithExpression(effective).ShouldBe(expected);
     }
 
     // An object with another $binding is stored data.

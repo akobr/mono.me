@@ -219,7 +219,7 @@ public class Program
             Console.WriteLine(exception.Message);
             return exception.Reason switch
             {
-                AuthenticationFailureReason.Configuration => ExitCodes.ERROR_WRONG_INPUT,
+                AuthenticationFailureReason.Configuration or AuthenticationFailureReason.Storage => ExitCodes.ERROR_WRONG_INPUT,
                 AuthenticationFailureReason.ServiceError => ExitCodes.ERROR_SERVICE_FAILURE,
                 _ => ExitCodes.WARNING_UNAUTHORIZED_ACCESS,
             };
@@ -327,7 +327,10 @@ public class Program
     // --builtin is the one option of the root that may stand in front of a command.
     internal static bool IsRunCommand(IReadOnlyList<string> args, out bool isHelpRequested)
     {
-        var isRunCommand = args.FirstOrDefault(argument => argument != "--" + OutputSwitches.BUILTIN_OPTION) == CommandNames.RUN;
+        var command = args.FirstOrDefault(argument => argument != "--" + OutputSwitches.BUILTIN_OPTION);
+
+        // The parser compares names without case.
+        var isRunCommand = string.Equals(command, CommandNames.RUN, StringComparison.OrdinalIgnoreCase);
         isHelpRequested = isRunCommand && args.TakeWhile(argument => argument != "--").Any(argument => argument is "-?" or "-h" or "--help");
         return isRunCommand;
     }
@@ -351,6 +354,21 @@ public class Program
 
             throw;
         }
+    }
+
+    // The usage event goes out while the command runs, with the outcome of sform: neither the exit code of the command
+    // nor its time is sent.
+    internal static async Task<int> RunChildAsync(ProcessStartInfo command, CommandRun run, ICommandTelemetry telemetry)
+    {
+        using var child = ChildProcess.Start(command);
+
+        // Its answer to Ctrl+C would end sform before the command.
+        System.Console.CancelKeyPress -= OnCancelKeyPress;
+
+        var usage = telemetry.SendAsync(run, ExitCodes.SUCCESS);
+        var exitCode = await child.WaitAsync();
+        await usage;
+        return exitCode;
     }
 
     // --builtin, which the root gives every command (an inherited option).
@@ -459,21 +477,6 @@ public class Program
 
         WriteError(NothingStarted);
         await _telemetry.SendAsync(CurrentRun, exitCode);
-        return exitCode;
-    }
-
-    // The usage event goes out while the command runs, with the outcome of sform: neither the exit code of the command
-    // nor its time is sent.
-    internal static async Task<int> RunChildAsync(ProcessStartInfo command, CommandRun run, ICommandTelemetry telemetry)
-    {
-        using var child = ChildProcess.Start(command);
-
-        // Its answer to Ctrl+C would end sform before the command.
-        System.Console.CancelKeyPress -= OnCancelKeyPress;
-
-        var usage = telemetry.SendAsync(run, ExitCodes.SUCCESS);
-        var exitCode = await child.WaitAsync();
-        await usage;
         return exitCode;
     }
 

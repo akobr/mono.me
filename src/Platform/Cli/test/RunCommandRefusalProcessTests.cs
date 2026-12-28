@@ -15,7 +15,9 @@ public sealed class RunCommandRefusalProcessTests : RunCommandProcessTestBase
     [Fact]
     public async Task WithheldSecrets_StartNothing()
     {
-        Api.Reply(ResolvedPath, 200, Envelope(new JsonObject { ["password"] = "@(db.password, vault)", ["public"] = Secret }), "mtls-required");
+        var content = Envelope(new JsonObject { ["password"] = "@(db.password, vault)", ["public"] = Secret });
+        Api.Reply(ResolvedPath, 200, content, "mtls-required");
+        Api.Reply(EffectivePath, 200, content);
 
         var result = await RunAsync(["run", Key, "--", Probe]);
 

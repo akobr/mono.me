@@ -109,7 +109,7 @@ public sealed class ProtectedTokenStoreTests : IDisposable
         {
             var exception = Should.Throw<AuthenticationException>(() => ProtectedTokenStore.Access<int>(() => throw failure));
 
-            exception.Reason.ShouldBe(AuthenticationFailureReason.Configuration);
+            exception.Reason.ShouldBe(AuthenticationFailureReason.Storage);
             exception.InnerException.ShouldBe(failure);
             exception.Message.ShouldStartWith("sform cannot keep a sign-in on this machine: it needs ");
             exception.Message.ShouldContain("set SFORM_HOME to a folder of your own and SFORM_TOKEN_STORE=file");

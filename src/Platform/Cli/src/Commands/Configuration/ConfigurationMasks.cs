@@ -16,8 +16,10 @@ internal static class ConfigurationMasks
     // Masking 1 or on would hide those characters in the whole log.
     public const int MinimumBoundLength = 4;
 
-    // The end of the path of an object binding's kind.
+    // The parts of an object binding, as their paths end.
     private const string ObjectBindingKind = "['$binding']";
+    private const string ObjectBindingContext = "['$context']";
+    private const string ObjectBindingDefinition = "['$definition']";
 
     // Every value of the document, without the rules of the formats: an effective document with object bindings may
     // break them.
@@ -40,8 +42,9 @@ internal static class ConfigurationMasks
 
     // The strings with a binding nobody evaluated: its pair does not exist, the caller lacks Secrets.Read, or the API
     // withheld the secrets. Outside an object binding, such a string starts with @ and is the same in the effective
-    // document. The result of an object binding has paths of its own, and the API evaluates the bindings in it too: a
-    // string there that still starts with @ was not evaluated, nor was an expression of its $context inside a longer text.
+    // document. The result of an object binding has paths of its own. The engine got the expressions of its $context as
+    // text, also to put into a longer one, and the API evaluates the bindings that its $definition writes. Any other string
+    // with an @ is a value: a pair may hold @acme, and @[\@acme] writes it.
     public static IReadOnlyList<DocumentLeaf> FindUnresolved(IReadOnlyList<DocumentLeaf> resolved, IReadOnlyDictionary<string, string> effective)
     {
         var objectBindings = FindObjectBindings(effective);
@@ -51,8 +54,16 @@ internal static class ConfigurationMasks
             .Where(value => effective.TryGetValue(value.Path, out var effectiveValue)
                 ? value.Value.StartsWith('@') && string.Equals(effectiveValue, value.Value, StringComparison.Ordinal)
                 : objectBindings.Any(binding => IsWithin(value.Path, binding.Path)
-                    && (value.Value.StartsWith('@') || binding.Expressions.Any(expression => HoldsExpression(value.Value, expression)))))
+                    && (binding.Expressions.Any(expression => HoldsExpression(value.Value, expression))
+                        || binding.Starts.Any(start => value.Value.StartsWith(start, StringComparison.Ordinal)))))
             .ToList();
+    }
+
+    // Whether an engine got an expression, or writes one. What it made of a secret that the API withheld, such as a part of
+    // the expression, cannot be recognized in its result.
+    public static bool HasObjectBindingWithExpression(IReadOnlyDictionary<string, string> effective)
+    {
+        return FindObjectBindings(effective).Any(binding => binding.Expressions.Count > 0 || binding.Starts.Count > 0);
     }
 
     // effective: null when it is unknown, and every string and number counts as produced by resolution. written: the
@@ -97,18 +108,41 @@ internal static class ConfigurationMasks
         return new MaskPlan(masked, tooShort, MaskData(masked, written));
     }
 
-    // The path of every object binding of the effective document, with the expressions stored in it.
-    private static List<(string Path, List<string> Expressions)> FindObjectBindings(IReadOnlyDictionary<string, string> effective)
+    // Every object binding of the effective document: its path, the expressions of its $context, and how those that its
+    // $definition writes start.
+    private static List<ObjectBinding> FindObjectBindings(IReadOnlyDictionary<string, string> effective)
     {
         return effective
             .Where(value => value.Value is "jsone" or "jlogic" && value.Key.EndsWith(ObjectBindingKind, StringComparison.Ordinal))
             .Select(value => value.Key[..^ObjectBindingKind.Length])
-            .Select(path => (path, effective
-                .Where(value => value.Value.StartsWith('@') && IsWithin(value.Key, path))
-                .Select(value => value.Value)
-                .Distinct(StringComparer.Ordinal)
-                .ToList()))
+            .Select(path =>
+            {
+                var stored = effective.Where(value => value.Value.Contains('@', StringComparison.Ordinal) && IsWithin(value.Key, path)).ToLookup(value => IsOfContext(value.Key), value => value.Value);
+                return new ObjectBinding(path, stored[true].Where(text => text.StartsWith('@')).ToList(), stored[false].SelectMany(ExpressionStarts).ToList());
+            })
             .ToList();
+    }
+
+    // One object binding may stand in the $context or the $definition of another; the nearest of them counts.
+    private static bool IsOfContext(string path)
+    {
+        return path.LastIndexOf(ObjectBindingContext, StringComparison.Ordinal) > path.LastIndexOf(ObjectBindingDefinition, StringComparison.Ordinal);
+    }
+
+    // An expression that a program writes starts a text of it, or a text in quotes, and is known up to the next quote or
+    // the part that the engine fills in: @db. in "@db.${name}" and in {"$eval": "'@db.' + name"}.
+    private static IEnumerable<string> ExpressionStarts(string text)
+    {
+        for (var index = text.IndexOf('@', StringComparison.Ordinal); index >= 0; index = text.IndexOf('@', index + 1))
+        {
+            if (index > 0 && text[index - 1] is not ('\'' or '"'))
+            {
+                continue;
+            }
+
+            var length = text.AsSpan(index).IndexOfAny('\'', '"', '$');
+            yield return length < 0 ? text[index..] : text.Substring(index, length);
+        }
     }
 
     private static bool IsWithin(string path, string parent)
@@ -197,4 +231,6 @@ internal static class ConfigurationMasks
 
         return text == value || text == JsonConvert.ToString(value)[1..^1] ? null : text;
     }
+
+    private sealed record ObjectBinding(string Path, IReadOnlyList<string> Expressions, IReadOnlyList<string> Starts);
 }

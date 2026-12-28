@@ -157,7 +157,7 @@ public class ProgramTests
     [InlineData("run exe.a.b.c node --help", true, true)]
     [InlineData("story run", false, false)]
     [InlineData("--version", false, false)]
-    [InlineData("RUN exe.a.b.c", false, false)]
+    [InlineData("RUN exe.a.b.c", true, false)]
     [InlineData("", false, false)]
     public void IsRunCommand_IsTheFirstWord(string commandLine, bool expected, bool isHelpRequested)
     {

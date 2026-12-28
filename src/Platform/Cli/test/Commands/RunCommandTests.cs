@@ -227,7 +227,9 @@ public class RunCommandTests
     [InlineData("something-new", "are their expressions.\n")]
     public async Task WithheldSecrets_AreRefused_WithTheRemedyOfTheReason(string reason, string remedy)
     {
-        SetupResolved("""{ "db": { "host": "db.local", "password": "@(db.password, vault)" } }""", withheld: reason);
+        const string content = """{ "db": { "host": "db.local", "password": "@(db.password, vault)" } }""";
+        SetupResolved(content, withheld: reason);
+        SetupEffective(content);
 
         var exitCode = await Execute(Key, "--", "node");
 
@@ -236,6 +238,36 @@ public class RunCommandTests
         _error.ToString().ShouldStartWith($"The API withheld the secrets of the configuration ({reason}): the values of secret bindings are their expressions.");
         _error.ToString().ShouldContain(remedy);
         ShouldNotRevealAValue();
+    }
+
+    // The API names a caller it would give no secrets, whatever the configuration holds: one without secrets is whole.
+    [Theory]
+    [InlineData("""{ "db": { "host": "db.local" }, "mail": "ada@example.com" }""", """{ "db": { "host": "@db.host" }, "mail": "ada@example.com" }""")]
+    [InlineData("""{ "db": { "host": "db.local" }, "mail": "ada@example.com" }""", """{ "db": { "$binding": "jsone", "$definition": { "host": { "$eval": "host" } }, "$context": { "host": "db.local" } }, "mail": "ada@example.com" }""")]
+    public async Task WithheldSecrets_OfAConfigurationWithoutAny_StartTheCommand(string resolved, string effective)
+    {
+        SetupResolved(resolved, withheld: "step-up-required");
+        SetupEffective(effective);
+
+        var exitCode = await Execute(Key, "--", "node");
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS, _error.ToString());
+        Variables().ShouldBe(new Dictionary<string, string?> { ["DB__HOST"] = "db.local", ["MAIL"] = "ada@example.com" });
+        ShouldBeSilent();
+    }
+
+    // An engine that got the expression may have made anything of it.
+    [Fact]
+    public async Task WithheldSecrets_OfAnObjectBinding_AreRefused_WhateverItsResult()
+    {
+        SetupResolved("""{ "db": { "user": "db" } }""", withheld: "step-up-required");
+        SetupEffective("""{ "db": { "$binding": "jsone", "$definition": { "user": { "$eval": "split(pw, '.')[0]" } }, "$context": { "pw": "@db.password" } } }""");
+
+        var exitCode = await Execute(Key, "--", "node");
+
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        _launched.ShouldBeNull();
+        _error.ToString().ShouldStartWith("The API withheld the secrets of the configuration (step-up-required)");
     }
 
     // The API answers a caller without the right to secrets with the expressions, and says nothing.
