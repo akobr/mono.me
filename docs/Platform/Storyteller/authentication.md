@@ -319,7 +319,7 @@ Known limits of the AuthKit flows today:
 The `authentication` section of `app.config.json` decides, in this order:
 
 1. `provider` set to `EntraId` or `AuthKit`: used as configured, together with `clientId` (and `tenantId` for Entra ID).
-2. Otherwise, a cached answer of `GET v1/auth/configuration` for the current `general.baseUrl`, kept in `auth.discovery.json` next to the `sform` assembly.
+2. Otherwise, a cached answer of `GET v1/auth/configuration` for the current `general.baseUrl`, kept in `auth.discovery.json` next to the `sform` assembly (in the user's `.42for.net` folder for a build without .NET, in `SFORM_HOME` when that is set).
 3. Otherwise, the discovery endpoint itself, called without a token. The answer is cached.
 4. If the server has no discovery endpoint (older deployments), Entra ID with the configured `tenantId` and `clientId`, and the scope `api://{clientId}/User.Impersonation`.
 

@@ -26,7 +26,7 @@ First install the 2S platform command-line interface:
 dotnet tool install 42.Platform.Cli --global --prerelease
 ```
 
-No .NET on your machine? `sform` also comes as an npm package and as one program for Windows, Linux and macOS, see [the ways to install it](/cli/sform#install).
+No .NET on your machine? With its first public release, `sform` also comes as an npm package and as one program for Windows, Linux and macOS, see [the ways to install it](/cli/sform#install).
 
 The simplest way is to create an account and build your annotation-based and subscription-based platform today.
 

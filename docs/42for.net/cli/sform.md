@@ -11,7 +11,9 @@ Every command has a help: `sform <command> --help` (or `-h`, `-?`) shows what it
 `sform` comes in three ways, all with the same commands. Only the dotnet tool needs .NET.
 
 ::: warning Not published yet
-The npm package and the builds on GitHub come with the first public release of `sform`. Until then, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows; that way needs the .NET SDK.
+The npm package and the builds on GitHub come with the first public release of `sform`. Until then, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows; that way needs the .NET SDK. It talks to a local API, so for the hosted platform set `general.baseUrl` to `https://api.2s.42for.net/api` in the `app.config.json` next to it, and delete the section `authentication`.
+
+With Node and the .NET SDK you can also build the program without .NET yourself, which needs no such change. In a clone of the [repository](https://github.com/akobr/mono.me), `node src/Platform/Cli/standalone/src/build.mjs` puts it into `.artifacts/sform-standalone`.
 :::
 
 **With npm**, on a machine with Node 18 or newer. The package belongs to your project, so the whole team runs the same version. npm downloads the build for your system.
@@ -434,15 +436,16 @@ The options of `sform` stand before `--`, and everything after it belongs to the
 **It starts everything or nothing.** `sform` starts no program with a part of its configuration. It says why on standard error, ends with "Nothing was started." and the exit code, when:
 
 - the platform withholds the secrets: the message says why and what helps, for example a [recent sign-in](#sign-in);
-- a binding was not resolved, which is what a caller without the right to secrets gets. A user needs the `ContributorWithSecrets` role, a machine the scopes `Configuration.Read` and `Secrets.Read`. Unlike `config export`, no option turns this off;
+- a binding was not resolved. Either its key/value pair does not exist, or it is a secret that you may not read: a user needs the `ContributorWithSecrets` role, a machine the scopes `Configuration.Read` and `Secrets.Read`. Unlike `config export`, no option turns this off;
 - a variable would change how programs start or what they load, such as `PATH`, `NODE_OPTIONS` or `LD_PRELOAD`: the people who edit a configuration should not choose what runs on your machine. These are [the refused names](#export-to-github-actions) of `--github-env`, except the ones that only GitHub's runner reads (`GITHUB_`, `RUNNER_`, `ACTIONS_`, `INPUT_`, `STATE_` and `ENV`). `--prefix` gives them other names;
+- a name cannot be a variable: it has other characters than ASCII letters, digits, `.`, `-` and single underscores, or does not start with a letter; or two names differ only in case, which are one variable on Windows;
 - a value contains the character U+0000, or is longer than 32,767 characters as `NAME=value`, the limit of Windows.
 
 A configuration without values starts the program, and `sform` says that it was empty.
 
 **Output and input.** Standard input, output and error belong to the program. Every message of `sform` goes to standard error, with names and paths and never a value, so `sform run … -- node report.js > report.json` gets the report alone.
 
-**Stopping.** Ctrl+C reaches your program, and `sform` waits for it to end. On Linux and macOS `sform` also passes on `SIGTERM`, `SIGHUP` and `SIGQUIT`, as a container or a service manager sends them.
+**Stopping.** Ctrl+C reaches your program, and `sform` waits for it to end. On Linux and macOS `sform` also passes on `SIGTERM` and `SIGHUP`, as a container or a service manager sends them. Without a terminal it passes on `SIGINT` and `SIGQUIT` too; in a terminal, your program gets those itself.
 
 | Exit code | When |
 |---|---|
@@ -722,7 +725,7 @@ sform account settings set output.icons always
 
 ### The cache
 
-A command that shows a type or a date reads the settings of the context's project once, after its own call of the API (`GET v1/{organization}/{project}/settings`). It keeps them in `project-settings.cache.json` next to `sform`, or in `SFORM_HOME` when that is set (see [Where sform keeps its files](#where-sform-keeps-its-files)). The cache has an entry per API address and project, with the settings' ETag.
+A command that shows a type or a date reads the settings of the context's project once, after its own call of the API (`GET v1/{organization}/{project}/settings`). It keeps them in `project-settings.cache.json` next to `sform`, for the npm package and the builds without .NET in your `.42for.net` folder, or in `SFORM_HOME` when that is set (see [Where sform keeps its files](#where-sform-keeps-its-files)). The cache has an entry per API address and project, with the settings' ETag.
 
 - For 10 minutes after a read, commands use the cache without a request. After that they ask again with `If-None-Match`, and an unchanged answer (`304`) keeps the cache.
 - `set`, `edit` and `reset` write their answer into the cache, so your own changes show at once. A change by someone else shows after the next read that succeeds: within 10 minutes, or later when a read fails (see below). Delete the file to read the settings on the next command.
