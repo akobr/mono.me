@@ -119,7 +119,7 @@ public class Program
         application.AllowArgumentSeparator = true;
         application.MakeSuggestionsInErrorMessage = true;
         application.ShortVersionGetter = null;
-        application.SetLongVersionGetter();
+        application.SetLongVersionGetter(typeof(Program).Assembly);
     }
 
     private static void LogWithSentry(Action logOperation)

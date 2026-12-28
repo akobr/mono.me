@@ -34,6 +34,19 @@ public class CliPathsTests
         paths.UserDirectory.ShouldBe(Path(@"C:\Users\ada\AppData\Local\.42for.net"));
     }
 
+    // Its folder may be one that nobody may write to, or the one of all programs of the user.
+    [Fact]
+    public void AStandaloneBuild_KeepsItsFilesInTheUserFolder()
+    {
+        var paths = CliPaths.Create(_fileSystem, null, ApplicationDirectory, () => UserRoot, isStandalone: true);
+
+        paths.ApplicationDirectory.ShouldBe(Path(@"C:\tools\sform"));
+        paths.StateDirectory.ShouldBe(paths.UserDirectory);
+        paths.AuthDiscoveryFile.ShouldBe(Path(@"C:\Users\ada\AppData\Local\.42for.net\auth.discovery.json"));
+        paths.GetLogFilePath(null).ShouldBe(Path(@"C:\Users\ada\AppData\Local\.42for.net\logs\cli.log"));
+        CliPaths.Create(_fileSystem, Home, ApplicationDirectory, () => UserRoot, isStandalone: true).StateDirectory.ShouldBe(Home);
+    }
+
     [Fact]
     public void WithHome_EveryFileIsInIt_AndTheUserProfileIsNeverRead()
     {

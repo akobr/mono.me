@@ -47,7 +47,7 @@ public sealed class ProtectedTokenStore : ITokenStore
 
     public Task<AuthKitSession?> ReadAsync(CancellationToken cancellationToken = default)
     {
-        var data = _storage.Value.ReadData();
+        var data = Access(() => _storage.Value.ReadData());
 
         if (data.Length == 0)
         {
@@ -67,7 +67,14 @@ public sealed class ProtectedTokenStore : ITokenStore
 
     public Task WriteAsync(AuthKitSession session, CancellationToken cancellationToken = default)
     {
-        _storage.Value.WriteData(JsonSerializer.SerializeToUtf8Bytes(session));
+        var data = JsonSerializer.SerializeToUtf8Bytes(session);
+
+        Access(() =>
+        {
+            _storage.Value.WriteData(data);
+            return data.Length;
+        });
+
         return Task.CompletedTask;
     }
 
@@ -83,6 +90,27 @@ public sealed class ProtectedTokenStore : ITokenStore
 
         // CrossPlatLock blocks while another process holds the file; wait up to about a minute.
         return Task.Run<IDisposable>(() => new CrossPlatLock(_lockFilePath, 100, 600), cancellationToken);
+    }
+
+    // A machine without libsecret (a slim container), without a keyring, or with a locked one or a locked Keychain (a
+    // session over SSH) can keep no sign-in: a setting of the machine, not a crash.
+    internal static T Access<T>(Func<T> operation)
+    {
+        try
+        {
+            return operation();
+        }
+        catch (Exception exception) when (exception is DllNotFoundException || exception.GetType().Assembly == typeof(Storage).Assembly)
+        {
+            var needed = OperatingSystem.IsMacOS()
+                ? "it needs an unlocked Keychain"
+                : "it needs libsecret (libsecret-1-0 on Debian and Ubuntu) and an unlocked keyring, such as gnome-keyring";
+
+            throw new AuthenticationException(
+                AuthenticationFailureReason.Configuration,
+                $"sform cannot keep a sign-in on this machine: {needed}. To do without, set {SformVariables.HOME} to a folder of your own and {SformVariables.TOKEN_STORE}={SformVariables.TOKEN_STORE_FILE}; the sign-in is then a plain file there, which only you may read.",
+                exception);
+        }
     }
 
     // Without SFORM_HOME the Keychain account and the libsecret attributes keep their fixed values, so the session of the
