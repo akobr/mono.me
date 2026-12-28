@@ -6,6 +6,8 @@ pageClass: dev-guide
 
 Five steps from "never heard of it" to a .NET service whose options change while it runs. Put the kettle on; it will still be warm at the end.
 
+**Not writing .NET?** Take steps 2 and 3 with you to [Node & Python](node-python); your app needs no SDK there.
+
 **You need:** the .NET 10 SDK, and an account on a 2S deployment with an organization and a project. The [admin UI](../admin-ui#signing-in-and-the-first-project) walks you through both when you first sign in. The examples use the organization `house` and the project `main`; use your own names.
 
 ## 1. Install `sform` and sign in

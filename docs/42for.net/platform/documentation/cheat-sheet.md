@@ -93,6 +93,7 @@ Machines have no role; their scopes decide.
 | Values that still start with `@` | The caller may not read secrets, so secret bindings stay unresolved | Create a machine with `-r --scope secrets-read`, or store a reference that [your app resolves](key-vault) instead |
 | `Status.IsDegraded` and `Origin` is `Cache` | It started from the last-known-good copy while the platform was away | Nothing: it catches up on its own |
 | `OptionsValidationException` for a customer in a worker | That customer has no subscription right now | Catch it per customer; the `Removed` event follows |
+| "Nothing was started." from `sform run` | The line above it says why: secrets it may not read, a name like `PATH`, a program that isn't there | [Start an app with its configuration](/cli/sform#start-an-app-with-its-configuration) lists every reason |
 | `422` with `format.…` | The document can't be written in that format | The message names the JSON path; rename the property |
 
 Still stuck? The reference documentation lives in [docs/Platform/Storyteller](https://github.com/akobr/mono.me/tree/main/docs/Platform/Storyteller) on GitHub, and `sform <command> --help` knows more than it lets on.

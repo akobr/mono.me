@@ -61,7 +61,7 @@ features:
 | `env` | `.env` files, Docker Compose, the environment of any process |
 | `yaml` | Helm values, Spring's `application.yml`, any YAML 1.2 reader |
 
-## Three ways to get one
+## Four ways to get one
 
 **From the API**, for any language with an HTTP client:
 
@@ -76,6 +76,12 @@ Every format has its own `ETag`, so polling a format costs a `304` while nothing
 ```bash
 sform story config exe.northwind.invoicing.production -r -f env -e invoicing.env   # written only when the read succeeds
 sform story config exe.northwind.invoicing.production -r -f yaml -e values.yaml
+```
+
+**In the environment of your app**, without a file: [`sform run`](node-python) starts any program with the `env` names as its variables.
+
+```bash
+sform run exe.northwind.invoicing.production -- node server.mjs
 ```
 
 **From .NET**, when you already hold the document:
@@ -106,7 +112,7 @@ No half-written files: the formatter builds the whole text or nothing.
 
 - **Export the resolved document.** The effective one still holds `@…` bindings, and `env` refuses the `$` of object bindings.
 - **`env` upper-cases names** and joins them with `__`, as .NET's `AddEnvironmentVariables` expects. A prefix (`APP_`) goes in front of every name.
-- **Don't `source` the `.env`.** It's a dotenv file, not a shell script: `$` is never escaped.
+- **Don't `source` the `.env`.** It's a dotenv file, not a shell script: `$` is never escaped. To give a shell the values, let `sform run` start it.
 - **Deterministic.** LF line ends, no byte order mark, document order. The same document always gives the same bytes, on the server and in your process.
 
 ## Reference

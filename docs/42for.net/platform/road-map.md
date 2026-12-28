@@ -56,7 +56,7 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 - **Plans and limits per organization.** Measured first, applied later, and announced well in advance. Pricing will be based on usage, not on seats, with a generous free tier.
 - **A fair share for every organization.** A load test of the hosted platform, and limits that keep one busy organization from slowing down the others.
 - **AI apps that may write.** A person will be able to allow an AI app to change a project through the MCP server.
-- **`sform` without .NET.** Standalone builds for Windows, Linux and macOS, an npm package, and `sform run`, which starts your app with its configuration in the environment, without writing it to disk.
+- **`sform` without .NET.** Standalone builds for Windows, Linux and macOS and an npm package. They are built and tested, and wait for the first public release of `sform`. With them comes `sform run`, which [starts your Node or Python app](documentation/node-python) with its configuration in the environment, without writing it to disk.
 - **A configuration loader for Node.js** that refreshes while the app runs.
 - **A playground for the exhibition.** The apps of Fourth Wall Software, running and reading their configuration from the exhibition, with scenarios that change a value and show what happens.
 

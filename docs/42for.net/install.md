@@ -26,6 +26,8 @@ First install the 2S platform command-line interface:
 dotnet tool install 42.Platform.Cli --global --prerelease
 ```
 
+No .NET on your machine? `sform` also comes as an npm package and as one program for Windows, Linux and macOS, see [the ways to install it](/cli/sform#install).
+
 The simplest way is to create an account and build your annotation-based and subscription-based platform today.
 
 ``` powershell
@@ -36,4 +38,4 @@ sform account
 
 In a CI/CD pipeline, `sform` signs in as a machine from environment variables instead, see [sign in from a pipeline](/cli/sform#sign-in-from-a-pipeline).
 
-To integrate it with your application, use our .net SDK, and learn more about it in this documentation.
+To integrate it with your application, use our .net SDK, and learn more about it in this documentation. An app in another language gets its configuration as environment variables from `sform run`, see [Node & Python](/platform/documentation/node-python).

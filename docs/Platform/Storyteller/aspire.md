@@ -189,7 +189,7 @@ The variables are the shared integration contract of the C# SDK and `sform` (see
 | --- | --- |
 | A .NET project | The configuration provider, Hosting, or the C# SDK's `StorytellerCredential.FromEnvironment()` |
 | `sform`, started as an executable | The same contract, through the C# SDK |
-| A Node.js, Python or Java executable or container | Its own code: the TypeScript SDK reads no environment variables |
+| A Node.js, Python or Java executable or container | `sform run <key> -- <command>` in front of its command, which signs in with these variables and hands the configuration over as environment variables; or its own code, as the TypeScript SDK reads no environment variables |
 
 ## Limits
 
