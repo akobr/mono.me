@@ -15,16 +15,39 @@ public sealed class GraphNodeDetailTests : PlatformTest
     // Below md (768 px) the detail is full screen and hides the graph.
     private bool IsFullScreenDetail => Page.ViewportSize is { Width: < DetailPanel.OverlayWidth };
 
+    // The model of GraphDetail_OpenByUrl_KeepsGraphQueryOnTabsAndClose (JsonModels).
+    public static IEnumerable<TestDataRow<GraphTreeModel>> OpenedTrees()
+        => JsonModels.Read<GraphTreeModel>(typeof(GraphNodeDetailTests), nameof(GraphDetail_OpenByUrl_KeepsGraphQueryOnTabsAndClose));
+
+    // The model of GraphDetail_LineageAndShowInList_SwitchListAndGraph (JsonModels).
+    public static IEnumerable<TestDataRow<GraphTreeModel>> LineageTrees()
+        => JsonModels.Read<GraphTreeModel>(typeof(GraphNodeDetailTests), nameof(GraphDetail_LineageAndShowInList_SwitchListAndGraph));
+
+    // The model of GraphDetail_DeleteAndUndo_RemovesAndRestoresNode (JsonModels).
+    public static IEnumerable<TestDataRow<GraphAnnotationModel>> DeletedAnnotations()
+        => JsonModels.Read<GraphAnnotationModel>(typeof(GraphNodeDetailTests), nameof(GraphDetail_DeleteAndUndo_RemovesAndRestoresNode));
+
+    // The model of GraphDetail_UnknownKeyAndOldTabs_ShowNotFoundAndRedirect (JsonModels).
+    public static IEnumerable<TestDataRow<GraphOldTabsModel>> OldTabs()
+        => JsonModels.Read<GraphOldTabsModel>(typeof(GraphNodeDetailTests), nameof(GraphDetail_UnknownKeyAndOldTabs_ShowNotFoundAndRedirect));
+
     // GRA-DET-01: A node's detail opens beside the graph, and its tabs, breadcrumb and close keep the graph's query.
     // A node opened by its URL shows its detail beside the graph (over it, full screen, below md); its History tab,
     // the breadcrumb's links of its ancestors and its close keep the graph's focus and layout, so the graph comes back
-    // as it was.
+    // as it was. The execution comes from the JSON model (GraphNodeDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(OpenedTrees))]
     [TestCase(97)]
     [UserRole(Role.Editor)]
-    public async Task GraphDetail_OpenByUrl_KeepsGraphQueryOnTabsAndClose()
+    public async Task GraphDetail_OpenByUrl_KeepsGraphQueryOnTabsAndClose(GraphTreeModel declared)
     {
-        var tree = await CreateGraphTreeAsync();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var tree = await CreateGraphTreeAsync(model.Execution);
 
         var graph = new GraphPage(App, Routes);
         var detail = new GraphNodeDetail(App, Routes);
@@ -71,13 +94,21 @@ public sealed class GraphNodeDetailTests : PlatformTest
 
     // GRA-DET-02: Lineage, Show in list and Show in graph move between the graph and the list.
     // The lineage's links of a node stay on the graph; "Show in list" of the graph's More actions opens the same
-    // annotation on Annotations, whose "Show in graph" brings it back to the graph focused on it.
+    // annotation on Annotations, whose "Show in graph" brings it back to the graph focused on it. The execution comes from
+    // the JSON model (GraphNodeDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(LineageTrees))]
     [TestCase(98)]
     [UserRole(Role.Editor)]
-    public async Task GraphDetail_LineageAndShowInList_SwitchListAndGraph()
+    public async Task GraphDetail_LineageAndShowInList_SwitchListAndGraph(GraphTreeModel declared)
     {
-        var tree = await CreateGraphTreeAsync();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var tree = await CreateGraphTreeAsync(model.Execution);
 
         var detail = new GraphNodeDetail(App, Routes);
         await Step(1, "Open the execution's graph detail");
@@ -123,13 +154,19 @@ public sealed class GraphNodeDetailTests : PlatformTest
     // GRA-DET-03: Deleting a node from its detail removes it from the graph, and Undo brings it back.
     // A context without descendants deleted from its graph detail leaves the graph at once (its subject alone, the
     // legend's Contexts 0), and the deletion toast's Undo restores it and opens its detail again with the graph's
-    // query. The Reka toast closes on any Escape, so the phone's Types popover is closed with its button.
+    // query. The Reka toast closes on any Escape, so the phone's Types popover is closed with its button. The context comes
+    // from the JSON model (GraphNodeDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(DeletedAnnotations))]
     [TestCase(100)]
     [UserRole(Role.Editor)]
-    public async Task GraphDetail_DeleteAndUndo_RemovesAndRestoresNode()
+    public async Task GraphDetail_DeleteAndUndo_RemovesAndRestoresNode(GraphAnnotationModel declared)
     {
-        var context = PlatformData.AnnotationKey(PlatformData.Context);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var context = Fill(declared).Annotation;
         var subject = PlatformData.AncestorKey(context, PlatformData.Subject);
         await BulkCreateForGraphAsync("Created 2 annotations: 1 from the list and 1 missing ancestor.", context);
 
@@ -181,12 +218,19 @@ public sealed class GraphNodeDetailTests : PlatformTest
     // configuration with their query.
     // A key that never existed shows "Annotation not found" in the graph's detail; the old tab links of a node
     // (configuration with ?cfg=, schema, versions) land on the configuration's tabs and keep only q (versions also v and
-    // from). Nothing is written, so any pool user will do.
+    // from). Nothing is written, so any pool user will do. The missing key and the links' query come from the JSON model
+    // (GraphNodeDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(OldTabs))]
     [TestCase(102)]
-    public async Task GraphDetail_UnknownKeyAndOldTabs_ShowNotFoundAndRedirect()
+    public async Task GraphDetail_UnknownKeyAndOldTabs_ShowNotFoundAndRedirect(GraphOldTabsModel declared)
     {
-        var missing = PlatformData.AnnotationKey(PlatformData.Subject);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("missing", PlatformData.AnnotationKey(PlatformData.Subject));
+        var model = Fill(declared);
+        var missing = model.Missing;
+        var (version, fromVersion) = ($"{model.Version}", $"{model.FromVersion}");
 
         var detail = new GraphNodeDetail(App, Routes);
         await Step(1, "Open the graph detail of a missing key");
@@ -200,9 +244,9 @@ public sealed class GraphNodeDetailTests : PlatformTest
         await App.ExpectQueryAsync("layout", null);
 
         await Step(3, "Open the old configuration tab of the effective configuration");
-        await App.GotoAsync(AppRoutes.WithQuery(Routes.OldGraphTab(missing, "configuration"), ("cfg", "effective"), ("q", "type:sbt")));
+        await App.GotoAsync(AppRoutes.WithQuery(Routes.OldGraphTab(missing, "configuration"), ("cfg", "effective"), ("q", model.Filter)));
         await App.ExpectAtAsync(Routes.ConfigurationTab(missing, "effective"));
-        await App.ExpectQueryAsync("q", "type:sbt");
+        await App.ExpectQueryAsync("q", model.Filter);
         await App.ExpectQueryAsync("cfg", null);
 
         await Step(4, "Open the old configuration tab of the resolved configuration");
@@ -211,15 +255,15 @@ public sealed class GraphNodeDetailTests : PlatformTest
         await App.ExpectQueryAsync("cfg", null);
 
         await Step(5, "Open the old schema tab");
-        await App.GotoAsync(AppRoutes.WithQuery(Routes.OldGraphTab(missing, "schema"), ("q", "type:sbt")));
+        await App.GotoAsync(AppRoutes.WithQuery(Routes.OldGraphTab(missing, "schema"), ("q", model.Filter)));
         await App.ExpectAtAsync(Routes.ConfigurationTab(missing, "schema"));
-        await App.ExpectQueryAsync("q", "type:sbt");
+        await App.ExpectQueryAsync("q", model.Filter);
 
         await Step(6, "Open the old versions tab");
-        await App.GotoAsync(AppRoutes.WithQuery(Routes.OldGraphTab(missing, "versions"), ("v", "2"), ("from", "1")));
+        await App.GotoAsync(AppRoutes.WithQuery(Routes.OldGraphTab(missing, "versions"), ("v", version), ("from", fromVersion)));
         await App.ExpectAtAsync(Routes.ConfigurationTab(missing, "versions"));
-        await App.ExpectQueryAsync("v", "2");
-        await App.ExpectQueryAsync("from", "1");
+        await App.ExpectQueryAsync("v", version);
+        await App.ExpectQueryAsync("from", fromVersion);
     }
 
     // The graph's query that the detail's links keep: the focus and the layout.

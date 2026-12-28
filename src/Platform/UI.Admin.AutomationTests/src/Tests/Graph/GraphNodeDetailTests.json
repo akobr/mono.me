@@ -1,0 +1,37 @@
+{
+  // GRA-DET-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated parts have the names of the cases:
+  // <s> the subject, <r> the responsibility, <c> the context; <missing> is the whole key of a subject that never existed.
+  "GraphDetail_OpenByUrl_KeepsGraphQueryOnTabsAndClose": [
+    {
+      "$name": "one-execution",
+      "execution": "exe.<s>.<r>.<c>"
+    }
+  ],
+
+  // GRA-DET-02
+  "GraphDetail_LineageAndShowInList_SwitchListAndGraph": [
+    {
+      "$name": "one-execution",
+      "execution": "exe.<s>.<r>.<c>"
+    }
+  ],
+
+  // GRA-DET-03
+  "GraphDetail_DeleteAndUndo_RemovesAndRestoresNode": [
+    {
+      "$name": "one-context",
+      "annotation": "cnt.<s>.<c>"
+    }
+  ],
+
+  // GRA-DET-04
+  "GraphDetail_UnknownKeyAndOldTabs_ShowNotFoundAndRedirect": [
+    {
+      "$name": "missing-subject",
+      "missing": "<missing>",
+      "filter": "type:sbt",
+      "version": 2,
+      "fromVersion": 1
+    }
+  ]
+}

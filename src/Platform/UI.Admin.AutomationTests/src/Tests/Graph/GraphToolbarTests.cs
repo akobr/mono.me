@@ -15,17 +15,33 @@ public sealed class GraphToolbarTests : PlatformTest
     // The first 8 bytes of every PNG file.
     private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
+    // The model of GraphToolbar_LayoutAndExport_KeepNodesAndDownloadPng (JsonModels).
+    public static IEnumerable<TestDataRow<GraphTreeModel>> ExportedTrees()
+        => JsonModels.Read<GraphTreeModel>(typeof(GraphToolbarTests), nameof(GraphToolbar_LayoutAndExport_KeepNodesAndDownloadPng));
+
+    // The model of GraphToolbar_OpenAsList_ShowsDrawnAnnotationsInGrid (JsonModels).
+    public static IEnumerable<TestDataRow<GraphTreeModel>> ListedTrees()
+        => JsonModels.Read<GraphTreeModel>(typeof(GraphToolbarTests), nameof(GraphToolbar_OpenAsList_ShowsDrawnAnnotationsInGrid));
+
     // GRA-TBR-01: Layout, Fit and Reheat redraw the graph without changing its annotations, and Export PNG downloads
     // it.
     // The layouts only move the nodes: the URL follows the choice (layout=radial or force, none for Layered) and the
     // focused tree keeps its five annotations; Fit and Reheat change only canvas pixels, so the URL and the summary stay
-    // and no toast shows. Export PNG downloads graph-<org>-<project>-<view>.png, a real PNG.
+    // and no toast shows. Export PNG downloads graph-<org>-<project>-<view>.png, a real PNG. The execution comes from the
+    // JSON model (GraphToolbarTests.json).
     [Test]
+    [MethodDataSource(nameof(ExportedTrees))]
     [TestCase(91)]
     [UserRole(Role.Editor)]
-    public async Task GraphToolbar_LayoutAndExport_KeepNodesAndDownloadPng()
+    public async Task GraphToolbar_LayoutAndExport_KeepNodesAndDownloadPng(GraphTreeModel declared)
     {
-        var tree = await CreateGraphTreeAsync();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var tree = await CreateGraphTreeAsync(model.Execution);
 
         var graph = new GraphPage(App, Routes);
         await Step(1, "Open the graph focused on the subject with the Radial layout");
@@ -64,13 +80,21 @@ public sealed class GraphToolbarTests : PlatformTest
 
     // GRA-TBR-02: Open as list shows the drawn annotations in the grid.
     // Open as list opens the annotations filtered by key: with the drawn keys, so a hidden type's annotations are not
-    // there: the tree without its execution gives four rows (items on a phone) and the count "4 of T".
+    // there: the tree without its execution gives four rows (items on a phone) and the count "4 of T". The execution comes
+    // from the JSON model (GraphToolbarTests.json).
     [Test]
+    [MethodDataSource(nameof(ListedTrees))]
     [TestCase(94)]
     [UserRole(Role.Editor)]
-    public async Task GraphToolbar_OpenAsList_ShowsDrawnAnnotationsInGrid()
+    public async Task GraphToolbar_OpenAsList_ShowsDrawnAnnotationsInGrid(GraphTreeModel declared)
     {
-        var tree = await CreateGraphTreeAsync();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var tree = await CreateGraphTreeAsync(model.Execution);
 
         var graph = new GraphPage(App, Routes);
         await Step(1, "Open the graph focused on the subject");

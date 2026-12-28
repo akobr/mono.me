@@ -1,0 +1,20 @@
+{
+  // GRA-FOC-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated parts have the names of the cases:
+  // <s> the subject, <r> the responsibility, <c> the context, <r2> a responsibility outside the tree.
+  "GraphFocus_FocusAndDepth_ChangeNeighbourhood": [
+    {
+      "$name": "one-execution",
+      "execution": "exe.<s>.<r>.<c>"
+    }
+  ],
+
+  // GRA-FOC-02
+  "GraphFocus_Filter_AddsMatchesAndKeepsWholeView": [
+    {
+      "$name": "unconnected-responsibility",
+      "execution": "exe.<s>.<r>.<c>",
+      "unconnected": "rst.<r2>",
+      "filter": "key:rst.<r2>"
+    }
+  ]
+}

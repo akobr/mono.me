@@ -1,0 +1,10 @@
+{
+  // GRA-MEM-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated parts have the names of the case:
+  // <s> the subject, <r> the responsibility, <c> the context.
+  "GraphMemory_SidebarReturn_RestoresStateUntilReload": [
+    {
+      "$name": "one-execution",
+      "execution": "exe.<s>.<r>.<c>"
+    }
+  ]
+}

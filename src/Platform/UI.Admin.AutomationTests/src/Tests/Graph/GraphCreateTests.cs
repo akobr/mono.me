@@ -12,16 +12,32 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Graph;
 [Area(Area.Graph)]
 public sealed class GraphCreateTests : PlatformTest
 {
+    // The model of GraphCreate_NewInTopBar_OpensAnnotationInGraph (JsonModels).
+    public static IEnumerable<TestDataRow<GraphAnnotationModel>> NewAnnotations()
+        => JsonModels.Read<GraphAnnotationModel>(typeof(GraphCreateTests), nameof(GraphCreate_NewInTopBar_OpensAnnotationInGraph));
+
+    // The model of GraphCreate_BulkCreateInEmptyProject_DrawsTree (JsonModels).
+    public static IEnumerable<TestDataRow<GraphProjectModel>> EmptyProjects()
+        => JsonModels.Read<GraphProjectModel>(typeof(GraphCreateTests), nameof(GraphCreate_BulkCreateInEmptyProject_DrawsTree));
+
+    // The model of GraphCreate_Reader_HasNoCreateActions (JsonModels).
+    public static IEnumerable<TestDataRow<GraphUnusedViewModel>> UnusedViews()
+        => JsonModels.Read<GraphUnusedViewModel>(typeof(GraphCreateTests), nameof(GraphCreate_Reader_HasNoCreateActions));
+
     // GRA-CRE-01: New in the Graph top bar creates an annotation and opens it in the graph.
     // The navbar's New ("New annotation" on a phone) opens the shared dialog on Graph; a new subject opens in the
     // graph's detail with the graph's query (layout=force), and Focus afterwards starts from it, the key the detail
-    // recorded.
+    // recorded. The subject comes from the JSON model (GraphCreateTests.json).
     [Test]
+    [MethodDataSource(nameof(NewAnnotations))]
     [TestCase(128)]
     [UserRole(Role.Editor)]
-    public async Task GraphCreate_NewInTopBar_OpensAnnotationInGraph()
+    public async Task GraphCreate_NewInTopBar_OpensAnnotationInGraph(GraphAnnotationModel declared)
     {
-        var subject = PlatformData.AnnotationKey(PlatformData.Subject);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        var subject = Fill(declared).Annotation;
 
         var graph = new GraphPage(App, Routes);
         await Step(1, "Open the graph with the Force layout");
@@ -71,14 +87,24 @@ public sealed class GraphCreateTests : PlatformTest
     // tree.
     // A new project's graph shows the empty state with both create actions inside the graph and no legend; Bulk create
     // from there draws the new tree once the catalog reloads (the project holds only it, so the totals are exact), and
-    // Focus without a selection or a recent key starts from the most connected subject or responsibility, the subject.
+    // Focus without a selection or a recent key starts from the most connected subject or responsibility, the subject. The
+    // project's description and the execution come from the JSON model (GraphCreateTests.json).
     [Test]
+    [MethodDataSource(nameof(EmptyProjects))]
     [DisposableProject]
     [TestCase(130)]
     [UserRole(Role.Owner)]
-    public async Task GraphCreate_BulkCreateInEmptyProject_DrawsTree()
+    public async Task GraphCreate_BulkCreateInEmptyProject_DrawsTree(GraphProjectModel declared)
     {
-        var project = await CreateDisposableProjectAsync(PlatformData.Description(200));
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("description", PlatformData.Description(200));
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var tree = new GraphTree(model.Execution);
+        var project = await CreateDisposableProjectAsync(description: model.Description);
 
         await Step(1, "Open the new project's graph");
         var graph = new GraphPage(App, project);
@@ -99,7 +125,6 @@ public sealed class GraphCreateTests : PlatformTest
         await Expect(bulkCreate.Root).ToBeVisibleAsync();
 
         await Step(4, "Enter an execution key in \"Keys\" and click \"Create 1 annotation\"");
-        var tree = PlatformData.GraphTree();
         await bulkCreate.EnterKeysAsync(tree.Execution);
         await bulkCreate.CreateAsync(1);
         await Expect(bulkCreate.Result).ToHaveTextAsync("Created 5 annotations: 1 from the list and 4 missing ancestors.");
@@ -124,12 +149,18 @@ public sealed class GraphCreateTests : PlatformTest
     // GRA-CRE-03: A Reader has no create actions on Graph.
     // A Reader sees the graph (its summary, which an empty view shows too, as "0 annotations" beside the empty state)
     // without New, New annotation or Bulk create in the navbar, and the empty graph of a view that was never used has
-    // neither buttons nor a legend. Nothing is written.
+    // neither buttons nor a legend. Nothing is written. The unused view comes from the JSON model (GraphCreateTests.json).
     [Test]
+    [MethodDataSource(nameof(UnusedViews))]
     [TestCase(133)]
     [UserRole(Role.Reader)]
-    public async Task GraphCreate_Reader_HasNoCreateActions()
+    public async Task GraphCreate_Reader_HasNoCreateActions(GraphUnusedViewModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("unused", PlatformData.ViewName());
+        var model = Fill(declared);
+
         var graph = new GraphPage(App, Routes);
         await Step(1, "Open the graph");
         await graph.OpenAsync();
@@ -146,7 +177,7 @@ public sealed class GraphCreateTests : PlatformTest
         await Expect(graph.HeaderBulkCreateButton).ToHaveCountAsync(0);
 
         await Step(3, "Open the graph of an unused view");
-        var unused = new GraphPage(App, Routes with { View = PlatformData.ViewName() });
+        var unused = new GraphPage(App, Routes with { View = model.UnusedView });
         await unused.OpenAsync();
         await Expect(unused.EmptyState).ToBeVisibleAsync();
         await Expect(unused.Application.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
@@ -160,6 +191,7 @@ public sealed class GraphCreateTests : PlatformTest
     // its own. Nothing is created.
     [Test]
     [TestCase(136)]
+    [NoInputModel("It only opens the New annotation dialog on Graph and on Annotations and closes it again.")]
     [UserRole(Role.Editor)]
     public async Task GraphCreate_DialogLeftOpen_DoesNotReopenOnAnnotations()
     {

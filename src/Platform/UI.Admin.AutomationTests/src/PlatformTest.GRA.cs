@@ -8,14 +8,16 @@ namespace _42.Platform.UI.Admin.AutomationTests;
 // deployed target's view is unknown and keeps growing (the graph tests draw it in focus mode).
 public abstract partial class PlatformTest
 {
-    // Creates a new execution's tree (PlatformData.GraphTree) and the extra keys with Bulk create on Annotations (the
-    // command palette on a phone), the first navigation of the test, and returns once the result reads as expected and
-    // the dialog closed. result: the dialog's result for the execution and the extra keys.
-    protected async Task<GraphTree> CreateGraphTreeAsync(string result = "Created 5 annotations: 1 from the list and 4 missing ancestors.", params string[] extraKeys)
+    // Creates the execution's tree (GraphTree) and the extra keys with Bulk create on Annotations (the command palette on a
+    // phone), the first navigation of the test, and returns once the result reads as expected and the dialog closed.
+    // execution: a new key exe.<s>.<r>.<c>, whose four ancestors Bulk create adds. result: the dialog's result for the
+    // execution and the extra keys.
+    protected async Task<GraphTree> CreateGraphTreeAsync(string execution, string result = "Created 5 annotations: 1 from the list and 4 missing ancestors.", params string[] extraKeys)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(execution);
         ArgumentNullException.ThrowIfNull(extraKeys);
 
-        var tree = PlatformData.GraphTree();
+        var tree = new GraphTree(execution);
         await BulkCreateForGraphAsync(result, [tree.Execution, .. extraKeys]);
         return tree;
     }

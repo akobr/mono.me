@@ -1,0 +1,18 @@
+{
+  // GRA-TBR-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated parts have the names of the cases:
+  // <s> the subject, <r> the responsibility, <c> the context.
+  "GraphToolbar_LayoutAndExport_KeepNodesAndDownloadPng": [
+    {
+      "$name": "one-execution",
+      "execution": "exe.<s>.<r>.<c>"
+    }
+  ],
+
+  // GRA-TBR-02
+  "GraphToolbar_OpenAsList_ShowsDrawnAnnotationsInGrid": [
+    {
+      "$name": "one-execution",
+      "execution": "exe.<s>.<r>.<c>"
+    }
+  ]
+}
