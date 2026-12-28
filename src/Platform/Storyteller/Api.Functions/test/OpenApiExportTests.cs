@@ -660,7 +660,7 @@ public class OpenApiExportTests
         using var document = JsonDocument.Parse(json);
 
         Operation(document, Definitions.RouteIds.Access.CreateMachineAccess).GetProperty("responses").GetProperty("400").GetProperty("description").GetString()
-            .ShouldBe("The annotation key is not valid (ErrorCode InvalidKey), a scope doesn't exist, the scopes have no runtime scope, or the project does not enable the credential kind or its shared certificate (ErrorCode MachineAccessNotSupported).");
+            .ShouldBe("The annotation key is not valid (ErrorCode InvalidKey), a scope doesn't exist, the scopes have no runtime scope, or the project does not enable the credential kind or its shared certificate, or every kind it enables is turned off by the deployment (ErrorCode MachineAccessNotSupported).");
 
         foreach (var routeId in new[] { Definitions.RouteIds.Access.CreateMachineAccess, Definitions.RouteIds.Access.ResetMachineAccess, Definitions.RouteIds.Access.SetMachineFederationRules, Definitions.RouteIds.Access.DeleteMachineAccess })
         {
@@ -1086,6 +1086,7 @@ public class OpenApiExportTests
 
         var create = Operation(document, Definitions.RouteIds.Access.CreateAccessPoint).GetProperty("responses").GetProperty("409").GetProperty("description").GetString()!;
         create.ShouldContain($"({ErrorCodes.AccessPointExists})", Case.Sensitive);
+        create.ShouldContain($"({ErrorCodes.ProjectDeleted};", Case.Sensitive);
         create.ShouldContain($"({ErrorCodes.PersonalOrganizationExists})", Case.Sensitive);
         create.ShouldContain($"({ErrorCodes.BusinessAccountRequired})", Case.Sensitive);
 
