@@ -25,10 +25,9 @@ internal sealed record TriggerPlannerInput(
     /// <exception cref="TriggerException">The commit has no configuration, or one that is not valid.</exception>
     public static TriggerPlannerInput Create(TriggerContext context, ChangeSet changes, ICommitSnapshot snapshot, IEnumerable<IDependencyProvider> dependencyProviders)
     {
-        var json = snapshot.ReadText(Constants.MONOREPO_CONFIG_JSON)
+        var configuration = snapshot.Read(Constants.MONOREPO_CONFIG_JSON, TriggersConfigurationReader.Read)
             ?? throw new TriggerException($"The commit {context.Range.Head} has no {Constants.MONOREPO_CONFIG_JSON}.");
 
-        var configuration = TriggersConfigurationReader.Read(json);
         var items = RepositoryItems.Create(snapshot, configuration);
         var graph = DependencyGraph.Create(new DependencySource(snapshot, configuration, items), dependencyProviders);
         var coverages = configuration.Events.Keys.ToDictionary(name => name, name => EventCoverage.Create(name, configuration, items));

@@ -26,7 +26,7 @@ public sealed class TriggerPlanService(
             var changes = changeDetector.Detect(repository, context.Range);
 
             // The snapshot reads from the open repository, so the plan has to be complete before this method ends.
-            var snapshot = new GitCommitSnapshot(repository.Lookup<Commit>(context.Range.Head));
+            var snapshot = new GitCommitSnapshot(repository.Lookup<Commit>(context.Range.Head), new GitObjectCache(repository));
             return TriggerPlanner.CreatePlan(TriggerPlannerInput.Create(context, changes, snapshot, dependencyProviders));
         }
         catch (LibGit2SharpException exception)

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace _42.Monorepo.Cli.Triggers.Snapshots;
@@ -26,6 +27,12 @@ public interface ICommitSnapshot
     /// <summary>
     /// Reads a text file.
     /// </summary>
-    /// <returns>The text; null when the file does not exist.</returns>
-    string? ReadText(string path);
+    /// <param name="path">The path.</param>
+    /// <param name="parse">
+    /// Makes the result from the text and from nothing else, always in the same way for a type: another file or commit with the same
+    /// text can get the same object.
+    /// </param>
+    /// <returns>What the text means; null when the file does not exist.</returns>
+    T? Read<T>(string path, Func<string, T> parse)
+        where T : class;
 }
