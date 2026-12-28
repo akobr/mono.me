@@ -1,8 +1,8 @@
 # We ❤ mono-repository
 
-This project is trying to tackle problems around [a mono-repository](https://en.wikipedia.org/wiki/Monorepo) and .NET technical stack, but not exlusively. The other goal is to put together useful tooling for a monorepo which is already out there and explain best practices which I recomend to use.
+This project is trying to tackle problems around [a mono-repository](https://en.wikipedia.org/wiki/Monorepo) and .NET technical stack, but not exclusively. The other goal is to put together useful tooling for a monorepo which is already out there and explain best practices which I recommend to use.
 
-> For more info go to [the documentation](https://github.com/akobr/mono.me/blob/main/docs/Monorepo/README.md) on GitHub.
+> New here? [Getting started](https://github.com/akobr/mono.me/blob/main/docs/Monorepo/getting-started.md) goes from an empty folder to the first release. All guides are in [the documentation](https://github.com/akobr/mono.me/blob/main/docs/Monorepo/README.md) on GitHub.
 
 ## Install
 
@@ -18,35 +18,34 @@ To see all available commands:
 mrepo
 ```
 
-The full list of available commands:
+The full list of available commands, all options are [in the documentation](https://github.com/akobr/mono.me/blob/main/docs/Monorepo/mrepo-cli.md):
 
 - exploring
-  - `info`: display information of current location
-  - `list`: show a list of items in current location or for entire mono-repo
+  - `info`: show the current item, its version, packages and references
+  - `list`: show the worksteads and projects
+  - `explain`: explain a well-known file or folder of a mono-repository
 - creating
-  - `new workstead`: create a new workstead
-  - `new project`: create a new project
-  - `new repository`: initiate a new mono repository
+  - `new repository`: create a mono-repository in the current folder
+  - `new workstead`: create a workstead
+  - `new project`: create a .NET project
 - building
-  - `build`: build, clear, restore, test, pack or run current location
-- versioning
-  - `show versions`: show details about all versions of a current location
-  - `new version [version]`: create a new version definition file, with the given version or the one you type
-  - `update version [version]`: update a version specified in version.json, to the given version or the next one by the git history
-- releasing
-  - `release`: prepare a release for current location
-  - `release tag`: prepare a release tag from the last release commit
+  - `build`: clean, restore, build, test, pack or run the current item
+  - `run`: run a pre-configured script
 - dependency management
-  - `new package`: add new package to current location
-  - `update package`: change version of a package in current location
-  - `fix packages`: fix all hardcoded versions in current project
-  - `show packages`: show all available packages in current location
-  - `show usages`: show usages of current project
-  - `show dependency-tree`: show full dependency tree of current location
-- executing
-  - `run`: run any pre-configured command/script
-- learning
-  - `explain`: display explanation of an item inside a mono-repo
-  - `--help`: display list of all available commands
-  - `--version`: show current version of the tool
-
+  - `new package`: add the version of a package
+  - `update package`: change the version of a package
+  - `fix packages`: move the versions of packages out of the projects
+  - `show packages`: show the packages with their versions
+  - `show usages`: show which projects use the current one
+  - `show dependency-tree`: show the references between projects
+- versioning and releasing
+  - `show versions`: show all forms of the current version
+  - `new version [version]`: create a version definition file
+  - `update version [version]`: change the version, to the given one or the next one by the git history
+  - `release`: prepare a release with its notes
+  - `release tag`: tag the release after the merge
+- triggering builds in CI/CD
+  - `trigger plan`: show which builds the commits start, and why
+  - `trigger run`: run one of them
+- `--help`: show the commands, or the options of one command
+- `--version`: show the version of the tool
