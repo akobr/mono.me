@@ -43,7 +43,7 @@ public class AuthConfigurationHttp
         var tokenExchange = new TokenExchangeConfiguration
         {
             Enabled = tokenExchangeOptions?.Enabled == true,
-            WriteConsents = tokenExchangeOptions is { Enabled: true } && tokenExchangeOptions.Actors.Any(OffersWriteConsents),
+            WriteConsents = tokenExchangeOptions is { Enabled: true } && tokenExchangeOptions.Actors.Any(actor => actor.OffersWriteConsents()),
         };
         var stepUpSettings = stepUpOptions ?? new StepUpOptions();
         var stepUp = new StepUpConfiguration
@@ -94,13 +94,5 @@ public class AuthConfigurationHttp
             TokenExchange = tokenExchange,
             StepUp = stepUp,
         };
-    }
-
-    // ReadOnly wins over ReadOnlyWithoutConsent, so a consent would do nothing next to it.
-    private static bool OffersWriteConsents(TokenExchangeActorOptions actor)
-    {
-        var restrictions = actor.GetRestrictions(null);
-        return restrictions.Contains(ActorRestrictions.ReadOnlyWithoutConsent, StringComparer.Ordinal)
-            && !restrictions.Contains(ActorRestrictions.ReadOnly, StringComparer.Ordinal);
     }
 }

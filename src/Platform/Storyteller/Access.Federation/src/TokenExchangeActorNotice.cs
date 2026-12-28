@@ -116,11 +116,12 @@ internal sealed class TokenExchangeActorNotice : IHostedService
                 trustedCount);
         }
 
-        // ReadOnly wins, so the write consents of the persons do nothing.
+        // ReadOnly wins, so the write consents of the persons do nothing, unless the trusted clients get no ReadOnly.
         var effective = actor.GetRestrictions(null);
 
         if (effective.Contains(ActorRestrictions.ReadOnly, StringComparer.Ordinal)
-            && effective.Contains(ActorRestrictions.ReadOnlyWithoutConsent, StringComparer.Ordinal))
+            && effective.Contains(ActorRestrictions.ReadOnlyWithoutConsent, StringComparer.Ordinal)
+            && !actor.OffersWriteConsents())
         {
             _logger.LogWarning(
                 "The actor {ActorId} of Auth:TokenExchange:Actors names ReadOnly and ReadOnlyWithoutConsent: ReadOnly wins, so no write consent of a person has an effect.",

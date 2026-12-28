@@ -323,6 +323,37 @@ it('follows the address to another request, and approves the one on the screen',
   expect(body()).toContain('The code has nine digits')
 })
 
+it('does not hold a late refusal against the request that is on the screen by then', async () => {
+  let answer = () => {}
+  server.use(
+    http.post(lookupUrl, async ({ request }) => {
+      const { Code } = (await request.json()) as { Code: string }
+      return HttpResponse.json(waiting(Code === '482-915-037' ? {} : { Code, Project: 'shipping' }))
+    }),
+    http.post(approveUrl, async () => {
+      await new Promise<void>((resolve) => (answer = resolve))
+      return HttpResponse.json({ Message: 'No Contributor access.', ErrorCode: 'AccessDenied' }, { status: 403 })
+    }),
+  )
+  setBootState({ status: 'ready', auth: signedIn(), authConfiguration: offering })
+  const view = await mountScreen(
+    AiAppsPage,
+    {},
+    { path: link, accessMap: { 'acme.billing': 'Owner', 'acme.shipping': 'Contributor' } },
+  )
+  mounted.push(view)
+  await loaded()
+  await press('Allow')
+  await view.router.push('/account/ai-apps?code=111-222-333')
+  await vi.waitFor(() => expect(heading()).toBe('Let an app write in acme.shipping?'))
+  answer()
+
+  await vi.waitFor(() => expect(toasts()).toEqual(['The app was not allowed to write']))
+  expect(inApp(() => useToast().toasts.value[0]!.description)).toContain('acme.billing: No Contributor access.')
+  expect(body()).not.toContain('You need the Contributor role')
+  expect(control('Allow')).toBeDefined()
+})
+
 describe('a code that finds nothing', () => {
   it('names the signed-in account, offers to sign out, and takes another code', async () => {
     server.use(http.post(lookupUrl, notFound, { once: true }))

@@ -80,9 +80,15 @@ A last review of the whole branch found seven smaller defects, all fixed:
 - A command in the README of the TypeScript SDK named the older OpenAPI document.
 - `Platform.Storyteller.Mcp.yml` didn't run when a file changed that the MCP server's tests compare it with.
 
+CodeRabbit's review of the [pull request](https://github.com/akobr/mono.me/pull/303) had six minor findings, all valid and fixed:
+
+- `WriteConsents` of `GET v1/auth/configuration` looked only at the clients an actor doesn't trust. An actor can also ask its trusted clients for a consent and let the others only read. `TokenExchangeActorOptions.OffersWriteConsents` now decides it for the flag and for the warning at the start.
+- A refusal that came after the person had opened another request blocked that other request on the approval page.
+- Four texts of the docs: a revoke can reach another instance of the API a moment later (Session consistency), `@public(key)` is the one new binding that is allowed (two places), and the approval needs a recent sign-in only while the step-up is on.
+
 ### 8. Checks
 
-Run on this branch, on a developer machine.
+Run on this branch, on a developer machine. All checks of the pull request passed too, with the whole Cosmos DB suites on the vNext emulator, the tests that need the classic one, and the visual suite of the admin UI.
 
 | Check | Result |
 |---|---|
@@ -92,20 +98,19 @@ Run on this branch, on a developer machine.
 | `Api.Functions/test`, Debug | 9161 passed, 1 failed: `Responsibilities_NameQuery_IsNoLongerAServerError("^inv")` ran into the time limit of a regular expression on the busy machine. Its class passes alone (243 tests), and this change doesn't touch its code |
 | `Backend.CosmosDb/test`, the classes this change touches, on the vNext emulator | 337 passed, 5 skipped (they need the classic emulator) |
 | `Mcp/test`, `Sdk.NSwag/test` | 935 and 610 passed |
-| `Cli/test`, `Access.Federation/test`, `DbCreator/test` | 2955, 539 and 229 passed |
+| `Cli/test`, `Access.Federation/test`, `DbCreator/test` | 2955, 540 and 229 passed |
 | The other unit tests of the platform that need no container (25 projects) | 7243 passed, 3 skipped |
 | The automation suites without a target: `Coverage`, `Checks`, `Narration` | 12, 43 and 79 passed |
 | The automation suite of the admin UI on the mock: Elementary, sign-in, preferences, navigation | 52 passed, 1 skipped |
 | TypeScript SDK: type check, lint, tests | clean, 529 passed, 1 skipped |
-| Admin UI: build, lint, unit tests | clean, 3655 passed |
+| Admin UI: build, lint, unit tests | clean, 3655 passed (3656 with the last test of the page) |
 | Admin UI: Playwright on the mock, desktop and mobile | 654 passed, 30 skipped. After the last three fixes of the page only its spec, the access audit and the accessibility specs ran again |
 | Bicep: `build` of the four entry points, `build-params` | exit 0; `bicep snapshot` shows that the new value fails together with `authKitCustomDomain` |
 
 ### 9. What was not checked
 
 - **No real sign-in and no real AI app.** Nothing ran against AuthKit, claude.ai or production. The runbook's table of checks after the switch covers it, and `development.md` has the steps for a local run with a real client.
-- **The rest of the Cosmos DB suites** and the tests that need the classic emulator. The classic emulator crashed on the busy machine, with no failed assertion. `Platform.Storyteller.CosmosDb.yml` runs both on the pull request.
-- **The visual suite** of the admin UI needs the Linux container; the pull request runs it. Its screenshots don't include the account page.
+- **No screenshot of the account page** is in the visual suite of the admin UI.
 - **No case in Testiny and no automated test against a deployed target** for the page and the card. The comment in `UI.Admin.Automation/src/Pages/AccountPage.cs` that lists the cards of the account page doesn't name "AI apps" yet; it belongs to that work.
 
 ### 10. Known limits
