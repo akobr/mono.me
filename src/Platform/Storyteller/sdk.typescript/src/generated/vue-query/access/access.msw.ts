@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.90.10793
+ * OpenAPI spec version: 0.10.110.3262
  */
 import { faker } from "@faker-js/faker";
 
@@ -29,6 +29,7 @@ import type {
   MachineAccess,
   MachineAuthenticationPolicy,
   MachineTokenResponse,
+  OrganizationFeatures,
   ProjectSettings,
   ProjectSummary,
   PublicJsonWebKeySet,
@@ -78,6 +79,7 @@ export const getGetAccessAuditResponseMock = (
         "ViewDeleted",
         "ViewRestored",
         "ViewPurged",
+        "OrganizationTypeChanged",
       ] as const),
       Actor: faker.helpers.arrayElement([
         {
@@ -277,6 +279,10 @@ export const getGetAccessPointsResponseMock = (): AccessPoint[] =>
       },
       undefined,
     ]),
+    Type: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
     MachineAuthentication: faker.helpers.arrayElement([
       {
         EnabledCredentialKinds: faker.helpers.arrayElement([
@@ -292,6 +298,16 @@ export const getGetAccessPointsResponseMock = (): AccessPoint[] =>
             "Federated",
           ] as const),
           null,
+        ]),
+        TurnedOffCredentialKinds: faker.helpers.arrayElement([
+          faker.helpers.arrayElements([
+            "ApiKey",
+            "Certificate",
+            "CertificateAndApiKey",
+            "ClientCredentials",
+            "Federated",
+          ] as const),
+          undefined,
         ]),
         CertificateLifetimeDays: faker.helpers.arrayElement([
           faker.number.int(),
@@ -453,6 +469,10 @@ export const getCreateAccessPointResponseMock = (
     },
     undefined,
   ]),
+  Type: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   MachineAuthentication: faker.helpers.arrayElement([
     {
       EnabledCredentialKinds: faker.helpers.arrayElement([
@@ -468,6 +488,16 @@ export const getCreateAccessPointResponseMock = (
           "Federated",
         ] as const),
         null,
+      ]),
+      TurnedOffCredentialKinds: faker.helpers.arrayElement([
+        faker.helpers.arrayElements([
+          "ApiKey",
+          "Certificate",
+          "CertificateAndApiKey",
+          "ClientCredentials",
+          "Federated",
+        ] as const),
+        undefined,
       ]),
       CertificateLifetimeDays: faker.helpers.arrayElement([
         faker.number.int(),
@@ -630,6 +660,10 @@ export const getGetAccessPointResponseMock = (
     },
     undefined,
   ]),
+  Type: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   MachineAuthentication: faker.helpers.arrayElement([
     {
       EnabledCredentialKinds: faker.helpers.arrayElement([
@@ -645,6 +679,16 @@ export const getGetAccessPointResponseMock = (
           "Federated",
         ] as const),
         null,
+      ]),
+      TurnedOffCredentialKinds: faker.helpers.arrayElement([
+        faker.helpers.arrayElements([
+          "ApiKey",
+          "Certificate",
+          "CertificateAndApiKey",
+          "ClientCredentials",
+          "Federated",
+        ] as const),
+        undefined,
       ]),
       CertificateLifetimeDays: faker.helpers.arrayElement([
         faker.number.int(),
@@ -807,6 +851,10 @@ export const getUpdateAccessPointResponseMock = (
     },
     undefined,
   ]),
+  Type: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   MachineAuthentication: faker.helpers.arrayElement([
     {
       EnabledCredentialKinds: faker.helpers.arrayElement([
@@ -822,6 +870,16 @@ export const getUpdateAccessPointResponseMock = (
           "Federated",
         ] as const),
         null,
+      ]),
+      TurnedOffCredentialKinds: faker.helpers.arrayElement([
+        faker.helpers.arrayElements([
+          "ApiKey",
+          "Certificate",
+          "CertificateAndApiKey",
+          "ClientCredentials",
+          "Federated",
+        ] as const),
+        undefined,
       ]),
       CertificateLifetimeDays: faker.helpers.arrayElement([
         faker.number.int(),
@@ -1270,6 +1328,10 @@ export const getGrantUserAccessResponseMock = (
     },
     undefined,
   ]),
+  Type: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   MachineAuthentication: faker.helpers.arrayElement([
     {
       EnabledCredentialKinds: faker.helpers.arrayElement([
@@ -1285,6 +1347,16 @@ export const getGrantUserAccessResponseMock = (
           "Federated",
         ] as const),
         null,
+      ]),
+      TurnedOffCredentialKinds: faker.helpers.arrayElement([
+        faker.helpers.arrayElements([
+          "ApiKey",
+          "Certificate",
+          "CertificateAndApiKey",
+          "ClientCredentials",
+          "Federated",
+        ] as const),
+        undefined,
       ]),
       CertificateLifetimeDays: faker.helpers.arrayElement([
         faker.number.int(),
@@ -1447,6 +1519,10 @@ export const getRevokeUserAccessResponseMock = (
     },
     undefined,
   ]),
+  Type: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   MachineAuthentication: faker.helpers.arrayElement([
     {
       EnabledCredentialKinds: faker.helpers.arrayElement([
@@ -1462,6 +1538,16 @@ export const getRevokeUserAccessResponseMock = (
           "Federated",
         ] as const),
         null,
+      ]),
+      TurnedOffCredentialKinds: faker.helpers.arrayElement([
+        faker.helpers.arrayElements([
+          "ApiKey",
+          "Certificate",
+          "CertificateAndApiKey",
+          "ClientCredentials",
+          "Federated",
+        ] as const),
+        undefined,
       ]),
       CertificateLifetimeDays: faker.helpers.arrayElement([
         faker.number.int(),
@@ -2022,6 +2108,16 @@ export const getGetMachineAuthenticationResponseMock = (
     ] as const),
     null,
   ]),
+  TurnedOffCredentialKinds: faker.helpers.arrayElement([
+    faker.helpers.arrayElements([
+      "ApiKey",
+      "Certificate",
+      "CertificateAndApiKey",
+      "ClientCredentials",
+      "Federated",
+    ] as const),
+    undefined,
+  ]),
   CertificateLifetimeDays: faker.helpers.arrayElement([
     faker.number.int(),
     null,
@@ -2045,6 +2141,16 @@ export const getSetMachineAuthenticationResponseMock = (
       "Federated",
     ] as const),
     null,
+  ]),
+  TurnedOffCredentialKinds: faker.helpers.arrayElement([
+    faker.helpers.arrayElements([
+      "ApiKey",
+      "Certificate",
+      "CertificateAndApiKey",
+      "ClientCredentials",
+      "Federated",
+    ] as const),
+    undefined,
   ]),
   CertificateLifetimeDays: faker.helpers.arrayElement([
     faker.number.int(),
@@ -2772,6 +2878,10 @@ export const getRestoreAccessPointResponseMock = (
     },
     undefined,
   ]),
+  Type: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   MachineAuthentication: faker.helpers.arrayElement([
     {
       EnabledCredentialKinds: faker.helpers.arrayElement([
@@ -2787,6 +2897,16 @@ export const getRestoreAccessPointResponseMock = (
           "Federated",
         ] as const),
         null,
+      ]),
+      TurnedOffCredentialKinds: faker.helpers.arrayElement([
+        faker.helpers.arrayElements([
+          "ApiKey",
+          "Certificate",
+          "CertificateAndApiKey",
+          "ClientCredentials",
+          "Federated",
+        ] as const),
+        undefined,
       ]),
       CertificateLifetimeDays: faker.helpers.arrayElement([
         faker.number.int(),
@@ -3925,6 +4045,316 @@ export const getSetMemberRoleResponseMock = (
     "Administrator",
     "Owner",
   ] as const),
+  ...overrideResponse,
+});
+
+export const getSetOrganizationTypeResponseMock = (
+  overrideResponse: Partial<Extract<AccessPoint, object>> = {},
+): AccessPoint => ({
+  Key: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  AccessMap: faker.helpers.arrayElement([
+    {
+      [faker.string.alphanumeric(5)]: faker.helpers.arrayElement(
+        Object.values(AccountRole),
+      ),
+    },
+    undefined,
+  ]),
+  Type: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  MachineAuthentication: faker.helpers.arrayElement([
+    {
+      EnabledCredentialKinds: faker.helpers.arrayElement([
+        faker.helpers.arrayElements(Object.values(MachineCredentialKind)),
+        undefined,
+      ]),
+      CredentialKind: faker.helpers.arrayElement([
+        faker.helpers.arrayElement([
+          "ApiKey",
+          "Certificate",
+          "CertificateAndApiKey",
+          "ClientCredentials",
+          "Federated",
+        ] as const),
+        null,
+      ]),
+      TurnedOffCredentialKinds: faker.helpers.arrayElement([
+        faker.helpers.arrayElements([
+          "ApiKey",
+          "Certificate",
+          "CertificateAndApiKey",
+          "ClientCredentials",
+          "Federated",
+        ] as const),
+        undefined,
+      ]),
+      CertificateLifetimeDays: faker.helpers.arrayElement([
+        faker.number.int(),
+        null,
+      ]),
+    },
+    undefined,
+  ]),
+  Description: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Settings: faker.helpers.arrayElement([
+    {
+      Types: faker.helpers.arrayElement([
+        {
+          [faker.string.alphanumeric(5)]: {
+            Label: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              undefined,
+            ]),
+            Plural: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              undefined,
+            ]),
+            Color: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              undefined,
+            ]),
+            Icon: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              undefined,
+            ]),
+          },
+        },
+        undefined,
+      ]),
+      DefaultTimeZone: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      DateFormat: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Version: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Modified: faker.helpers.arrayElement([
+        {
+          At: faker.helpers.arrayElement([
+            faker.date.past().toISOString().slice(0, 19) + "Z",
+            undefined,
+          ]),
+          By: faker.helpers.arrayElement([
+            {
+              Kind: faker.helpers.arrayElement([
+                "Account",
+                "Machine",
+                "System",
+              ] as const),
+              Id: faker.helpers.arrayElement([
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                undefined,
+              ]),
+              Name: faker.helpers.arrayElement([
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                undefined,
+              ]),
+              Via: faker.helpers.arrayElement([
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                undefined,
+              ]),
+              ViaClient: faker.helpers.arrayElement([
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                undefined,
+              ]),
+            },
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  Deletion: faker.helpers.arrayElement([
+    {
+      Kind: faker.helpers.arrayElement([
+        "Organization",
+        "Project",
+        "View",
+      ] as const),
+      Organization: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Project: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      View: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      DeletionId: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      DeletedAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+      DeletedBy: faker.helpers.arrayElement([
+        {
+          Kind: faker.helpers.arrayElement([
+            "Account",
+            "Machine",
+            "System",
+          ] as const),
+          Id: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          Name: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          Via: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          ViaClient: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+      PurgeAfter: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getGetOrganizationFeaturesResponseMock = (
+  overrideResponse: Partial<Extract<OrganizationFeatures, object>> = {},
+): OrganizationFeatures => ({
+  Organization: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Type: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Plan: faker.helpers.arrayElement([
+    {
+      State: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Title: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      ExpiresAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        null,
+      ]),
+    },
+    undefined,
+  ]),
+  Features: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      State: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      IsAddOn: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      ExpiresAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        null,
+      ]),
+      WorksUntil: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        null,
+      ]),
+    })),
+    undefined,
+  ]),
+  MachineCredentialKinds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      State: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      IsAddOn: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      ExpiresAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        null,
+      ]),
+      WorksUntil: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        null,
+      ]),
+    })),
+    undefined,
+  ]),
+  SecretProtections: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      State: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      IsAddOn: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      ExpiresAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        null,
+      ]),
+      WorksUntil: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        null,
+      ]),
+    })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -5374,6 +5804,54 @@ export const getRemoveMemberMockHandler = (
   );
 };
 
+export const getSetOrganizationTypeMockHandler = (
+  overrideResponse?:
+    | AccessPoint
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<AccessPoint> | AccessPoint),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/api/v1/access/points/:key/type",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getSetOrganizationTypeResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetOrganizationFeaturesMockHandler = (
+  overrideResponse?:
+    | OrganizationFeatures
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<OrganizationFeatures> | OrganizationFeatures),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/api/v1/access/points/:key/features",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetOrganizationFeaturesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetProjectSettingsMockHandler = (
   overrideResponse?:
     | ProjectSettings
@@ -5521,6 +5999,8 @@ export const getAccessMock = () => [
   getGetMembersMockHandler(),
   getSetMemberRoleMockHandler(),
   getRemoveMemberMockHandler(),
+  getSetOrganizationTypeMockHandler(),
+  getGetOrganizationFeaturesMockHandler(),
   getGetProjectSettingsMockHandler(),
   getSetProjectSettingsMockHandler(),
   getPatchProjectSettingsMockHandler(),

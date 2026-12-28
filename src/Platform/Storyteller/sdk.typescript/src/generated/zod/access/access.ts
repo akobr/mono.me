@@ -3,12 +3,12 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.90.10793
+ * OpenAPI spec version: 0.10.110.3262
  */
 import * as zod from "zod";
 
 /**
- * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
+ * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the types of organizations, the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
  */
 export const GetAccessAuditParams = zod.object({
   key: zod
@@ -29,7 +29,7 @@ export const GetAccessAuditQueryParams = zod.object({
     .string()
     .optional()
     .describe(
-      "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked, MachineCertificateRenewed, AccessPointDeleted, AccessPointRestored, AccessPointPurged, ViewDeleted, ViewRestored, ViewPurged).",
+      "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked, MachineCertificateRenewed, OrganizationTypeChanged, AccessPointDeleted, AccessPointRestored, AccessPointPurged, ViewDeleted, ViewRestored, ViewPurged).",
     ),
   target: zod
     .string()
@@ -88,6 +88,7 @@ export const GetAccessAuditResponse = zod.object({
             "ViewDeleted",
             "ViewRestored",
             "ViewPurged",
+            "OrganizationTypeChanged",
           ])
           .default(getAccessAuditResponseItemsItemActionDefault),
         Actor: zod
@@ -158,6 +159,7 @@ export const CreateAccountBody = zod.object({
   Organization: zod.string().optional(),
   Project: zod.string().optional(),
   ProjectDescription: zod.string().optional(),
+  OrganizationType: zod.string().optional(),
   CustomerLicenseVersion: zod.string().optional(),
   DataProcessingVersion: zod.string().optional(),
   SignedUpAs: zod.string().optional(),
@@ -196,6 +198,7 @@ export const CreateAccountResponse = zod.object({
   SignedUpAs: zod.string().optional(),
 });
 
+export const getAccessPointsResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault = `ApiKey`;
 export const getAccessPointsResponseSettingsModifiedByKindDefault = `Account`;
 export const getAccessPointsResponseDeletionKindDefault = `Organization`;
 export const getAccessPointsResponseDeletionDeletedByKindDefault = `Account`;
@@ -215,6 +218,7 @@ export const GetAccessPointsResponseItem = zod.object({
       ]),
     )
     .optional(),
+  Type: zod.string().optional(),
   MachineAuthentication: zod
     .object({
       EnabledCredentialKinds: zod
@@ -238,6 +242,21 @@ export const GetAccessPointsResponseItem = zod.object({
           zod.literal(null),
         ])
         .nullish(),
+      TurnedOffCredentialKinds: zod
+        .array(
+          zod
+            .enum([
+              "ApiKey",
+              "Certificate",
+              "CertificateAndApiKey",
+              "ClientCredentials",
+              "Federated",
+            ])
+            .default(
+              getAccessPointsResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault,
+            ),
+        )
+        .optional(),
       CertificateLifetimeDays: zod.int().nullish(),
     })
     .optional(),
@@ -341,13 +360,18 @@ export const GetAccessPointsResponseItem = zod.object({
 });
 export const GetAccessPointsResponse = zod.array(GetAccessPointsResponseItem);
 
+/**
+ * Creates a project, and its organization when it is new; the caller owns both. A new organization is Personal or Commercial (OrganizationType): without a type, a private person gets a personal one and everybody else a commercial one. An account has one personal organization.
+ */
 export const CreateAccessPointBody = zod.object({
   Organization: zod.string().optional(),
   Project: zod.string().optional(),
   ProjectDescription: zod.string().optional(),
+  OrganizationType: zod.string().optional(),
   OwnerId: zod.string().optional(),
 });
 
+export const createAccessPointResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault = `ApiKey`;
 export const createAccessPointResponseSettingsModifiedByKindDefault = `Account`;
 export const createAccessPointResponseDeletionKindDefault = `Organization`;
 export const createAccessPointResponseDeletionDeletedByKindDefault = `Account`;
@@ -367,6 +391,7 @@ export const CreateAccessPointResponse = zod.object({
       ]),
     )
     .optional(),
+  Type: zod.string().optional(),
   MachineAuthentication: zod
     .object({
       EnabledCredentialKinds: zod
@@ -390,6 +415,21 @@ export const CreateAccessPointResponse = zod.object({
           zod.literal(null),
         ])
         .nullish(),
+      TurnedOffCredentialKinds: zod
+        .array(
+          zod
+            .enum([
+              "ApiKey",
+              "Certificate",
+              "CertificateAndApiKey",
+              "ClientCredentials",
+              "Federated",
+            ])
+            .default(
+              createAccessPointResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault,
+            ),
+        )
+        .optional(),
       CertificateLifetimeDays: zod.int().nullish(),
     })
     .optional(),
@@ -501,6 +541,7 @@ export const GetAccessPointParams = zod.object({
   key: zod.string().describe("The key of requested access point."),
 });
 
+export const getAccessPointResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault = `ApiKey`;
 export const getAccessPointResponseSettingsModifiedByKindDefault = `Account`;
 export const getAccessPointResponseDeletionKindDefault = `Organization`;
 export const getAccessPointResponseDeletionDeletedByKindDefault = `Account`;
@@ -520,6 +561,7 @@ export const GetAccessPointResponse = zod.object({
       ]),
     )
     .optional(),
+  Type: zod.string().optional(),
   MachineAuthentication: zod
     .object({
       EnabledCredentialKinds: zod
@@ -543,6 +585,21 @@ export const GetAccessPointResponse = zod.object({
           zod.literal(null),
         ])
         .nullish(),
+      TurnedOffCredentialKinds: zod
+        .array(
+          zod
+            .enum([
+              "ApiKey",
+              "Certificate",
+              "CertificateAndApiKey",
+              "ClientCredentials",
+              "Federated",
+            ])
+            .default(
+              getAccessPointResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault,
+            ),
+        )
+        .optional(),
       CertificateLifetimeDays: zod.int().nullish(),
     })
     .optional(),
@@ -656,6 +713,7 @@ export const UpdateAccessPointBody = zod.object({
   Description: zod.string().optional(),
 });
 
+export const updateAccessPointResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault = `ApiKey`;
 export const updateAccessPointResponseSettingsModifiedByKindDefault = `Account`;
 export const updateAccessPointResponseDeletionKindDefault = `Organization`;
 export const updateAccessPointResponseDeletionDeletedByKindDefault = `Account`;
@@ -675,6 +733,7 @@ export const UpdateAccessPointResponse = zod.object({
       ]),
     )
     .optional(),
+  Type: zod.string().optional(),
   MachineAuthentication: zod
     .object({
       EnabledCredentialKinds: zod
@@ -698,6 +757,21 @@ export const UpdateAccessPointResponse = zod.object({
           zod.literal(null),
         ])
         .nullish(),
+      TurnedOffCredentialKinds: zod
+        .array(
+          zod
+            .enum([
+              "ApiKey",
+              "Certificate",
+              "CertificateAndApiKey",
+              "ClientCredentials",
+              "Federated",
+            ])
+            .default(
+              updateAccessPointResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault,
+            ),
+        )
+        .optional(),
       CertificateLifetimeDays: zod.int().nullish(),
     })
     .optional(),
@@ -1030,6 +1104,7 @@ export const GrantUserAccessBody = zod.object({
     .default(grantUserAccessBodyRoleDefault),
 });
 
+export const grantUserAccessResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault = `ApiKey`;
 export const grantUserAccessResponseSettingsModifiedByKindDefault = `Account`;
 export const grantUserAccessResponseDeletionKindDefault = `Organization`;
 export const grantUserAccessResponseDeletionDeletedByKindDefault = `Account`;
@@ -1049,6 +1124,7 @@ export const GrantUserAccessResponse = zod.object({
       ]),
     )
     .optional(),
+  Type: zod.string().optional(),
   MachineAuthentication: zod
     .object({
       EnabledCredentialKinds: zod
@@ -1072,6 +1148,21 @@ export const GrantUserAccessResponse = zod.object({
           zod.literal(null),
         ])
         .nullish(),
+      TurnedOffCredentialKinds: zod
+        .array(
+          zod
+            .enum([
+              "ApiKey",
+              "Certificate",
+              "CertificateAndApiKey",
+              "ClientCredentials",
+              "Federated",
+            ])
+            .default(
+              grantUserAccessResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault,
+            ),
+        )
+        .optional(),
       CertificateLifetimeDays: zod.int().nullish(),
     })
     .optional(),
@@ -1195,6 +1286,7 @@ export const RevokeUserAccessBody = zod.object({
     .default(revokeUserAccessBodyRoleDefault),
 });
 
+export const revokeUserAccessResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault = `ApiKey`;
 export const revokeUserAccessResponseSettingsModifiedByKindDefault = `Account`;
 export const revokeUserAccessResponseDeletionKindDefault = `Organization`;
 export const revokeUserAccessResponseDeletionDeletedByKindDefault = `Account`;
@@ -1214,6 +1306,7 @@ export const RevokeUserAccessResponse = zod.object({
       ]),
     )
     .optional(),
+  Type: zod.string().optional(),
   MachineAuthentication: zod
     .object({
       EnabledCredentialKinds: zod
@@ -1237,6 +1330,21 @@ export const RevokeUserAccessResponse = zod.object({
           zod.literal(null),
         ])
         .nullish(),
+      TurnedOffCredentialKinds: zod
+        .array(
+          zod
+            .enum([
+              "ApiKey",
+              "Certificate",
+              "CertificateAndApiKey",
+              "ClientCredentials",
+              "Federated",
+            ])
+            .default(
+              revokeUserAccessResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault,
+            ),
+        )
+        .optional(),
       CertificateLifetimeDays: zod.int().nullish(),
     })
     .optional(),
@@ -1644,6 +1752,8 @@ export const GetMachineAuthenticationParams = zod.object({
     .describe("The key of the access point (organization.project)."),
 });
 
+export const getMachineAuthenticationResponseTurnedOffCredentialKindsItemDefault = `ApiKey`;
+
 export const GetMachineAuthenticationResponse = zod.object({
   EnabledCredentialKinds: zod
     .array(
@@ -1666,6 +1776,21 @@ export const GetMachineAuthenticationResponse = zod.object({
       zod.literal(null),
     ])
     .nullish(),
+  TurnedOffCredentialKinds: zod
+    .array(
+      zod
+        .enum([
+          "ApiKey",
+          "Certificate",
+          "CertificateAndApiKey",
+          "ClientCredentials",
+          "Federated",
+        ])
+        .default(
+          getMachineAuthenticationResponseTurnedOffCredentialKindsItemDefault,
+        ),
+    )
+    .optional(),
   CertificateLifetimeDays: zod.int().nullish(),
 });
 
@@ -1674,6 +1799,8 @@ export const SetMachineAuthenticationParams = zod.object({
     .string()
     .describe("The key of the access point (organization.project)."),
 });
+
+export const setMachineAuthenticationBodyTurnedOffCredentialKindsItemDefault = `ApiKey`;
 
 export const SetMachineAuthenticationBody = zod.object({
   EnabledCredentialKinds: zod
@@ -1697,8 +1824,25 @@ export const SetMachineAuthenticationBody = zod.object({
       zod.literal(null),
     ])
     .nullish(),
+  TurnedOffCredentialKinds: zod
+    .array(
+      zod
+        .enum([
+          "ApiKey",
+          "Certificate",
+          "CertificateAndApiKey",
+          "ClientCredentials",
+          "Federated",
+        ])
+        .default(
+          setMachineAuthenticationBodyTurnedOffCredentialKindsItemDefault,
+        ),
+    )
+    .optional(),
   CertificateLifetimeDays: zod.int().nullish(),
 });
+
+export const setMachineAuthenticationResponseTurnedOffCredentialKindsItemDefault = `ApiKey`;
 
 export const SetMachineAuthenticationResponse = zod.object({
   EnabledCredentialKinds: zod
@@ -1722,6 +1866,21 @@ export const SetMachineAuthenticationResponse = zod.object({
       zod.literal(null),
     ])
     .nullish(),
+  TurnedOffCredentialKinds: zod
+    .array(
+      zod
+        .enum([
+          "ApiKey",
+          "Certificate",
+          "CertificateAndApiKey",
+          "ClientCredentials",
+          "Federated",
+        ])
+        .default(
+          setMachineAuthenticationResponseTurnedOffCredentialKindsItemDefault,
+        ),
+    )
+    .optional(),
   CertificateLifetimeDays: zod.int().nullish(),
 });
 
@@ -2177,6 +2336,7 @@ export const RestoreAccessPointQueryParams = zod.object({
     ),
 });
 
+export const restoreAccessPointResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault = `ApiKey`;
 export const restoreAccessPointResponseSettingsModifiedByKindDefault = `Account`;
 export const restoreAccessPointResponseDeletionKindDefault = `Organization`;
 export const restoreAccessPointResponseDeletionDeletedByKindDefault = `Account`;
@@ -2196,6 +2356,7 @@ export const RestoreAccessPointResponse = zod.object({
       ]),
     )
     .optional(),
+  Type: zod.string().optional(),
   MachineAuthentication: zod
     .object({
       EnabledCredentialKinds: zod
@@ -2219,6 +2380,21 @@ export const RestoreAccessPointResponse = zod.object({
           zod.literal(null),
         ])
         .nullish(),
+      TurnedOffCredentialKinds: zod
+        .array(
+          zod
+            .enum([
+              "ApiKey",
+              "Certificate",
+              "CertificateAndApiKey",
+              "ClientCredentials",
+              "Federated",
+            ])
+            .default(
+              restoreAccessPointResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault,
+            ),
+        )
+        .optional(),
       CertificateLifetimeDays: zod.int().nullish(),
     })
     .optional(),
@@ -3089,6 +3265,237 @@ export const RemoveMemberParams = zod.object({
 });
 
 export const RemoveMemberResponse = zod.void();
+
+/**
+ * Makes a personal organization a commercial one. Needs a user with the Owner role, whose account is a business one, and ends the personal plan of the organization. The type the organization has already changes nothing. Only the operator of the platform makes a commercial organization personal.
+ */
+export const SetOrganizationTypeParams = zod.object({
+  key: zod.string().describe("The name of the organization."),
+});
+
+export const SetOrganizationTypeBody = zod.object({
+  Type: zod.string().optional(),
+});
+
+export const setOrganizationTypeResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault = `ApiKey`;
+export const setOrganizationTypeResponseSettingsModifiedByKindDefault = `Account`;
+export const setOrganizationTypeResponseDeletionKindDefault = `Organization`;
+export const setOrganizationTypeResponseDeletionDeletedByKindDefault = `Account`;
+
+export const SetOrganizationTypeResponse = zod.object({
+  Key: zod.string().optional(),
+  AccessMap: zod
+    .record(
+      zod.string(),
+      zod.enum([
+        "None",
+        "Reader",
+        "Contributor",
+        "ContributorWithSecrets",
+        "Administrator",
+        "Owner",
+      ]),
+    )
+    .optional(),
+  Type: zod.string().optional(),
+  MachineAuthentication: zod
+    .object({
+      EnabledCredentialKinds: zod
+        .array(
+          zod.enum([
+            "ApiKey",
+            "Certificate",
+            "CertificateAndApiKey",
+            "ClientCredentials",
+            "Federated",
+          ]),
+        )
+        .optional(),
+      CredentialKind: zod
+        .union([
+          zod.literal("ApiKey"),
+          zod.literal("Certificate"),
+          zod.literal("CertificateAndApiKey"),
+          zod.literal("ClientCredentials"),
+          zod.literal("Federated"),
+          zod.literal(null),
+        ])
+        .nullish(),
+      TurnedOffCredentialKinds: zod
+        .array(
+          zod
+            .enum([
+              "ApiKey",
+              "Certificate",
+              "CertificateAndApiKey",
+              "ClientCredentials",
+              "Federated",
+            ])
+            .default(
+              setOrganizationTypeResponseMachineAuthenticationTurnedOffCredentialKindsItemDefault,
+            ),
+        )
+        .optional(),
+      CertificateLifetimeDays: zod.int().nullish(),
+    })
+    .optional(),
+  Description: zod.string().optional(),
+  Settings: zod
+    .object({
+      Types: zod
+        .record(
+          zod.string(),
+          zod.object({
+            Label: zod
+              .string()
+              .optional()
+              .describe(
+                "The singular name of the type, such as Company: trimmed, then at most 40 characters (UTF-16 code units) without control characters, line or paragraph separators or bidirectional controls; absent for the built-in name.",
+              ),
+            Plural: zod
+              .string()
+              .optional()
+              .describe(
+                "The plural, only with a Label: trimmed, then at most 40 characters (UTF-16 code units) without control characters, line or paragraph separators or bidirectional controls; clients derive it from the label when it is absent.",
+              ),
+            Color: zod
+              .string()
+              .optional()
+              .describe(
+                "One of the colors of the catalog of project settings (conformance/project-settings.json), such as pink, in any case; absent for the built-in color.",
+              ),
+            Icon: zod
+              .string()
+              .optional()
+              .describe(
+                "One of the icons of the catalog of project settings (conformance/project-settings.json), such as i-lucide-building-2, in any case; absent for the built-in icon.",
+              ),
+          }),
+        )
+        .optional()
+        .describe(
+          "The appearance of each annotation type the project changed, keyed by its lower-case type code (rst, unt, sbt, usg, cnt, exe, uxe; any case in a write). A type left out has its built-in appearance.",
+        ),
+      DefaultTimeZone: zod
+        .string()
+        .optional()
+        .describe(
+          "The IANA time zone id new annotations start in, one of the timeZones of the catalog of project settings (conformance/project-settings.json) in any case, stored in its canonical spelling; absent for UTC. A default of the clients: the API never applies it.",
+        ),
+      DateFormat: zod
+        .string()
+        .optional()
+        .describe(
+          "How clients show dates: yyyy-mm-dd, dd.mm.yyyy, dd/mm/yyyy, mm/dd/yyyy or d mmm yyyy, the dateFormats of the catalog of project settings (conformance/project-settings.json), in any case; absent for yyyy-mm-dd.",
+        ),
+      Version: zod
+        .int()
+        .optional()
+        .describe(
+          "Raised by every change, 0 before the first; the ETag is this number in quotes. Ignored in a write.",
+        ),
+      Modified: zod
+        .object({
+          At: zod.iso.datetime({ offset: true }).optional(),
+          By: zod
+            .object({
+              Kind: zod
+                .enum(["Account", "Machine", "System"])
+                .default(
+                  setOrganizationTypeResponseSettingsModifiedByKindDefault,
+                ),
+              Id: zod.string().optional(),
+              Name: zod.string().optional(),
+              Via: zod.string().optional(),
+              ViaClient: zod.string().optional(),
+            })
+            .optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+  Deletion: zod
+    .object({
+      Kind: zod
+        .enum(["Organization", "Project", "View"])
+        .default(setOrganizationTypeResponseDeletionKindDefault),
+      Organization: zod.string().optional(),
+      Project: zod.string().optional(),
+      View: zod.string().optional(),
+      DeletionId: zod.string().optional(),
+      DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+      DeletedBy: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(setOrganizationTypeResponseDeletionDeletedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+      PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+    })
+    .optional(),
+});
+
+/**
+ * The features the organization can use: for each one, for each machine credential kind and for each secret level whether it is available, not offered by this deployment, or not in the plan of the organization. What an available kind or level needs besides is a setting of the project (GetMachineAuthentication, GetKeyValuePolicy). For a user with any role on the organization or on the project of the key.
+ */
+export const GetOrganizationFeaturesParams = zod.object({
+  key: zod
+    .string()
+    .describe(
+      "The name of the organization, or the key of one of its projects (organization.project). The answer is about the organization either way.",
+    ),
+});
+
+export const GetOrganizationFeaturesResponse = zod.object({
+  Organization: zod.string().optional(),
+  Type: zod.string().optional(),
+  Plan: zod
+    .object({
+      State: zod.string().optional(),
+      Name: zod.string().optional(),
+      Title: zod.string().optional(),
+      ExpiresAt: zod.iso.datetime({ offset: true }).nullish(),
+    })
+    .optional(),
+  Features: zod
+    .array(
+      zod.object({
+        Name: zod.string().optional(),
+        State: zod.string().optional(),
+        IsAddOn: zod.boolean().optional(),
+        ExpiresAt: zod.iso.datetime({ offset: true }).nullish(),
+        WorksUntil: zod.iso.datetime({ offset: true }).nullish(),
+      }),
+    )
+    .optional(),
+  MachineCredentialKinds: zod
+    .array(
+      zod.object({
+        Name: zod.string().optional(),
+        State: zod.string().optional(),
+        IsAddOn: zod.boolean().optional(),
+        ExpiresAt: zod.iso.datetime({ offset: true }).nullish(),
+        WorksUntil: zod.iso.datetime({ offset: true }).nullish(),
+      }),
+    )
+    .optional(),
+  SecretProtections: zod
+    .array(
+      zod.object({
+        Name: zod.string().optional(),
+        State: zod.string().optional(),
+        IsAddOn: zod.boolean().optional(),
+        ExpiresAt: zod.iso.datetime({ offset: true }).nullish(),
+        WorksUntil: zod.iso.datetime({ offset: true }).nullish(),
+      }),
+    )
+    .optional(),
+});
 
 /**
  * The settings of the project: the names, colors and icons of its annotation types, the time zone new annotations start in and the date format, for every client to show the project the same way. When nothing was set: Types {}, no DefaultTimeZone (UTC), no DateFormat (yyyy-mm-dd) and Version 0. Every member of the project reads them, also a machine restricted to an annotation; the ETag is the Version in quotes.
