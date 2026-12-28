@@ -1,0 +1,113 @@
+# Replay of the Trigger History
+
+## Overview
+
+The review of [424-565](https://linear.app/424fun/issue/424-565/replay-which-commit-started-which-build-with-mrepo-trigger-history), which executes the whole plan of [2026-12-28 Replay of the Trigger History.md](<../2026-12-28 Replay of the Trigger History.md>). `mrepo trigger history` goes through past commits with the planner of `mrepo trigger plan` and says for each one what it changed, what it affected, what it should have started and why, and what it did not start and why not. The answer is a text, a JSON file, or one HTML page that needs no network. The command is read-only: it checks nothing out and runs nothing.
+
+The guide for users is the section [Look back](../../triggers.md#look-back) of `triggers.md`.
+
+## What Was Done
+
+The numbers are the ones of the plan. A section without a remark was built as planned.
+
+### 1. The command
+
+`Commands/Trigger/TriggerHistoryCommand.cs`.
+
+- `@`, `@~1` and `@^` are `HEAD`, as in git. LibGit2Sharp does not know them.
+- A revision that is no range is looked up first, so a misspelled name is "no commit of this repository", and `<commit>~1..<commit>` is offered only when the commit has a parent.
+- `--branch`, `--target` and `--source` also take the long name of a branch (`origin/main`, `refs/heads/main`). The conditions of the events know only `main`.
+
+### 2. The steps of the replay
+
+`Triggers/History/HistorySelection.cs`.
+
+- When a name is a tag and a branch, git takes the tag, and so does the replay. A note says so, and the source of a pull request is unknown then: the commits are not the ones of the branch.
+
+### 3. The context
+
+No deviation.
+
+### 4. One planner
+
+`TriggerPlannerInput.Create`, `Triggers/History/TriggerHistoryService.cs`.
+
+- LibGit2Sharp cannot read a commit with a year after 9999 or a time zone of 15 hours, which git accepts. Such a commit has the author "unknown", the date 1970-01-01 and a note. The replay goes on.
+- `"\ud800"`, half of a character, is valid JSON for the parser until somebody reads the text. `TriggersConfigurationReader` and `NpmDependencyProvider` take it as a file that is not valid, also in `trigger plan`.
+- `trigger plan` ends when `mrepo.json` cannot be loaded, also when a name is defined twice in a part that the triggers do not read, such as `release`. The replay does not load that file, so `TriggersConfigurationReader` now loads the text of the commit in the same way. Otherwise the history would show builds that never started.
+- `EnsureFullHistory` does not take a submodule for a linked worktree. Git keeps the submodules of a worktree in `.git/worktrees/<name>/modules/`.
+
+### 5. Filters
+
+- "No commit of the range has the item" is said only of the commits that can be planned, when some cannot.
+
+### 6. The text
+
+- The notes of a plan are lines too, such as a trailer in the middle of a message, which does not count. Each is written once: a project file that cannot be read has the same note in every commit.
+
+### 7. The JSON
+
+- A step has `notes`, which the example of the plan forgot: what was left out of a merge, or why the author is unknown.
+
+### 8. The page
+
+`Triggers/Output/TriggerHistoryPage.cs` and `Triggers/Output/Timeline/`.
+
+- Not only lists of items but also the texts of the reasons are stored once. The page of 50 commits of this repository has 199 KB, the one of 1,000 commits 3.4 MB. The JSON of the same commits has 406 KB and 9.4 MB.
+- A new step starts with its title when that was scrolled out of the window. Who looks at the map below the details keeps it in its place. In a narrow window, where the list is above the details, only the list scrolls and not the page.
+- With the forced colours of a system, the current commit has a thick border and a button that does nothing is grey. Both differed only by a colour before.
+- The types of commits are in lower case, because the planner makes no difference between `Feat` and `feat`.
+- With `--as-one` the page counts steps and not commits.
+
+### 9. A start without the working tree
+
+`Startup` compares the first two arguments without their case, as the parser does.
+
+### 10. Speed
+
+`Triggers/Snapshots/GitObjectCache.cs`, `GitEntry.cs`. `ICommitSnapshot.Read<T>(path, parse)` replaces `ReadText`, so there is only one way to read a file.
+
+The times of this repository (8,750 files, 166 project files, Release build, Windows, 24 logical processors), as a whole process:
+
+| Commits | Without the cache | With the cache |
+|---|---|---|
+| 1 (nearly only the start) | 0.7 s | 0.7 s |
+| 100 | 5.1 to 6.6 s | 3.7 s |
+| 1,000 | 28.7 to 34.1 s | 20.0 s |
+
+The cache stays: it saves a third, and the JSON of 100 commits is the same with and without it. The fixes of the review changed nothing: under the load of other programs, in turns, 100 commits took 10.4 s without the cache, 5.5 s with it and 5.2 s after the fixes (the averages of three runs). The page and the JSON of 1,000 commits add about 2 s.
+
+What is left of a commit is mostly the difference of two trees by git (7 ms), sorting the paths (7 ms) and looking them up without their case (4 ms).
+
+### 11. Tests
+
+All cases of the plan have a test. The test project has 739 tests now: on Windows all pass but 3, which need the shell of Linux and are skipped; on Linux (`mcr.microsoft.com/dotnet/sdk:10.0.401`, a clean clone) 732 of 733 pass and one is skipped. The JSON and the page of the same 50 commits are the same on both systems, byte by byte, but for the version of `mrepo` in them.
+
+**Against real runs.** The `mrepo-plan` artifacts of six runs of `Monorepo-triggers` were compared with the replay of the same range:
+
+| Run | Event | Result |
+|---|---|---|
+| 52194934714 | Push to `main`, 18 commits, 148 items | The same plan, in every member |
+| 51993766141, 52009207308, 52011271838, 52190403952, 52190827226 | Pull request 288, 17 to 20 commits, 133 to 135 files | The same files, items, reasons and events. The replay lists one commit more: the merge that GitHub made for the run |
+
+This needs the merge commit of GitHub, which a normal clone does not have. The replay of the branch itself (`<target>..<branch> --as pull-request --as-one`) gave the same plan but for the member `head`.
+
+**With the old configurations.** 23 commits of `main` changed `mrepo.json`. 14 of them can be planned. 8, from 2021 and 2022, cannot: their configuration names `src/Cetris/Cetris.Game` as a dependency, which was no item at that time. The replay says so and goes on. The last one is the first commit of the repository, which has no commit before it, so `<commit>~1..<commit>` does not name it.
+
+**In a browser.** Chromium without a network, by scripts that are not in the repository: one request (the file), no message in the console, keys, focus, filters, play and map, both colour schemes at 1440, 1100 and 390 pixels without a finding of axe and without scrolling to the side, 720 × 450 as with a zoom of 200 %, forced colours, a list of 120,000 files, and a repository whose subjects, authors, files and items are attacks: all of them are shown as text, and nothing ran.
+
+### 12. Documentation
+
+`docs/Monorepo/triggers.md`, `docs/Monorepo/mrepo-cli.md` and `CLAUDE.md` as planned, and a line in `docs/Monorepo/features.md`.
+
+## Review of the Change
+
+Four reviewers with different subjects (the replay, the page, the text and the JSON, the cache) read the branch, and a second one for each subject tried to refute the findings. 21 were left; all are fixed, and what they changed is in the sections above. The worst one came with the cache: in a partial clone (`--filter=blob:none`) the command ended with a `NullReferenceException` instead of the message that says how to get the missing files.
+
+A second round looked only at these fixes and at the documentation. It found nine more, all fixed: the configuration that `mrepo` cannot load (section 4), a map that moved away while somebody looked at it, a jump of the page when the focus was in the details, a wrong text of an empty page for screen readers, and five places of the guide and the help, such as how to look at a merged pull request and which members of the JSON can be missing.
+
+## What Is Left
+
+- The section "Later" of the issue: a guess of what was pushed together, results of real runs, a replay with another `mrepo.json`, and notes in git.
+- A commit whose old configuration names something that is no item cannot be planned. The rule is the one of `trigger plan`, and the replay does not soften it.
+- Not new, and for every command of `mrepo`: in a clone made with `git clone --sparse` it ends at its start with "unsupported extension name extensions.worktreeconfig", because this version of LibGit2Sharp cannot open such a repository.
