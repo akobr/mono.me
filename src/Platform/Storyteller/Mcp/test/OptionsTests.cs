@@ -337,6 +337,35 @@ public class OptionsTests
         Validate(options).FailureMessage.ShouldNotBeNull().ShouldContain(reason);
     }
 
+    [Theory]
+    [InlineData("http://app.test", "HTTPS")]
+    [InlineData("https://app.test/", "slash")]
+    [InlineData("app.test", "absolute")]
+    [InlineData("https://app.test?theme=dark", "query")]
+    [InlineData("https://app.test#account", "fragment")]
+    [InlineData("https://app.2s.test@evil.test", "user info")]
+    public void Validate_BadAdminUiUrl_Fails(string url, string reason)
+    {
+        var options = Valid();
+        options.AdminUiUrl = url;
+
+        Validate(options).FailureMessage.ShouldNotBeNull().ShouldContain("Mcp:AdminUiUrl");
+        Validate(options).FailureMessage.ShouldNotBeNull().ShouldContain(reason);
+    }
+
+    // Optional: request_write_access answers the code alone without it.
+    [Theory]
+    [InlineData("")]
+    [InlineData("https://app.test")]
+    [InlineData("https://test/app")]
+    public void Validate_AdminUiUrl_IsOptional(string url)
+    {
+        var options = Valid();
+        options.AdminUiUrl = url;
+
+        Validate(options).Succeeded.ShouldBeTrue();
+    }
+
     [Fact]
     public void Validate_HttpResourceUrlInDevelopment_Succeeds()
     {

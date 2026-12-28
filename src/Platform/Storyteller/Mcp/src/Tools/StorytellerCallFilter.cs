@@ -14,9 +14,10 @@ namespace _42.Platform.Storyteller.Mcp.Tools;
 // The one call-tool filter. Before a tool runs it gets the Storyteller token for the person (the API's token exchange)
 // and puts it into the request's StorytellerAccessToken, where the SDK clients of the same scope read it; the inbound
 // MCP token never reaches the API. A secret tool is refused while the API withholds secrets from the MCP server's actor
-// (NoSecretReveal), and a tool outside ReadOnlyToolSet while the API lets the person's client app only read (ReadOnly):
-// ToolListFilter hides them from tools/list then, but a hidden tool can still be called. After the
-// tool it turns API, sign-in and input errors into isError results, and so a call to the API that did not finish (a
+// (NoSecretReveal), a tool outside ReadOnlyToolSet while the API lets the person's client app only read (ReadOnly), and a
+// tool outside WriteConsentToolSet while it lets the app write only with a write consent (ReadOnlyWithoutConsent):
+// ToolListFilter hides them from tools/list then, but a hidden tool can still be called. Whether a consent covers a write
+// is the API's decision, for each call. After the tool it turns API, sign-in and input errors into isError results, and so a call to the API that did not finish (a
 // timeout, a broken connection).
 //
 // A tool call has a deadline (ToolCallTimeout) for the exchange and every call of the API together: it ends with this
@@ -102,6 +103,13 @@ public static class StorytellerCallFilter
                 {
                     logger.LogWarning("Tool {Tool}: refused, the API lets the person's client app only read ({Restriction}).", tool, StorytellerToken.ReadOnly);
                     return ToolResults.Error(ApiErrors.ActorReadOnlyMessage, new JObject { ["ErrorCode"] = ApiErrors.ActorReadOnlyCode });
+                }
+
+                // What no consent ever allows. The writes one can cover go to the API, which reads the consent.
+                if (token.NeedsWriteConsent && !WriteConsentToolSet.Contains(request.MatchedPrimitive))
+                {
+                    logger.LogWarning("Tool {Tool}: refused, no write consent of the person can cover it ({Restriction}).", tool, StorytellerToken.ReadOnlyWithoutConsent);
+                    return ToolResults.Error(ApiErrors.WriteConsentNotEnoughMessage, new JObject { ["ErrorCode"] = ApiErrors.WriteConsentNotEnoughCode });
                 }
 
                 services.GetRequiredService<StorytellerAccessToken>().Value = token.AccessToken;

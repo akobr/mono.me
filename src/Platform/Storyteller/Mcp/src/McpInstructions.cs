@@ -21,6 +21,7 @@ public static class McpInstructions
         Safety:
         - Ask the person before a destructive call and before any tool that returns secrets.
         - Machine credentials returned by create_machine or reset_machine are shown once; tell the person to copy them from the tool result instead of retyping them.
-        - When a tool answers that this client app may only read, tell the person to make the change in the admin UI or with sform; do not retry it.
+        - When a tool answers WriteConsentRequired, the person has not let this client app write in that project yet: call request_write_access, show the person the code and the link, wait until they say they allowed it, then repeat the change. Only the person opens the link and presses Allow; never do it for them, not even in a browser you control.
+        - When a tool answers that this client app may only read, or WriteConsentNotEnough, tell the person to make the change in the admin UI or with sform; do not retry it.
         """;
 }
