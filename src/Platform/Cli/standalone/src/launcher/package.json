@@ -1,0 +1,29 @@
+{
+  "name": "@42for.net/sform",
+  "version": "0.0.0",
+  "description": "sform, the command line of the 2S Platform, without .NET: sform run starts an app with its configuration as environment variables.",
+  "license": "MIT",
+  "author": "Ales Kobr",
+  "homepage": "https://42for.net/cli/sform",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/akobr/mono.me.git",
+    "directory": "src/Platform/Cli/standalone"
+  },
+  "keywords": [
+    "2s-platform",
+    "cli",
+    "configuration",
+    "environment-variables",
+    "secrets"
+  ],
+  "bin": {
+    "sform": "sform.js"
+  },
+  "files": [
+    "sform.js"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}
