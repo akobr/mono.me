@@ -12,31 +12,52 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.KeyValues;
 [Area(Area.KeyValues)]
 public sealed partial class KeyValueDetailTests : PlatformTest
 {
+    // The model of KeyValues_EditPublicValue_SavesNewVersions (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValueEditsModel>> Edits()
+        => JsonModels.Read<KeyValueEditsModel>(typeof(KeyValueDetailTests), nameof(KeyValues_EditPublicValue_SavesNewVersions));
+
+    // The model of KeyValues_BindingSource_ChangesCopiedBinding (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValuePairModel>> Bindings()
+        => JsonModels.Read<KeyValuePairModel>(typeof(KeyValueDetailTests), nameof(KeyValues_BindingSource_ChangesCopiedBinding));
+
+    // The model of KeyValues_UnsavedChanges_AskBeforeVersions (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValueChangeModel>> Drafts()
+        => JsonModels.Read<KeyValueChangeModel>(typeof(KeyValueDetailTests), nameof(KeyValues_UnsavedChanges_AskBeforeVersions));
+
+    // The model of KeyValues_ConcurrentChange_OffersReloadOrOverwrite (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValueConflictModel>> Conflicts()
+        => JsonModels.Read<KeyValueConflictModel>(typeof(KeyValueDetailTests), nameof(KeyValues_ConcurrentChange_OffersReloadOrOverwrite));
+
     // KV-DET-01: Edit a public value in place and save it.
     // Save is enabled only while the value differs; Save and Ctrl/Cmd+S in the textbox each save a new version, which a
-    // page load still shows, and the Versions tab lists all three with only the older ones expiring.
+    // page load still shows, and the Versions tab lists all three with only the older ones expiring. The key and the
+    // three values come from the JSON model (KeyValueDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(Edits))]
     [TestCase(48)]
     [UserRole(Role.Editor)]
-    public async Task KeyValues_EditPublicValue_SavesNewVersions()
+    public async Task KeyValues_EditPublicValue_SavesNewVersions(KeyValueEditsModel declared)
     {
-        var key = PlatformData.KeyValueKey();
-        var first = PlatformData.Slug("value");
-        var second = PlatformData.Slug("value");
-        var third = PlatformData.Slug("value");
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("k", PlatformData.KeyValueKey());
+        Placeholders.Set("v1", PlatformData.Slug("value"));
+        Placeholders.Set("v2", PlatformData.Slug("value"));
+        Placeholders.Set("v3", PlatformData.Slug("value"));
+        var model = Fill(declared);
 
         var keyValues = new KeyValuesPage(App, Routes);
         await keyValues.OpenAsync();
-        await keyValues.CreateAsync(key, first);
+        await keyValues.CreateAsync(model.Key, model.First);
 
-        var detail = new KeyValueDetail(App, Routes, key);
+        var detail = new KeyValueDetail(App, Routes, model.Key);
 
         await Step(1, "Look at the save row of the \"Value\" tab");
         await Expect(detail.SaveButton).ToBeDisabledAsync();
         await Expect(detail.UnsavedChanges).ToBeHiddenAsync();
 
         await Step(2, "Change \"Value\"");
-        await detail.Value.FillAsync(second);
+        await detail.Value.FillAsync(model.Second);
         await Expect(detail.UnsavedChanges).ToBeVisibleAsync();
         await Expect(detail.SaveButton).ToBeEnabledAsync();
 
@@ -47,13 +68,13 @@ public sealed partial class KeyValueDetailTests : PlatformTest
         await Expect(detail.Version).ToHaveTextAsync("v2");
 
         await Step(4, "Change the value and press Ctrl+S");
-        await detail.Value.FillAsync(third);
+        await detail.Value.FillAsync(model.Third);
         await detail.SaveWithKeyboardAsync(detail.Value, 3);
         await Expect(detail.Version).ToHaveTextAsync("v3");
 
         await Step(5, "Reload the page");
         await detail.OpenAsync();
-        await Expect(detail.Value).ToHaveValueAsync(third);
+        await Expect(detail.Value).ToHaveValueAsync(model.Third);
         await Expect(detail.Version).ToHaveTextAsync("v3");
 
         await Step(6, "Click \"Versions\"");
@@ -67,21 +88,25 @@ public sealed partial class KeyValueDetailTests : PlatformTest
     // KV-DET-02: The metadata and the binding source of a key.
     // A new public key shows its level, version, author (the signed-in user), creation and content type; the binding
     // follows the binding source, its copy button copies the shown binding (no secret toast for a binding), and the
-    // header's copy button copies the key.
+    // header's copy button copies the key. The key and its value come from the JSON model (KeyValueDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(Bindings))]
     [TestCase(49)]
     [UserRole(Role.Editor)]
-    public async Task KeyValues_BindingSource_ChangesCopiedBinding()
+    public async Task KeyValues_BindingSource_ChangesCopiedBinding(KeyValuePairModel declared)
     {
-        var key = PlatformData.KeyValueKey();
-        var value = PlatformData.Slug("value");
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("k", PlatformData.KeyValueKey());
+        Placeholders.Set("v", PlatformData.Slug("value"));
+        var model = Fill(declared);
         await InstallClipboardRecorderAsync();
 
         var keyValues = new KeyValuesPage(App, Routes);
         await keyValues.OpenAsync();
-        await keyValues.CreateAsync(key, value);
+        await keyValues.CreateAsync(model.Key, model.Value);
 
-        var detail = new KeyValueDetail(App, Routes, key);
+        var detail = new KeyValueDetail(App, Routes, model.Key);
         var author = await App.SignedInNameAsync();
 
         await Step(1, "Look at the metadata");
@@ -117,24 +142,29 @@ public sealed partial class KeyValueDetailTests : PlatformTest
 
     // KV-DET-03: Unsaved changes ask before switching to Versions.
     // A changed value marks the page title with "● "; the Versions tab asks "Discard changes?": Keep editing stays on
-    // the Value tab with the draft, Discard opens Versions, and the Value tab shows the saved value again.
+    // the Value tab with the draft, Discard opens Versions, and the Value tab shows the saved value again. The key, its
+    // value and the draft come from the JSON model (KeyValueDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(Drafts))]
     [TestCase(51)]
     [UserRole(Role.Editor)]
-    public async Task KeyValues_UnsavedChanges_AskBeforeVersions()
+    public async Task KeyValues_UnsavedChanges_AskBeforeVersions(KeyValueChangeModel declared)
     {
-        var key = PlatformData.KeyValueKey();
-        var saved = PlatformData.Slug("value");
-        var draft = PlatformData.Slug("value");
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("k", PlatformData.KeyValueKey());
+        Placeholders.Set("a", PlatformData.Slug("value"));
+        Placeholders.Set("b", PlatformData.Slug("value"));
+        var model = Fill(declared);
 
         var keyValues = new KeyValuesPage(App, Routes);
         await keyValues.OpenAsync();
-        await keyValues.CreateAsync(key, saved);
+        await keyValues.CreateAsync(model.Key, model.Value);
 
-        var detail = new KeyValueDetail(App, Routes, key);
+        var detail = new KeyValueDetail(App, Routes, model.Key);
 
         await Step(1, "Change \"Value\" without saving");
-        await detail.Value.FillAsync(draft);
+        await detail.Value.FillAsync(model.NewValue);
         await Expect(detail.UnsavedChanges).ToBeVisibleAsync();
         await Expect(App.Page).ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
 
@@ -149,19 +179,19 @@ public sealed partial class KeyValueDetailTests : PlatformTest
 
         await Step(3, "Click \"Keep editing\"");
         await discard.KeepEditingAsync();
-        await App.ExpectAtAsync(Routes.KeyValue(key));
-        await Expect(detail.Value).ToHaveValueAsync(draft);
+        await App.ExpectAtAsync(Routes.KeyValue(model.Key));
+        await Expect(detail.Value).ToHaveValueAsync(model.NewValue);
         await Expect(detail.UnsavedChanges).ToBeVisibleAsync();
 
         await Step(4, "Click \"Versions\", then \"Discard\"");
         await detail.VersionsTab.ClickAsync();
         await discard.DiscardAsync();
-        await App.ExpectAtAsync(Routes.KeyValueVersions(key));
+        await App.ExpectAtAsync(Routes.KeyValueVersions(model.Key));
         await Expect(App.Page).Not.ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
 
         await Step(5, "Click \"Value\"");
         await detail.OpenValueAsync();
-        await Expect(detail.Value).ToHaveValueAsync(saved);
+        await Expect(detail.Value).ToHaveValueAsync(model.Value);
         await Expect(detail.UnsavedChanges).ToBeHiddenAsync();
         await Expect(detail.SaveButton).ToBeDisabledAsync();
     }
@@ -169,32 +199,37 @@ public sealed partial class KeyValueDetailTests : PlatformTest
     // KV-DET-04: A concurrent change offers Reload or Overwrite.
     // Another writer saves the key while this page holds a draft: the save sends the loaded version and gets the alert
     // "Someone else changed this key" with the newer version and its author. Reload takes the other value; after a
-    // second concurrent change, Overwrite saves the draft as the newest version over both.
+    // second concurrent change, Overwrite saves the draft as the newest version over both. The key, its value, the
+    // draft and the other writer's values come from the JSON model (KeyValueDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(Conflicts))]
     [TestCase(53)]
     [UserRole(Role.Editor)]
-    public async Task KeyValues_ConcurrentChange_OffersReloadOrOverwrite()
+    public async Task KeyValues_ConcurrentChange_OffersReloadOrOverwrite(KeyValueConflictModel declared)
     {
-        var key = PlatformData.KeyValueKey();
-        var original = PlatformData.Slug("value");
-        var theirs = PlatformData.Slug("value");
-        var draft = PlatformData.Slug("value");
-        var theirsAgain = PlatformData.Slug("value");
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("k", PlatformData.KeyValueKey());
+        Placeholders.Set("a", PlatformData.Slug("value"));
+        Placeholders.Set("b", PlatformData.Slug("value"));
+        Placeholders.Set("c", PlatformData.Slug("value"));
+        Placeholders.Set("d", PlatformData.Slug("value"));
+        var model = Fill(declared);
 
         var keyValues = new KeyValuesPage(App, Routes);
         await keyValues.OpenAsync();
-        await keyValues.CreateAsync(key, original);
+        await keyValues.CreateAsync(model.Key, model.Original);
 
-        var detail = new KeyValueDetail(App, Routes, key);
+        var detail = new KeyValueDetail(App, Routes, model.Key);
         var author = await App.SignedInNameAsync();
 
         await Step(1, "Change \"Value\" without saving");
-        await detail.Value.FillAsync(draft);
+        await detail.Value.FillAsync(model.Draft);
         await Expect(detail.UnsavedChanges).ToBeVisibleAsync();
 
         await Step(2, "Let another writer save a new value");
-        await WriteConcurrentlyAsync(detail.Key, theirs, 2);
-        await Expect(detail.Value).ToHaveValueAsync(draft);
+        await WriteConcurrentlyAsync(detail.Key, model.Theirs, 2);
+        await Expect(detail.Value).ToHaveValueAsync(model.Draft);
         await Expect(detail.Version).ToHaveTextAsync("v1");
 
         await Step(3, "Click \"Save\"");
@@ -207,14 +242,14 @@ public sealed partial class KeyValueDetailTests : PlatformTest
 
         await Step(4, "Click \"Reload\"");
         await detail.ReloadButton.ClickAsync();
-        await Expect(detail.Value).ToHaveValueAsync(theirs);
+        await Expect(detail.Value).ToHaveValueAsync(model.Theirs);
         await Expect(detail.ConflictAlert).ToBeHiddenAsync();
         await Expect(detail.SaveButton).ToBeDisabledAsync();
 
         await Step(5, "Change \"Value\" while another writer saves a new value");
-        await detail.Value.FillAsync(draft);
-        await WriteConcurrentlyAsync(detail.Key, theirsAgain, 3);
-        await Expect(detail.Value).ToHaveValueAsync(draft);
+        await detail.Value.FillAsync(model.Draft);
+        await WriteConcurrentlyAsync(detail.Key, model.TheirsAgain, 3);
+        await Expect(detail.Value).ToHaveValueAsync(model.Draft);
 
         await Step(6, "Click \"Save\"");
         await detail.SaveButton.ClickAsync();
@@ -224,7 +259,7 @@ public sealed partial class KeyValueDetailTests : PlatformTest
         await detail.OverwriteButton.ClickAsync();
         await Expect(App.Toast("Saved as version 4")).ToBeVisibleAsync();
         await Expect(detail.ConflictAlert).ToBeHiddenAsync();
-        await Expect(detail.Value).ToHaveValueAsync(draft);
+        await Expect(detail.Value).ToHaveValueAsync(model.Draft);
         await Expect(detail.Version).ToHaveTextAsync("v4");
 
         await Step(8, "Click \"Versions\"");

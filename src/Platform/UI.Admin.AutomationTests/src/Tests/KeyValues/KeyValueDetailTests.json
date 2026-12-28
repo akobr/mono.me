@@ -1,0 +1,44 @@
+{
+  // KV-DET-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated values have the names of the cases in
+  // every entry of this file: <k> the key, <v>, <v1> to <v3> and <a> to <d> its values.
+  "KeyValues_EditPublicValue_SavesNewVersions": [
+    {
+      "$name": "three-text-values",
+      "key": "<k>",
+      "first": "<v1>",
+      "second": "<v2>",
+      "third": "<v3>"
+    }
+  ],
+
+  // KV-DET-02
+  "KeyValues_BindingSource_ChangesCopiedBinding": [
+    {
+      "$name": "public-text-value",
+      "key": "<k>",
+      "value": "<v>"
+    }
+  ],
+
+  // KV-DET-03
+  "KeyValues_UnsavedChanges_AskBeforeVersions": [
+    {
+      "$name": "saved-value-and-draft",
+      "key": "<k>",
+      "value": "<a>",
+      "newValue": "<b>"
+    }
+  ],
+
+  // KV-DET-04. The other writer saves <b>, then <d>.
+  "KeyValues_ConcurrentChange_OffersReloadOrOverwrite": [
+    {
+      "$name": "one-draft-two-other-values",
+      "key": "<k>",
+      "original": "<a>",
+      "theirs": "<b>",
+      "draft": "<c>",
+      "theirsAgain": "<d>"
+    }
+  ]
+}

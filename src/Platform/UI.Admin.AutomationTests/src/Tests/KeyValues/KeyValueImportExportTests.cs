@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
@@ -27,24 +26,51 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
     // A download of a whole format can take a while on a live view with many keys.
     private const int DownloadTimeoutMs = 30_000;
 
+    // The model of KeyValues_ImportDotEnv_MarksPasswordAsSecret (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValueDotEnvModel>> DotEnvImports()
+        => JsonModels.Read<KeyValueDotEnvModel>(typeof(KeyValueImportExportTests), nameof(KeyValues_ImportDotEnv_MarksPasswordAsSecret));
+
+    // The model of KeyValues_ImportDocumentThenFlat_PlansEachAction (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValueDocumentModel>> DocumentImports()
+        => JsonModels.Read<KeyValueDocumentModel>(typeof(KeyValueImportExportTests), nameof(KeyValues_ImportDocumentThenFlat_PlansEachAction));
+
+    // The model of KeyValues_ImportUnreadableText_StaysOnSource (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValueUnreadableImportModel>> UnreadableImports()
+        => JsonModels.Read<KeyValueUnreadableImportModel>(typeof(KeyValueImportExportTests), nameof(KeyValues_ImportUnreadableText_StaysOnSource));
+
     // The model of KeyValues_ImportReplaceUnderPrefix_UndoRestores (JsonModels).
     public static IEnumerable<TestDataRow<KeyValueReplaceModel>> Replaces()
         => JsonModels.Read<KeyValueReplaceModel>(typeof(KeyValueImportExportTests), nameof(KeyValues_ImportReplaceUnderPrefix_UndoRestores));
 
+    // The model of KeyValues_ExportWithoutSecrets_LeavesSecretsOut (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValuePublicAndSecretModel>> ExportsWithoutSecrets()
+        => JsonModels.Read<KeyValuePublicAndSecretModel>(typeof(KeyValueImportExportTests), nameof(KeyValues_ExportWithoutSecrets_LeavesSecretsOut));
+
+    // The model of KeyValues_ExportWithSecrets_IncludesValues (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValuePublicAndSecretModel>> ExportsWithSecrets()
+        => JsonModels.Read<KeyValuePublicAndSecretModel>(typeof(KeyValueImportExportTests), nameof(KeyValues_ExportWithSecrets_IncludesValues));
+
     // KV-IEX-01: Import .env lines and mark the password key as a secret.
     // .env lines become keys ('__' is '.', lower case) that all start Public; Mark keys matching "*password*" gives the
     // password the Standard level and masks its value. The dry run plans two creates, Import writes version 1 of each,
-    // and the password is a Standard secret with the imported value, the host a public value.
+    // and the password is a Standard secret with the imported value, the host a public value. The two lines and the
+    // password's level come from the JSON model (KeyValueImportExportTests.json).
     [Test]
+    [MethodDataSource(nameof(DotEnvImports))]
     [TestCase(189)]
     [UserRole(Role.Secrets)]
-    public async Task KeyValues_ImportDotEnv_MarksPasswordAsSecret()
+    public async Task KeyValues_ImportDotEnv_MarksPasswordAsSecret(KeyValueDotEnvModel declared)
     {
-        var prefix = PlatformData.KeyValuePrefix();
-        var env = PlatformData.ToEnvKey(prefix);
-        var host = $"{prefix}.host";
-        var password = $"{prefix}.password";
-        var secret = PlatformData.Slug("secret");
+        ArgumentNullException.ThrowIfNull(declared);
+
+        var prefix = Placeholders.Set("prefix", PlatformData.KeyValuePrefix());
+        Placeholders.Set("env", PlatformData.ToEnvKey(prefix));
+        Placeholders.Set("w", PlatformData.Slug("secret"));
+        var model = Fill(declared);
+
+        // The pairs that the import makes of the two lines.
+        var host = KeyValueEntry.FromEnvLine(model.HostLine);
+        var password = KeyValueEntry.FromEnvLine(model.PasswordLine);
 
         var keyValues = new KeyValuesPage(App, Routes);
         await keyValues.OpenAsync();
@@ -57,75 +83,83 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
         await Expect(import.NextButton).ToBeDisabledAsync();
 
         await Step(2, "Paste the .env lines into \"Or paste the text\", click \"Next\"");
-        await import.PasteAndReviewAsync($"{env}__HOST=redis.internal\n{env}__PASSWORD={secret}");
+        await import.PasteAndReviewAsync($"{model.HostLine}\n{model.PasswordLine}");
         await Expect(import.CurrentStep).ToHaveTextAsync("2. Review");
         await Expect(import.Label(".env")).ToBeVisibleAsync();
         await Expect(import.Label("2 row(s)")).ToBeVisibleAsync();
-        await Expect(import.Level(host)).ToHaveTextAsync("Public");
-        await Expect(import.RowValue(host)).ToHaveTextAsync("redis.internal");
-        await Expect(import.Level(password)).ToHaveTextAsync("Public");
-        await Expect(import.RowValue(password)).ToHaveTextAsync(secret);
+        await Expect(import.Level(host.Key)).ToHaveTextAsync("Public");
+        await Expect(import.RowValue(host.Key)).ToHaveTextAsync(host.Value);
+        await Expect(import.Level(password.Key)).ToHaveTextAsync("Public");
+        await Expect(import.RowValue(password.Key)).ToHaveTextAsync(password.Value);
 
         await Step(3, "Pick \"Standard\" in \"as\" for the keys matching \"password\", click \"Mark\"");
         await Expect(import.MarkPattern).ToHaveValueAsync("*password*");
-        await import.MarkAsync("Standard");
-        await Expect(import.Level(password)).ToHaveTextAsync("Standard");
-        await Expect(import.RowValue(password)).ToHaveTextAsync(KeyValuesPage.MaskedValue);
-        await Expect(import.Level(host)).ToHaveTextAsync("Public");
+        await import.MarkAsync(model.Level);
+        await Expect(import.Level(password.Key)).ToHaveTextAsync(model.Level);
+        await Expect(import.RowValue(password.Key)).ToHaveTextAsync(KeyValuesPage.MaskedValue);
+        await Expect(import.Level(host.Key)).ToHaveTextAsync("Public");
 
         await Step(4, "Click \"Check\"");
         await Expect(import.ImportButton).ToBeDisabledAsync();
         await import.CheckAsync();
         await Expect(import.Plan).ToHaveTextAsync("Plan: 2 create");
-        await Expect(import.Line("Create", host)).ToBeVisibleAsync();
-        await Expect(import.Line("Create", password)).ToBeVisibleAsync();
+        await Expect(import.Line("Create", host.Key)).ToBeVisibleAsync();
+        await Expect(import.Line("Create", password.Key)).ToBeVisibleAsync();
         await Expect(import.ImportButton).ToBeEnabledAsync();
 
         await Step(5, "Click \"Import\" in the dialog");
         await import.ImportAsync();
         await Expect(import.CurrentStep).ToHaveTextAsync("3. Result");
         await Expect(import.ResultCounts).ToHaveTextAsync("2 create");
-        await ExpectVersionAsync(import.Line("Create", host), 1);
-        await ExpectVersionAsync(import.Line("Create", password), 1);
+        await ExpectVersionAsync(import.Line("Create", host.Key), 1);
+        await ExpectVersionAsync(import.Line("Create", password.Key), 1);
 
         await Step(6, "Click \"Done\", open the password's key by URL");
         await import.DoneAsync();
-        var passwordDetail = new KeyValueDetail(App, Routes, password);
+        var passwordDetail = new KeyValueDetail(App, Routes, password.Key);
         await passwordDetail.OpenAsync();
-        await Expect(passwordDetail.LevelBadge).ToHaveTextAsync("Standard");
+        await Expect(passwordDetail.LevelBadge).ToHaveTextAsync(model.Level);
         await Expect(passwordDetail.SecretValue).ToHaveTextAsync(KeyValuesPage.MaskedValue);
         var revealed = await passwordDetail.RevealAsync();
-        await Expect(revealed).ToHaveTextAsync(secret);
+        await Expect(revealed).ToHaveTextAsync(password.Value);
 
         await Step(7, "Open the host's key by URL");
-        var hostDetail = new KeyValueDetail(App, Routes, host);
+        var hostDetail = new KeyValueDetail(App, Routes, host.Key);
         await hostDetail.OpenAsync();
-        await Expect(hostDetail.Value).ToHaveValueAsync("redis.internal");
+        await Expect(hostDetail.Value).ToHaveValueAsync(host.Value);
         await Expect(hostDetail.LevelBadge).ToHaveTextAsync("Public");
     }
 
     // KV-IEX-02: Import a key/value document from a file, then a flat JSON plan of create, update and unchanged.
     // A key/value document chosen as a file fills the text and keeps its levels (no Mark for a document), and its import
     // creates three keys. A flat JSON over them then plans the same value as unchanged, a new value as an update and a
-    // new key as a create, and leaves the unlisted secret alone; the update makes version 2.
+    // new key as a create, and leaves the unlisted secret alone; the update makes version 2. The file's name, its
+    // document and the flat JSON come from the JSON model (KeyValueImportExportTests.json).
     [Test]
+    [MethodDataSource(nameof(DocumentImports))]
     [TestCase(190)]
     [UserRole(Role.Secrets)]
-    public async Task KeyValues_ImportDocumentThenFlat_PlansEachAction()
+    public async Task KeyValues_ImportDocumentThenFlat_PlansEachAction(KeyValueDocumentModel declared)
     {
-        var prefix = PlatformData.KeyValuePrefix();
-        var (a, b, c, s) = ($"{prefix}.a", $"{prefix}.b", $"{prefix}.c", $"{prefix}.s");
-        var secret = PlatformData.Slug("secret");
-        var document = JsonSerializer.Serialize(new
-        {
-            Format = DocumentFormat,
-            Items = new[]
-            {
-                new { Key = a, Protection = "Public", Value = "1" },
-                new { Key = b, Protection = "Public", Value = "2" },
-                new { Key = s, Protection = "Standard", Value = secret },
-            },
-        });
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("prefix", PlatformData.KeyValuePrefix());
+        Placeholders.Set("w", PlatformData.Slug("secret"));
+        var model = Fill(declared);
+        var document = model.Document.ToJsonString();
+
+        // What the flat object does to the pairs of the document: one keeps its value, one gets another, one is new, and
+        // the secret is not listed.
+        var items = model.Document["Items"]!.AsArray()
+            .Select(item => (
+                Pair: new KeyValueEntry(item!["Key"]!.GetValue<string>(), item["Value"]!.GetValue<string>()),
+                Level: ProtectionLevels.Label(item["Protection"]!.GetValue<string>())))
+            .ToList();
+        var flat = model.Flat.Select(pair => new KeyValueEntry(pair.Key, pair.Value!.GetValue<string>())).ToList();
+        var unchanged = flat.Single(pair => items.Any(item => item.Pair == pair));
+        var updated = flat.Single(pair => items.Any(item => item.Pair.Key == pair.Key && item.Pair.Value != pair.Value));
+        var created = flat.Single(pair => items.All(item => item.Pair.Key != pair.Key));
+        var secret = items.Single(item => !model.Flat.ContainsKey(item.Pair.Key));
 
         var keyValues = new KeyValuesPage(App, Routes);
         await keyValues.OpenAsync();
@@ -133,15 +167,15 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
         await Step(1, "Click \"Import\", choose the file kv.json in \"File\"");
         var import = new KeyValueImportDialog(App);
         await import.OpenAsync();
-        await import.FileInput.SetInputFilesAsync(new FilePayload { Name = "kv.json", MimeType = "application/json", Buffer = Encoding.UTF8.GetBytes(document) });
+        await import.FileInput.SetInputFilesAsync(new FilePayload { Name = model.FileName, MimeType = "application/json", Buffer = Encoding.UTF8.GetBytes(document) });
         await Expect(import.Text).ToHaveValueAsync(document);
 
         await Step(2, "Click \"Next\"");
         await import.NextAsync();
         await Expect(import.Label("Key/value document")).ToBeVisibleAsync();
         await Expect(import.Label("3 row(s)")).ToBeVisibleAsync();
-        await Expect(import.Level(s)).ToHaveTextAsync("Standard");
-        await Expect(import.RowValue(s)).ToHaveTextAsync(KeyValuesPage.MaskedValue);
+        await Expect(import.Level(secret.Pair.Key)).ToHaveTextAsync(secret.Level);
+        await Expect(import.RowValue(secret.Pair.Key)).ToHaveTextAsync(KeyValuesPage.MaskedValue);
         await Expect(import.MarkPattern).ToHaveCountAsync(0);
 
         await Step(3, "Click \"Check\", \"Import\" and \"Done\"");
@@ -152,7 +186,7 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
 
         await Step(4, "Click \"Import\", paste a flat JSON object, click \"Next\"");
         await import.OpenAsync();
-        await import.PasteAndReviewAsync(JsonSerializer.Serialize(new Dictionary<string, string>(StringComparer.Ordinal) { [a] = "1", [b] = "20", [c] = "3" }));
+        await import.PasteAndReviewAsync(model.Flat.ToJsonString());
         await Expect(import.Label("Flat JSON")).ToBeVisibleAsync();
         await Expect(import.Label("3 row(s)")).ToBeVisibleAsync();
 
@@ -165,10 +199,10 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
             await Expect(import.Plan).ToContainTextAsync(count);
         }
 
-        await Expect(import.Line("Unchanged", a)).ToBeVisibleAsync();
-        await Expect(import.Line("Update", b)).ToBeVisibleAsync();
-        await Expect(import.Line("Create", c)).ToBeVisibleAsync();
-        await Expect(import.LinesOf(s)).ToHaveCountAsync(0);
+        await Expect(import.Line("Unchanged", unchanged.Key)).ToBeVisibleAsync();
+        await Expect(import.Line("Update", updated.Key)).ToBeVisibleAsync();
+        await Expect(import.Line("Create", created.Key)).ToBeVisibleAsync();
+        await Expect(import.LinesOf(secret.Pair.Key)).ToHaveCountAsync(0);
 
         await Step(6, "Click \"Import\" in the dialog");
         await import.ImportAsync();
@@ -177,34 +211,38 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
             await Expect(import.ResultCounts).ToContainTextAsync(count);
         }
 
-        await ExpectVersionAsync(import.Line("Update", b), 2);
-        await ExpectVersionAsync(import.Line("Create", c), 1);
+        await ExpectVersionAsync(import.Line("Update", updated.Key), 2);
+        await ExpectVersionAsync(import.Line("Create", created.Key), 1);
 
         await Step(7, "Click \"Done\", open the updated key and the secret by URL");
         await import.DoneAsync();
-        var updated = new KeyValueDetail(App, Routes, b);
-        await updated.OpenAsync();
-        await Expect(updated.Value).ToHaveValueAsync("20");
-        await Expect(updated.Version).ToHaveTextAsync("v2");
+        var updatedDetail = new KeyValueDetail(App, Routes, updated.Key);
+        await updatedDetail.OpenAsync();
+        await Expect(updatedDetail.Value).ToHaveValueAsync(updated.Value);
+        await Expect(updatedDetail.Version).ToHaveTextAsync("v2");
 
-        var untouched = new KeyValueDetail(App, Routes, s);
+        var untouched = new KeyValueDetail(App, Routes, secret.Pair.Key);
         await untouched.OpenAsync();
-        await Expect(untouched.LevelBadge).ToHaveTextAsync("Standard");
+        await Expect(untouched.LevelBadge).ToHaveTextAsync(secret.Level);
         await Expect(untouched.Version).ToHaveTextAsync("v1");
     }
 
     // KV-IEX-03: Import refuses unreadable text and invalid keys.
     // Next needs a text, and text of no known format stays on the source with an error; an invalid .env key is counted
     // and blocks Check and Import, Back keeps the text, and without the invalid line Check is enabled. Cancel imports
-    // nothing.
+    // nothing. The text and the two lines come from the JSON model (KeyValueImportExportTests.json).
     [Test]
+    [MethodDataSource(nameof(UnreadableImports))]
     [TestCase(191)]
     [UserRole(Role.Editor)]
-    public async Task KeyValues_ImportUnreadableText_StaysOnSource()
+    public async Task KeyValues_ImportUnreadableText_StaysOnSource(KeyValueUnreadableImportModel declared)
     {
-        var prefix = PlatformData.KeyValuePrefix();
-        var env = PlatformData.ToEnvKey(prefix);
-        var withInvalid = $"{env}__OK=1\n1BAD=2";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        var prefix = Placeholders.Set("prefix", PlatformData.KeyValuePrefix());
+        Placeholders.Set("env", PlatformData.ToEnvKey(prefix));
+        var model = Fill(declared);
+        var withInvalid = $"{model.ValidLine}\n{model.InvalidLine}";
 
         var keyValues = new KeyValuesPage(App, Routes);
         await keyValues.OpenAsync();
@@ -215,7 +253,7 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
         await Expect(import.NextButton).ToBeDisabledAsync();
 
         await Step(2, "Paste \"hello world\", click \"Next\"");
-        await import.Text.FillAsync("hello world");
+        await import.Text.FillAsync(model.Unreadable);
         await import.NextButton.ClickAsync();
         await Expect(import.Label(KeyValueImportDialog.UnreadableText)).ToBeVisibleAsync();
         await Expect(import.CurrentStep).ToHaveTextAsync("1. Source");
@@ -237,7 +275,7 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
         await Expect(import.Text).ToHaveValueAsync(withInvalid);
 
         await Step(5, "Remove the invalid line, click \"Next\"");
-        await import.Text.FillAsync($"{env}__OK=1");
+        await import.Text.FillAsync(model.ValidLine);
         await import.NextAsync();
         await Expect(import.Label("1 row(s)")).ToBeVisibleAsync();
         await Expect(import.InvalidCount).ToHaveCountAsync(0);
@@ -246,7 +284,7 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
         await Step(6, "Click \"Back\", then \"Cancel\", open the imported key by URL");
         await import.BackAsync();
         await import.CancelAsync();
-        var detail = new KeyValueDetail(App, Routes, $"{prefix}.ok");
+        var detail = new KeyValueDetail(App, Routes, KeyValueEntry.FromEnvLine(model.ValidLine).Key);
         await detail.OpenAsync();
         await Expect(detail.NotFoundAlert).ToBeVisibleAsync();
     }
@@ -356,24 +394,29 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
     // KV-IEX-05: Export .env, flat JSON and the key/value document without secret values.
     // Without "Include secret values" the .env and flat formats carry the public value and leave the secret out with a
     // warning, and the key/value document lists the secret with its level but no value; the secret's value is in no
-    // file. The target view holds other keys, so only the test's two keys are looked for.
+    // file. The target view holds other keys, so only the test's two keys are looked for. The two pairs and the
+    // secret's level come from the JSON model (KeyValueImportExportTests.json).
     [Test]
+    [MethodDataSource(nameof(ExportsWithoutSecrets))]
     [TestCase(194)]
     [UserRole(Role.Secrets)]
-    public async Task KeyValues_ExportWithoutSecrets_LeavesSecretsOut()
+    public async Task KeyValues_ExportWithoutSecrets_LeavesSecretsOut(KeyValuePublicAndSecretModel declared)
     {
-        var key = PlatformData.KeyValueKey();
-        var value = PlatformData.Slug("value");
-        var secretKey = PlatformData.KeyValueKey();
-        var secret = PlatformData.Slug("secret");
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("k", PlatformData.KeyValueKey());
+        Placeholders.Set("v", PlatformData.Slug("value"));
+        Placeholders.Set("s", PlatformData.KeyValueKey());
+        Placeholders.Set("w", PlatformData.Slug("secret"));
+        var model = Fill(declared);
         var fileName = $"{Routes.Organization}-{Routes.Project}-{Routes.View}";
 
         var keyValues = new KeyValuesPage(App, Routes);
         await keyValues.OpenAsync();
-        await keyValues.CreateAsync(key, value);
-        await new KeyValueDetail(App, Routes, key).CloseAsync();
-        await keyValues.CreateSecretAsync(secretKey, secret, "Standard");
-        await new KeyValueDetail(App, Routes, secretKey).CloseAsync();
+        await keyValues.CreateAsync(model.Public.Key, model.Public.Value);
+        await new KeyValueDetail(App, Routes, model.Public.Key).CloseAsync();
+        await keyValues.CreateSecretAsync(model.Secret.Key, model.Secret.Value, model.Level);
+        await new KeyValueDetail(App, Routes, model.Secret.Key).CloseAsync();
 
         await Step(1, "Click \"Export\"");
         var export = new KeyValueExportMenu(App);
@@ -386,9 +429,9 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
 
         await Step(3, "Read the .env file");
         ExpectFileName(env, $"{fileName}.env");
-        ExpectEnvLine(env, $"{PlatformData.ToEnvKey(key)}={value}");
-        ExpectNoEnvLine(env, PlatformData.ToEnvKey(secretKey));
-        ExpectAbsent(env, secret);
+        ExpectEnvLine(env, $"{PlatformData.ToEnvKey(model.Public.Key)}={model.Public.Value}");
+        ExpectNoEnvLine(env, PlatformData.ToEnvKey(model.Secret.Key));
+        ExpectAbsent(env, model.Secret.Value);
 
         await Step(4, "Wait for the warning to close, then export \"Key/value document (JSON)\"");
 
@@ -399,42 +442,47 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
         await Step(5, "Read the document");
         ExpectFileName(json, $"{fileName}.key-values.json");
         var items = DocumentItems(json);
-        ExpectItem(items, key, "Public", value);
-        ExpectItem(items, secretKey, "Standard", null);
-        ExpectAbsent(json, secret);
+        ExpectItem(items, model.Public.Key, "Public", model.Public.Value);
+        ExpectItem(items, model.Secret.Key, ProtectionLevels.ApiName(model.Level), null);
+        ExpectAbsent(json, model.Secret.Value);
 
         await Step(6, "Export \"Flat JSON object\"");
         var flat = await DownloadExportAsync(() => export.ExportAsync(KeyValueExportMenu.FlatJson), ExpectSecretsLeftOutToastAsync);
         ExpectFileName(flat, $"{fileName}.flat.json");
         var values = FlatValues(flat);
-        ExpectFlatValue(values, key, value);
-        ExpectFlatValue(values, secretKey, null);
-        ExpectAbsent(flat, secret);
+        ExpectFlatValue(values, model.Public.Key, model.Public.Value);
+        ExpectFlatValue(values, model.Secret.Key, null);
+        ExpectAbsent(flat, model.Secret.Value);
     }
 
     // KV-IEX-06: Export with secret values on request.
     // In a disposable project (so the files carry no one else's secrets), "Include secret values" keeps the menu open
     // and stays checked between exports: every format then carries the secret's value and warns about it. A page load
-    // unchecks it again.
+    // unchecks it again. The two pairs and the secret's level come from the JSON model
+    // (KeyValueImportExportTests.json).
     [Test]
+    [MethodDataSource(nameof(ExportsWithSecrets))]
     [TestCase(195)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task KeyValues_ExportWithSecrets_IncludesValues()
+    public async Task KeyValues_ExportWithSecrets_IncludesValues(KeyValuePublicAndSecretModel declared)
     {
-        var key = PlatformData.KeyValueKey();
-        var value = PlatformData.Slug("value");
-        var secretKey = PlatformData.KeyValueKey();
-        var secret = PlatformData.Slug("secret");
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("k", PlatformData.KeyValueKey());
+        Placeholders.Set("v", PlatformData.Slug("value"));
+        Placeholders.Set("s", PlatformData.KeyValueKey());
+        Placeholders.Set("w", PlatformData.Slug("secret"));
+        var model = Fill(declared);
         var project = await CreateDisposableProjectAsync();
         var fileName = $"{project.Organization}-{project.Project}-{project.View}";
 
         var keyValues = new KeyValuesPage(App, project);
         await keyValues.OpenAsync();
-        await keyValues.CreateAsync(key, value);
-        await new KeyValueDetail(App, project, key).CloseAsync();
-        await keyValues.CreateSecretAsync(secretKey, secret, "Standard");
-        await new KeyValueDetail(App, project, secretKey).CloseAsync();
+        await keyValues.CreateAsync(model.Public.Key, model.Public.Value);
+        await new KeyValueDetail(App, project, model.Public.Key).CloseAsync();
+        await keyValues.CreateSecretAsync(model.Secret.Key, model.Secret.Value, model.Level);
+        await new KeyValueDetail(App, project, model.Secret.Key).CloseAsync();
 
         await Step(1, "Click \"Export\", then \"Include secret values\"");
         var export = new KeyValueExportMenu(App);
@@ -447,8 +495,8 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
         var flat = await DownloadExportAsync(() => export.Format(KeyValueExportMenu.FlatJson).ClickAsync(), ExpectWithSecretsToastAsync);
         ExpectFileName(flat, $"{fileName}.flat.json");
         var values = FlatValues(flat);
-        ExpectFlatValue(values, secretKey, secret);
-        ExpectFlatValue(values, key, value);
+        ExpectFlatValue(values, model.Secret.Key, model.Secret.Value);
+        ExpectFlatValue(values, model.Public.Key, model.Public.Value);
 
         await Step(3, "Wait for the toast to close, then click \"Export\"");
 
@@ -460,13 +508,13 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
         await Step(4, "Click \".env file\"");
         var env = await DownloadExportAsync(() => export.Format(KeyValueExportMenu.DotEnv).ClickAsync(), ExpectWithSecretsToastAsync);
         ExpectFileName(env, $"{fileName}.env");
-        ExpectEnvLine(env, $"{PlatformData.ToEnvKey(secretKey)}={secret}");
+        ExpectEnvLine(env, $"{PlatformData.ToEnvKey(model.Secret.Key)}={model.Secret.Value}");
 
         await Step(5, "Wait for the toast to close, then export \"Key/value document (JSON)\"");
         await Expect(App.ShownToasts).ToHaveCountAsync(0);
         var json = await DownloadExportAsync(() => export.ExportAsync(KeyValueExportMenu.Document), ExpectWithSecretsToastAsync);
         ExpectFileName(json, $"{fileName}.key-values.json");
-        ExpectItem(DocumentItems(json), secretKey, "Standard", secret);
+        ExpectItem(DocumentItems(json), model.Secret.Key, ProtectionLevels.ApiName(model.Level), model.Secret.Value);
 
         await Step(6, "Reload the page, click \"Export\"");
         await Page.ReloadAsync();

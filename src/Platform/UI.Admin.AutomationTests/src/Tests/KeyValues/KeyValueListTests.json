@@ -1,0 +1,31 @@
+{
+  // KV-LST-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated values have the names of the case: the
+  // public key <k1> with <u>, the secret <k2> with <w>.
+  "KeyValues_SearchAndLevelFilter_NarrowTheList": [
+    {
+      "$name": "public-pair-and-standard-secret",
+      "public": { "key": "<k1>", "value": "<u>" },
+      "secret": { "key": "<k2>", "value": "<w>" },
+      "level": "Standard"
+    }
+  ],
+
+  // KV-LST-02. The public key <k> and the secret <s> of the case; it does not name their values, <v> and <w>.
+  "KeyValues_RowMenu_CopiesAndOpens": [
+    {
+      "$name": "public-pair-and-standard-secret",
+      "public": { "key": "<k>", "value": "<v>" },
+      "secret": { "key": "<s>", "value": "<w>" },
+      "level": "Standard"
+    }
+  ],
+
+  // KV-LST-03
+  "KeyValues_SwitchProject_DropsKeySelectionAndOptIn": [
+    {
+      "$name": "public-text-value",
+      "key": "<k>",
+      "value": "<v>"
+    }
+  ]
+}

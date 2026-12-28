@@ -11,27 +11,40 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.KeyValues;
 [Area(Area.KeyValues)]
 public sealed partial class KeyValueVersionTests : PlatformTest
 {
+    // The model of KeyValues_JsonVersions_LoadOnDemandAndCompare (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValueJsonVersionsModel>> JsonVersions()
+        => JsonModels.Read<KeyValueJsonVersionsModel>(typeof(KeyValueVersionTests), nameof(KeyValues_JsonVersions_LoadOnDemandAndCompare));
+
+    // The model of KeyValues_SecretVersions_RevealAndCompare (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValueSecretChangeModel>> SecretVersions()
+        => JsonModels.Read<KeyValueSecretChangeModel>(typeof(KeyValueVersionTests), nameof(KeyValues_SecretVersions_RevealAndCompare));
+
     // KV-VER-01: A JSON value edited in the code editor: versions load on demand, View and Compare.
     // A JSON key value is edited in the code editor and saved with Ctrl/Cmd+S; its versions are requested only when the
     // Versions tab opens. View shows version 1, Compare shows the changed line of version 2 and, for version 1, the
-    // addition over the empty version 0; the Value tab keeps the saved document.
+    // addition over the empty version 0; the Value tab keeps the saved document. The key, the content type and the two
+    // documents come from the JSON model (KeyValueVersionTests.json).
     [Test]
+    [MethodDataSource(nameof(JsonVersions))]
     [TestCase(126)]
     [UserRole(Role.Editor)]
-    public async Task KeyValues_JsonVersions_LoadOnDemandAndCompare()
+    public async Task KeyValues_JsonVersions_LoadOnDemandAndCompare(KeyValueJsonVersionsModel declared)
     {
-        const string disabled = "{\"enabled\":false}";
-        const string enabled = "{\"enabled\":true}";
-        var key = PlatformData.KeyValueKey();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("k", PlatformData.KeyValueKey());
+        var model = Fill(declared);
+        var disabled = model.Value.ToJsonString();
+        var enabled = model.NewValue.ToJsonString();
         await InstallRequestRecorderAsync();
 
         var keyValues = new KeyValuesPage(App, Routes);
 
         await Step(1, "Open the values store, create a key with the content type \"JSON\"");
         await keyValues.OpenAsync();
-        await keyValues.CreateWithContentTypeAsync(key, disabled, "JSON");
+        await keyValues.CreateWithContentTypeAsync(model.Key, disabled, model.ContentType);
 
-        var detail = new KeyValueDetail(App, Routes, key);
+        var detail = new KeyValueDetail(App, Routes, model.Key);
         await Expect(detail.ContentType).ToHaveTextAsync("application/json");
         await detail.JsonEditor.ExpectTextAsync(disabled);
         await Expect(detail.Value).ToHaveCountAsync(0);
@@ -81,22 +94,27 @@ public sealed partial class KeyValueVersionTests : PlatformTest
 
     // KV-VER-02: Reveal and compare secret versions.
     // The versions of a Standard secret (created, then Set new value) are masked until a version's Reveal or Compare,
-    // which shows that version's value or the change between the two; the Value tab stays masked afterwards.
+    // which shows that version's value or the change between the two; the Value tab stays masked afterwards. The key,
+    // the two values and their level come from the JSON model (KeyValueVersionTests.json).
     [Test]
+    [MethodDataSource(nameof(SecretVersions))]
     [TestCase(127)]
     [UserRole(Role.Secrets)]
-    public async Task KeyValues_SecretVersions_RevealAndCompare()
+    public async Task KeyValues_SecretVersions_RevealAndCompare(KeyValueSecretChangeModel declared)
     {
-        var key = PlatformData.KeyValueKey();
-        var first = PlatformData.Slug("secret");
-        var second = PlatformData.Slug("secret");
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("k", PlatformData.KeyValueKey());
+        Placeholders.Set("s1", PlatformData.Slug("secret"));
+        Placeholders.Set("s2", PlatformData.Slug("secret"));
+        var model = Fill(declared);
 
         var keyValues = new KeyValuesPage(App, Routes);
         await keyValues.OpenAsync();
-        await keyValues.CreateSecretAsync(key, first, "Standard");
+        await keyValues.CreateSecretAsync(model.Key, model.Value, model.Level);
 
-        var detail = new KeyValueDetail(App, Routes, key);
-        await detail.SetNewValueAsync(second, 2);
+        var detail = new KeyValueDetail(App, Routes, model.Key);
+        await detail.SetNewValueAsync(model.NewValue, 2);
 
         await Step(1, "Click \"Versions\"");
         await detail.OpenVersionsAsync();
@@ -105,17 +123,17 @@ public sealed partial class KeyValueVersionTests : PlatformTest
         await Expect(versions.Cell(1, "Version")).ToHaveTextAsync("v1");
         foreach (var version in new[] { 2, 1 })
         {
-            await Expect(versions.Cell(version, "Level")).ToHaveTextAsync("Standard");
+            await Expect(versions.Cell(version, "Level")).ToHaveTextAsync(model.Level);
             await Expect(versions.RevealButton(version)).ToBeVisibleAsync();
             await Expect(versions.CompareButton(version)).ToBeVisibleAsync();
         }
 
-        await Expect(detail.Containing(first)).ToHaveCountAsync(0);
-        await Expect(detail.Containing(second)).ToHaveCountAsync(0);
+        await Expect(detail.Containing(model.Value)).ToHaveCountAsync(0);
+        await Expect(detail.Containing(model.NewValue)).ToHaveCountAsync(0);
 
         await Step(2, "Click \"Reveal\" on v1");
         await versions.RevealButton(1).ClickAsync();
-        await Expect(versions.VersionValue(1)).ToHaveTextAsync(first);
+        await Expect(versions.VersionValue(1)).ToHaveTextAsync(model.Value);
 
         await Step(3, "Click \"Close the version\"");
         await versions.CloseVersionButton.ClickAsync();
@@ -124,8 +142,8 @@ public sealed partial class KeyValueVersionTests : PlatformTest
         await Step(4, "Click \"Compare\" on v2");
         await versions.CompareButton(2).ClickAsync();
         await Expect(versions.CompareCard(1, 2)).ToBeVisibleAsync();
-        await Expect(versions.DiffLine(1, 2, '−', first)).ToBeVisibleAsync();
-        await Expect(versions.DiffLine(1, 2, '+', second)).ToBeVisibleAsync();
+        await Expect(versions.DiffLine(1, 2, '−', model.Value)).ToBeVisibleAsync();
+        await Expect(versions.DiffLine(1, 2, '+', model.NewValue)).ToBeVisibleAsync();
 
         await Step(5, "Click \"Close the comparison\", then \"Value\"");
         await versions.CloseComparisonButton.ClickAsync();
