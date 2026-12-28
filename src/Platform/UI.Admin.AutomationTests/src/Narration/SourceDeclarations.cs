@@ -18,7 +18,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 //   private: a move into a shared project makes types public and changes nothing a recording shows. In a token's text,
 //   "\r\n" is "\n", so a literal over several lines hashes the same in a checkout with CRLF and in git's text. Overloads
 //   and the parts of a partial type share their key; the parts are hashed in ordinal order, so the order of the files
-//   and of the members does not count.
+//   and of the members does not count. Nor does [NoInputModel("…")] (Counts).
 // Two types of one name in two namespaces share a key, and a change of one counts for both.
 public static class SourceDeclarations
 {
@@ -129,6 +129,13 @@ public static class SourceDeclarations
         return token.Text.Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
+    // Whether a recording depends on the node, so the hashes and the source graph read it: not on [NoInputModel("…")] in
+    // brackets of its own, the reason why a test has no input model, which changes nothing the test does.
+    internal static bool Counts(SyntaxNode node)
+    {
+        return node is not AttributeListSyntax { Attributes: [{ Name: IdentifierNameSyntax { Identifier.ValueText: "NoInputModel" or "NoInputModelAttribute" } }] };
+    }
+
     // The parts of a type's header without its attributes; an extension block's receiver and its type parameters.
     private static IEnumerable<SyntaxNode> HeaderOf(TypeDeclarationSyntax type)
     {
@@ -139,7 +146,7 @@ public static class SourceDeclarations
 
     private static string Tokens(SyntaxNode node)
     {
-        return string.Join(' ', node.DescendantTokens()
+        return string.Join(' ', node.DescendantTokens(Counts)
             .Where(token => !token.IsKind(SyntaxKind.PublicKeyword) && !token.IsKind(SyntaxKind.InternalKeyword) && !token.IsKind(SyntaxKind.ProtectedKeyword) && !token.IsKind(SyntaxKind.PrivateKeyword))
             .Select(TextOf));
     }

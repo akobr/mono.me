@@ -26,14 +26,14 @@ public abstract partial class PlatformTest
     private Func<Task>? deleteDisposableTargets;
 
     // A new organization with its first project for a test that deletes an organization (mode P, [DisposableProject]):
-    // New organization on /orgs with generated names (PlatformData.OrganizationKey() and ProjectKey()), as any pool user,
-    // who becomes the Owner of both. Returns once the toast "Organization <org> created" showed and the project's
-    // annotations opened, with the routes of the first project in its default view. On a deployed target the
-    // organization, with every project in it, is deleted and purged when the test ends.
-    protected async Task<AppRoutes> CreateDisposableOrganizationAsync(string? description = null)
+    // New organization on /orgs with the names of the test's model, else generated ones (PlatformData.OrganizationKey() and
+    // ProjectKey()), as any pool user, who becomes the Owner of both. Returns once the toast "Organization <org> created"
+    // showed and the project's annotations opened, with the routes of the first project in its default view. On a deployed
+    // target the organization, with every project in it, is deleted and purged when the test ends.
+    protected async Task<AppRoutes> CreateDisposableOrganizationAsync(string? description = null, string? organization = null, string? project = null)
     {
-        var organization = PlatformData.OrganizationKey();
-        var project = PlatformData.ProjectKey();
+        organization ??= PlatformData.OrganizationKey();
+        project ??= PlatformData.ProjectKey();
         var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
 
         var organizations = new OrganizationsPage(App, AppRoutes.For(Target));

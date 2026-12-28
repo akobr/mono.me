@@ -255,6 +255,16 @@ public sealed class TestNarrationTests
         await Assert.That(test.Variant).IsNull();
         await Assert.That(test.Name).IsEqualTo("Sample.Narrated");
         await Assert.That(test.MethodName).IsEqualTo(test.Name);
+
+        // Why it has no input model is nothing its recording shows.
+        var reasoned = TestNarration.Parse("Annotations/Sample.cs", source.Replace("[TestCase(\"TC-1\")]", "[TestCase(\"TC-1\")]\n    [NoInputModel(\"It only opens a page.\")]", StringComparison.Ordinal), Testiny)[0];
+        await Assert.That(reasoned.SourceHash).IsEqualTo(test.SourceHash);
+
+        // Nor is a constant that only the reason uses.
+        var constant = source
+            .Replace("    [Test]", "    private const string Looks = \"It only opens a page.\";\n\n    [Test]", StringComparison.Ordinal)
+            .Replace("[TestCase(\"TC-1\")]", "[TestCase(\"TC-1\")]\n    [NoInputModel(Looks)]", StringComparison.Ordinal);
+        await Assert.That(TestNarration.Parse("Annotations/Sample.cs", constant, Testiny)[0].SourceHash).IsEqualTo(test.SourceHash);
     }
 
     // A method with variants in the class's models is one test per variant: its $case alone, else the method's and the

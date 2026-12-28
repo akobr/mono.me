@@ -230,23 +230,23 @@ The CLI suite's `recording` profile:
 public sealed class DisposableProjectAttribute() : CategoryAttribute(PlatformCategories.DisposableProject);
 ```
 
-The admin suite's helper registers the deletion of the project, gives the step its surface, the organization overview, and returns the routes of the new project:
+The admin suite's helper registers the deletion of the project, gives the step its surface, the organization overview, and returns the routes of the new project. It generates the name itself, unless creating the project is a step of the test's case: then the name is in the test's input model ([10, Scenario models](10-scenario-models.md)) and the test passes it as `project`.
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTest.Helpers.cs#PlatformTest.CreateDisposableProjectAsync -->
 ```csharp
-protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description = null)
+protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description = null, string? project = null)
 {
     var routes = AppRoutes.For(Target);
     var organization = new OrganizationSteps(Scope, Target, new OverviewProjectCreator(App, routes, description));
-    var key = PlatformData.ProjectKey();
+    var key = project ?? PlatformData.ProjectKey();
     if (User.HasRole(PlatformRoles.Owner))
     {
         // before the create, so a project whose page fails to open goes too; a cleanup finds one never created gone
         DeleteDisposableTargetAtCleanup($"{Target.Organization}.{key}");
     }
 
-    var project = await organization.CreateDisposableProjectAsync(key);
-    return routes with { Organization = project.Organization, Project = project.Project, View = AppRoutes.DefaultView };
+    var created = await organization.CreateDisposableProjectAsync(key);
+    return routes with { Organization = created.Organization, Project = created.Project, View = AppRoutes.DefaultView };
 }
 ```
 

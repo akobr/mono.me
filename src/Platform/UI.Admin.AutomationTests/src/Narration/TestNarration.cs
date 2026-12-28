@@ -110,17 +110,18 @@ public static class TestNarration
         return tests;
     }
 
-    // sha256:<hex> of the method's tokens, attributes included.
+    // sha256:<hex> of the method's tokens, attributes included but [NoInputModel("…")].
     public static string HashOf(MethodDeclarationSyntax method)
     {
         ArgumentNullException.ThrowIfNull(method);
         return Hash(Tokens(method));
     }
 
-    // The texts of the node's tokens, "\r\n" as "\n" (SourceDeclarations.TextOf).
+    // The texts of the node's tokens, "\r\n" as "\n" (SourceDeclarations.TextOf), without [NoInputModel("…")]
+    // (SourceDeclarations.Counts).
     private static string Tokens(SyntaxNode node)
     {
-        return string.Join(' ', node.DescendantTokens().Select(SourceDeclarations.TextOf));
+        return string.Join(' ', node.DescendantTokens(SourceDeclarations.Counts).Select(SourceDeclarations.TextOf));
     }
 
     private static string Hash(string text)
@@ -169,7 +170,7 @@ public static class TestNarration
 
     private static HashSet<string> Identifiers(SyntaxNode node)
     {
-        return node.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet(StringComparer.Ordinal);
+        return node.DescendantTokens(SourceDeclarations.Counts).Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet(StringComparer.Ordinal);
     }
 
     private static bool HasAttribute(SyntaxList<AttributeListSyntax> lists, string name)

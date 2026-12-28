@@ -137,7 +137,7 @@ public sealed class SourceGraph
                 edges.Add((key, type));
             }
 
-            foreach (var node in part.DescendantNodesAndSelf())
+            foreach (var node in part.DescendantNodesAndSelf(SourceDeclarations.Counts))
             {
                 if (node is not (SimpleNameSyntax or BaseObjectCreationExpressionSyntax or ElementAccessExpressionSyntax or ElementBindingExpressionSyntax or ConstructorInitializerSyntax or PrimaryConstructorBaseTypeSyntax))
                 {
