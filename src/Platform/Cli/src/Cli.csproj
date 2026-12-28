@@ -21,6 +21,26 @@
     <DefineConstants>DEBUG;TRACE;TESTING</DefineConstants>
   </PropertyGroup>
 
+  <!-- The standalone build, one file that needs no .NET (../standalone/README.md): dotnet publish with
+       -p:SformStandalone=true and -r. Not trimmed: the commands, the options and the models are read by reflection. -->
+  <PropertyGroup Condition="'$(SformStandalone)' == 'true'">
+    <IsPackable>false</IsPackable>
+    <PackAsTool>false</PackAsTool>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <DebugType>none</DebugType>
+    <!-- Without the symbols of the referenced projects. -->
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+    <DefineConstants>$(DefineConstants);STANDALONE</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Slim images have no ICU, so Linux formats without the data of cultures; a library may still ask for one by name. -->
+  <PropertyGroup Condition="'$(SformStandalone)' == 'true' AND $(RuntimeIdentifier.StartsWith('linux'))">
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
+  </PropertyGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="42.Platform.Cli.UnitTests" />
   </ItemGroup>
@@ -56,5 +76,14 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+
+  <!-- The standalone build holds the .NET runtime, whose license and notices go with it. -->
+  <Target Name="CopyRuntimeLicense" AfterTargets="Publish" DependsOnTargets="ResolveFrameworkReferences" Condition="'$(SformStandalone)' == 'true'">
+    <ItemGroup>
+      <_Runtime Include="@(ResolvedRuntimePack)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+      <_RuntimeLicense Include="%(_Runtime.PackageDirectory)/LICENSE.TXT;%(_Runtime.PackageDirectory)/THIRD-PARTY-NOTICES.TXT" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_RuntimeLicense)" DestinationFolder="$(PublishDir)dotnet" />
+  </Target>
 
 </Project>

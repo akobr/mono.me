@@ -2,3 +2,5 @@
 * text=auto
 *.sh eol=lf
 *.sed eol=lf
+# The launcher of the npm package of sform starts with #!, which a carriage return breaks.
+src/Platform/Cli/standalone/src/launcher/*.js eol=lf

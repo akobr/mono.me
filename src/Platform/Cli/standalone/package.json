@@ -1,0 +1,13 @@
+{
+  "name": "sform-standalone",
+  "private": true,
+  "description": "Builds sform without .NET: the archives of a release and the npm packages. No dependencies.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node src/build.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}
