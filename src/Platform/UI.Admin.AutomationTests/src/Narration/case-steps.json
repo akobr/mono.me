@@ -1,7 +1,7 @@
 {
   "system": "Testiny",
   "project": 1,
-  "readOn": "2026-12-26",
+  "readOn": "2026-12-28",
   "cases": [
     {
       "id": "1",
@@ -13,7 +13,7 @@
     },
     {
       "id": "2",
-      "test": "AnnotationBulkCreateTests.Annotations_CreateResponsibility_AppearsInGrid",
+      "test": "AnnotationBulkCreateTests.Annotations_CreateResponsibility_AppearsInGrid(new-responsibility)",
       "steps": [
         { "number": 1, "action": "Open the Annotations page and wait until \"Reload the catalog\" is enabled", "expected": "The grid \"Annotations\" (phone: the list \"Annotations\") and the box \"Filter annotations\" are shown" },
         { "number": 2, "action": "Click \"Bulk create\" (phone: \"Search…\" › \"Bulk create annotations\")", "expected": "Dialog \"Bulk create annotations\" with the field \"Keys\"" },
@@ -26,7 +26,7 @@
     },
     {
       "id": "3",
-      "test": "ConfigurationCreateTests.Configurations_SetDocument_EffectiveShowsIt",
+      "test": "ConfigurationCreateTests.Configurations_SetDocument_EffectiveShowsIt(text-number-and-flag)",
       "steps": [
         { "number": 1, "action": "Open …/configurations/<key>.", "expected": "The Edit tab shows the heading \"No configuration yet\" with the buttons \"Create empty\" and \"Start from template\"." },
         { "number": 2, "action": "Click \"Create empty\".", "expected": "Toast \"Configuration created\"; the radio \"JSON\", the textbox \"Own configuration\" showing {} and the badge \"v1\" appear." },
@@ -37,7 +37,7 @@
     },
     {
       "id": "4",
-      "test": "KeyValueCreateTests.KeyValues_CreateAndRead",
+      "test": "KeyValueCreateTests.KeyValues_CreateAndRead(public-text-value)",
       "steps": [
         { "number": 1, "action": "Open Values store of the target view", "expected": "The search box \"Search keys and public values\" is visible; the header has \"Export\", \"Import\" and \"New key\"" },
         { "number": 2, "action": "Click \"New key\"", "expected": "Dialog \"New key\" with \"In {org}/{project}, view {view}.\"; Level \"Public\", Content type \"Text\"" },
@@ -48,7 +48,7 @@
     },
     {
       "id": "5",
-      "test": "ProjectTests.Project_Create_OpensSettings",
+      "test": "ProjectTests.Project_Create_OpensSettings(described-project)",
       "steps": [
         { "number": 1, "action": "Open the overview of the target organization (/{org})", "expected": "Heading \"{org}\" and the button \"New project\"" },
         { "number": 2, "action": "Click \"New project\", fill \"Project\" {p} and \"Description\" {d}, click \"Create project\"", "expected": "The dialog \"New project\" closes; toast \"Project {p} created\"" },
@@ -70,7 +70,7 @@
     },
     {
       "id": "7",
-      "test": "MonitorTests.Monitor_SwitchTabs_ShowsUsageAndAudit",
+      "test": "MonitorTests.Monitor_SwitchTabs_ShowsUsageAndAudit(key-without-events)",
       "steps": [
         { "number": 1, "action": "Open /{org}/{project}/monitor.", "expected": "The URL has no 'tab'. Tab 'Usage' has aria-selected 'true' and tab 'Audit' has aria-selected 'false'." },
         { "number": 2, "action": "Look at the Usage tab.", "expected": "'From' holds the first day of the current month and 'To' holds today (UTC, yyyy-MM-dd). The h2 headings 'Totals {From} to {To}', 'Estimated charges' and 'Per day' are shown." },
@@ -82,7 +82,7 @@
     },
     {
       "id": "8",
-      "test": "OrganizationTests.Organization_Create_ListsItWithFirstProject",
+      "test": "OrganizationTests.Organization_Create_ListsItWithFirstProject(organization-with-described-project)",
       "steps": [
         { "number": 1, "action": "Open the Organizations page (/orgs) and click \"New organization\"", "expected": "Dialog \"New organization\" with \"You become the owner of the organization and its first project.\" and the fields \"Organization\", \"First project\" and \"Project description\"" },
         { "number": 2, "action": "Fill \"Organization\" {org}, \"First project\" {p} and \"Project description\" {d}; click \"Create organization\"", "expected": "Toast \"Organization {org} created\"; the dialog closes" },
@@ -103,7 +103,7 @@
     },
     {
       "id": "10",
-      "test": "MonitorTests.MonitorUsage_ChangeRange_ShowsReportOfRange",
+      "test": "MonitorTests.MonitorUsage_ChangeRange_ShowsReportOfRange(previous-month)",
       "steps": [
         { "number": 1, "action": "Open /{org}/{project}/monitor.", "expected": "'Usage' is selected and the heading is 'Totals {first day of this month} to {today}'." },
         { "number": 2, "action": "Fill 'From' with F, then 'To' with L.", "expected": "The heading is 'Totals F to L'." },
@@ -159,7 +159,7 @@
     },
     {
       "id": "15",
-      "test": "KeyValueCreateTests.KeyValues_NewKeyInvalidInput_ShowsFieldErrors",
+      "test": "KeyValueCreateTests.KeyValues_NewKeyInvalidInput_ShowsFieldErrors(against-grammar-and-limits)",
       "steps": [
         { "number": 1, "action": "Open Values store, click \"New key\", then \"Create\" with an empty Key", "expected": "Key error \"Enter a key.\"; the dialog stays open" },
         { "number": 2, "action": "Key \"1st.key\", click \"Create\"", "expected": "Key error \"Use dot-separated segments of letters, digits and underscores (not starting with a digit), at most 128 characters.\"" },
@@ -173,7 +173,7 @@
     },
     {
       "id": "16",
-      "test": "GraphOverviewTests.Graph_FocusOnCreatedTree_OpensNodeByKeyboard",
+      "test": "GraphOverviewTests.Graph_FocusOnCreatedTree_OpensNodeByKeyboard(one-execution)",
       "steps": [
         { "number": 1, "action": "On Annotations, Bulk create exe.{s}.{r}.{c} and click 'Done'", "expected": "The result reads 'Created 5 annotations: 1 from the list and 4 missing ancestors.' and the dialog closes" },
         { "number": 2, "action": "Open {view}/graph?focus=sbt.{s}", "expected": "The graph's name starts with 'Annotation graph, 5 of T annotations around sbt.{s} (depth 2).'. The focus badge shows sbt.{s}, 'Focus depth' is 2 and 'Show everything' is shown" },
@@ -194,7 +194,7 @@
     },
     {
       "id": "18",
-      "test": "AnnotationBulkCreateTests.BulkCreate_CompactLines_CreatesMissingAncestors",
+      "test": "AnnotationBulkCreateTests.BulkCreate_CompactLines_CreatesMissingAncestors(execution-and-compact-usage)",
       "steps": [
         { "number": 1, "action": "Wait for the catalog and open \"Bulk create\"", "expected": "Dialog \"Bulk create annotations\" with \"In {org}/{project}, view {view}.\"" },
         { "number": 2, "action": "Enter the lines exe.<s>.<r>.<c> and <s>.<r2>", "expected": "Summary \"2 new · 5 missing ancestors\". The Review row of line 2 shows the key usg.<s>.<r2>, the typed text <s>.<r2> and \"New\"" },
@@ -207,7 +207,7 @@
     },
     {
       "id": "19",
-      "test": "SignInTests.SignIn_LoginPage_HandlesReturnPathAndErrors",
+      "test": "SignInTests.SignIn_LoginPage_HandlesReturnPathAndErrors(foreign-return-paths)",
       "steps": [
         { "number": 1, "action": "Open /orgs and read the name of 'User menu for <name>'", "expected": "The heading 'Organizations' and the link '<org>' with its project link '<project>' are listed; the user menu is named 'User menu for <name>'" },
         { "number": 2, "action": "Open /login?returnTo=/<org>", "expected": "Text 'You are signed in as <name>.' and a link 'Continue' to /<org>; no 'Continue with AuthKit'" },
@@ -233,7 +233,7 @@
     },
     {
       "id": "21",
-      "test": "SignInTests.Onboarding_NewUser_CreatesFirstOrganization",
+      "test": "SignInTests.Onboarding_NewUser_CreatesFirstOrganization(spaced-description)",
       "steps": [
         { "number": 1, "action": "Open / with the 'new-user' scenario", "expected": "URL /onboarding: heading 'Welcome, Ada Lovelace'; the steps 'Step 1: Welcome' (the current one), 'Step 2: Residency', 'Step 3: Security', 'Step 4: Exhibition' and 'Step 5: Organization'; heading 'Meet the 2S Platform'" },
         { "number": 2, "action": "Click 'Next' four times", "expected": "Headings 'Your platform's data stays in the EU', 'Security first', 'Join the exhibition' and 'Create your organization'; on the last step the text 'Create your organization and its first project to start. If a colleague invited you, open the link from the invitation email instead.', the question 'How do you sign up?' with 'As a business' (A company, a sole trader, or for my employer.) and 'As a private person' (For myself, outside any business.), none chosen; the box 'I am at least 18 years old.', not checked; the button 'Create and continue'; and the line 'By creating an organization or joining the exhibition, you agree to the Customer License Agreement.' with the link 'Customer License Agreement' (https://42for.software/legal/customer-license-agreement) in a new tab" },
@@ -246,7 +246,7 @@
     },
     {
       "id": "22",
-      "test": "NavigationMenuTests.Navigation_OtherPages_KeepLastViewSections",
+      "test": "NavigationMenuTests.Navigation_OtherPages_KeepLastViewSections(unregistered-view)",
       "steps": [
         { "number": 1, "action": "Open /{org}/{project}/{g}/configurations", "expected": "\"No configurations in this view\"; the menu's section label reads \"View · {g}\" without the badge \"prod\"" },
         { "number": 2, "action": "Follow \"Settings\"", "expected": "URL /{org}/{project}/settings; the menu link \"Annotations\" points to /{org}/{project}/{g}/annotations and \"Settings\" points to /{org}/{project}/settings" },
@@ -258,7 +258,7 @@
     },
     {
       "id": "23",
-      "test": "OrganizationTests.Organization_CreateInvalid_ShowsFieldErrors",
+      "test": "OrganizationTests.Organization_CreateInvalid_ShowsFieldErrors(malformed-reserved-and-long)",
       "steps": [
         { "number": 1, "action": "Open /orgs, click \"New organization\", then click \"Create organization\" with the fields empty", "expected": "\"Enter a organization name.\" under Organization and \"Enter a project name.\" under First project; the dialog stays open" },
         { "number": 2, "action": "Organization \"Bad_Name\"; click \"Create organization\"", "expected": "\"Use 2 to 63 lower-case letters, digits or hyphens, starting with a letter or a digit.\"" },
@@ -271,7 +271,7 @@
     },
     {
       "id": "24",
-      "test": "NavigationMenuTests.Navigation_AdministratorMenu_ListsEveryEntryUnlocked",
+      "test": "NavigationMenuTests.Navigation_AdministratorMenu_ListsEveryEntryUnlocked(administrator-tab)",
       "steps": [
         { "number": 1, "action": "Open the annotations of the target view", "expected": "The menu's view section lists, in this order, \"Annotations\", \"Configurations\", \"Values store\" (/{org}/{project}/{view}/key-values), \"Graph\" and \"Modeling\"" },
         { "number": 2, "action": "Look at the five view entries", "expected": "None of them has a lock badge" },
@@ -283,7 +283,7 @@
     },
     {
       "id": "25",
-      "test": "MonitorAuditTests.MonitorAudit_CreateAndRevealSecret_RecordsBothEvents",
+      "test": "MonitorAuditTests.MonitorAudit_CreateAndRevealSecret_RecordsBothEvents(standard-secret)",
       "steps": [
         { "number": 1, "action": "In the Values store click 'New key', fill 'Key*' with K, turn on 'Secret', pick 'Standard' in 'Protection level', fill 'Value' with V and click 'Create'.", "expected": "The detail of K opens with the level badge 'Standard' and the masked value '••••••••'." },
         { "number": 2, "action": "Click 'Reveal'.", "expected": "V is shown with 'Masked again after 60 seconds.'." },
@@ -295,7 +295,7 @@
     },
     {
       "id": "26",
-      "test": "ProjectTests.Project_CreateInvalid_ShowsFieldErrors",
+      "test": "ProjectTests.Project_CreateInvalid_ShowsFieldErrors(malformed-reserved-and-long)",
       "steps": [
         { "number": 1, "action": "Open the overview of the target organization (/{org}) and click \"New project\"", "expected": "Dialog \"New project\" with \"The project is created in {org}; you become its owner.\"" },
         { "number": 2, "action": "Click \"Create project\" with the fields empty", "expected": "\"Enter a project name.\"" },
@@ -308,7 +308,7 @@
     },
     {
       "id": "27",
-      "test": "NavigationMenuTests.Navigation_ContributorMenu_HidesAdministration",
+      "test": "NavigationMenuTests.Navigation_ContributorMenu_HidesAdministration(two-tabs)",
       "steps": [
         { "number": 1, "action": "Open the annotations of the role's project and wait for the catalog", "expected": "The view entries \"Annotations\", \"Configurations\", \"Values store\", \"Graph\" and \"Modeling\" are listed, none with a lock badge" },
         { "number": 2, "action": "Look at the \"Project\" section", "expected": "Links to /views, /machines and /settings of the project; no link to /members or /monitor" },
@@ -331,7 +331,7 @@
     },
     {
       "id": "29",
-      "test": "MonitorAuditTests.MonitorAudit_ApplyFilters_NarrowsEvents",
+      "test": "MonitorAuditTests.MonitorAudit_ApplyFilters_NarrowsEvents(yesterday-and-today)",
       "steps": [
         { "number": 1, "action": "Create the Standard secret K: in the Values store click 'New key', fill 'Key*' with K, turn on 'Secret', pick 'Standard' in 'Protection level', fill 'Value' with V and click 'Create'. Then click 'Reveal' in the detail of K.", "expected": "The detail of K opens with the level badge 'Standard' and the masked value '••••••••'. After 'Reveal' it shows V with 'Masked again after 60 seconds.'." },
         { "number": 2, "action": "Open Monitor's 'Audit' tab and type K into 'Key filter' (on a live target, poll as in MON-AUD-01).", "expected": "'2 event(s)': 'Reveal' and 'Create'. K stays in 'Key filter' for the next steps." },
@@ -344,7 +344,7 @@
     },
     {
       "id": "30",
-      "test": "NavigationMenuTests.Navigation_ReaderMenu_LocksEditingSections",
+      "test": "NavigationMenuTests.Navigation_ReaderMenu_LocksEditingSections(page-and-two-tabs)",
       "steps": [
         { "number": 1, "action": "Open the annotations of the role's project and wait for the catalog", "expected": "\"Annotations\", \"Configurations\", \"Values store\" and \"Modeling\" have a lock badge; \"Graph\" has none" },
         { "number": 2, "action": "Look at the \"Project\" section", "expected": "Only \"Views\" and \"Settings\"; no link to /members, /machines or /monitor" },
@@ -356,7 +356,7 @@
     },
     {
       "id": "31",
-      "test": "ProjectViewTests.Views_Create_LinksCompareAndOpensView",
+      "test": "ProjectViewTests.Views_Create_LinksCompareAndOpensView(described-view)",
       "steps": [
         { "number": 1, "action": "Open the Views page of {np} (/{org}/{np}/views)", "expected": "A row \"default\" with the badge \"production\" and a \"Compare\" link that is disabled (no href); the button \"New view\"" },
         { "number": 2, "action": "Desktop: hover \"Compare\" of \"default\"", "expected": "Its description is \"The project has no other view to compare with\"" },
@@ -369,7 +369,7 @@
     },
     {
       "id": "32",
-      "test": "MonitorAuditTests.MonitorAudit_ProjectSecretChanges_AreRecorded",
+      "test": "MonitorAuditTests.MonitorAudit_ProjectSecretChanges_AreRecorded(secret-and-recipient)",
       "steps": [
         { "number": 1, "action": "Open X's Settings#secrets, tick 'Federated machines' in 'Only these machines get secrets' and click 'Save secrets policy'.", "expected": "Toast 'Secrets policy saved'. The box is ticked with 'Now only federated machines get secrets; machines with an API key do not.', and 'Save secrets policy' is disabled." },
         { "number": 2, "action": "Open X's Values store (/{org}/X/default/key-values), click 'New key', fill 'Key*' with K, turn on 'Secret', pick 'Standard' in 'Protection level', fill 'Value' with V and click 'Create'.", "expected": "The detail of K opens with the level badge 'Standard' and the masked value '••••••••'." },
@@ -395,7 +395,7 @@
     },
     {
       "id": "34",
-      "test": "ProjectViewTests.Views_RegisterDefault_EditsDescription",
+      "test": "ProjectViewTests.Views_RegisterDefault_EditsDescription(described-default-view)",
       "steps": [
         { "number": 1, "action": "Open the Views page of {np}", "expected": "A row \"default\" with the badges \"production\" and \"discovered\" and the button \"Register\"; no \"Edit\"" },
         { "number": 2, "action": "Click \"Register\"", "expected": "Toast \"View default registered\"; \"discovered\" is gone; the row shows \"Edit\"" },
@@ -419,7 +419,7 @@
     },
     {
       "id": "36",
-      "test": "ProjectViewTests.Views_CreateInvalid_ShowsNameErrors",
+      "test": "ProjectViewTests.Views_CreateInvalid_ShowsNameErrors(malformed-reserved-and-existing)",
       "steps": [
         { "number": 1, "action": "Open the Views page of the target project and note the listed views", "expected": "A row \"default\" with the badge \"production\"; the button \"New view\"" },
         { "number": 2, "action": "Click \"New view\", then \"Create view\" with the fields empty", "expected": "Dialog \"New view\"; \"Enter a view name.\" under Name" },
@@ -450,7 +450,7 @@
     },
     {
       "id": "39",
-      "test": "SettingsProjectTests.Settings_SaveDescription_ShowsOnOrganizationOverview",
+      "test": "SettingsProjectTests.Settings_SaveDescription_ShowsOnOrganizationOverview(501-and-500-characters)",
       "steps": [
         { "number": 1, "action": "Open the new project's Settings.", "expected": "Textbox 'Description' is empty; 'Save description' is disabled." },
         { "number": 2, "action": "Fill 'Description' with 501 characters.", "expected": "Field error 'At most 500 characters.'; 'Save description' stays disabled." },
@@ -498,7 +498,7 @@
     },
     {
       "id": "43",
-      "test": "ModelingTabsTests.Modeling_Contributor_GetsNoAdministratorFeatures",
+      "test": "ModelingTabsTests.Modeling_Contributor_GetsNoAdministratorFeatures(new-subject)",
       "steps": [
         { "number": 1, "action": "Open …/modeling/schemas", "expected": "Only the tabs \"Schemas\", \"Templates\", \"Deleted\", \"Compare views\" (no \"Export & Import\"); \"Schemas\" is selected; the button \"New schema\" is visible" },
         { "number": 2, "action": "Open …/modeling/export-import", "expected": "Heading \"Administrators only\" and the text \"The export and the import of the view are available to the project's Administrators.\"; four tabs, none selected; no region \"Export\" or \"Import\"" },
@@ -522,7 +522,7 @@
     },
     {
       "id": "45",
-      "test": "KeyValueCreateTests.KeyValues_NewKeyExistingName_ShowsKeyError",
+      "test": "KeyValueCreateTests.KeyValues_NewKeyExistingName_ShowsKeyError(one-key-two-values)",
       "steps": [
         { "number": 1, "action": "Close the detail (\"Close the detail\"; \"Back to the list\" on a phone)", "expected": "The URL is …/key-values; the region K is gone" },
         { "number": 2, "action": "\"New key\" with Key K and Value B, click \"Create\"", "expected": "Key error \"This key exists already; open it to change its value.\"; the dialog stays open" },
@@ -533,7 +533,7 @@
     },
     {
       "id": "46",
-      "test": "ModelingTabsTests.Modeling_LeaveDirtySchemaEditor_AsksToDiscard",
+      "test": "ModelingTabsTests.Modeling_LeaveDirtySchemaEditor_AsksToDiscard(string-changed-to-number)",
       "steps": [
         { "number": 1, "action": "Open …/modeling/schemas/annotation/rst.<r>, replace the document with {\"type\":\"object\",\"properties\":{\"note\":{\"type\":\"string\"}}} and press Ctrl+S", "expected": "Toast \"Schema saved (v1)\"; \"Save\" is disabled; the page title has no leading \"● \"" },
         { "number": 2, "action": "Change \"string\" to \"number\" in the editor", "expected": "The page title starts with \"● \"; \"Save\" is enabled" },
@@ -545,7 +545,7 @@
     },
     {
       "id": "47",
-      "test": "KeyValueCreateTests.KeyValues_NewSecretReference_ShowsReferenceBadge",
+      "test": "KeyValueCreateTests.KeyValues_NewSecretReference_ShowsReferenceBadge(key-vault-reference)",
       "steps": [
         { "number": 1, "action": "Open Values store, \"New key\", Content type \"Secret reference\"", "expected": "Value help \"kv://<vault>/<name> or https://<vault>.vault.azure.net/secrets/<name>\"; placeholder \"kv://my-vault/db-password\"" },
         { "number": 2, "action": "Key K, Value \"not-a-ref\", click \"Create\"", "expected": "A Value error that mentions \"secret reference\"; the dialog stays open" },
@@ -556,7 +556,7 @@
     },
     {
       "id": "48",
-      "test": "KeyValueDetailTests.KeyValues_EditPublicValue_SavesNewVersions",
+      "test": "KeyValueDetailTests.KeyValues_EditPublicValue_SavesNewVersions(three-text-values)",
       "steps": [
         { "number": 1, "action": "Look at the save row of the Value tab", "expected": "\"Save\" is disabled; no \"Unsaved changes\"" },
         { "number": 2, "action": "Change the textbox \"Value\" to V2", "expected": "\"Unsaved changes\" shows; \"Save\" is enabled" },
@@ -568,7 +568,7 @@
     },
     {
       "id": "49",
-      "test": "KeyValueDetailTests.KeyValues_BindingSource_ChangesCopiedBinding",
+      "test": "KeyValueDetailTests.KeyValues_BindingSource_ChangesCopiedBinding(public-text-value)",
       "steps": [
         { "number": 1, "action": "Look at the metadata", "expected": "Level \"Public\", Version \"v1\", Author the signed-in user, Created \"{user}, {date}\", Content type \"text/plain\"" },
         { "number": 2, "action": "Look at the Binding", "expected": "The combobox \"Binding source\" shows \"default source\"; the binding \"@K\"" },
@@ -592,7 +592,7 @@
     },
     {
       "id": "51",
-      "test": "KeyValueDetailTests.KeyValues_UnsavedChanges_AskBeforeVersions",
+      "test": "KeyValueDetailTests.KeyValues_UnsavedChanges_AskBeforeVersions(saved-value-and-draft)",
       "steps": [
         { "number": 1, "action": "Change \"Value\" to B without saving", "expected": "\"Unsaved changes\"; the page title starts with \"● \"" },
         { "number": 2, "action": "Click \"Versions\"", "expected": "Dialog \"Discard changes?\", \"Your changes have not been saved.\", buttons \"Keep editing\" and \"Discard\"" },
@@ -603,7 +603,7 @@
     },
     {
       "id": "52",
-      "test": "MemberTests.Members_OnlyOwner_CannotBeDemotedOrRemoved",
+      "test": "MemberTests.Members_OnlyOwner_CannotBeDemotedOrRemoved(new-project)",
       "steps": [
         { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
         { "number": 2, "action": "Open /<org>/<project>/members", "expected": "One member row, with the badge 'you' and the role 'Owner'" },
@@ -614,7 +614,7 @@
     },
     {
       "id": "53",
-      "test": "KeyValueDetailTests.KeyValues_ConcurrentChange_OffersReloadOrOverwrite",
+      "test": "KeyValueDetailTests.KeyValues_ConcurrentChange_OffersReloadOrOverwrite(one-draft-two-other-values)",
       "steps": [
         { "number": 1, "action": "Change \"Value\" to C without saving", "expected": "\"Unsaved changes\"" },
         { "number": 2, "action": "Another writer saves B to K (ConcurrentEdit)", "expected": "This page still shows C and Version \"v1\"" },
@@ -628,7 +628,7 @@
     },
     {
       "id": "54",
-      "test": "MemberTests.Members_ChangeRoleAndRemove_UpdatesTable",
+      "test": "MemberTests.Members_ChangeRoleAndRemove_UpdatesTable(one-promoted-one-removed)",
       "steps": [
         { "number": 1, "action": "Open /acme/billing/members", "expected": "Rows 'Ada Lovelace', 'Alan Turing' and 'Grace Hopper' in this order; Grace Hopper 'Contributor', Alan Turing 'Reader'" },
         { "number": 2, "action": "Open 'Role of Grace Hopper'", "expected": "Options 'Reader', 'Contributor', 'ContributorWithSecrets', 'Administrator' and 'Owner'" },
@@ -651,7 +651,7 @@
     },
     {
       "id": "56",
-      "test": "GraphOverviewTests.Graph_ArrowKeys_MoveAlongLinksAndOpenNode",
+      "test": "GraphOverviewTests.Graph_ArrowKeys_MoveAlongLinksAndOpenNode(one-execution)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph?focus=sbt.{s}, wait for the layout and focus the graph", "expected": "The summary reads '5 of T annotations around sbt.{s} (depth 2)' and the graph has the keyboard focus" },
         { "number": 2, "action": "Press ArrowDown", "expected": "The live region reads 'Subject {s}, 2 connections'" },
@@ -663,7 +663,7 @@
     },
     {
       "id": "57",
-      "test": "GraphOverviewTests.Graph_PhoneLayout_CollapsesLegendAndCoversGraph",
+      "test": "GraphOverviewTests.Graph_PhoneLayout_CollapsesLegendAndCoversGraph(one-execution)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph?focus=sbt.{s}", "expected": "A 'Types' button replaces the group 'Annotation types'. The top bar has the icon button 'New annotation' but neither 'New' nor 'Bulk create'" },
         { "number": 2, "action": "Look at the toolbar", "expected": "'Fit', 'Reheat', 'Export PNG' and 'Open as list' are icon-only buttons with no visible text. 'Layout', 'Focus depth' and 'Show everything' are shown" },
@@ -676,7 +676,7 @@
     },
     {
       "id": "58",
-      "test": "GraphLegendTests.GraphLegend_HideTypes_RemovesNodesUntilShownAgain",
+      "test": "GraphLegendTests.GraphLegend_HideTypes_RemovesNodesUntilShownAgain(one-execution)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph?focus=sbt.{s}", "expected": "The summary reads '5 of T annotations around sbt.{s} (depth 2)' and all 7 chips are pressed" },
         { "number": 2, "action": "Click 'Hide executions'", "expected": "The chip is no longer pressed and its title is now 'Show executions'. Executions still counts 1 and 'All types' appears. The summary reads '4 of T annotations around sbt.{s} (depth 2)', and on a phone the button reads 'Types (6/7)'" },
@@ -688,7 +688,7 @@
     },
     {
       "id": "59",
-      "test": "GraphLegendTests.GraphLegend_EnterOnChip_TogglesTypeWithNodeOpen",
+      "test": "GraphLegendTests.GraphLegend_EnterOnChip_TogglesTypeWithNodeOpen(one-execution)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph/sbt.{s}?focus=sbt.{s}", "expected": "The identity shows sbt.{s}. The graph beside the detail has the chip 'Hide subjects', pressed" },
         { "number": 2, "action": "Focus the chip 'Hide subjects' and press Enter", "expected": "The chip's title is now 'Show subjects', with aria-pressed false. The summary reads '4 of T annotations around sbt.{s} (depth 2)'. The URL is still {view}/graph/sbt.{s} and the detail stays open" },
@@ -697,7 +697,7 @@
     },
     {
       "id": "60",
-      "test": "GraphFocusTests.GraphFocus_FocusAndDepth_ChangeNeighbourhood",
+      "test": "GraphFocusTests.GraphFocus_FocusAndDepth_ChangeNeighbourhood(one-execution)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph/cnt.{s}.{c}", "expected": "The identity shows cnt.{s}.{c}" },
         { "number": 2, "action": "Click 'Close the detail' ('Back to the list' on a phone)", "expected": "The URL is {view}/graph without a key. 'Focus' is shown and 'Focus depth' is not. In a view above 5,000 annotations the graph is already focused on cnt.{s}.{c} here, so the test skips these two checks" },
@@ -720,7 +720,7 @@
     },
     {
       "id": "62",
-      "test": "GraphFocusTests.GraphFocus_Filter_AddsMatchesAndKeepsWholeView",
+      "test": "GraphFocusTests.GraphFocus_Filter_AddsMatchesAndKeepsWholeView(unconnected-responsibility)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph?focus=sbt.{s}", "expected": "The summary reads '5 of T annotations around sbt.{s} (depth 2)' and the filter count shows T" },
         { "number": 2, "action": "Press '/' and type key:rst.{r2}", "expected": "'Filter annotations' has the focus and the URL has q=key:rst.{r2}. The filter count reads '1 of T' and the summary '6 of T annotations around sbt.{s} (depth 2 + filter matches)'. Responsibilities counts 2" },
@@ -730,7 +730,7 @@
     },
     {
       "id": "63",
-      "test": "ConfigurationCreateTests.Configurations_NewDialog_OffersOnlyKeysWithoutConfiguration",
+      "test": "ConfigurationCreateTests.Configurations_NewDialog_OffersOnlyKeysWithoutConfiguration(new-responsibility)",
       "steps": [
         { "number": 1, "action": "Open …/configurations?q=key:<key>.", "expected": "Heading \"No configuration matches the filter\" with \"Create one with New, or from the configuration link in the header of an annotation.\"; two buttons \"New configuration\" (the navbar's and the empty state's)." },
         { "number": 2, "action": "Click the empty state's \"New configuration\".", "expected": "Dialog \"New configuration\" with \"In <org>/<project>, view <view>.\"; \"Open editor\" is disabled." },
@@ -744,7 +744,7 @@
     },
     {
       "id": "64",
-      "test": "AnnotationBulkCreateTests.BulkCreate_ReviewProblems_BlockUntilRemoved",
+      "test": "AnnotationBulkCreateTests.BulkCreate_ReviewProblems_BlockUntilRemoved(five-invalid-lines)",
       "steps": [
         { "number": 1, "action": "Open \"Bulk create\" and fill \"Keys\" with the 1,001 lines", "expected": "Field error \"At most 1,000 keys at once; the list has 1,001.\"; \"Create 1,001 annotations\" is disabled" },
         { "number": 2, "action": "Replace the text with eight lines: rst.<r>, sbt.<s>, sbt.<s>, exe.<a>.<b>, <a>..<b>, <a>/<b>, <a>``<TAB>``<b> and <a>.<b>.<a>.<b>.<a>", "expected": "Summary \"1 new · 1 already exists · 1 duplicate · 5 invalid\"" },
@@ -756,7 +756,7 @@
     },
     {
       "id": "65",
-      "test": "SettingsSharedTests.Settings_DefaultTimeZone_NewAnnotationStartsInIt",
+      "test": "SettingsSharedTests.Settings_DefaultTimeZone_NewAnnotationStartsInIt(tokyo)",
       "steps": [
         { "number": 1, "action": "Open the new project's Settings.", "expected": "Button 'Default time zone' shows 'UTC'; help 'New annotations start in this time zone, for everyone in this project.'; 'Save project settings' is disabled." },
         { "number": 2, "action": "Click 'Default time zone', type 'Tokyo' into 'Search time zones…' and pick the option 'Asia/Tokyo GMT+9'.", "expected": "The button shows 'Asia/Tokyo'; 'Unsaved changes' shows beside 'Save project settings'; no toast." },
@@ -769,7 +769,7 @@
     },
     {
       "id": "66",
-      "test": "NavigationContextSwitcherTests.ContextSwitcher_PickView_KeepsSection",
+      "test": "NavigationContextSwitcherTests.ContextSwitcher_PickView_KeepsSection(unregistered-view)",
       "steps": [
         { "number": 1, "action": "Open /{org}/{project}/{g}/configurations", "expected": "The view button in the navigation \"Context\" reads \"{g}\"; the menu label \"View · {g}\" has no \"prod\"" },
         { "number": 2, "action": "Click the view button", "expected": "The menu includes the items \"default prod\" and \"Manage views\" (mock: also \"staging\")" },
@@ -780,7 +780,7 @@
     },
     {
       "id": "67",
-      "test": "AnnotationBulkCreateTests.BulkCreate_DeletedKey_OffersRestore",
+      "test": "AnnotationBulkCreateTests.BulkCreate_DeletedKey_OffersRestore(deleted-subject)",
       "steps": [
         { "number": 1, "action": "Open \"Bulk create\" and enter sbt.<s>", "expected": "Summary \"1 new\"; the Review row shows \"New\" (deleted keys are not in the catalog)" },
         { "number": 2, "action": "Click \"Create 1 annotation\"", "expected": "A nested dialog \"Deleted annotations\" lists sbt.<s> with \"Deleted … by <user>\". Its buttons are \"Cancel\", \"Create new\" and \"Restore\"" },
@@ -792,7 +792,7 @@
     },
     {
       "id": "68",
-      "test": "NavigationContextSwitcherTests.ContextSwitcher_PickProject_KeepsSection",
+      "test": "NavigationContextSwitcherTests.ContextSwitcher_PickProject_KeepsSection(one-new-project)",
       "steps": [
         { "number": 1, "action": "On /{org} create the project {p2} with \"New project\"", "expected": "The toast \"Project {p2} created\"; URL /{org}/{p2}/default/annotations" },
         { "number": 2, "action": "Open /{org}/{project}/settings", "expected": "The project button in the navigation \"Context\" reads \"{project}\"" },
@@ -805,7 +805,7 @@
     },
     {
       "id": "69",
-      "test": "AnnotationCreateTests.NewAnnotation_Execution_CreatesMissingAncestors",
+      "test": "AnnotationCreateTests.NewAnnotation_Execution_CreatesMissingAncestors(titled-execution)",
       "steps": [
         { "number": 1, "action": "Wait for the catalog and click \"New\" (phone: \"New annotation\")", "expected": "Dialog \"New annotation\". \"Type\" shows \"Execution\", the key box shows \"Fill in the names\" and \"Time zone\" shows \"UTC\"" },
         { "number": 2, "action": "In \"Subject\" type <s> and pick \"Create \"<s>\"\"; do the same for \"Responsibility\" (<r>) and \"Context\" (<c>)", "expected": "Key exe.<s>.<r>.<c>, and \"The API also creates the missing ancestors: usg.<s>.<r>, cnt.<s>.<c>, rst.<r>, sbt.<s>\"" },
@@ -826,7 +826,7 @@
     },
     {
       "id": "71",
-      "test": "AnnotationCreateTests.NewAnnotation_InvalidOrExistingKey_DisablesCreate",
+      "test": "AnnotationCreateTests.NewAnnotation_InvalidOrExistingKey_DisablesCreate(dotted-existing-and-new-name)",
       "steps": [
         { "number": 1, "action": "Open \"New\", choose \"Subject\" in \"Type\" and type <a>.<b> into \"Name\"", "expected": "Error \"Names cannot contain dots.\"; the key box shows \"Fill in the names\"; \"Create\" is disabled" },
         { "number": 2, "action": "Change \"Name\" to <s>", "expected": "Key sbt.<s> and \"This annotation already exists.\"; \"Create\" is disabled" },
@@ -837,7 +837,7 @@
     },
     {
       "id": "72",
-      "test": "NavigationCommandPaletteTests.CommandPalette_PagesAndProjects_Navigate",
+      "test": "NavigationCommandPaletteTests.CommandPalette_PagesAndProjects_Navigate(page-and-unmatched-filter)",
       "steps": [
         { "number": 1, "action": "Open the annotations of the target view, then follow \"Organizations\"", "expected": "URL /orgs" },
         { "number": 2, "action": "Click \"Search…\"", "expected": "The dialog \"Search…\" opens with the placeholder \"Search annotations, pages, projects and actions…\" and the groups \"Pages\", \"Projects\", \"Actions\" and \"Theme\"" },
@@ -849,7 +849,7 @@
     },
     {
       "id": "73",
-      "test": "AnnotationCreateTests.NewAnnotation_DeletedKey_RestoresOrRecreates",
+      "test": "AnnotationCreateTests.NewAnnotation_DeletedKey_RestoresOrRecreates(two-deleted-subjects)",
       "steps": [
         { "number": 1, "action": "Open \"New\", choose \"Subject\", type <s1> into \"Name\" and click \"Create\"", "expected": "Dialog \"Deleted annotations\" lists sbt.<s1> with <t> and \"Deleted … by <user>\". Its buttons are \"Cancel\", \"Create new\" and \"Restore and update\"" },
         { "number": 2, "action": "Click \"Cancel\"", "expected": "The deleted-annotations dialog closes; \"New annotation\" stays open with the key sbt.<s1>. window.__requests has the POST …/annotations/deleted/lookup, no POST …/annotations/sbt.<s1> and no request to …/annotations/deleted/restore" },
@@ -861,7 +861,7 @@
     },
     {
       "id": "74",
-      "test": "ConfigurationCreateTests.Configurations_StartFromTemplate_CopiesTypeTemplate",
+      "test": "ConfigurationCreateTests.Configurations_StartFromTemplate_CopiesTypeTemplate(four-defaults)",
       "steps": [
         { "number": 1, "action": "Create the project on the organization overview.", "expected": "Toast \"Project <project> created\"; the URL is …/<project>/default/annotations." },
         { "number": 2, "action": "Open …/<project>/default/modeling/templates/rst, click \"Create template\" on the empty state \"No responsibility template\", replace the textbox \"Template\" with the template document and click \"Create\".", "expected": "Toast \"Template saved (v1)\"." },
@@ -875,7 +875,7 @@
     },
     {
       "id": "75",
-      "test": "NavigationCommandPaletteTests.CommandPalette_EditorActions_FindAndRecallAnnotation",
+      "test": "NavigationCommandPaletteTests.CommandPalette_EditorActions_FindAndRecallAnnotation(one-responsibility)",
       "steps": [
         { "number": 1, "action": "Open the configurations of the target view and wait until \"Loading configurations…\" is gone", "expected": "The list (or \"No configurations in this view\") is shown" },
         { "number": 2, "action": "Run \"Bulk create annotations\" in the palette", "expected": "URL /{org}/{project}/{view}/annotations; the dialog \"Bulk create annotations\" opens" },
@@ -902,7 +902,7 @@
     },
     {
       "id": "77",
-      "test": "InvitationTests.Invitations_InviteResendRevoke_EndsRevoked",
+      "test": "InvitationTests.Invitations_InviteResendRevoke_EndsRevoked(one-address)",
       "steps": [
         { "number": 1, "action": "Open /<org>/<project>/members and click 'Invite' in the top bar", "expected": "Dialog 'Invite people' with 'To <org>.<project>. Everyone gets the same role and expiry.'; 'Role' shows 'Reader'; 'Expires after (days)' shows 7" },
         { "number": 2, "action": "Type the email into the field with the placeholder 'ada@example.com' and press Enter", "expected": "A tag with the email" },
@@ -916,7 +916,7 @@
     },
     {
       "id": "78",
-      "test": "SettingsSharedTests.Settings_DateFormat_ChangesShownDates",
+      "test": "SettingsSharedTests.Settings_DateFormat_ChangesShownDates(dotted-format)",
       "steps": [
         { "number": 1, "action": "Create the key value in the Values store of the new project.", "expected": "The dialog closes and its detail opens (URL …/key-values/{key}); 'Updated' reads the date as yyyy-mm-dd, the time HH:mm and the zone (e.g. '2026-11-02 10:15 GMT+1')." },
         { "number": 2, "action": "Open Settings and look at combobox 'Date format'.", "expected": "It shows today's date followed by ' (yyyy-mm-dd)' (e.g. '2026-11-02 (yyyy-mm-dd)'); help 'How dates are shown on every page, for everyone in this project. Each person can pick their own format in Preferences.'" },
@@ -928,7 +928,7 @@
     },
     {
       "id": "79",
-      "test": "InvitationTests.Invitations_TypedList_SendsOneRoleAndExpiry",
+      "test": "InvitationTests.Invitations_TypedList_SendsOneRoleAndExpiry(three-contributors-for-14-days)",
       "steps": [
         { "number": 1, "action": "Open /<org>/<project>/members and click 'Invite'", "expected": "Dialog 'Invite people'" },
         { "number": 2, "action": "Type '<A in upper case> <B>,<C>' key by key", "expected": "Tags A (in lower case) and B; C stays as text in the input" },
@@ -940,7 +940,7 @@
     },
     {
       "id": "80",
-      "test": "InvitationTests.Invitations_PastedListToOrganization_SendsEach",
+      "test": "InvitationTests.Invitations_PastedListToOrganization_SendsEach(display-names-and-a-repeat)",
       "steps": [
         { "number": 1, "action": "Open /<org>/members", "expected": "Heading 'Organization members' with 'Roles on <org> itself; they do not grant access to its projects.', a member row with the badge 'you', and the heading 'Invitations'" },
         { "number": 2, "action": "Click 'Invite'", "expected": "Dialog 'Invite people' with 'To <org>. Everyone gets the same role and expiry.'" },
@@ -951,7 +951,7 @@
     },
     {
       "id": "81",
-      "test": "ConfigurationCreateTests.Configurations_DeleteOwn_NeedsTypedKey",
+      "test": "ConfigurationCreateTests.Configurations_DeleteOwn_NeedsTypedKey(wrong-text-then-key)",
       "steps": [
         { "number": 1, "action": "Click \"Delete own\".", "expected": "Dialog \"Delete the own configuration of <key>?\" with \"Only the own content is deleted; values inherited from ancestors and the template remain.\"; \"Delete\" is disabled." },
         { "number": 2, "action": "Click \"Cancel\".", "expected": "The dialog closes; the editor and the badge \"v2\" are still shown." },
@@ -963,7 +963,7 @@
     },
     {
       "id": "82",
-      "test": "InvitationTests.Invitations_InvalidAndPendingAddresses_AreRefused",
+      "test": "InvitationTests.Invitations_InvalidAndPendingAddresses_AreRefused(one-invalid-one-pending)",
       "steps": [
         { "number": 1, "action": "Open /<org>/<project>/members, click 'Invite', then click 'Send invitations' with an empty field", "expected": "Field error 'Enter at least one email address.'; the dialog stays open" },
         { "number": 2, "action": "Type 'grace.example.com ' (with a trailing space)", "expected": "A struck-through tag 'grace.example.com' and the error 'Not an email: grace.example.com'; 'Send invitations' is disabled" },
@@ -975,7 +975,7 @@
     },
     {
       "id": "83",
-      "test": "ConfigurationEditTests.Configurations_UnsavedChanges_AskBeforeLeaving",
+      "test": "ConfigurationEditTests.Configurations_UnsavedChanges_AskBeforeLeaving(count-changed-extra-added)",
       "steps": [
         { "number": 1, "action": "Replace the editor text with {\"count\": 2, \"extra\": true}.", "expected": "Footer \"2 changes\"; \"Revert\" and \"Save\" are enabled; the page title starts with \"● \"." },
         { "number": 2, "action": "Click the tab link \"Effective\".", "expected": "Dialog \"Discard changes?\" with \"Your changes have not been saved.\"; the URL is still the Edit tab's." },
@@ -987,7 +987,7 @@
     },
     {
       "id": "84",
-      "test": "KeyValueSecretTests.KeyValues_StandardSecret_RevealsCopiesAndHides",
+      "test": "KeyValueSecretTests.KeyValues_StandardSecret_RevealsCopiesAndHides(standard-secret)",
       "steps": [
         { "number": 1, "action": "Open Values store, \"New key\", switch \"Secret\" on, pick Level \"Standard\"", "expected": "Level help \"Encrypted in the database with a software key of the project in Azure Key Vault.\"" },
         { "number": 2, "action": "Key K, Value S, click \"Create\"", "expected": "The detail of K: badge \"Standard\"; Value \"••••••••\"; S nowhere in the region; \"Reveal\" and \"Set new value\"; no \"Copy to clipboard\" beside the value" },
@@ -999,7 +999,7 @@
     },
     {
       "id": "85",
-      "test": "KeyValueSecretTests.KeyValues_RevealedSecret_MasksAfterSixtySeconds",
+      "test": "KeyValueSecretTests.KeyValues_RevealedSecret_MasksAfterSixtySeconds(standard-secret)",
       "steps": [
         { "number": 1, "action": "Pause the page clock, then click \"Reveal\"", "expected": "S visible; \"Masked again after 60 seconds.\"" },
         { "number": 2, "action": "Fast-forward the clock by 59 seconds", "expected": "S still visible" },
@@ -1008,7 +1008,7 @@
     },
     {
       "id": "86",
-      "test": "KeyValueSecretTests.KeyValues_SetNewSecretValue_SavesAndMakesPublic",
+      "test": "KeyValueSecretTests.KeyValues_SetNewSecretValue_SavesAndMakesPublic(standard-twice-then-public)",
       "steps": [
         { "number": 1, "action": "Click \"Set new value\"", "expected": "Fields \"New level\" (combobox \"New protection level\" = \"Standard\") and \"New value\"; \"Cancel\"; \"Save\" disabled" },
         { "number": 2, "action": "Type S2 in \"New value\", then click \"Cancel\"", "expected": "\"Unsaved changes\" while typed; after Cancel the fields are gone and \"Set new value\" is back" },
@@ -1021,7 +1021,7 @@
     },
     {
       "id": "87",
-      "test": "KeyValueSecretTests.KeyValues_ChangeProtectionToHsm_KeepsValue",
+      "test": "KeyValueSecretTests.KeyValues_ChangeProtectionToHsm_KeepsValue(standard-to-hsm)",
       "steps": [
         { "number": 1, "action": "Look at the Level", "expected": "Badge \"Standard\" with the button \"Change protection\"" },
         { "number": 2, "action": "Click \"Change protection\"", "expected": "The menu item \"Move to HSM\"; no \"Move to Standard\"" },
@@ -1034,7 +1034,7 @@
     },
     {
       "id": "88",
-      "test": "SettingsSharedTests.Settings_CustomizeType_ShowsOnTemplates",
+      "test": "SettingsSharedTests.Settings_CustomizeType_ShowsOnTemplates(execution-as-red-job-with-rocket)",
       "steps": [
         { "number": 1, "action": "Open the new project's Settings, card 'Annotation types'.", "expected": "The Execution preview shows 'Execution'; the CSS variable --st-exe is '#047857'." },
         { "number": 2, "action": "Fill 'Execution name' with 'Job' and press Tab.", "expected": "The preview shows 'Job'; 'Execution plural' has the placeholder 'Jobs'; 'Reset Execution' appears." },
@@ -1047,7 +1047,7 @@
     },
     {
       "id": "89",
-      "test": "KeyValueSecretTests.KeyValues_HyokValue_EncryptsInBrowser",
+      "test": "KeyValueSecretTests.KeyValues_HyokValue_EncryptsInBrowser(two-values-for-one-recipient)",
       "steps": [
         { "number": 1, "action": "Open Values store of X, \"New key\", switch \"Secret\" on, Level \"HYOK\"", "expected": "Level help contains \"Encrypted in your browser for 1 recipient(s).\"" },
         { "number": 2, "action": "Key K, Value H, click \"Create\"", "expected": "The detail of K: badge \"HYOK\"; alert \"Encrypted on the client\", \"The platform stores a document encrypted for 1 recipient(s) and cannot read it. Only the holder of a recipient's private key decrypts it.\"; badge R" },
@@ -1059,7 +1059,7 @@
     },
     {
       "id": "90",
-      "test": "KeyValueSecretTests.KeyValues_BulkChangeProtection_KeepsFailedSelected",
+      "test": "KeyValueSecretTests.KeyValues_BulkChangeProtection_KeepsFailedSelected(public-pair-and-standard-secret)",
       "steps": [
         { "number": 1, "action": "Check \"Select P\" and \"Select S\"", "expected": "Toolbar \"Bulk actions\": \"2 selected\", \"Delete\", \"Change protection\", \"Clear selection\"" },
         { "number": 2, "action": "Click \"Change protection\"", "expected": "The only item is \"Standard\" (the server-side level X allows)" },
@@ -1071,7 +1071,7 @@
     },
     {
       "id": "91",
-      "test": "GraphToolbarTests.GraphToolbar_LayoutAndExport_KeepNodesAndDownloadPng",
+      "test": "GraphToolbarTests.GraphToolbar_LayoutAndExport_KeepNodesAndDownloadPng(one-execution)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph?focus=sbt.{s}&layout=radial", "expected": "'Layout' shows 'Radial' and the summary reads '5 of T annotations around sbt.{s} (depth 2)'" },
         { "number": 2, "action": "Choose 'Force' in 'Layout'", "expected": "The URL has layout=force and the summary still reads '5 of T annotations around sbt.{s} (depth 2)'" },
@@ -1083,7 +1083,7 @@
     },
     {
       "id": "92",
-      "test": "ModelingSchemaTests.Schemas_CreateAnnotationSchema_ListsVersionOne",
+      "test": "ModelingSchemaTests.Schemas_CreateAnnotationSchema_ListsVersionOne(one-titled-property)",
       "steps": [
         { "number": 1, "action": "Open …/modeling/schemas/annotation/rst.<r>", "expected": "Detail region \"Schema of rst.<r>\" with \"Validates the configuration of this annotation, on top of its type schema.\" and \"Applies to 0 configurations of this view.\"; button \"Create\"; no \"Delete\"" },
         { "number": 2, "action": "Replace the textbox \"Schema document\" with {\"type\":\"object\",\"properties\":{\"ticket\":{\"type\":\"string\",\"title\":\"Ticket\"}}}", "expected": "No issue list under the editor; \"Create\" is enabled" },
@@ -1094,7 +1094,7 @@
     },
     {
       "id": "93",
-      "test": "ModelingSchemaTests.Schemas_NewSchemaDialog_OpensDescendantTypeEditor",
+      "test": "ModelingSchemaTests.Schemas_NewSchemaDialog_OpensDescendantTypeEditor(execution-below-a-responsibility)",
       "steps": [
         { "number": 1, "action": "On …/modeling/schemas click \"New schema\"", "expected": "Dialog \"New schema\"; radio \"Type schema\" checked; combobox \"Annotation type\" shows \"Execution\"; \"Open editor\" enabled" },
         { "number": 2, "action": "Click \"Cancel\", then \"New schema\" again", "expected": "The dialog closes without navigating (URL still …/modeling/schemas), then opens again" },
@@ -1108,7 +1108,7 @@
     },
     {
       "id": "94",
-      "test": "GraphToolbarTests.GraphToolbar_OpenAsList_ShowsDrawnAnnotationsInGrid",
+      "test": "GraphToolbarTests.GraphToolbar_OpenAsList_ShowsDrawnAnnotationsInGrid(one-execution)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph?focus=sbt.{s}", "expected": "The summary reads '5 of T annotations around sbt.{s} (depth 2)' and 'Open as list' is enabled" },
         { "number": 2, "action": "Click 'Hide executions' (on a phone, in the 'Types' popover)", "expected": "The summary reads '4 of T annotations around sbt.{s} (depth 2)'" },
@@ -1118,7 +1118,7 @@
     },
     {
       "id": "95",
-      "test": "ConfigurationEditTests.Configurations_SyntaxError_BlocksSaveAndFormatSwitch",
+      "test": "ConfigurationEditTests.Configurations_SyntaxError_BlocksSaveAndFormatSwitch(missing-value-then-big-number)",
       "steps": [
         { "number": 1, "action": "Click the radio \"JSON\" and replace the editor text with {\"count\": }.", "expected": "Alert \"Line 1: Value expected\" under the editor; \"Save\" is disabled." },
         { "number": 2, "action": "Click the radio \"YAML\".", "expected": "Toast \"Fix the syntax error first\"; the radio \"JSON\" stays checked; the URL keeps format=json." },
@@ -1128,7 +1128,7 @@
     },
     {
       "id": "96",
-      "test": "ModelingSchemaTests.Schemas_CreateAndDeleteTypeSchema_UpdatesTypeRow",
+      "test": "ModelingSchemaTests.Schemas_CreateAndDeleteTypeSchema_UpdatesTypeRow(responsibility-with-a-flag)",
       "steps": [
         { "number": 1, "action": "Open …/<project>/default/modeling/schemas", "expected": "Section \"Type schemas\" with 7 rows; the Responsibility row shows \"No schema\"; \"Annotation schemas\" and \"Descendant-type schemas\" show \"None.\" (deployed target only: the mock gives every view, also a new project's, its built-in schemas)" },
         { "number": 2, "action": "Click the Responsibility link", "expected": "Region \"Responsibility schema\" with \"Validates every responsibility configuration of the view.\"; the starter document; button \"Create\"" },
@@ -1141,7 +1141,7 @@
     },
     {
       "id": "97",
-      "test": "GraphNodeDetailTests.GraphDetail_OpenByUrl_KeepsGraphQueryOnTabsAndClose",
+      "test": "GraphNodeDetailTests.GraphDetail_OpenByUrl_KeepsGraphQueryOnTabsAndClose(one-execution)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph/exe.{s}.{r}.{c}?focus=sbt.{s}&layout=force", "expected": "The detail opens with identity exe.{s}.{r}.{c} and the tabs 'Annotation' and 'History'. On a desktop the graph stays visible beside it, with 'Close the detail'. On a phone the graph is hidden and the detail has 'Back to the list'" },
         { "number": 2, "action": "Look at the breadcrumb 'Annotation ancestors'", "expected": "It has the links 'Subject {s}' and 'Context {c}', then the current 'Execution {c}'" },
@@ -1152,7 +1152,7 @@
     },
     {
       "id": "98",
-      "test": "GraphNodeDetailTests.GraphDetail_LineageAndShowInList_SwitchListAndGraph",
+      "test": "GraphNodeDetailTests.GraphDetail_LineageAndShowInList_SwitchListAndGraph(one-execution)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph/exe.{s}.{r}.{c}", "expected": "The identity shows exe.{s}.{r}.{c}" },
         { "number": 2, "action": "Click 'Lineage'", "expected": "A popover 'Ancestors, applied top to bottom' opens with the links rst.{r}, sbt.{s}, usg.{s}.{r} and cnt.{s}.{c}" },
@@ -1165,7 +1165,7 @@
     },
     {
       "id": "99",
-      "test": "ModelingSchemaTests.Schemas_InvalidDocument_BlocksSaveUntilFixed",
+      "test": "ModelingSchemaTests.Schemas_InvalidDocument_BlocksSaveUntilFixed(unknown-type-then-syntax-error)",
       "steps": [
         { "number": 1, "action": "Open …/modeling/schemas/annotation/rst.<r> and replace the document with {\"type\":\"objekt\"}", "expected": "The issue list under the editor shows \"/type must match a schema in anyOf\"; \"Create\" is disabled; the Form preview shows \"No preview\"" },
         { "number": 2, "action": "Replace the document with {\"type\":", "expected": "An alert starting \"Line 1: \"; \"Create\" is disabled" },
@@ -1176,7 +1176,7 @@
     },
     {
       "id": "100",
-      "test": "GraphNodeDetailTests.GraphDetail_DeleteAndUndo_RemovesAndRestoresNode",
+      "test": "GraphNodeDetailTests.GraphDetail_DeleteAndUndo_RemovesAndRestoresNode(one-context)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph/cnt.{s}.{c}?focus=sbt.{s}", "expected": "The identity shows cnt.{s}.{c}" },
         { "number": 2, "action": "Click 'More actions' and choose 'Delete'", "expected": "The dialog 'Delete cnt.{s}.{c}?' opens with 'Cancel' and 'Delete'" },
@@ -1188,7 +1188,7 @@
     },
     {
       "id": "101",
-      "test": "ModelingSchemaTests.Schemas_BreakingChange_SaveAnywayForcesIt",
+      "test": "ModelingSchemaTests.Schemas_BreakingChange_SaveAnywayForcesIt(retries-over-the-maximum)",
       "steps": [
         { "number": 1, "action": "Open …/modeling/schemas/annotation/rst.<r>", "expected": "\"Applies to 1 configuration of this view.\"" },
         { "number": 2, "action": "Replace the document with {\"type\":\"object\",\"properties\":{\"retries\":{\"type\":\"integer\",\"maximum\":1}}} and press Ctrl+S", "expected": "No toast; the alert \"Existing configurations would not comply\"" },
@@ -1199,7 +1199,7 @@
     },
     {
       "id": "102",
-      "test": "GraphNodeDetailTests.GraphDetail_UnknownKeyAndOldTabs_ShowNotFoundAndRedirect",
+      "test": "GraphNodeDetailTests.GraphDetail_UnknownKeyAndOldTabs_ShowNotFoundAndRedirect(missing-subject)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph/{missing}", "expected": "The heading 'Annotation not found' reads '{missing} does not exist in this view. It may have been deleted permanently.'" },
         { "number": 2, "action": "Open {view}/graph/{missing}/configuration?layout=force", "expected": "The URL is {view}/configurations/{missing} (the Edit tab), without layout" },
@@ -1211,7 +1211,7 @@
     },
     {
       "id": "103",
-      "test": "ModelingSchemaTests.Schemas_FormPreview_RendersObjectSchema",
+      "test": "ModelingSchemaTests.Schemas_FormPreview_RendersObjectSchema(titled-property-then-array)",
       "steps": [
         { "number": 1, "action": "Open …/modeling/schemas/annotation/rst.<r> and replace the document with {\"type\":\"object\",\"properties\":{\"ticket\":{\"type\":\"string\",\"title\":\"Ticket\"}}}", "expected": "Heading \"Form preview\" with a field labelled \"Ticket\"" },
         { "number": 2, "action": "Fill \"Ticket\" with AT-1 and open \"Sample data\"", "expected": "The sample shows \"ticket\": \"AT-1\"" },
@@ -1222,7 +1222,7 @@
     },
     {
       "id": "104",
-      "test": "MyInvitationTests.MyInvitations_SelfInvitation_DeclineThenAccept",
+      "test": "MyInvitationTests.MyInvitations_SelfInvitation_DeclineThenAccept(made-up-landing-id)",
       "steps": [
         { "number": 1, "action": "Open /invitations", "expected": "Heading 'Invitations', text 'Organizations and projects that invited <email>.', no entry '<org>.<project>', link 'Go to my organizations'" },
         { "number": 2, "action": "On /<org>/<project>/members, note how many 'Declined' and 'Accepted' invitations the own email has, then invite the own email with the role 'Reader'", "expected": "Toast '1 invitation sent'" },
@@ -1260,7 +1260,7 @@
     },
     {
       "id": "107",
-      "test": "MyInvitationTests.MyInvitations_LandingSignedOut_ContinuesToSignIn",
+      "test": "MyInvitationTests.MyInvitations_LandingSignedOut_ContinuesToSignIn(made-up-invitation)",
       "steps": [
         { "number": 1, "action": "Open /orgs, then 'User menu for <name>' and 'Sign out'", "expected": "URL /login" },
         { "number": 2, "action": "Open /invitations/accept?invitation_token=tok_test&id=inv_test", "expected": "Heading 'You were invited to 2S Platform', text 'Sign in, or create your account, with the email address the invitation was sent to.', button 'Continue'" },
@@ -1269,7 +1269,7 @@
     },
     {
       "id": "108",
-      "test": "SettingsSharedTests.Settings_ResetTypes_RestoresBuiltInNames",
+      "test": "SettingsSharedTests.Settings_ResetTypes_RestoresBuiltInNames(batch-subject-and-gray-long-unit)",
       "steps": [
         { "number": 1, "action": "Open the new project's Settings, card 'Annotation types'.", "expected": "Textbox 'Subject plural' is disabled with the tooltip 'Set a name first'; 'Reset to built-in' is disabled." },
         { "number": 2, "action": "Fill 'Subject name' with 'Batch' and press Tab.", "expected": "'Subject plural' is enabled with the placeholder 'Batches'; 'Reset Subject' appears; 'Reset to built-in' is enabled." },
@@ -1285,7 +1285,7 @@
     },
     {
       "id": "109",
-      "test": "ConfigurationEditTests.Configurations_YamlMode_SavesAndKeepsFormat",
+      "test": "ConfigurationEditTests.Configurations_YamlMode_SavesAndKeepsFormat(count-changed-label-added)",
       "steps": [
         { "number": 1, "action": "Click the radio \"YAML\".", "expected": "The URL has format=yaml; the textbox \"Own configuration\" contains count: 1." },
         { "number": 2, "action": "Replace the text with the two lines count: 2 and label: from-yaml.", "expected": "Footer \"2 changes\"." },
@@ -1296,7 +1296,7 @@
     },
     {
       "id": "110",
-      "test": "AnnotationFilterTests.AnnotationFilter_Qualifiers_NarrowTheCatalog",
+      "test": "AnnotationFilterTests.AnnotationFilter_Qualifiers_NarrowTheCatalog(two-executions-of-one-subject)",
       "steps": [
         { "number": 1, "action": "Filter subject:<s>", "expected": "Count \"7 of {total}\"; chip \"subject: <s>\"" },
         { "number": 2, "action": "Filter subject:<s> type:exe", "expected": "Count \"2 of {total}\"; chips \"subject: <s>\" and \"type: exe\"" },
@@ -1310,7 +1310,7 @@
     },
     {
       "id": "111",
-      "test": "AnnotationFilterTests.AnnotationFilter_InvalidTerms_WarnAndAreIgnored",
+      "test": "AnnotationFilterTests.AnnotationFilter_InvalidTerms_WarnAndAreIgnored(unknown-and-empty-terms)",
       "steps": [
         { "number": 1, "action": "Filter type:foo", "expected": "Warning \"Unknown type foo.\" next to the chips; count \"{total} of {total}\" (the term filters nothing)" },
         { "number": 2, "action": "Filter is:gone", "expected": "\"is: accepts active, disabled, scheduled, expired.\"" },
@@ -1322,7 +1322,7 @@
     },
     {
       "id": "112",
-      "test": "AnnotationFilterTests.AnnotationFilter_PhoneSheet_BuildsTheQuery",
+      "test": "AnnotationFilterTests.AnnotationFilter_PhoneSheet_BuildsTheQuery(type-status-and-configuration)",
       "steps": [
         { "number": 1, "action": "Click \"Filters\"", "expected": "Bottom sheet \"Filters\" with \"Narrow the annotations of this view.\"" },
         { "number": 2, "action": "Click \"Executions\", \"Active\" and \"Has a configuration\"", "expected": "Each shows aria-pressed=\"true\"; \"Active filter\" lists type:exe, is:active and has:config" },
@@ -1333,7 +1333,7 @@
     },
     {
       "id": "113",
-      "test": "AnnotationCatalogTests.AnnotationTree_Perspectives_ShowEveryPath",
+      "test": "AnnotationCatalogTests.AnnotationTree_Perspectives_ShowEveryPath(one-unit-of-execution)",
       "steps": [
         { "number": 1, "action": "Click the tab \"Tree\"", "expected": "The URL has mode=tree; \"Tree perspective\" shows \"By subject\"; \"Expand all\" and \"Collapse all\" are shown" },
         { "number": 2, "action": "Filter ancestor:sbt.<s>", "expected": "Rows by key: sbt.<s> once and dimmed (it does not match), cnt.<s>.<c> and usg.<s>.<r> once each, exe.<s>.<r>.<c> and uxe.<s>.<r>.<c>.<u> twice each; no rst.<r> or unt.<r>.<u>" },
@@ -1344,7 +1344,7 @@
     },
     {
       "id": "114",
-      "test": "AnnotationCatalogTests.AnnotationBulkBar_SelectedRows_ChangeDeleteAndUndo",
+      "test": "AnnotationCatalogTests.AnnotationBulkBar_SelectedRows_ChangeDeleteAndUndo(three-subjects-one-label)",
       "steps": [
         { "number": 1, "action": "Filter key:sbt.<p> and check \"Select sbt.<p>-1\" and \"Select sbt.<p>-2\"", "expected": "The toolbar \"Bulk actions\" shows \"2 selected\"" },
         { "number": 2, "action": "Click \"Disable\"", "expected": "Toast \"Annotations disabled\"; the Status of -1 and -2 is \"Disabled\"; the toolbar is gone" },
@@ -1370,7 +1370,7 @@
     },
     {
       "id": "116",
-      "test": "NavigationShortcutTests.Shortcuts_GoTo_OpenSectionsOfLastView",
+      "test": "NavigationShortcutTests.Shortcuts_GoTo_OpenSectionsOfLastView(chain-typed-as-text)",
       "steps": [
         { "number": 1, "action": "Open the annotations of the target view and, with no text box focused, press g, then c", "expected": "URL /{org}/{project}/{view}/configurations" },
         { "number": 2, "action": "Press g, then g", "expected": "URL /{org}/{project}/{view}/graph" },
@@ -1383,7 +1383,7 @@
     },
     {
       "id": "117",
-      "test": "NavigationRoutingTests.Routing_UnknownAddress_ShowsPageNotFound",
+      "test": "NavigationRoutingTests.Routing_UnknownAddress_ShowsPageNotFound(unknown-section)",
       "steps": [
         { "number": 1, "action": "Open the annotations of the target view", "expected": "\"Filter annotations\" is visible" },
         { "number": 2, "action": "Open /{org}/{project}/{view}/no-such-page", "expected": "The heading \"Page not found\" and \"Nothing lives at /{org}/{project}/{view}/no-such-page.\"" },
@@ -1394,7 +1394,7 @@
     },
     {
       "id": "118",
-      "test": "SettingsPreferencesTests.Preferences_ChangeAndReset_RestoresDefaults",
+      "test": "SettingsPreferencesTests.Preferences_ChangeAndReset_RestoresDefaults(comfortable-yaml-and-a-type-name)",
       "steps": [
         { "number": 1, "action": "Open Account (/account).", "expected": "Heading 'Preferences'; selected tabs 'Compact' (Row density), 'JSON' (Document format) and 'Form' (Annotation editing); combobox 'Date format' shows 'Project default'; 'Reset types' is disabled." },
         { "number": 2, "action": "Click 'Comfortable', then 'YAML' of Document format and 'YAML' of Annotation editing, and pick the 'Date format' option ending in '(d mmm yyyy)'.", "expected": "The clicked tabs are selected; the combobox shows today's date followed by ' (d mmm yyyy)' (e.g. '2 Nov 2026 (d mmm yyyy)')." },
@@ -1405,7 +1405,7 @@
     },
     {
       "id": "119",
-      "test": "NavigationRoutingTests.Routing_ForeignContext_ShowsNoAccess",
+      "test": "NavigationRoutingTests.Routing_ForeignContext_ShowsNoAccess(unknown-organization-and-project)",
       "steps": [
         { "number": 1, "action": "Open /{o}", "expected": "The heading \"You have no access here\" with \"Your account is not a member of this organization or project. Ask an administrator to invite you.\"" },
         { "number": 2, "action": "Click \"Your organizations\"", "expected": "URL /orgs; the heading \"Organizations\"" },
@@ -1426,7 +1426,7 @@
     },
     {
       "id": "121",
-      "test": "NavigationRoutingTests.PageMemory_ReturnToSection_RestoresItsFilter",
+      "test": "NavigationRoutingTests.PageMemory_ReturnToSection_RestoresItsFilter(two-filters-without-matches)",
       "steps": [
         { "number": 1, "action": "Open the annotations of the target view and filter {a}", "expected": "URL /{org}/{project}/{view}/annotations with q={a}" },
         { "number": 2, "action": "Follow \"Configurations\" and filter {c}", "expected": "URL /{org}/{project}/{view}/configurations with q={c}" },
@@ -1447,7 +1447,7 @@
     },
     {
       "id": "123",
-      "test": "ConfigurationEditTests.Configurations_Versions_CompareShowsDiff",
+      "test": "ConfigurationEditTests.Configurations_Versions_CompareShowsDiff(one-line-changed)",
       "steps": [
         { "number": 1, "action": "Click the tab link \"Versions\".", "expected": "The timeline lists, newest first, v3 with the badge \"current\", v2 and v1; each has \"View\"; v3 and v2 have \"Compare with previous\", v1 has none." },
         { "number": 2, "action": "Click \"Compare with previous\" on v3.", "expected": "The URL has v=3&from=2; text \"v2 → v3\"; the diff stats show \"+1\" and \"−1\"; from 1024 px the sides are labelled \"v2\" and \"v3\"." },
@@ -1459,7 +1459,7 @@
     },
     {
       "id": "124",
-      "test": "SettingsPreferencesTests.Preferences_PersonalDateFormat_WinsOverProject",
+      "test": "SettingsPreferencesTests.Preferences_PersonalDateFormat_WinsOverProject(us-format-over-dotted-format)",
       "steps": [
         { "number": 1, "action": "Create the key value; on Settings pick the 'Date format' option ending in '(dd.mm.yyyy)' and click 'Save project settings'; open the key's detail.", "expected": "Toast 'Project settings saved'; 'Updated' reads the date as dd.mm.yyyy with the time and zone (e.g. '02.11.2026 10:15 GMT+1')." },
         { "number": 2, "action": "On Account open combobox 'Date format' (it shows 'Project default') and pick the option ending in '(mm/dd/yyyy)'.", "expected": "The combobox shows today's date followed by ' (mm/dd/yyyy)' (e.g. '11/02/2026 (mm/dd/yyyy)')." },
@@ -1471,7 +1471,7 @@
     },
     {
       "id": "125",
-      "test": "ConfigurationConflictTests.Configurations_ConcurrentChange_OverwriteSavesMine",
+      "test": "ConfigurationConflictTests.Configurations_ConcurrentChange_OverwriteSavesMine(same-value-changed)",
       "steps": [
         { "number": 1, "action": "Replace the editor text with {\"count\": 2} without saving.", "expected": "Footer \"1 change\"." },
         { "number": 2, "action": "Let another writer save count 7 (ConcurrentEdit).", "expected": "This editor still shows \"count\": 2 with the footer \"1 change\"; on a live target the writer's page shows the toast \"Configuration saved (v3)\"." },
@@ -1482,7 +1482,7 @@
     },
     {
       "id": "126",
-      "test": "KeyValueVersionTests.KeyValues_JsonVersions_LoadOnDemandAndCompare",
+      "test": "KeyValueVersionTests.KeyValues_JsonVersions_LoadOnDemandAndCompare(json-flag-off-then-on)",
       "steps": [
         { "number": 1, "action": "Open Values store, \"New key\" K, Content type \"JSON\", Value {\"enabled\":false}, click \"Create\"", "expected": "The detail: Content type \"application/json\"; a code editor with {\"enabled\":false}; no textbox \"Value\"" },
         { "number": 2, "action": "Replace the editor text with {\"enabled\":true}", "expected": "\"Unsaved changes\"" },
@@ -1496,7 +1496,7 @@
     },
     {
       "id": "127",
-      "test": "KeyValueVersionTests.KeyValues_SecretVersions_RevealAndCompare",
+      "test": "KeyValueVersionTests.KeyValues_SecretVersions_RevealAndCompare(two-standard-values)",
       "steps": [
         { "number": 1, "action": "Click \"Versions\"", "expected": "\"v2(current)\" and \"v1\", both \"Standard\", each with \"Reveal\" and \"Compare\"; S1 and S2 nowhere" },
         { "number": 2, "action": "Click \"Reveal\" on v1", "expected": "Card \"Version 1\" shows S1" },
@@ -1507,7 +1507,7 @@
     },
     {
       "id": "128",
-      "test": "GraphCreateTests.GraphCreate_NewInTopBar_OpensAnnotationInGraph",
+      "test": "GraphCreateTests.GraphCreate_NewInTopBar_OpensAnnotationInGraph(one-subject)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph?layout=force and wait for the catalog", "expected": "'Reload the catalog' is enabled. The top bar has 'New' and 'Bulk create'; on a phone it has only the icon button 'New annotation'" },
         { "number": 2, "action": "Click 'New' ('New annotation' on a phone)", "expected": "The dialog 'New annotation' opens and 'Type' shows 'Execution'" },
@@ -1518,7 +1518,7 @@
     },
     {
       "id": "129",
-      "test": "KeyValueListTests.KeyValues_SearchAndLevelFilter_NarrowTheList",
+      "test": "KeyValueListTests.KeyValues_SearchAndLevelFilter_NarrowTheList(public-pair-and-standard-secret)",
       "steps": [
         { "number": 1, "action": "Type K1 in \"Search\"", "expected": "Only K1 is listed; the URL has q=K1; counter \"1 of 2\"" },
         { "number": 2, "action": "Search U", "expected": "K1 is listed (public values are searched)" },
@@ -1532,7 +1532,7 @@
     },
     {
       "id": "130",
-      "test": "GraphCreateTests.GraphCreate_BulkCreateInEmptyProject_DrawsTree",
+      "test": "GraphCreateTests.GraphCreate_BulkCreateInEmptyProject_DrawsTree(one-execution)",
       "steps": [
         { "number": 1, "action": "Open {org}/{p}/default/graph", "expected": "The heading 'No annotations in this view' reads 'The graph shows annotations and their ancestors once the view has some.'. There is no group 'Annotation types' and no 'Types' button" },
         { "number": 2, "action": "Look at the graph", "expected": "'New annotation' and 'Bulk create' are inside the graph, and 'Open as list' is disabled" },
@@ -1544,7 +1544,7 @@
     },
     {
       "id": "131",
-      "test": "KeyValueListTests.KeyValues_RowMenu_CopiesAndOpens",
+      "test": "KeyValueListTests.KeyValues_RowMenu_CopiesAndOpens(public-pair-and-standard-secret)",
       "steps": [
         { "number": 1, "action": "Click \"Actions for K\"", "expected": "Items \"Open\", \"Copy key\", \"Copy binding\", \"Delete\", \"Delete permanently\"; no \"Reveal\"" },
         { "number": 2, "action": "Click \"Copy key\"", "expected": "Toast \"Key copied\"; the clipboard holds K" },
@@ -1556,7 +1556,7 @@
     },
     {
       "id": "132",
-      "test": "MachineTests.Machines_CreateApiKey_ShowsCredentialsOnce",
+      "test": "MachineTests.Machines_CreateApiKey_ShowsCredentialsOnce(api-key)",
       "steps": [
         { "number": 1, "action": "Open /<org>/<project>/machines and click 'New machine' in the top bar", "expected": "Dialog 'New machine access' with 'For <org>/<project>.'; 'Annotation.Read' and 'Configuration.Read' checked" },
         { "number": 2, "action": "Keep (or pick) 'ApiKey' in 'Credential kind' and click 'Create'", "expected": "Dialog 'Machine access created' with 'These credentials are shown only once. Store them now.', the alert 'Shown only once' with 'Closing this dialog discards them; a reset issues new ones.', the 'Id' and the 'API key'" },
@@ -1569,7 +1569,7 @@
     },
     {
       "id": "133",
-      "test": "GraphCreateTests.GraphCreate_Reader_HasNoCreateActions",
+      "test": "GraphCreateTests.GraphCreate_Reader_HasNoCreateActions(unused-view)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph", "expected": "'Reload the catalog' is enabled. The graph shows its summary 'T annotations' ('N of T annotations around <key> (depth 2)' in a view above 5,000 annotations); with T = 0 it also shows the heading 'No annotations in this view'" },
         { "number": 2, "action": "Look at the top bar", "expected": "It has no 'New', 'New annotation' or 'Bulk create'" },
@@ -1578,7 +1578,7 @@
     },
     {
       "id": "134",
-      "test": "KeyValueListTests.KeyValues_SwitchProject_DropsKeySelectionAndOptIn",
+      "test": "KeyValueListTests.KeyValues_SwitchProject_DropsKeySelectionAndOptIn(public-text-value)",
       "steps": [
         { "number": 1, "action": "Check \"Select K\"", "expected": "Toolbar \"Bulk actions\" with \"1 selected\"" },
         { "number": 2, "action": "Click \"Export\", then \"Include secret values\"", "expected": "The menu item \"Include secret values\" is checked; the menu stays open" },
@@ -1590,7 +1590,7 @@
     },
     {
       "id": "135",
-      "test": "MachineTests.Machines_ResetApiKey_ShowsNewKey",
+      "test": "MachineTests.Machines_ResetApiKey_ShowsNewKey(api-key)",
       "steps": [
         { "number": 1, "action": "Click 'Reset' in the machine's row", "expected": "Dialog 'Reset <id>?' with 'The current secret of this machine stops working at once; a certificate keeps working. The new secret is shown once.'" },
         { "number": 2, "action": "Click 'Reset credentials'", "expected": "Dialog 'New credentials' with an 'API key' that differs from the first; no 'Download .pfx'" },
@@ -1613,7 +1613,7 @@
     },
     {
       "id": "137",
-      "test": "SettingsPreferencesTests.Preferences_PersonalTypeName_WinsOverProject",
+      "test": "SettingsPreferencesTests.Preferences_PersonalTypeName_WinsOverProject(run-over-red-job)",
       "steps": [
         { "number": 1, "action": "On the new project's Settings fill 'Execution name' with 'Job', press Tab, pick 'Red' in 'Execution color' and click 'Save project settings'.", "expected": "Toast 'Project settings saved'; the Execution preview shows 'Job'; --st-exe is '#b91c1c'." },
         { "number": 2, "action": "On Account, card 'Annotation types', fill 'Execution name' with 'Run' and press Tab.", "expected": "The Execution preview shows 'Run'; 'Reset types' is enabled." },
@@ -1625,7 +1625,7 @@
     },
     {
       "id": "138",
-      "test": "GraphMemoryTests.GraphMemory_SidebarReturn_RestoresStateUntilReload",
+      "test": "GraphMemoryTests.GraphMemory_SidebarReturn_RestoresStateUntilReload(one-execution)",
       "steps": [
         { "number": 1, "action": "Open {view}/graph?focus=sbt.{s}", "expected": "The summary reads '5 of T annotations around sbt.{s} (depth 2)'" },
         { "number": 2, "action": "Choose 'Force' in 'Layout' and click 'Hide contexts' (on a phone, in the 'Types' popover)", "expected": "The URL has layout=force and the summary reads '4 of T annotations around sbt.{s} (depth 2)'" },
@@ -1650,7 +1650,7 @@
     },
     {
       "id": "140",
-      "test": "ConfigurationConflictTests.Configurations_ConcurrentChange_ReloadTakesTheirs",
+      "test": "ConfigurationConflictTests.Configurations_ConcurrentChange_ReloadTakesTheirs(same-value-changed)",
       "steps": [
         { "number": 1, "action": "Replace the text with {\"count\": 2}, let another writer save count 7 (ConcurrentEdit) and press Ctrl/Cmd+S.", "expected": "Dialog \"Someone else changed this configuration\"." },
         { "number": 2, "action": "Click \"Copy mine\".", "expected": "The button reads \"Copied\"; the recorded clipboard text contains \"count\": 2." },
@@ -1660,7 +1660,7 @@
     },
     {
       "id": "141",
-      "test": "MachineTests.Machines_ManagementAndSecretsScopes_ShowOnDetail",
+      "test": "MachineTests.Machines_ManagementAndSecretsScopes_ShowOnDetail(backup-with-secrets-write)",
       "steps": [
         { "number": 1, "action": "Click 'New machine', then the preset 'Backup'", "expected": "'Annotation.Read', 'Configuration.Read' and 'Configuration.Transfer' checked" },
         { "number": 2, "action": "Check 'Secrets.Write'", "expected": "'Secrets.Read' is checked too" },
@@ -1674,7 +1674,7 @@
     },
     {
       "id": "142",
-      "test": "NavigationDetailPanelTests.DetailPanel_PinAndResize_KeptForEveryDetail",
+      "test": "NavigationDetailPanelTests.DetailPanel_PinAndResize_KeptForEveryDetail(one-responsibility)",
       "steps": [
         { "number": 1, "action": "Open the annotations, bulk-create {key}, filter \"key:{key}\" and click its row", "expected": "URL …/annotations/{key}; the detail's mode is \"overlay\"; the separator \"Resize the detail\" has the value 40" },
         { "number": 2, "action": "Click \"Pin the detail\"", "expected": "The mode is \"pinned\"; the button now reads \"Unpin the detail\"" },
@@ -1688,7 +1688,7 @@
     },
     {
       "id": "143",
-      "test": "NavigationDetailPanelTests.DetailPanel_FullScreen_SurvivesReload",
+      "test": "NavigationDetailPanelTests.DetailPanel_FullScreen_SurvivesReload(one-responsibility)",
       "steps": [
         { "number": 1, "action": "Open the annotations, bulk-create {key}, filter \"key:{key}\" and click its row", "expected": "The detail's mode is \"overlay\"" },
         { "number": 2, "action": "Click \"Open in full screen\"", "expected": "The mode is \"full\"; the list's \"Filter annotations\" is hidden; \"Pin the detail\" and the separator \"Resize the detail\" are gone; \"Exit full screen\" is shown" },
@@ -1699,7 +1699,7 @@
     },
     {
       "id": "144",
-      "test": "NavigationDetailPanelTests.DetailPanel_Phone_CoversListUntilBack",
+      "test": "NavigationDetailPanelTests.DetailPanel_Phone_CoversListUntilBack(one-responsibility)",
       "steps": [
         { "number": 1, "action": "Open the annotations, bulk-create {key} and filter \"key:{key}\"", "expected": "The list shows the item {key}" },
         { "number": 2, "action": "Tap the item", "expected": "URL …/annotations/{key}; the detail's mode is \"full\"; \"Back to the list\" is visible" },
@@ -1711,7 +1711,7 @@
     },
     {
       "id": "145",
-      "test": "AnnotationCatalogTests.AnnotationCatalog_EmptyView_OffersCreateActions",
+      "test": "AnnotationCatalogTests.AnnotationCatalog_EmptyView_OffersCreateActions(unregistered-view)",
       "steps": [
         { "number": 1, "action": "Open /{org}/{project}/<v>/annotations and wait for the catalog", "expected": "Heading \"No annotations in this view\" and \"Create the first annotations, or import them with the sform CLI.\"; the empty state has the buttons \"New annotation\" and \"Bulk create\"; the count reads 0" },
         { "number": 2, "action": "Click the empty state's \"Bulk create\"", "expected": "Dialog \"Bulk create annotations\" with \"In {org}/{project}, view <v>.\"" },
@@ -1722,7 +1722,7 @@
     },
     {
       "id": "146",
-      "test": "AnnotationCatalogTests.AnnotationCatalog_Reload_ShowsAnnotationsCreatedElsewhere",
+      "test": "AnnotationCatalogTests.AnnotationCatalog_Reload_ShowsAnnotationsCreatedElsewhere(one-subject)",
       "steps": [
         { "number": 1, "action": "Another writer creates sbt.<s>: on the mock an in-page call to the API, on a live target a second page of the same browser context with Bulk create", "expected": "Mock: the call answers 200 with a list of one annotation, sbt.<s>. Live: the second page shows \"Created 1 annotation.\"" },
         { "number": 2, "action": "On the first page, filter key:sbt.<s>", "expected": "\"No annotations match the filter.\"; count \"0 of {total}\"" },
@@ -1731,7 +1731,7 @@
     },
     {
       "id": "147",
-      "test": "ModelingTemplateTests.Templates_CreateEditAndDelete_KeepsVersions",
+      "test": "ModelingTemplateTests.Templates_CreateEditAndDelete_KeepsVersions(retries-raised)",
       "steps": [
         { "number": 1, "action": "Open …/<project>/default/modeling/templates", "expected": "7 rows; the Responsibility row shows \"No template\" and \"0 configurations\"" },
         { "number": 2, "action": "Open the Responsibility row", "expected": "Region \"Responsibility template\"; \"No responsibility template\" with \"Configurations of this type inherit only from their ancestors.\"; button \"Create template\"" },
@@ -1745,7 +1745,7 @@
     },
     {
       "id": "148",
-      "test": "AnnotationCatalogTests.AnnotationCatalog_ReturnFromSection_RestoresPageMemory",
+      "test": "AnnotationCatalogTests.AnnotationCatalog_ReturnFromSection_RestoresPageMemory(two-subjects)",
       "steps": [
         { "number": 1, "action": "Filter key:sbt.<p>. Desktop: click \"Sort by Key\" twice (descending) and check \"Select sbt.<p>-1\"", "expected": "Desktop: sbt.<p>-2 is the first row and the toolbar shows \"1 selected\"" },
         { "number": 2, "action": "Desktop: open sbt.<p>-2 and click the link \"History\"", "expected": "URL …/annotations/sbt.<p>-2/history?q=key:sbt.<p>" },
@@ -1756,7 +1756,7 @@
     },
     {
       "id": "149",
-      "test": "ModelingTemplateTests.Templates_ConcurrentChange_OpensConflictDialog",
+      "test": "ModelingTemplateTests.Templates_ConcurrentChange_OpensConflictDialog(retries-changed-by-two-writers)",
       "steps": [
         { "number": 1, "action": "Change \"retries\": 2 to 5 without saving", "expected": "\"1 change(s)\"" },
         { "number": 2, "action": "ConcurrentEdit: another writer saves the template with \"retries\": 9", "expected": "The stored template is v2: on the mock the in-page PUT answers 200 with Version 2, on live the second page shows the toast \"Template saved (v2)\"; this editor still shows \"1 change(s)\"" },
@@ -1769,7 +1769,7 @@
     },
     {
       "id": "150",
-      "test": "ConfigurationConflictTests.Configurations_ConcurrentChangeElsewhere_MergesWithoutConflict",
+      "test": "ConfigurationConflictTests.Configurations_ConcurrentChangeElsewhere_MergesWithoutConflict(another-value-added)",
       "steps": [
         { "number": 1, "action": "Replace the editor text with {\"count\": 2}.", "expected": "Footer \"1 change\"." },
         { "number": 2, "action": "Let another writer add \"note\": \"theirs\" (ConcurrentEdit).", "expected": "This editor still shows \"count\": 2 without \"note\", with the footer \"1 change\"; on a live target the writer's page shows the toast \"Configuration saved (v3)\"." },
@@ -1779,7 +1779,7 @@
     },
     {
       "id": "151",
-      "test": "ModelingExportImportTests.Export_FolderOfJsonFiles_ChecksBackInUnchanged",
+      "test": "ModelingExportImportTests.Export_FolderOfJsonFiles_ChecksBackInUnchanged(new-responsibility)",
       "steps": [
         { "number": 1, "action": "Open …/modeling/export-import", "expected": "Regions \"Export\" and \"Import\". In \"Export\" the kinds \"Annotations\", \"Schemas\", \"Templates\", \"Configurations\" are checked, the format \"Folder of JSON files\" is selected, and \"Never included: secrets, effective documents, the audit, the version history of annotations, and deleted annotations.\" shows" },
         { "number": 2, "action": "Click \"Export\" in \"Export\" and wait for the download", "expected": "Status \"<file> was downloaded.\"; a toast starting \"Exported \"; the file name matches export-<org>-<project>-<view>-<yyyyMMdd>-<HHmmss>Z.zip" },
@@ -1790,7 +1790,7 @@
     },
     {
       "id": "152",
-      "test": "AnnotationDetailTests.AnnotationDetail_OpenFromList_ClosesBackToTheFilter",
+      "test": "AnnotationDetailTests.AnnotationDetail_OpenFromList_ClosesBackToTheFilter(one-subject)",
       "steps": [
         { "number": 1, "action": "Filter key:sbt.<s> and click its row (phone: its list item)", "expected": "URL …/annotations/sbt.<s>?q=key:sbt.<s>. The region named <s> opens: an overlay on desktop (data-detail-mode \"overlay\"), full screen on a phone" },
         { "number": 2, "action": "Look at the header", "expected": "Heading <s>, status badge \"Active\", the key sbt.<s>, the button \"More actions\" and the links \"Annotation\" (current) and \"History\". The stamps start with \"Created\" and have no \"Updated\"" },
@@ -1800,7 +1800,7 @@
     },
     {
       "id": "153",
-      "test": "ModelingExportImportTests.Export_KindsAndGitFormat_ShapeTheArchive",
+      "test": "ModelingExportImportTests.Export_KindsAndGitFormat_ShapeTheArchive(annotations-and-templates-then-git)",
       "steps": [
         { "number": 1, "action": "In \"Export\" uncheck \"Schemas\" and \"Configurations\" and click \"Export\"", "expected": "A download; a toast matching \"Exported <n> annotation(s) and <m> template(s)\"" },
         { "number": 2, "action": "Open the zip", "expected": "export.json has Include [\"Annotations\",\"Templates\"]; every other entry is under annotations/ or templates/" },
@@ -1810,7 +1810,7 @@
     },
     {
       "id": "154",
-      "test": "AnnotationDetailTests.AnnotationDetail_Keyboard_MovesOpensAndCloses",
+      "test": "AnnotationDetailTests.AnnotationDetail_Keyboard_MovesOpensAndCloses(three-subjects)",
       "steps": [
         { "number": 1, "action": "Filter key:sbt.<p> and click \"Sort by Key\"", "expected": "The rows are in the order -1, -2, -3" },
         { "number": 2, "action": "Move the focus to the page body and press J", "expected": "The live region announces \"<p>-1, sbt.<p>-1\"" },
@@ -1822,7 +1822,7 @@
     },
     {
       "id": "155",
-      "test": "ModelingExportImportTests.Import_CheckThenImportNow_CreatesAnnotation",
+      "test": "ModelingExportImportTests.Import_CheckThenImportNow_CreatesAnnotation(new-responsibility-and-notes)",
       "steps": [
         { "number": 1, "action": "Set the zip on the Import file input and click \"Check\"", "expected": "Banner \"Checked: nothing was written\"; description \"<file>: 1 to create, 0 unchanged.\"" },
         { "number": 2, "action": "Read \"Summary\"", "expected": "Row \"Annotations\" with To create 1; row \"Total\" with Ignored files 1" },
@@ -1833,7 +1833,7 @@
     },
     {
       "id": "156",
-      "test": "ModelingExportImportTests.Import_SkipExisting_KeepsItAfterReload",
+      "test": "ModelingExportImportTests.Import_SkipExisting_KeepsItAfterReload(one-existing-one-new)",
       "steps": [
         { "number": 1, "action": "Set zip A on the Import file input and click \"Import\"", "expected": "Banner \"Imported\"; row rst.<a> with outcome \"Created\"" },
         { "number": 2, "action": "Set zip B, choose \"Skip\" under \"Existing documents\" and click \"Import\"", "expected": "Banner \"Imported\"; description \"<file>: 1 created, 0 unchanged, 1 skipped.\"" },
@@ -1845,7 +1845,7 @@
     },
     {
       "id": "157",
-      "test": "SettingsMachineAuthenticationTests.MachinePolicy_ChangeKindsAndLifetime_IsKept",
+      "test": "SettingsMachineAuthenticationTests.MachinePolicy_ChangeKindsAndLifetime_IsKept(certificate-by-default-for-30-days)",
       "steps": [
         { "number": 1, "action": "Open the new project's Settings.", "expected": "Checkbox 'ApiKey' is checked and 'Certificate', 'CertificateAndApiKey', 'ClientCredentials' and 'Federated' are not; combobox 'Default for new machines' shows 'ApiKey'; there is no 'Default certificate lifetime (days)'." },
         { "number": 2, "action": "Check 'Certificate'.", "expected": "'Default certificate lifetime (days)' appears with the deployment default (365)." },
@@ -1866,7 +1866,7 @@
     },
     {
       "id": "159",
-      "test": "ConfigurationSchemaFormTests.Configurations_SchemaForm_SavesValue",
+      "test": "ConfigurationSchemaFormTests.Configurations_SchemaForm_SavesValue(required-number-and-flag)",
       "steps": [
         { "number": 1, "action": "Open the key's configuration and click \"Create empty\".", "expected": "Toast \"Configuration created\"; the radiogroup \"Editing mode\" has \"Form\" (checked), \"JSON\" and \"YAML\"; the fields \"Retries *\" and \"Enabled\"; footer \"The form has errors.\"." },
         { "number": 2, "action": "Enter 4 in \"Retries\" and leave the field.", "expected": "Footer \"1 change\"; \"The form has errors.\" is gone." },
@@ -1878,7 +1878,7 @@
     },
     {
       "id": "160",
-      "test": "MachineTests.Machines_Contributor_GivesRuntimeScopesOnly",
+      "test": "MachineTests.Machines_Contributor_GivesRuntimeScopesOnly(ci-writer)",
       "steps": [
         { "number": 1, "action": "Open /<org>/<project>/machines of the Contributor's project", "expected": "'New machine' in the top bar; no 'Shared certificates' or 'Trusted issuers' section" },
         { "number": 2, "action": "Click 'New machine'", "expected": "The help texts 'Only Administrators give management scopes.' and 'Only users with secret rights give secrets scopes.'" },
@@ -1889,7 +1889,7 @@
     },
     {
       "id": "161",
-      "test": "MachineTests.Machines_Contributor_CannotResetElevatedMachines",
+      "test": "MachineTests.Machines_Contributor_CannotResetElevatedMachines(one-runtime-three-elevated)",
       "steps": [
         { "number": 1, "action": "Open /acme/shipping/machines", "expected": "The runtime-only machine has 'Reset' and 'Delete <id>'" },
         { "number": 2, "action": "Look at the row with 'Configuration.Transfer'", "expected": "No 'Reset' and no 'Delete <id>'" },
@@ -1900,7 +1900,7 @@
     },
     {
       "id": "162",
-      "test": "MachineTests.Machines_AnnotationRestriction_ShowsKey",
+      "test": "MachineTests.Machines_AnnotationRestriction_ShowsKey(one-responsibility)",
       "steps": [
         { "number": 1, "action": "Open the new project's default view (/<org>/<project>/default/annotations), click 'Bulk create', enter the generated key and click 'Create 1 annotation'", "expected": "The dialog shows 'Created 1 annotation.' and the key's row 'From the list'" },
         { "number": 2, "action": "Click 'Done', open /<org>/<project>/machines, click 'New machine' and type the key into 'Annotation key' (placeholder 'Any annotation')", "expected": "The key is the only option; help 'Optional: limits the machine to this annotation and its descendants.'" },
@@ -1919,7 +1919,7 @@
     },
     {
       "id": "164",
-      "test": "KeyValueLifecycleTests.KeyValues_DeleteFromRowMenu_RestoresFromDetail",
+      "test": "KeyValueLifecycleTests.KeyValues_DeleteFromRowMenu_RestoresFromDetail(public-text-value)",
       "steps": [
         { "number": 1, "action": "\"Actions for K\", \"Delete\"", "expected": "Dialog \"Delete 'K'?\", \"The key can be restored for 90 days with every version; after that it is removed for good.\"" },
         { "number": 2, "action": "Click \"Cancel\"", "expected": "K is still listed" },
@@ -1933,7 +1933,7 @@
     },
     {
       "id": "165",
-      "test": "KeyValueLifecycleTests.KeyValues_DeletePermanentlyAndPurge_RemoveForGood",
+      "test": "KeyValueLifecycleTests.KeyValues_DeletePermanentlyAndPurge_RemoveForGood(two-public-pairs)",
       "steps": [
         { "number": 1, "action": "\"Actions for K1\", \"Delete permanently\"", "expected": "Dialog \"Delete permanently?\", \"'K1' and every version of it are removed for good; nothing can restore it.\"; field \"Type K1 to confirm\"; \"Delete permanently\" disabled" },
         { "number": 2, "action": "Type a wrong text, then K1", "expected": "The button stays disabled, then is enabled" },
@@ -1946,7 +1946,7 @@
     },
     {
       "id": "166",
-      "test": "SettingsSecretsPolicyTests.SecretsPolicy_MoreMachines_AsksFirstAndIsKept",
+      "test": "SettingsSecretsPolicyTests.SecretsPolicy_MoreMachines_AsksFirstAndIsKept(federated-machines)",
       "steps": [
         { "number": 1, "action": "Open the project's Settings#secrets.", "expected": "'Federated machines' is ticked, with 'Now only federated machines get secrets; machines with an API key do not.'; 'Save secrets policy' is disabled." },
         { "number": 2, "action": "Untick 'Federated machines' and click 'Save secrets policy'.", "expected": "Before the click the card says 'After you save, every machine with a Secrets scope gets secrets.'; then the dialog 'Give secrets to more machines?' with 'Machines with an API key will read secrets with Secrets.Read and write them with Secrets.Write.'" },
@@ -1959,7 +1959,7 @@
     },
     {
       "id": "167",
-      "test": "KeyValueLifecycleTests.KeyValues_BulkDeleteAndRestore_ReturnsKeys",
+      "test": "KeyValueLifecycleTests.KeyValues_BulkDeleteAndRestore_ReturnsKeys(two-public-pairs)",
       "steps": [
         { "number": 1, "action": "Check \"Select K1\" and \"Select K2\"", "expected": "Toolbar \"Bulk actions\": \"2 selected\", \"Delete\", \"Clear selection\"" },
         { "number": 2, "action": "Click \"Clear selection\"", "expected": "The toolbar is gone; both checkboxes unchecked" },
@@ -1973,7 +1973,7 @@
     },
     {
       "id": "168",
-      "test": "KeyValueLifecycleTests.KeyValues_NewKeyOverDeleted_ContinuesVersions",
+      "test": "KeyValueLifecycleTests.KeyValues_NewKeyOverDeleted_ContinuesVersions(one-key-two-values)",
       "steps": [
         { "number": 1, "action": "\"Actions for K\", \"Delete\", confirm \"Delete\" in the dialog \"Delete 'K'?\"", "expected": "Toast \"'K' deleted\", \"Restore it from the Deleted keys.\"; \"No key values in this view\"" },
         { "number": 2, "action": "Click \"New key\", fill Key K and Value B, click \"Create\"", "expected": "The dialog closes without a Key error; the URL is …/key-values/K; the region K shows the badge \"Public\" and no badge \"Deleted\"; Version \"v2\"; the textbox \"Value\" shows B and is enabled" },
@@ -1985,7 +1985,7 @@
     },
     {
       "id": "169",
-      "test": "ConfigurationSchemaFormTests.Configurations_SchemaViolation_SaveAnywayStoresIt",
+      "test": "ConfigurationSchemaFormTests.Configurations_SchemaViolation_SaveAnywayStoresIt(value-over-the-maximum)",
       "steps": [
         { "number": 1, "action": "Click the radio \"JSON\" and replace the text with {\"retries\": 42}.", "expected": "Footer \"1 change\"; \"Save\" is enabled." },
         { "number": 2, "action": "Press Ctrl/Cmd+S.", "expected": "Alert \"The configuration does not match its schema\" listing /retries; no saved toast; still \"1 change\"." },
@@ -1996,7 +1996,7 @@
     },
     {
       "id": "170",
-      "test": "SettingsSecretsPolicyTests.SecretsPolicy_DisableLevelInUse_ShowsCountsPerView",
+      "test": "SettingsSecretsPolicyTests.SecretsPolicy_DisableLevelInUse_ShowsCountsPerView(standard-secret)",
       "steps": [
         { "number": 1, "action": "Create the secret in the new project's Values store.", "expected": "The dialog closes and the secret's detail opens (URL …/key-values/{key}): level badge 'Standard' and the value '••••••••'." },
         { "number": 2, "action": "Open Settings#secrets and turn 'Allow Standard' off.", "expected": "'Allow Standard' is on before the change; after it, 'Save secrets policy' is enabled." },
@@ -2007,7 +2007,7 @@
     },
     {
       "id": "171",
-      "test": "ModelingExportImportTests.Import_FaultyArchive_ReportsEveryProblem",
+      "test": "ModelingExportImportTests.Import_FaultyArchive_ReportsEveryProblem(valid-invalid-excluded-and-ignored)",
       "steps": [
         { "number": 1, "action": "Set not-a-zip.zip on the Import file input and click \"Import\"", "expected": "Alert \"The import failed\" in region \"Import\" (on the mock with \"The body is not a zip archive.\"); \"Check\" and \"Import\" are enabled again" },
         { "number": 2, "action": "Set the zip, uncheck \"Configurations\" among the Import kinds and click \"Check\"", "expected": "Banner \"Checked: nothing was written\"; description \"<file>: 1 to create, 0 unchanged, 1 failed.\"" },
@@ -2018,7 +2018,7 @@
     },
     {
       "id": "172",
-      "test": "ModelingExportImportTests.Import_BreakingSchema_FailsUnlessForced",
+      "test": "ModelingExportImportTests.Import_BreakingSchema_FailsUnlessForced(retries-over-the-maximum)",
       "steps": [
         { "number": 1, "action": "Set zip X and click \"Import\"", "expected": "Banner \"Imported\"; the schema row has kind \"Annotation schema\", outcome \"Failed\", code \"SchemaViolation\" and \"The configuration of rst.<x> violates this schema.\"; the configuration row is \"Created\"" },
         { "number": 2, "action": "Check \"Store schemas and configurations that break each other\", set zip Y and click \"Import\"", "expected": "The schema row is \"Created\" with the warning \"SchemaViolation\" \"Force stores this schema although the configuration of rst.<y> violates it.\"; chip \"Warnings 2\"" },
@@ -2028,7 +2028,7 @@
     },
     {
       "id": "173",
-      "test": "ModelingExportImportTests.Import_EndedElsewhere_ToastShowsResult",
+      "test": "ModelingExportImportTests.Import_EndedElsewhere_ToastShowsResult(new-responsibility)",
       "steps": [
         { "number": 1, "action": "Set the zip, click \"Import\" and, as soon as the progress status shows, navigate to \"Annotations\"", "expected": "URL …/{view}/annotations; the textbox \"Filter annotations\" is visible" },
         { "number": 2, "action": "Wait for the toast", "expected": "Toast \"Imported <file>\" with \"1 created, 0 unchanged\" and the action \"Show the result\"" },
@@ -2037,7 +2037,7 @@
     },
     {
       "id": "174",
-      "test": "ConfigurationSchemaFormTests.Configurations_InheritedValue_OverrideAndReset",
+      "test": "ConfigurationSchemaFormTests.Configurations_InheritedValue_OverrideAndReset(one-inherited-number)",
       "steps": [
         { "number": 1, "action": "Open the unit's configuration (Form).", "expected": "In the field \"Retries\": the badge \"inherited\", the input's placeholder \"2\" and the button \"Override\"." },
         { "number": 2, "action": "Click \"Override\".", "expected": "The input holds 2; the button \"Reset to inherited\" is shown, the badge \"inherited\" is gone; footer \"1 change\"." },
@@ -2048,7 +2048,7 @@
     },
     {
       "id": "175",
-      "test": "ModelingExportImportTests.Import_OverwriteExisting_UpdatesDocument",
+      "test": "ModelingExportImportTests.Import_OverwriteExisting_UpdatesDocument(second-title-for-one-key)",
       "steps": [
         { "number": 1, "action": "Open …/modeling/export-import", "expected": "In region \"Import\", under \"Existing documents\", the radio \"Overwrite\" is checked and \"Skip\" is not; the text \"The archive's content replaces them as a new version. Annotations are updated, and deleted ones are re-created with an empty configuration.\" shows" },
         { "number": 2, "action": "Set zip A on the Import file input and click \"Import\"", "expected": "Banner \"Imported\"; description \"at-<run>-overwrite-a.zip: 1 created, 0 unchanged.\"; row rst.<a> with outcome \"Created\"" },
@@ -2061,7 +2061,7 @@
     },
     {
       "id": "176",
-      "test": "AnnotationDetailTests.AnnotationDetail_MoreActions_CopyAndShowInGraph",
+      "test": "AnnotationDetailTests.AnnotationDetail_MoreActions_CopyAndShowInGraph(one-subject)",
       "steps": [
         { "number": 1, "action": "Open …/annotations/sbt.<s> and click \"More actions\"", "expected": "Menu items \"Show in graph\", \"Copy link\", \"Copy key\" and \"Delete\"" },
         { "number": 2, "action": "Click \"Copy link\"", "expected": "Toast \"Link copied\"; the copied text is {origin}/{org}/{project}/{view}/annotations/sbt.<s>" },
@@ -2086,7 +2086,7 @@
     },
     {
       "id": "178",
-      "test": "AnnotationDetailTests.AnnotationHistory_CreateAndUpdate_ListsEntries",
+      "test": "AnnotationDetailTests.AnnotationHistory_CreateAndUpdate_ListsEntries(titled-execution)",
       "steps": [
         { "number": 1, "action": "Open …/annotations/rst.<r>/history", "expected": "The region \"History\" shows \"Created\", \"by <user>\" and \"for exe.<s>.<r>.<c>\"" },
         { "number": 2, "action": "Open …/annotations/exe.<s>.<r>.<c>, fill \"Title\" with <t> and click \"Save\"", "expected": "Toast \"Annotation saved\"; the stamps read \"Created … · Updated … by <user>\"" },
@@ -2098,7 +2098,7 @@
     },
     {
       "id": "179",
-      "test": "SettingsSecretsPolicyTests.SecretsPolicy_AllowByokUnverified_IsRefused",
+      "test": "SettingsSecretsPolicyTests.SecretsPolicy_AllowByokUnverified_IsRefused(byok-with-unverified-key)",
       "steps": [
         { "number": 1, "action": "Open the new project's Settings#secrets.", "expected": "The BYOK row shows 'Needs: A verified customer key.' and 'Allow BYOK' is off; card 'Bring your own key' shows 'Save the key first.' and 'Save key' is disabled." },
         { "number": 2, "action": "Turn 'Allow BYOK' on and click 'Save secrets policy'.", "expected": "Error alert 'Set and verify the customer key before allowing Byok.' (live: 'Set and verify the customer key before enabling the Byok level.'); no toast." },
@@ -2110,7 +2110,7 @@
     },
     {
       "id": "180",
-      "test": "AnnotationDetailTests.AnnotationDetail_OldTabUrls_Redirect",
+      "test": "AnnotationDetailTests.AnnotationDetail_OldTabUrls_Redirect(never-created-subject)",
       "steps": [
         { "number": 1, "action": "Open …/annotations/sbt.<s>/configuration", "expected": "URL …/configurations/sbt.<s> without a query; the tab link \"Edit\" is current" },
         { "number": 2, "action": "Open …/annotations/sbt.<s>/configuration?cfg=effective&q=type:exe", "expected": "URL …/configurations/sbt.<s>/effective?q=type:exe; the tab link \"Effective\" is current" },
@@ -2121,7 +2121,7 @@
     },
     {
       "id": "181",
-      "test": "AnnotationFormTests.AnnotationForm_TitleAndMarkdown_SaveAndPreviewSafely",
+      "test": "AnnotationFormTests.AnnotationForm_TitleAndMarkdown_SaveAndPreviewSafely(markdown-with-html-and-links)",
       "steps": [
         { "number": 1, "action": "Open …/annotations/sbt.<s> and click the tab \"Preview\" of \"Description\"", "expected": "\"Nothing to preview.\"" },
         { "number": 2, "action": "Click \"Write\", fill \"Title\" with <t> and \"Description\" with \"## Endpoints\", a list \"- api\" \"- web\" and the line <b>bold</b> x ok", "expected": "\"Unsaved changes\" is shown; the document title starts with \"● \"" },
@@ -2132,7 +2132,7 @@
     },
     {
       "id": "182",
-      "test": "MachineCertificateTests.Certificates_CertificateMachine_DownloadsPfx",
+      "test": "MachineCertificateTests.Certificates_CertificateMachine_DownloadsPfx(certificate)",
       "steps": [
         { "number": 1, "action": "In the new project's Settings, check 'Certificate' in 'Enabled credential kinds' and click 'Save machine policy'", "expected": "'Default certificate lifetime (days)' appears; toast 'Machine policy saved'" },
         { "number": 2, "action": "Open its Machines, click 'New machine' and pick 'Certificate' in 'Credential kind'", "expected": "'Certificate lifetime (days)' shows the policy default; help 'A client certificate per machine (mTLS).'" },
@@ -2144,7 +2144,7 @@
     },
     {
       "id": "183",
-      "test": "MachineCertificateTests.Certificates_SharedCertificateMachine_ResetsApiKeyOnly",
+      "test": "MachineCertificateTests.Certificates_SharedCertificateMachine_ResetsApiKeyOnly(certificate-and-api-key)",
       "steps": [
         { "number": 1, "action": "In the new project's Settings, check 'CertificateAndApiKey' and click 'Save machine policy'", "expected": "Toast 'Machine policy saved'" },
         { "number": 2, "action": "Open its Machines, click 'New machine' and pick 'CertificateAndApiKey'", "expected": "'Certificate lifetime (days)' and the checkbox 'Use a shared certificate of the project' with 'A certificate is issued for this machine.'" },
@@ -2157,7 +2157,7 @@
     },
     {
       "id": "184",
-      "test": "MachineCertificateTests.Certificates_IssueSharedCertificate_DownloadsAndRevokes",
+      "test": "MachineCertificateTests.Certificates_IssueSharedCertificate_DownloadsAndRevokes(thirty-days)",
       "steps": [
         { "number": 1, "action": "Open the new project's Machines", "expected": "'No machine access'; in 'Shared certificates' the alert 'Shared certificates are disabled', 'No shared certificates' and a disabled 'Issue certificate'" },
         { "number": 2, "action": "In its Settings, check 'CertificateAndApiKey' and click 'Save machine policy'", "expected": "Toast 'Machine policy saved'" },
@@ -2171,7 +2171,7 @@
     },
     {
       "id": "185",
-      "test": "ConfigurationSchemaFormTests.Configurations_FormListsAndMaps_SaveNestedValues",
+      "test": "ConfigurationSchemaFormTests.Configurations_FormListsAndMaps_SaveNestedValues(one-tier-and-one-header)",
       "steps": [
         { "number": 1, "action": "Open the configuration (Form).", "expected": "The field \"Tiers\" with \"Add item\"; the field \"Headers\" with the input \"New key\" and a disabled \"Add\"." },
         { "number": 2, "action": "Click \"Add item\".", "expected": "A card \"Item 1\" with the fields \"Name\" and \"Limit\" and the buttons \"Move up\", \"Move down\" and \"Remove\"." },
@@ -2183,7 +2183,7 @@
     },
     {
       "id": "186",
-      "test": "SettingsSecretsPolicyTests.SecretsPolicy_AllowHyok_ProtectsLastRecipient",
+      "test": "SettingsSecretsPolicyTests.SecretsPolicy_AllowHyok_ProtectsLastRecipient(hyok-with-one-recipient)",
       "steps": [
         { "number": 1, "action": "Open the new project's Settings#secrets.", "expected": "'Allow HYOK' is off with 'Needs: At least one enabled recipient.'; card 'Recipients (HYOK)' shows 'No recipients yet.'" },
         { "number": 2, "action": "Turn 'Allow HYOK' on and click 'Save secrets policy'.", "expected": "Error alert 'Add an enabled recipient before allowing Hyok.' (live: 'Add at least one enabled recipient before enabling client-side encryption (Hyok).'); no toast." },
@@ -2196,7 +2196,7 @@
     },
     {
       "id": "187",
-      "test": "ConfigurationInheritanceTests.Configurations_Effective_MergesParentConfiguration",
+      "test": "ConfigurationInheritanceTests.Configurations_Effective_MergesParentConfiguration(limit-overridden)",
       "steps": [
         { "number": 1, "action": "Open rst.<r>'s configuration, click \"Create empty\", set {\"shared\": \"<runSlug>\", \"limit\": 1} and save.", "expected": "Toast \"Configuration saved (v2)\"." },
         { "number": 2, "action": "Open the unit's configuration, click \"Create empty\", set {\"limit\": 2} and save.", "expected": "Toast \"Configuration saved (v2)\"; the editor contains \"limit\": 2 and no \"shared\"." },
@@ -2207,7 +2207,7 @@
     },
     {
       "id": "188",
-      "test": "SettingsSecretsPolicyTests.SecretsPolicy_SaveStalePolicy_IsRefused",
+      "test": "SettingsSecretsPolicyTests.SecretsPolicy_SaveStalePolicy_IsRefused(recipient-of-another-writer)",
       "steps": [
         { "number": 1, "action": "Open the new project's Settings#secrets.", "expected": "'Federated machines' of 'Only these machines get secrets' can be ticked and is not ticked; 'No recipients yet.'" },
         { "number": 2, "action": "Another writer (ConcurrentEdit) adds the recipient to the project.", "expected": "The other writer's add succeeds (mock: the in-page call answers 200 with the recipient; live: the second page shows the toast 'Recipient at-<runId>-other added'); the open page still shows 'No recipients yet.'" },
@@ -2217,7 +2217,7 @@
     },
     {
       "id": "189",
-      "test": "KeyValueImportExportTests.KeyValues_ImportDotEnv_MarksPasswordAsSecret",
+      "test": "KeyValueImportExportTests.KeyValues_ImportDotEnv_MarksPasswordAsSecret(host-and-standard-password)",
       "steps": [
         { "number": 1, "action": "Click \"Import\"", "expected": "Dialog \"Import key values\", \"Into {org}/{project}, view {view}.\"; step \"1. Source\"; \"Next\" disabled" },
         { "number": 2, "action": "Paste the text into \"Or paste the text\", click \"Next\"", "expected": "\"2. Review\": badge \".env\", \"2 row(s)\"; rows P.host and P.password, both \"Public\", with their values" },
@@ -2230,7 +2230,7 @@
     },
     {
       "id": "190",
-      "test": "KeyValueImportExportTests.KeyValues_ImportDocumentThenFlat_PlansEachAction",
+      "test": "KeyValueImportExportTests.KeyValues_ImportDocumentThenFlat_PlansEachAction(one-unchanged-one-updated-one-created)",
       "steps": [
         { "number": 1, "action": "Click \"Import\", choose the file kv.json in \"File\"", "expected": "\"Or paste the text\" shows the file's text" },
         { "number": 2, "action": "Click \"Next\"", "expected": "Badge \"Key/value document\", \"3 row(s)\"; \"Level of P.s\" shows \"Standard\" with \"••••••••\"; no \"Mark keys matching\"" },
@@ -2243,7 +2243,7 @@
     },
     {
       "id": "191",
-      "test": "KeyValueImportExportTests.KeyValues_ImportUnreadableText_StaysOnSource",
+      "test": "KeyValueImportExportTests.KeyValues_ImportUnreadableText_StaysOnSource(plain-text-and-one-invalid-key)",
       "steps": [
         { "number": 1, "action": "Click \"Import\"", "expected": "\"Next\" is disabled while the text is empty" },
         { "number": 2, "action": "Paste \"hello world\", click \"Next\"", "expected": "Error \"The text is neither a key/value document, a JSON object nor .env lines.\"; still \"1. Source\"" },
@@ -2255,7 +2255,7 @@
     },
     {
       "id": "192",
-      "test": "ConfigurationInheritanceTests.Configurations_Composition_ShowsStepOfEachLine",
+      "test": "ConfigurationInheritanceTests.Configurations_Composition_ShowsStepOfEachLine(limit-overridden)",
       "steps": [
         { "number": 1, "action": "Click the radio \"Composition\" (radiogroup \"Effective view\").", "expected": "The URL has show=composition; heading \"Steps, in the order applied\"; a step for rst.<r> (a link) and one for the unit's key (its own content)." },
         { "number": 2, "action": "Read the gutter markers of the lines \"shared\" and \"limit\" in \"Effective configuration, by step\".", "expected": "\"shared\" carries the responsibility step's order, \"limit\" the unit step's order." },
@@ -2280,7 +2280,7 @@
     },
     {
       "id": "194",
-      "test": "KeyValueImportExportTests.KeyValues_ExportWithoutSecrets_LeavesSecretsOut",
+      "test": "KeyValueImportExportTests.KeyValues_ExportWithoutSecrets_LeavesSecretsOut(public-pair-and-standard-secret)",
       "steps": [
         { "number": 1, "action": "Click \"Export\"", "expected": "Items \"Key/value document (JSON)\", \".env file\", \"Flat JSON object\"; \"Include secret values\" unchecked" },
         { "number": 2, "action": "Click \".env file\"", "expected": "Download {org}-{project}-{view}.env; warning toast \"{n} secret(s) left out\", \"The .env and flat formats carry values only; export the key/value document, or include the secret values.\"" },
@@ -2292,7 +2292,7 @@
     },
     {
       "id": "195",
-      "test": "KeyValueImportExportTests.KeyValues_ExportWithSecrets_IncludesValues",
+      "test": "KeyValueImportExportTests.KeyValues_ExportWithSecrets_IncludesValues(public-pair-and-standard-secret)",
       "steps": [
         { "number": 1, "action": "Click \"Export\", click \"Include secret values\"", "expected": "The item is checked; the menu stays open" },
         { "number": 2, "action": "Click \"Flat JSON object\"", "expected": "Download {org}-X-default.flat.json with \"S\": \"W\" and \"K\": \"V\"; toast \"The file contains secret values\", \"Store it where it belongs, then delete it.\"" },
@@ -2304,7 +2304,7 @@
     },
     {
       "id": "196",
-      "test": "ModelingDeletedTests.Deleted_ShowCascaded_ListsDescendants",
+      "test": "ModelingDeletedTests.Deleted_ShowCascaded_ListsDescendants(subject-with-context)",
       "steps": [
         { "number": 1, "action": "Open …/modeling/deleted", "expected": "Row sbt.<s> (Descendants 1 from 768 px); no row cnt.<s>.<c>" },
         { "number": 2, "action": "Turn on \"Show cascaded\"", "expected": "The URL contains cascaded=1; column \"Root\"; the sbt.<s> row has the badge \"root\"; the row cnt.<s>.<c> shows sbt.<s> as its root" },
@@ -2315,7 +2315,7 @@
     },
     {
       "id": "197",
-      "test": "SettingsKeysRecipientsTests.SecretKeys_RotateStandardKey_ShowsNewVersion",
+      "test": "SettingsKeysRecipientsTests.SecretKeys_RotateStandardKey_ShowsNewVersion(standard-secret)",
       "steps": [
         { "number": 1, "action": "Create the secret in the new project's Values store.", "expected": "The dialog closes and the secret's detail opens (URL …/key-values/{key}): level badge 'Standard' and the value '••••••••'." },
         { "number": 2, "action": "Open Settings#secrets, card 'Key-encryption keys'.", "expected": "The Standard row shows 'Key', 'Current version' and 'Next rotation' with 'Rotate now'; the HSM row shows 'Created when the HSM level is allowed.'" },
@@ -2328,7 +2328,7 @@
     },
     {
       "id": "198",
-      "test": "AnnotationFormTests.AnnotationForm_FieldLimits_BlockSave",
+      "test": "AnnotationFormTests.AnnotationForm_FieldLimits_BlockSave(one-character-over-each-limit)",
       "steps": [
         { "number": 1, "action": "Open …/annotations/sbt.<s> and fill \"Title\" with 201 characters", "expected": "\"At most 200 characters.\"" },
         { "number": 2, "action": "Click \"Save\"", "expected": "No toast \"Annotation saved\"; the message stays" },
@@ -2341,7 +2341,7 @@
     },
     {
       "id": "199",
-      "test": "ModelingDeletedTests.Deleted_Restore_WithAndWithoutDescendants",
+      "test": "ModelingDeletedTests.Deleted_Restore_WithAndWithoutDescendants(two-subjects-with-contexts)",
       "steps": [
         { "number": 1, "action": "Open …/modeling/deleted", "expected": "Rows sbt.<s1> and sbt.<s2>; no row for either context" },
         { "number": 2, "action": "Open \"Actions for sbt.<s1>\" and choose \"Restore\"", "expected": "Toast \"sbt.<s1> restored\"; the row is gone" },
@@ -2352,7 +2352,7 @@
     },
     {
       "id": "200",
-      "test": "AnnotationFormTests.AnnotationForm_DisabledAndDates_DriveStatus",
+      "test": "AnnotationFormTests.AnnotationForm_DisabledAndDates_DriveStatus(starts-in-ten-days-expired-yesterday)",
       "steps": [
         { "number": 1, "action": "Open …/annotations/sbt.<s>, turn on \"Disabled\" and click \"Save\"", "expected": "Toast \"Annotation saved\"; the header badge reads \"Disabled\"" },
         { "number": 2, "action": "Click the radio \"JSON\", set \"IsDisabled\" to false and \"ValidFrom\" to 10 days from now, and save", "expected": "The badge reads \"Scheduled\"" },
@@ -2364,7 +2364,7 @@
     },
     {
       "id": "201",
-      "test": "ModelingDeletedTests.Deleted_BulkRestore_RestoresSelection",
+      "test": "ModelingDeletedTests.Deleted_BulkRestore_RestoresSelection(two-subjects)",
       "steps": [
         { "number": 1, "action": "On …/modeling/deleted check \"Select sbt.<a>\" and \"Select sbt.<b>\"", "expected": "Toolbar \"Bulk actions\" with \"2 selected\"" },
         { "number": 2, "action": "Click \"Clear selection\"", "expected": "The toolbar is gone; both checkboxes are unchecked" },
@@ -2374,7 +2374,7 @@
     },
     {
       "id": "202",
-      "test": "AnnotationFormTests.AnnotationForm_JsonAndYaml_EditAndGuardKeyFields",
+      "test": "AnnotationFormTests.AnnotationForm_JsonAndYaml_EditAndGuardKeyFields(title-and-changed-key)",
       "steps": [
         { "number": 1, "action": "Open …/annotations/sbt.<s> and click the radio \"JSON\"", "expected": "The URL has format=json; the textbox \"Annotation document\" contains \"AnnotationKey\": \"sbt.<s>\"" },
         { "number": 2, "action": "Set \"Title\" to <t> in the text and click \"Save\"", "expected": "Toast \"Annotation saved\"" },
@@ -2386,7 +2386,7 @@
     },
     {
       "id": "203",
-      "test": "ModelingDeletedTests.Deleted_DeletePermanently_NeedsTypedConfirmation",
+      "test": "ModelingDeletedTests.Deleted_DeletePermanently_NeedsTypedConfirmation(one-with-context-two-without)",
       "steps": [
         { "number": 1, "action": "Open \"Actions for sbt.<s>\" and choose \"Delete permanently\"", "expected": "Dialog \"Delete sbt.<s> permanently?\" with \"The annotation, its 1 descendant and their change history are removed for good. Their configuration versions stay until they expire.\"; its \"Delete permanently\" is disabled" },
         { "number": 2, "action": "Type sbt.<s> in \"Type sbt.<s> to confirm\"", "expected": "\"Delete permanently\" is enabled" },
@@ -2397,7 +2397,7 @@
     },
     {
       "id": "204",
-      "test": "FederationTests.TrustedIssuers_AddEditDelete_UpdatesList",
+      "test": "FederationTests.TrustedIssuers_AddEditDelete_UpdatesList(github-one-owner)",
       "steps": [
         { "number": 1, "action": "Open the new project's /<org>/<project>/machines", "expected": "The 'Trusted issuers' section shows the alert 'Federated machines are disabled' and the empty state 'No trusted issuers'" },
         { "number": 2, "action": "Click 'Add trusted issuer' in 'Trusted issuers'", "expected": "Dialog 'Add a trusted issuer' with 'Federated machines of the project exchange tokens of this issuer for Storyteller tokens.'; 'Template' 'GitHub Actions'; 'Name' 'github'; 'Issuer' 'https://token.actions.githubusercontent.com'; 'Claim 1' 'repository_owner_id' with 'Enter the accepted value of repository_owner_id.'; 'Add issuer' disabled" },
@@ -2411,7 +2411,7 @@
     },
     {
       "id": "205",
-      "test": "AnnotationFormTests.AnnotationForm_Labels_CreateReuseAndFilter",
+      "test": "AnnotationFormTests.AnnotationForm_Labels_CreateReuseAndFilter(two-subjects-one-label)",
       "steps": [
         { "number": 1, "action": "Open sbt.<s1>, type <l> into \"Labels\", pick \"Create \"<l>\"\" and click \"Save\"", "expected": "Toast \"Annotation saved\"; the tag <l> is shown" },
         { "number": 2, "action": "Leave the detail and filter label:<l>", "expected": "Count \"1 of {total}\"; sbt.<s1> is listed (desktop: its Labels cell shows <l>)" },
@@ -2422,7 +2422,7 @@
     },
     {
       "id": "206",
-      "test": "FederationTests.TrustedIssuers_TemplatesAndValidation_GuideInput",
+      "test": "FederationTests.TrustedIssuers_TemplatesAndValidation_GuideInput(invalid-taken-and-http)",
       "steps": [
         { "number": 1, "action": "On the new project's /<org>/<project>/machines, click 'Add trusted issuer' and pick 'Vercel' in 'Template'", "expected": "'Name' 'vercel'; 'Issuer' 'https://oidc.vercel.com/<team-slug>' with 'Replace <team-slug> with the value of your platform.'; 'Max token lifetime (seconds)' '7,200'; 'Claim 1' 'owner_id'" },
         { "number": 2, "action": "Pick 'Azure managed identity'", "expected": "'Name' 'azure'; 'Issuer' 'https://login.microsoftonline.com/<tenant-id>/v2.0' with 'Replace <tenant-id> with the value of your platform.'; lifetime '86,700'; no claim row; 'Add issuer' disabled" },
@@ -2435,7 +2435,7 @@
     },
     {
       "id": "207",
-      "test": "AnnotationFormTests.AnnotationForm_Values_TypedRowsAndDuplicates",
+      "test": "AnnotationFormTests.AnnotationForm_Values_TypedRowsAndDuplicates(text-and-number)",
       "steps": [
         { "number": 1, "action": "Open …/annotations/sbt.<s>", "expected": "\"Values\" shows \"No values.\"" },
         { "number": 2, "action": "Click \"Add value\"; set \"Value key\" to region and \"Value\" to eu", "expected": "One row: region, type string, value eu" },
@@ -2448,7 +2448,7 @@
     },
     {
       "id": "208",
-      "test": "ModelingCompareTests.CompareViews_OtherView_PreselectedAndDiffed",
+      "test": "ModelingCompareTests.CompareViews_OtherView_PreselectedAndDiffed(one-value-differs)",
       "steps": [
         { "number": 1, "action": "Open …/<project>/default/modeling/schemas", "expected": "Tab \"Compare views\" is disabled; \"Schemas\" is enabled" },
         { "number": 2, "action": "Open …/<project>/default/modeling/compare", "expected": "\"No other view to compare with\" with \"The project has only this view. An Administrator can create another one on the Views page.\"; no \"Compare a configuration across views\"" },
@@ -2461,7 +2461,7 @@
     },
     {
       "id": "209",
-      "test": "FederationTests.Federation_NoIssuerToFederatedMachine_ShowsSetup",
+      "test": "FederationTests.Federation_NoIssuerToFederatedMachine_ShowsSetup(github-production-subject)",
       "steps": [
         { "number": 1, "action": "In the new project's Settings, check 'Federated' and click 'Save machine policy'", "expected": "Toast 'Machine policy saved'" },
         { "number": 2, "action": "Open its Machines, click 'New machine' and pick 'Federated' in 'Credential kind'", "expected": "Alert 'No trusted issuers' with 'A Federated machine exchanges tokens of a trusted issuer of the project. Add one first, for example for GitHub Actions or Kubernetes.'; 'Create' disabled" },
@@ -2474,7 +2474,7 @@
     },
     {
       "id": "210",
-      "test": "ConfigurationInheritanceTests.Configurations_BreadcrumbAndLineage_OpenParent",
+      "test": "ConfigurationInheritanceTests.Configurations_BreadcrumbAndLineage_OpenParent(unit-of-a-responsibility)",
       "steps": [
         { "number": 1, "action": "Open …/configurations/<unit key>?q=<runSlug>.", "expected": "The navigation \"Annotation ancestors\" has the link \"Responsibility <r>\" and the current item \"Unit <u>\"." },
         { "number": 2, "action": "Click \"Lineage\".", "expected": "Popover \"Ancestors, applied top to bottom\" lists 1 the link rst.<r> and 2 the unit's key." },
@@ -2485,7 +2485,7 @@
     },
     {
       "id": "211",
-      "test": "SettingsKeysRecipientsTests.Recipients_AddDisableRemove_RefusesInvalidKeys",
+      "test": "SettingsKeysRecipientsTests.Recipients_AddDisableRemove_RefusesInvalidKeys(no-key-2048-bits-then-3072-bits)",
       "steps": [
         { "number": 1, "action": "Open the new project's Settings#secrets, card 'Recipients (HYOK)'.", "expected": "'No recipients yet.'" },
         { "number": 2, "action": "Click 'Add recipient' and fill only 'Name*'.", "expected": "The form shows 'Name*', 'Id (optional)' and 'Public key*'; 'Add' stays disabled." },
@@ -2508,7 +2508,7 @@
     },
     {
       "id": "213",
-      "test": "KeyValueRoleTests.KeyValues_Contributor_CreatesPublicKeysOnly",
+      "test": "KeyValueRoleTests.KeyValues_Contributor_CreatesPublicKeysOnly(two-public-values-and-a-password-line)",
       "steps": [
         { "number": 1, "action": "Open Values store of the Contributor project", "expected": "\"Export\", \"Import\" and \"New key\" shown" },
         { "number": 2, "action": "\"New key\", open \"Protection level\"", "expected": "The only option is \"Public\"" },
@@ -2522,7 +2522,7 @@
     },
     {
       "id": "214",
-      "test": "ConfigurationBindingTests.Configurations_Resolved_RevealShowsEvaluatedBindings",
+      "test": "ConfigurationBindingTests.Configurations_Resolved_RevealShowsEvaluatedBindings(url-bound-to-its-base)",
       "steps": [
         { "number": 1, "action": "Click the tab link \"Resolved\".", "expected": "Alert \"May contain secrets\"; the button \"Reveal\"; the textbox \"Resolved configuration\" is not in the accessibility tree." },
         { "number": 2, "action": "Click \"Reveal\".", "expected": "The textbox \"Resolved configuration\" contains \"url\": \"https://<runSlug>.example\"." },
@@ -2532,7 +2532,7 @@
     },
     {
       "id": "215",
-      "test": "SettingsKeysRecipientsTests.SecretKeys_AllowHsm_CreatesAndRotatesHsmKey",
+      "test": "SettingsKeysRecipientsTests.SecretKeys_AllowHsm_CreatesAndRotatesHsmKey(hsm)",
       "steps": [
         { "number": 1, "action": "Open the new project's Settings#secrets.", "expected": "Switch 'Allow HSM' is off, with 'Needs: An HSM provider is configured in the deployment.'; in card 'Key-encryption keys' the HSM row shows 'Created when the HSM level is allowed.' and has no 'Rotate now'." },
         { "number": 2, "action": "Turn 'Allow HSM' on and click 'Save secrets policy'.", "expected": "Toast 'Secrets policy saved'; 'Save secrets policy' is disabled. (Where the deployment has no HSM provider, the Allowed levels card shows the error alert \"The protection level 'Hsm' is not configured in this deployment.\" instead, and the test is skipped with that text.)" },
@@ -2544,7 +2544,7 @@
     },
     {
       "id": "216",
-      "test": "FederationTests.Federation_EditRules_SavesAndValidates",
+      "test": "FederationTests.Federation_EditRules_SavesAndValidates(staging-subject-and-foreign-audience)",
       "steps": [
         { "number": 1, "action": "Click the machine's id link", "expected": "Region 'Federation rules' with 'Rule 1', the issuer badge and the subject; buttons 'Setup' and 'Edit rules'" },
         { "number": 2, "action": "Click 'Setup'", "expected": "Dialog 'Set up <id>' with 'Machine id (client_id)' showing <id>, 'Token endpoint' and the accepted token 'Rule 1: <issuer>, audience <the rule's audience>, subject <subject>'. A deployed target behind a proxy may add '(not the token endpoint: request the platform token with exactly this audience)' after it; the test accepts it (the mock never shows it)" },
@@ -2558,7 +2558,7 @@
     },
     {
       "id": "217",
-      "test": "FederationTests.TrustedIssuers_KeySources_RequireJwks",
+      "test": "FederationTests.TrustedIssuers_KeySources_RequireJwks(http-uri-pasted-keys-https-uri)",
       "steps": [
         { "number": 1, "action": "Open the new project's /<org>/<project>/machines and click 'Add trusted issuer'", "expected": "Dialog 'Add a trusted issuer'; 'Key source' 'Discovery' with the help 'The issuer’s discovery document (/.well-known/openid-configuration) names its keys.'" },
         { "number": 2, "action": "Pick 'Custom' in 'Template', then type the generated name into 'Name' and 'https://idp.example.com' into 'Issuer'", "expected": "The info alert 'Custom' with 'Any OIDC issuer: the exact iss of its tokens (case and a trailing / matter), and its keys from the discovery document, a JWKS URI or a pasted JWKS.'; 'Add issuer' is enabled" },
@@ -2572,7 +2572,7 @@
     },
     {
       "id": "218",
-      "test": "AnnotationFormTests.AnnotationForm_UnitFields_TypeDefinitionAndCronHint",
+      "test": "AnnotationFormTests.AnnotationForm_UnitFields_TypeDefinitionAndCronHint(nightly-cron-expression)",
       "steps": [
         { "number": 1, "action": "Open …/annotations/unt.<r>.<u>", "expected": "The \"Unit\" fields are shown; \"Unit type\" holds event and \"Unit definition\" holds unknown" },
         { "number": 2, "action": "Pick \"Time\" in \"Unit type\"", "expected": "The help texts \"A job that runs on a schedule.\" and \"A Cron expression. The annotation time zone controls when it runs.\"" },
@@ -2585,7 +2585,7 @@
     },
     {
       "id": "219",
-      "test": "AnnotationFormTests.AnnotationForm_UnsavedChanges_RevertKeepOrDiscard",
+      "test": "AnnotationFormTests.AnnotationForm_UnsavedChanges_RevertKeepOrDiscard(two-subjects-one-title)",
       "steps": [
         { "number": 1, "action": "Open sbt.<p>-1 from the list and fill \"Title\" with <t>", "expected": "\"Unsaved changes\"; \"Revert\" is enabled" },
         { "number": 2, "action": "Click \"Revert\"", "expected": "\"Title\" is empty again; \"Unsaved changes\" is gone" },
@@ -2598,7 +2598,7 @@
     },
     {
       "id": "220",
-      "test": "AnnotationDeleteTests.AnnotationDelete_WithDescendants_UndoRestores",
+      "test": "AnnotationDeleteTests.AnnotationDelete_WithDescendants_UndoRestores(responsibility-with-two-descendants)",
       "steps": [
         { "number": 1, "action": "Open …/annotations/rst.<r> and click \"More actions\" › \"Delete\"", "expected": "Dialog \"Delete rst.<r>?\" with \"rst.<r> and its 2 descendants move to Deleted, with their configuration. You can restore them from Deleted for 90 days.\" and the buttons \"Cancel\" and \"Delete\"" },
         { "number": 2, "action": "Click \"Delete\"", "expected": "Toast \"rst.<r> deleted\" with \"With 2 descendants. Restorable from Deleted until <yyyy-mm-dd>.\" and \"Undo\"; the list is shown" },
@@ -2610,7 +2610,7 @@
     },
     {
       "id": "221",
-      "test": "ConfigurationBindingTests.Configurations_Resolved_ShowsBindingError",
+      "test": "ConfigurationBindingTests.Configurations_Resolved_ShowsBindingError(missing-path)",
       "steps": [
         { "number": 1, "action": "Click the tab link \"Resolved\".", "expected": "Alert \"May contain secrets\" and the error alert \"A binding could not be evaluated\" with the server's message." },
         { "number": 2, "action": "Look for the resolved document.", "expected": "No \"Reveal\" and no textbox \"Resolved configuration\"." },
@@ -2620,7 +2620,7 @@
     },
     {
       "id": "222",
-      "test": "AnnotationDeleteTests.AnnotationDelete_DeletedDetail_RestoresFromBanner",
+      "test": "AnnotationDeleteTests.AnnotationDelete_DeletedDetail_RestoresFromBanner(subject-with-one-context)",
       "steps": [
         { "number": 1, "action": "Open …/annotations/sbt.<s>", "expected": "The badge \"Deleted\" and the banner \"sbt.<s> is deleted\" with \"Deleted on <yyyy-mm-dd> by <user> with 1 descendant. Purged automatically on <yyyy-mm-dd>.\"; no \"Annotation\" or \"History\" link; no \"Delete\" under \"More actions\"" },
         { "number": 2, "action": "Open …/annotations/cnt.<s>.<c>", "expected": "Banner \"cnt.<s>.<c> is deleted\" with \"… together with sbt.<s>.\"" },
@@ -2632,7 +2632,7 @@
     },
     {
       "id": "223",
-      "test": "AnnotationRoleTests.AnnotationAccess_Reader_HasNoCreateActions",
+      "test": "AnnotationRoleTests.AnnotationAccess_Reader_HasNoCreateActions(unregistered-view)",
       "steps": [
         { "number": 1, "action": "Open the Annotations page and wait for the catalog", "expected": "The box \"Filter annotations\" is shown; there is no \"New\", \"New annotation\" or \"Bulk create\" button, neither in the navbar nor in an empty state" },
         { "number": 2, "action": "Open /{org}/{project}/<v>/annotations and wait for the catalog", "expected": "Heading \"No annotations in this view\" with \"Create the first annotations, or import them with the sform CLI.\"; no buttons \"New annotation\" and \"Bulk create\"; the count reads 0" }
@@ -2640,7 +2640,7 @@
     },
     {
       "id": "224",
-      "test": "ConfigurationBindingTests.Configurations_JsonEditor_CompletesAndExplainsBindings",
+      "test": "ConfigurationBindingTests.Configurations_JsonEditor_CompletesAndExplainsBindings(endpoint-bound-to-count)",
       "steps": [
         { "number": 1, "action": "Insert {\"count\": 1}, then replace the text with { and a second line   \"endpoint\": \".", "expected": "The partial text is shown; \"Save\" is disabled." },
         { "number": 2, "action": "Type @con and click the completion option starting with \"config\".", "expected": "A list of paths opens with the option \"/count\"." },
@@ -2652,7 +2652,7 @@
     },
     {
       "id": "225",
-      "test": "AnnotationRoleTests.AnnotationAccess_Contributor_CreatesEditsDeletes",
+      "test": "AnnotationRoleTests.AnnotationAccess_Contributor_CreatesEditsDeletes(titled-subject)",
       "steps": [
         { "number": 1, "action": "Open the Annotations page and wait for the catalog", "expected": "\"Bulk create\" and \"New\" are shown (phone: \"New annotation\")" },
         { "number": 2, "action": "Bulk create sbt.<s>", "expected": "\"Created 1 annotation.\"" },
@@ -2674,7 +2674,7 @@
     },
     {
       "id": "227",
-      "test": "ConfigurationBindingTests.Configurations_FormBinding_UseAndConvertToValue",
+      "test": "ConfigurationBindingTests.Configurations_FormBinding_UseAndConvertToValue(one-text-field)",
       "steps": [
         { "number": 1, "action": "Open the configuration (Form) and click \"fx\" in the field \"Endpoint\".", "expected": "A monospace textbox with the value @; text \"Evaluated by the server; schema checks run after evaluation.\"; the button \"Convert to value\"." },
         { "number": 2, "action": "Click the field's button \"Binding reference\".", "expected": "The region \"Binding reference\" with the headings \"Expressions\", \"Functions\", \"Sources\" and \"Object bindings\"." },
@@ -2686,7 +2686,7 @@
     },
     {
       "id": "228",
-      "test": "ConfigurationNavigationTests.Configurations_List_ShowsVersionAndOpensDetail",
+      "test": "ConfigurationNavigationTests.Configurations_List_ShowsVersionAndOpensDetail(key-filter)",
       "steps": [
         { "number": 1, "action": "Close the detail (\"Close the detail\"; phone: \"Back to the list\").", "expected": "The URL is …/configurations?q=key:<key>; the counter reads \"1 of <total>\"." },
         { "number": 2, "action": "Look at the key's row (from 768 px a grid row; phone: a list item).", "expected": "Grid: the type's name, Name = the key's last part, Key <key>, Version \"v2\", Author = the signed-in user's name, Updated \"just now\". Phone: the name, \"v2\" and the key." },
@@ -2696,7 +2696,7 @@
     },
     {
       "id": "229",
-      "test": "ConfigurationNavigationTests.Configurations_Tabs_KeepFilterAndCloseToList",
+      "test": "ConfigurationNavigationTests.Configurations_Tabs_KeepFilterAndCloseToList(run-filter)",
       "steps": [
         { "number": 1, "action": "Open …/configurations/<key>?q=<runSlug>.", "expected": "The detail <key> opens on the Edit tab with the radio \"JSON\" and the badge \"v1\"." },
         { "number": 2, "action": "Click the tab link \"Effective\".", "expected": "The URL is …/configurations/<key>/effective?q=<runSlug>; the text \"Ancestors, then the type template, then the own content, merged in this order.\" and the textbox \"Effective configuration\"." },
@@ -2709,7 +2709,7 @@
     },
     {
       "id": "230",
-      "test": "ConfigurationNavigationTests.Configurations_Section_ReopensLastConfiguration",
+      "test": "ConfigurationNavigationTests.Configurations_Section_ReopensLastConfiguration(key-filter)",
       "steps": [
         { "number": 1, "action": "Open …/configurations/<key>/versions?q=key:<key>.", "expected": "The Versions timeline of the key lists v1 with the badge \"current\"." },
         { "number": 2, "action": "Follow the sidebar link \"Annotations\".", "expected": "The URL is …/annotations." },
@@ -2720,7 +2720,7 @@
     },
     {
       "id": "231",
-      "test": "ConfigurationRoleTests.Configurations_Contributor_EditsWithoutSecrets",
+      "test": "ConfigurationRoleTests.Configurations_Contributor_EditsWithoutSecrets(text-number-and-flag)",
       "steps": [
         { "number": 1, "action": "Open the key's configuration.", "expected": "Heading \"No configuration yet\" with \"Create empty\" and \"Start from template\"." },
         { "number": 2, "action": "Click \"Create empty\".", "expected": "Toast \"Configuration created\"; \"Delete own\" is shown; no \"Read-only\" badge." },
@@ -2731,7 +2731,7 @@
     },
     {
       "id": "232",
-      "test": "ConfigurationRoleTests.Configurations_Reader_HasNoCreateActions",
+      "test": "ConfigurationRoleTests.Configurations_Reader_HasNoCreateActions(key-that-does-not-exist)",
       "steps": [
         { "number": 1, "action": "Open Configurations.", "expected": "The filter \"Filter annotations\" is shown; there is no button \"New configuration\"." },
         { "number": 2, "action": "Open …/configurations/<generated key>.", "expected": "Heading \"No configuration yet\" with \"This annotation has no own configuration. It still inherits values from its ancestors and the type template.\"; no \"Create empty\" and no \"Start from template\"." },
@@ -2769,7 +2769,7 @@
     },
     {
       "id": "494",
-      "test": "SignInTests.Onboarding_Steps_MoveBackAndForthAndKeepInput",
+      "test": "SignInTests.Onboarding_Steps_MoveBackAndForthAndKeepInput(organization-name-only)",
       "steps": [
         { "number": 1, "action": "Open /onboarding with the 'new-user' scenario", "expected": "Heading 'Meet the 2S Platform'; 'Step 1: Welcome' is the current step; no 'Back'" },
         { "number": 2, "action": "Click 'Next' twice", "expected": "First /onboarding?step=residency with 'Step 2: Residency' and heading 'Your platform's data stays in the EU', then /onboarding?step=security with 'Step 3: Security' and heading 'Security first'" },
@@ -2782,7 +2782,7 @@
     },
     {
       "id": "495",
-      "test": "SignInTests.Onboarding_JoinExhibitionWithOrganization_OpensItAsReader",
+      "test": "SignInTests.Onboarding_JoinExhibitionWithOrganization_OpensItAsReader(business-northwind-subject)",
       "steps": [
         { "number": 1, "action": "Open /onboarding?step=exhibition with the 'new-user' scenario", "expected": "Heading 'Join the exhibition'; the texts 'Step into Fourth Wall Software, a fictional software house whose customers include Acme Corp and Globex. See how the platform keeps their CRM, HR and CAD solutions configured.' and 'Explore 30 annotations, configurations that resolve live, the graph that ties them together, and the schemas and templates behind them.'; the box 'Show me the exhibition' is not checked, with 'Adds the demo project to your account as a Reader. Nothing you do there can break it: you join read-only.'" },
         { "number": 2, "action": "Check 'Show me the exhibition' and click 'Next'", "expected": "Heading 'Create your organization'; 'You are joining the exhibition.'; button 'Continue with the exhibition only'" },
@@ -2793,7 +2793,7 @@
     },
     {
       "id": "496",
-      "test": "SignInTests.Onboarding_JoinOnlyExhibition_CreatesOrganizationLater",
+      "test": "SignInTests.Onboarding_JoinOnlyExhibition_CreatesOrganizationLater(business)",
       "steps": [
         { "number": 1, "action": "Open /onboarding?step=organization with the 'new-user' scenario", "expected": "Heading 'Create your organization'; no 'You are joining the exhibition.' and no button 'Continue with the exhibition only'" },
         { "number": 2, "action": "Click 'Step 4: Exhibition', check 'Show me the exhibition' and click 'Next'", "expected": "'You are joining the exhibition.' and the button 'Continue with the exhibition only'" },
@@ -2831,7 +2831,7 @@
     },
     {
       "id": "511",
-      "test": "OrganizationTests.Organization_ExhibitionOffer_HiddenForMemberOrWithoutExhibition",
+      "test": "OrganizationTests.Organization_ExhibitionOffer_HiddenForMemberOrWithoutExhibition(exhibition-of-the-mock)",
       "steps": [
         { "number": 1, "action": "Open /orgs, turn the mock's exhibition off (setExhibition(null)) and open /orgs again", "expected": "The organization link 'acme'; no heading 'The exhibition' and no button 'Join the exhibition'" },
         { "number": 2, "action": "Turn the exhibition on again (exhibition/exhibition) and open /orgs", "expected": "The card 'The exhibition' with the button 'Join the exhibition'" },
@@ -2861,7 +2861,7 @@
     },
     {
       "id": "514",
-      "test": "MemberTests.Members_OnlyOwner_CannotLeave",
+      "test": "MemberTests.Members_OnlyOwner_CannotLeave(new-project)",
       "steps": [
         { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
         { "number": 2, "action": "Open /<org>/<project>/settings", "expected": "'Your role' shows 'Owner'" },
@@ -2870,7 +2870,7 @@
     },
     {
       "id": "515",
-      "test": "SignInTests.Agreements_NewVersions_AskedOnceAndListed",
+      "test": "SignInTests.Agreements_NewVersions_AskedOnceAndListed(both-versions-raised)",
       "steps": [
         { "number": 1, "action": "Open /orgs, call window.storytellerMock.setAgreements('0.2', '0.2') and reload", "expected": "Over the shell the dialog 'Our agreements changed' with 'New versions of the agreements apply to your account. Read them, then accept them to continue.'; 'Customer License Agreement' with 'Version 0.2' and 'Data Processing Agreement' with 'Version 0.2', each a link in a new tab; the buttons 'Accept and continue' and 'Sign out'; no Close" },
         { "number": 2, "action": "Press Escape", "expected": "The dialog stays open" },
@@ -2881,7 +2881,7 @@
     },
     {
       "id": "516",
-      "test": "SignInTests.Onboarding_WithoutSignUpAnswers_EndsNothing",
+      "test": "SignInTests.Onboarding_WithoutSignUpAnswers_EndsNothing(business)",
       "steps": [
         { "number": 1, "action": "Open /onboarding?step=organization with the 'new-user' scenario", "expected": "Heading 'Create your organization'; the question 'How do you sign up?' with neither answer chosen; the box 'I am at least 18 years old.' not checked" },
         { "number": 2, "action": "Fill 'Organization' and 'First project' with the generated names and click 'Create and continue'", "expected": "Errors 'Choose how you sign up.' and 'Confirm that you are at least 18.'; the focus is on the first answer, 'As a business'; the URL stays /onboarding and no account is created" },
@@ -2891,7 +2891,7 @@
     },
     {
       "id": "517",
-      "test": "SignInTests.Onboarding_PrivatePerson_AcceptsLicenseWithoutDataProcessing",
+      "test": "SignInTests.Onboarding_PrivatePerson_AcceptsLicenseWithoutDataProcessing(private-person)",
       "steps": [
         { "number": 1, "action": "Open /onboarding?step=organization with the 'new-user' scenario", "expected": "The line 'By creating an organization or joining the exhibition, you agree to the Customer License Agreement.'" },
         { "number": 2, "action": "Choose 'As a private person' and check 'I am at least 18 years old.'", "expected": "The line reads 'By creating an organization or joining the exhibition, you agree to the Customer License Agreement. The Privacy Policy says how we handle your personal data.' with the links 'Customer License Agreement' (https://42for.software/legal/customer-license-agreement) and 'Privacy Policy' (https://42for.software/legal/privacy-policy), each in a new tab; no 'Data Processing Agreement'" },
@@ -2901,7 +2901,7 @@
     },
     {
       "id": "518",
-      "test": "SignInTests.Account_PrivatePerson_SwitchesToBusiness",
+      "test": "SignInTests.Account_PrivatePerson_SwitchesToBusiness(private-person)",
       "steps": [
         { "number": 1, "action": "Sign up as a private person as in ACC-SGN-16, then open /account", "expected": "'You signed up as a private person.' and the button 'Switch to business'" },
         { "number": 2, "action": "Click 'Switch to business'", "expected": "The dialog 'Switch to business' with 'A business customer accepts the Data Processing Agreement too. Read it, then sign up as a business.', the Customer License Agreement and the Data Processing Agreement with their versions and links, 'Only the operator of the platform can change a business account back to a private person.', and the buttons 'Cancel' and 'Sign up as a business' (and the dialog's Close)" },
@@ -2910,7 +2910,7 @@
     },
     {
       "id": "535",
-      "test": "DeletionTests.Deletion_ProjectFromDangerZone_UndoRestoresIt",
+      "test": "DeletionTests.Deletion_ProjectFromDangerZone_UndoRestoresIt(empty-project)",
       "steps": [
         { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
         { "number": 2, "action": "Open /<org>/<project>/settings#danger-zone", "expected": "The last section of the page: the heading 'Danger zone', the text 'Deletes the project with its views, annotations, configurations, values, machines and members. It can be restored from the organization's settings until the purge starts; then it is gone for good.' and the button 'Delete project'" },
@@ -2923,7 +2923,7 @@
     },
     {
       "id": "536",
-      "test": "DeletionTests.Deletion_ProjectRestoredFromRecentlyDeleted_ReopensIt",
+      "test": "DeletionTests.Deletion_ProjectRestoredFromRecentlyDeleted_ReopensIt(empty-project)",
       "steps": [
         { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
         { "number": 2, "action": "Open /<org>/<project>/settings, click 'Delete project', type <org>.<project> and click 'Delete project' in the dialog", "expected": "URL /<org>; toast 'Project <org>.<project> deleted'" },
@@ -2934,7 +2934,7 @@
     },
     {
       "id": "537",
-      "test": "DeletionTests.Deletion_DeleteNow_PurgesTheProject",
+      "test": "DeletionTests.Deletion_DeleteNow_PurgesTheProject(empty-project)",
       "steps": [
         { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
         { "number": 2, "action": "Open /<org>/<project>/settings, click 'Delete project', type <org>.<project> and click 'Delete project' in the dialog", "expected": "URL /<org>; toast 'Project <org>.<project> deleted'" },
@@ -2946,7 +2946,7 @@
     },
     {
       "id": "538",
-      "test": "DeletionTests.Deletion_Organization_RestoredOnOrganizations",
+      "test": "DeletionTests.Deletion_Organization_RestoredOnOrganizations(organization-with-one-project)",
       "steps": [
         { "number": 1, "action": "Open /orgs, click 'New organization', fill 'Organization' <o> and 'First project' <p> and click 'Create organization'", "expected": "Toast 'Organization <o> created'; URL /<o>/<p>/default/annotations" },
         { "number": 2, "action": "Open 'Organization settings' in the navigation", "expected": "URL /<o>/settings; 'Nothing of this organization was deleted recently.' under 'Recently deleted'; the Danger zone's text 'Deletes the organization with every project in it, members or not. It can be restored from Organizations until the purge starts; then it is gone for good.' and the button 'Delete organization'" },
@@ -2959,7 +2959,7 @@
     },
     {
       "id": "539",
-      "test": "DeletionTests.Deletion_View_ShowDeletedRestoresIt",
+      "test": "DeletionTests.Deletion_View_ShowDeletedRestoresIt(empty-view)",
       "steps": [
         { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
         { "number": 2, "action": "Open /<org>/<project>/views, click 'New view', fill 'Name' with <view> and click 'Create view'", "expected": "Toast 'View <view> created'; the row '<view>' with the button 'Delete' (named 'Delete view <view>'); no 'Delete' in the row 'default'" },
@@ -2973,7 +2973,7 @@
     },
     {
       "id": "540",
-      "test": "DeletionTests.Deletion_DeepLinkToDeletedProject_RestoreReopensIt",
+      "test": "DeletionTests.Deletion_DeepLinkToDeletedProject_RestoreReopensIt(empty-project)",
       "steps": [
         { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
         { "number": 2, "action": "Open /<org>/<project>/settings, click 'Delete project', type <org>.<project> and click 'Delete project' in the dialog", "expected": "URL /<org>; toast 'Project <org>.<project> deleted'" },
