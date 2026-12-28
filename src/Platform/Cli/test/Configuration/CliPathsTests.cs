@@ -47,6 +47,19 @@ public class CliPathsTests
         CliPaths.Create(_fileSystem, Home, ApplicationDirectory, () => UserRoot, isStandalone: true).StateDirectory.ShouldBe(Home);
     }
 
+    // Such as a container that runs its process with the id of no user.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void WithoutAUserFolder_AStandaloneBuildAsksForAHome(string? userRoot)
+    {
+        var exception = Should.Throw<WrongInputException>(() => CliPaths.Create(_fileSystem, null, ApplicationDirectory, () => userRoot, isStandalone: true));
+
+        exception.Message.ShouldBe("sform found no home folder of the user for its files; set SFORM_HOME to the absolute path of a folder for them.");
+        CliPaths.Create(_fileSystem, Home, ApplicationDirectory, () => userRoot, isStandalone: true).StateDirectory.ShouldBe(Home);
+        CliPaths.Create(_fileSystem, null, ApplicationDirectory, () => userRoot).StateDirectory.ShouldBe(Path(@"C:\tools\sform"));
+    }
+
     [Fact]
     public void WithHome_EveryFileIsInIt_AndTheUserProfileIsNeverRead()
     {

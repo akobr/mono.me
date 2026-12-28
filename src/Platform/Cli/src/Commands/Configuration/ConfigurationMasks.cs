@@ -16,6 +16,9 @@ internal static class ConfigurationMasks
     // Masking 1 or on would hide those characters in the whole log.
     public const int MinimumBoundLength = 4;
 
+    // The end of the path of an object binding's kind.
+    private const string ObjectBindingKind = "['$binding']";
+
     // Every value of the document, without the rules of the formats: an effective document with object bindings may
     // break them.
     public static IReadOnlyList<DocumentLeaf> ReadValues(JToken? content)
@@ -35,15 +38,20 @@ internal static class ConfigurationMasks
         return byPath;
     }
 
-    // A string that starts with @ and is the same in the effective document is a binding nobody evaluated: the caller
-    // lacks Secrets.Read, or the API withheld the secrets.
+    // The strings with a binding nobody evaluated: its pair does not exist, the caller lacks Secrets.Read, or the API
+    // withheld the secrets. Outside an object binding, such a string starts with @ and is the same in the effective
+    // document. The result of an object binding has paths of its own, and the API evaluates the bindings in it too: a
+    // string there that still starts with @ was not evaluated, nor was an expression of its $context inside a longer text.
     public static IReadOnlyList<DocumentLeaf> FindUnresolved(IReadOnlyList<DocumentLeaf> resolved, IReadOnlyDictionary<string, string> effective)
     {
+        var objectBindings = FindObjectBindings(effective);
+
         return resolved
-            .Where(value => value.Kind == DocumentValueKind.String
-                && value.Value.StartsWith('@')
-                && effective.TryGetValue(value.Path, out var effectiveValue)
-                && string.Equals(effectiveValue, value.Value, StringComparison.Ordinal))
+            .Where(value => value.Kind == DocumentValueKind.String && value.Value.Contains('@', StringComparison.Ordinal))
+            .Where(value => effective.TryGetValue(value.Path, out var effectiveValue)
+                ? value.Value.StartsWith('@') && string.Equals(effectiveValue, value.Value, StringComparison.Ordinal)
+                : objectBindings.Any(binding => IsWithin(value.Path, binding.Path)
+                    && (value.Value.StartsWith('@') || binding.Expressions.Any(expression => HoldsExpression(value.Value, expression)))))
             .ToList();
     }
 
@@ -87,6 +95,47 @@ internal static class ConfigurationMasks
         }
 
         return new MaskPlan(masked, tooShort, MaskData(masked, written));
+    }
+
+    // The path of every object binding of the effective document, with the expressions stored in it.
+    private static List<(string Path, List<string> Expressions)> FindObjectBindings(IReadOnlyDictionary<string, string> effective)
+    {
+        return effective
+            .Where(value => value.Value is "jsone" or "jlogic" && value.Key.EndsWith(ObjectBindingKind, StringComparison.Ordinal))
+            .Select(value => value.Key[..^ObjectBindingKind.Length])
+            .Select(path => (path, effective
+                .Where(value => value.Value.StartsWith('@') && IsWithin(value.Key, path))
+                .Select(value => value.Value)
+                .Distinct(StringComparer.Ordinal)
+                .ToList()))
+            .ToList();
+    }
+
+    private static bool IsWithin(string path, string parent)
+    {
+        return path.StartsWith(parent, StringComparison.Ordinal)
+            && (path.Length == parent.Length || path[parent.Length] is '.' or '[');
+    }
+
+    // Not the start of a longer name: @db.pass is no part of @db.password.
+    private static bool HoldsExpression(string value, string expression)
+    {
+        for (var index = value.IndexOf(expression, StringComparison.Ordinal); index >= 0; index = value.IndexOf(expression, index + 1, StringComparison.Ordinal))
+        {
+            var end = index + expression.Length;
+
+            if (end == value.Length || !IsNameCharacter(expression[^1]) || !IsNameCharacter(value[end]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsNameCharacter(char character)
+    {
+        return char.IsLetterOrDigit(character) || character == '_';
     }
 
     // Each distinct value, and every line of a multi-line value, as the runner masks a single line of it otherwise. The

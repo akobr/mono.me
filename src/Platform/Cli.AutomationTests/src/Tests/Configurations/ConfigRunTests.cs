@@ -197,7 +197,7 @@ public sealed class ConfigRunTests : CliTest
         await Step(1, "Run sform run as the Contributor");
         await ShouldStartNothingAsync((await contributor.Sform([.. InProject("run", key), "--", .. Probe("--env", "TOKEN")]))
             .ShouldExitWith(CliExit.WrongInput)
-            .ShouldContain("These values are binding expressions that were not resolved: $.token. A user needs the ContributorWithSecrets role on the project", SformStream.StdErr)
+            .ShouldContain("These values are binding expressions that were not resolved: $.token. The key/value pair does not exist, or it is a secret that you may not read: a user needs the ContributorWithSecrets role on the project", SformStream.StdErr)
             .ShouldNotContain(plain, SformStream.StdErr)
             .ShouldNotContain(secret, SformStream.StdErr));
 
@@ -207,10 +207,11 @@ public sealed class ConfigRunTests : CliTest
     }
 
     // CFG-RUN-07: A machine runs a command with its secrets, and starts nothing when the project gives it none.
-    // In the disposable project the Owner gives secrets to any machine (kv policy set --secrets-for any), stores the
-    // configuration of CFG-RUN-06 and creates an API key machine with -r --scope SecretsRead. run <rst> as the machine
-    // gives the probe the secret. After kv policy set --secrets-for certificate it ends with 2, says that the API withheld
-    // the secrets (mtls-required), and starts nothing. The API caches the policy for a minute per instance, so the runs are
+    // In the disposable project the Owner enables federated machines next to those with an API key (machine-auth -k
+    // ApiKey,Federated), gives secrets to any machine (kv policy set --secrets-for any), stores the configuration of
+    // CFG-RUN-06 and creates an API key machine with -r --scope SecretsRead. run <rst> as the machine gives the probe the
+    // secret. After kv policy set --secrets-for federated it ends with 2, says that the API withheld the secrets
+    // (federation-required), and starts nothing. The API caches the policy for a minute per instance, so the runs are
     // repeated until it applies.
     [Test]
     [TestCase("CFG-RUN-07")]
@@ -220,6 +221,7 @@ public sealed class ConfigRunTests : CliTest
     public async Task Run_AsMachine_NeedsTheSecretsOfTheProject()
     {
         await CreateDisposableProjectAsync();
+        (await Sform(InProject("account", "machine", "machine-auth", "-k", "ApiKey,Federated"))).ShouldSucceed();
         (await Sform(InProject("story", "kv", "policy", "set", "--secrets-for", "any"))).ShouldSucceed();
         var (key, _, secret) = await StoreConfigurationAsync();
         var machine = AsMachine((await CreateMachineAsync("-k", "ApiKey", "-r", "--scope", "SecretsRead")).ApiKeyCredentials);
@@ -229,14 +231,14 @@ public sealed class ConfigRunTests : CliTest
         var run = (await EventuallyAsync(() => Sform(machine, command), result => result.Succeeded, KeyValuesSupportA.PolicyCacheWait)).ShouldSucceed();
         await Assert.That(TestProbe.Variable(run, "TOKEN")).IsEqualTo(secret);
 
-        await Step(2, "Run sform story kv policy set --secrets-for certificate");
-        (await Sform(InProject("story", "kv", "policy", "set", "--secrets-for", "certificate"))).ShouldSucceed();
+        await Step(2, "Run sform story kv policy set --secrets-for federated");
+        (await Sform(InProject("story", "kv", "policy", "set", "--secrets-for", "federated"))).ShouldSucceed();
 
         await Step(3, "Run sform run as the machine again");
         var refused = await EventuallyAsync(() => Sform(machine, command), result => !result.Succeeded, KeyValuesSupportA.PolicyCacheWait);
         await ShouldStartNothingAsync(refused
             .ShouldExitWith(CliExit.WrongInput)
-            .ShouldContain("The API withheld the secrets of the configuration (mtls-required)", SformStream.StdErr)
+            .ShouldContain("The API withheld the secrets of the configuration (federation-required)", SformStream.StdErr)
             .ShouldNotContain(secret, SformStream.StdErr));
     }
 

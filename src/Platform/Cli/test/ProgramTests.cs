@@ -146,6 +146,25 @@ public class ProgramTests
         Program.ResolveEnvironmentName(name => name == "DOTNET_ENVIRONMENT" ? variable : null, isSourceBuild).ShouldBe(expected);
     }
 
+    // Decided before anything parses the command line: only sform run gives its standard output away.
+    [Theory]
+    [InlineData("run", true, false)]
+    [InlineData("run exe.a.b.c -- node", true, false)]
+    [InlineData("--builtin run exe.a.b.c -- node", true, false)]
+    [InlineData("run --help", true, true)]
+    [InlineData("run exe.a.b.c -h", true, true)]
+    [InlineData("run exe.a.b.c -- node --help", true, false)]
+    [InlineData("run exe.a.b.c node --help", true, true)]
+    [InlineData("story run", false, false)]
+    [InlineData("--version", false, false)]
+    [InlineData("RUN exe.a.b.c", false, false)]
+    [InlineData("", false, false)]
+    public void IsRunCommand_IsTheFirstWord(string commandLine, bool expected, bool isHelpRequested)
+    {
+        Program.IsRunCommand(commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries), out var isHelp).ShouldBe(expected);
+        isHelp.ShouldBe(isHelpRequested);
+    }
+
     // The command line of sform story config and its subcommands, as the host builds it.
     private static void Parse(params string[] args)
     {

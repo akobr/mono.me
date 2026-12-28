@@ -33,7 +33,7 @@ public sealed class CliPaths
     private readonly Lazy<string> _userDirectory;
     private readonly bool _isStandalone;
 
-    private CliPaths(IFileSystem fileSystem, string applicationDirectory, string? home, Func<string> userRootDirectory, bool isStandalone)
+    private CliPaths(IFileSystem fileSystem, string applicationDirectory, string? home, Func<string?> userRootDirectory, bool isStandalone)
     {
         _fileSystem = fileSystem;
         ApplicationDirectory = fileSystem.Path.TrimEndingDirectorySeparator(applicationDirectory);
@@ -41,7 +41,7 @@ public sealed class CliPaths
         _isStandalone = isStandalone;
 
         // Read only when needed: with SFORM_HOME the user profile is never touched.
-        _userDirectory = new Lazy<string>(() => home ?? fileSystem.Path.Combine(userRootDirectory(), USER_DIRECTORY_NAME));
+        _userDirectory = new Lazy<string>(() => home ?? fileSystem.Path.Combine(RequireUserRoot(userRootDirectory()), USER_DIRECTORY_NAME));
     }
 
     public string ApplicationDirectory { get; }
@@ -76,7 +76,8 @@ public sealed class CliPaths
         [ConfigurationSections.EDITOR] = EditorConfigFile,
     };
 
-    // Throws a WrongInputException with the reason when SFORM_HOME is set to something sform cannot use.
+    // Throws a WrongInputException with the reason when SFORM_HOME is set to something sform cannot use, or when there is
+    // no folder for the files of sform.
     public static CliPaths FromEnvironment(IFileSystem fileSystem, Func<string, string?> getVariable)
     {
         return Create(fileSystem, getVariable(SformVariables.HOME), AppContext.BaseDirectory, () => MsalCacheHelper.UserRootDirectory, IsStandalone);
@@ -109,9 +110,25 @@ public sealed class CliPaths
         }
     }
 
-    internal static CliPaths Create(IFileSystem fileSystem, string? home, string applicationDirectory, Func<string> userRootDirectory, bool isStandalone = false)
+    internal static CliPaths Create(IFileSystem fileSystem, string? home, string applicationDirectory, Func<string?> userRootDirectory, bool isStandalone = false)
     {
-        return new CliPaths(fileSystem, applicationDirectory, ResolveHome(fileSystem, home), userRootDirectory, isStandalone);
+        var paths = new CliPaths(fileSystem, applicationDirectory, ResolveHome(fileSystem, home), userRootDirectory, isStandalone);
+
+        // The log of a standalone build goes there, so it is needed by every command.
+        if (isStandalone)
+        {
+            _ = paths.UserDirectory;
+        }
+
+        return paths;
+    }
+
+    // Null for a user without a home, as a container may run its process with an id of no user.
+    private static string RequireUserRoot(string? directory)
+    {
+        return string.IsNullOrEmpty(directory)
+            ? throw new WrongInputException($"sform found no home folder of the user for its files; set {SformVariables.HOME} to the absolute path of a folder for them.")
+            : directory;
     }
 
     private static string? ResolveHome(IFileSystem fileSystem, string? home)

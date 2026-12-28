@@ -248,7 +248,21 @@ public class RunCommandTests
 
         var exitCode = await Execute(Key, "--", "node");
 
-        ShouldHaveRefused(exitCode, "These values are binding expressions that were not resolved: $.db.password, $.db.pin. A user needs the ContributorWithSecrets role on the project, and a machine the scope Secrets.Read.");
+        ShouldHaveRefused(exitCode, "These values are binding expressions that were not resolved: $.db.password, $.db.pin. The key/value pair does not exist, or it is a secret that you may not read: a user needs the ContributorWithSecrets role on the project, and a machine the scope Secrets.Read.");
+    }
+
+    // The engine got the expression in its $context, and the API says nothing here either.
+    [Theory]
+    [InlineData("@db.password")]
+    [InlineData("postgres://app:@db.password@sql/x")]
+    public async Task AnUnresolvedSecretOfAnObjectBinding_IsRefused_ByThePathOfItsResult(string value)
+    {
+        SetupResolved(new JObject { ["db"] = new JObject { ["value"] = value } }.ToString());
+        SetupEffective("""{ "db": { "$binding": "jsone", "$definition": { "value": { "$eval": "pw" } }, "$context": { "pw": "@db.password" } } }""");
+
+        var exitCode = await Execute(Key, "--", "node");
+
+        ShouldHaveRefused(exitCode, "These values are binding expressions that were not resolved: $.db.value. The key/value pair does not exist, or it is a secret that you may not read: a user needs the ContributorWithSecrets role on the project, and a machine the scope Secrets.Read.");
     }
 
     // @[ \@handle ] gives a value that starts with @, which is no expression.

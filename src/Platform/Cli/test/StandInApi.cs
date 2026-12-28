@@ -12,7 +12,10 @@ public sealed class StandInApi : IDisposable
 {
     private readonly HttpListener _listener = new();
     private readonly ConcurrentDictionary<string, Answer> _answers = new(StringComparer.Ordinal);
+    private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task _server;
+    private string? _held;
 
     public StandInApi()
     {
@@ -33,8 +36,21 @@ public sealed class StandInApi : IDisposable
         _answers[path] = new Answer(status, body, secretsWithheld);
     }
 
+    // Keeps the answer of the path back until Release; the task ends once the path is asked for.
+    public Task Hold(string path)
+    {
+        _held = path;
+        return _asked.Task;
+    }
+
+    public void Release()
+    {
+        _released.TrySetResult();
+    }
+
     public void Dispose()
     {
+        Release();
         _listener.Stop();
         _server.GetAwaiter().GetResult();
         _listener.Close();
@@ -57,6 +73,13 @@ public sealed class StandInApi : IDisposable
 
             var path = context.Request.Url!.AbsolutePath["/api/".Length..];
             Requests.Enqueue(path);
+
+            if (path == _held)
+            {
+                _asked.TrySetResult();
+                await _released.Task;
+            }
+
             var answer = _answers.GetValueOrDefault(path) ?? new Answer(404, """{"Message":"Not found.","ErrorCode":"NotFound"}""", null);
             context.Response.StatusCode = answer.Status;
             context.Response.ContentType = "application/json";
@@ -66,7 +89,14 @@ public sealed class StandInApi : IDisposable
                 context.Response.Headers["X-2S-Secrets-Withheld"] = answer.SecretsWithheld;
             }
 
-            context.Response.Close(Encoding.UTF8.GetBytes(answer.Body), willBlock: true);
+            try
+            {
+                context.Response.Close(Encoding.UTF8.GetBytes(answer.Body), willBlock: true);
+            }
+            catch (HttpListenerException) when (path == _held)
+            {
+                // The process that asked has ended.
+            }
         }
     }
 

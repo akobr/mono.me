@@ -206,13 +206,14 @@ public class RunCommand : BaseContextCommand
         return refusals;
     }
 
-    // A caller without the right to secrets gets the expressions of the bindings, and no header says so: a string that
-    // starts with @ and is the same in the effective document was not resolved. Without such a string one read is enough.
+    // A caller without the right to secrets gets the expressions of the bindings, and no header says so; the same goes for
+    // a pair that does not exist. Only the effective document tells such an expression from a value with an @. Without an
+    // @ in any value one read is enough.
     private async Task<int> CheckBindingsAsync(ConfigurationModel resolved)
     {
         var values = ConfigurationMasks.ReadValues(ConfigurationReads.ToToken(resolved.Content));
 
-        if (!values.Any(value => value.Kind == DocumentValueKind.String && value.Value.StartsWith('@')))
+        if (!values.Any(value => value.Kind == DocumentValueKind.String && value.Value.Contains('@', StringComparison.Ordinal)))
         {
             return ExitCodes.SUCCESS;
         }
@@ -232,7 +233,7 @@ public class RunCommand : BaseContextCommand
             return ExitCodes.SUCCESS;
         }
 
-        Console.WriteErrorLine($"These values are binding expressions that were not resolved: {ConfigurationReads.Paths(unresolved)}. A user needs the ContributorWithSecrets role on the project, and a machine the scope Secrets.Read.");
+        Console.WriteErrorLine($"These values are binding expressions that were not resolved: {ConfigurationReads.Paths(unresolved)}. The key/value pair does not exist, or it is a secret that you may not read: a user needs the ContributorWithSecrets role on the project, and a machine the scope Secrets.Read.");
         return ExitCodes.ERROR_WRONG_INPUT;
     }
 

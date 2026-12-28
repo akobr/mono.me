@@ -100,6 +100,34 @@ public class ConfigurationMasksTests
         ConfigurationMasks.FindUnresolved(resolved, effective).Select(value => value.Path).ShouldBe(["$.a"]);
     }
 
+    // The result of an object binding has other paths than its $context, and the engine may put the expression into a
+    // longer text.
+    [Theory]
+    [InlineData("""{ "db": { "password": "@db.password", "url": "postgres://app:@db.password@sql/x", "user": "app@db.passwords", "host": "sql" } }""", "$.db", "$.db.password,$.db.url")]
+    [InlineData("""{ "db": { "password": "s3cr3t", "url": "postgres://app:s3cr3t@sql/x" }, "mail": "a@db.password" }""", "$.db", "")]
+    [InlineData("""{ "db": { "password": "@computed.name" } }""", "$.db", "$.db.password")]
+    [InlineData("""{ "db": ["x", "@db.password"], "dbs": "@db.password" }""", "$.db", "$.db[1]")]
+    [InlineData("""{ "password": "@db.password" }""", "$", "$.password")]
+    public void FindUnresolved_BelowAnObjectBinding_IsEveryStringWithAnExpressionOfIt(string resolved, string binding, string expected)
+    {
+        const string envelope = """{ "$binding": "jsone", "$definition": { "password": { "$eval": "pw" } }, "$context": { "pw": "@db.password", "host": "sql" } }""";
+        var content = binding == "$" ? JObject.Parse(envelope) : new JObject { ["db"] = JObject.Parse(envelope), ["mail"] = "a@db.password" };
+        var effective = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(content));
+
+        var unresolved = ConfigurationMasks.FindUnresolved(ConfigurationMasks.ReadValues(JObject.Parse(resolved)), effective);
+
+        string.Join(',', unresolved.Select(value => value.Path)).ShouldBe(expected);
+    }
+
+    // An object with another $binding is stored data.
+    [Fact]
+    public void FindUnresolved_OfAnOrdinaryObject_IgnoresItsBindingProperty()
+    {
+        var effective = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(JObject.Parse("""{ "a": { "$binding": "manual", "x": "@(\"@ada\")" } }""")));
+
+        ConfigurationMasks.FindUnresolved(ConfigurationMasks.ReadValues(JObject.Parse("""{ "a": { "$binding": "manual", "x": "@ada", "y": "@ada" } }""")), effective).ShouldBeEmpty();
+    }
+
     [Fact]
     public void ReadValues_OfAnEffectiveDocumentThatBreaksTheRules_ReadsEveryValue()
     {
