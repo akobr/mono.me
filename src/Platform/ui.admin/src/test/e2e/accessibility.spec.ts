@@ -432,8 +432,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     })
 
     // 424-458: a plan without federated machines, HSM and HYOK, which the project has, in its settings, its machines and
-    // the dialog of a new one; then a deployment that turned a kind and a level off.
-    test('the kinds and levels that a project can not use have no serious accessibility violations', async ({ page }) => {
+    // the dialog of a new one.
+    test('the kinds and levels that a plan leaves out have no serious accessibility violations', async ({ page }) => {
       const colorsInDialogs = () => page.addStyleTag({ content: 'body { min-height: 100vh }' }) // see openCopyDialog
       await openApp(page, '/acme/billing/settings')
       await page.evaluate(() =>
@@ -453,8 +453,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await dialog.getByRole('combobox', { name: 'Credential kind' }).click()
       await expect(page.getByRole('option', { name: 'Federated', exact: true })).toBeDisabled()
       await expectAccessible(page)
+    })
 
+    // 424-458: a deployment that turned a kind and a level off, in the settings, the dialog of a new machine and a secret.
+    test('the kinds and levels that a deployment turned off have no serious accessibility violations', async ({ page }) => {
+      const colorsInDialogs = () => page.addStyleTag({ content: 'body { min-height: 100vh }' }) // see openCopyDialog
+      await openApp(page, '/acme/billing/settings')
       await page.evaluate(() => {
+        window.storytellerMock!.setPlan('acme', { Plan: 'CommercialFree', IntroducedAt: new Date().toISOString() })
         window.storytellerMock!.turnOffCredentialKinds(['ApiKey'])
         window.storytellerMock!.turnOffProtections(['Hsm'])
       })
@@ -466,6 +472,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await goto(page, '/acme/billing/machines')
       await colorsInDialogs()
       await page.getByRole('button', { name: 'New machine' }).first().click()
+      const dialog = page.getByRole('dialog', { name: 'New machine access' })
       await expect(dialog.getByText('No new machine can have an enabled credential kind', { exact: true })).toBeVisible()
       await expectAccessible(page)
 
