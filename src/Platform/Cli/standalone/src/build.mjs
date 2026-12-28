@@ -4,6 +4,7 @@
 import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { noticesFile, toNotices } from './notices.mjs';
 import { toReleaseConfig } from './release-config.mjs';
 import { archiveOf, currentTarget, executableOf, targetOf } from './targets.mjs';
 import { isVersion, outputRoot, pack, readVersion, repositoryRoot, run } from './tools.mjs';
@@ -30,7 +31,12 @@ const executable = executableOf(target);
 renameSync(join(folder, target.os === 'win32' ? '42.Platform.Cli.exe' : '42.Platform.Cli'), join(folder, executable));
 
 const configFile = join(folder, 'app.config.json');
-writeFileSync(configFile, `${JSON.stringify(toReleaseConfig(JSON.parse(readFileSync(configFile, 'utf8').replace(/^\uFEFF/, ''))), null, 2)}\n`);
+writeFileSync(configFile, `${JSON.stringify(toReleaseConfig(readJson(configFile)), null, 2)}\n`);
+
+// The dependencies as the executable holds them, and where NuGet keeps the packages of this build.
+const intermediate = join(repositoryRoot, 'src/Platform/Cli/src/obj');
+const dependencies = readJson(join(intermediate, 'Release/net10.0', target.rid, '42.Platform.Cli.deps.json'));
+writeFileSync(join(folder, noticesFile), toNotices(dependencies, Object.keys(readJson(join(intermediate, 'project.assets.json')).packageFolders)));
 
 for (const name of ['LICENSE', 'THIRD-PARTY-NOTICES.md']) {
   cpSync(join(repositoryRoot, name), join(folder, name));
@@ -38,7 +44,7 @@ for (const name of ['LICENSE', 'THIRD-PARTY-NOTICES.md']) {
 
 // Anything else is a file that no longer fits into the executable: a library the archive must not leave out, or litter.
 const names = readdirSync(folder).sort();
-const expected = ['LICENSE', 'THIRD-PARTY-NOTICES.md', 'app.config.json', 'dotnet', executable].sort();
+const expected = ['LICENSE', 'THIRD-PARTY-NOTICES.md', noticesFile, 'app.config.json', 'dotnet', executable].sort();
 
 if (names.join() !== expected.join() || readdirSync(join(folder, 'dotnet')).length !== 2) {
   throw new Error(`The build has the files ${names.join(', ')}, and ${expected.join(', ')} are expected.`);
@@ -52,3 +58,7 @@ const archive = join(archives, archiveOf(target, version));
 rmSync(archive, { force: true });
 pack(archive, folder, names);
 console.log(`${executable} ${version} for ${target.rid}: ${archive}`);
+
+function readJson(file) {
+  return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+}

@@ -116,6 +116,20 @@ const checks = {
     assert.match(result.output, /^\d+\.\d+\.\d+\s*$/);
   },
 
+  // npx and the scripts of node_modules/.bin are batch files there, which cmd.exe starts by rules of its own.
+  async 'gives a batch file its arguments as they are'() {
+    if (!isWindows) {
+      return 'skipped, batch files are those of Windows';
+    }
+
+    const batch = join(work, 'a & b.cmd');
+    writeFileSync(batch, `@"${process.execPath}" "${app}" %*\r\n`);
+    const args = ['a b', '', 'x&echo injected', '%PATH%', '100%', '^', 'a|b>c<d', 'say "hi" & go', 'C:\\dir\\'];
+    const result = await sform(['run', 'exe.shop.web.prod', '--', batch, ...args]);
+    assert.equal(result.code, 23, JSON.stringify(result));
+    assert.deepEqual(JSON.parse(result.output).arguments, args);
+  },
+
   async 'starts nothing without the secrets'() {
     const result = await sform(['run', 'exe.shop.web.withheld', '--', process.execPath, app]);
     assert.equal(result.code, 2, JSON.stringify(result));
@@ -131,7 +145,7 @@ const checks = {
     const ready = join(work, 'ready');
     const result = await sform(['run', 'exe.shop.web.prod', '--', process.execPath, app, 'wait', ready], {
       onStarted: async (child) => {
-        while (!existsSync(ready) && child.exitCode === null) {
+        while (!existsSync(ready) && child.exitCode === null && child.signalCode === null) {
           await delay(50);
         }
 

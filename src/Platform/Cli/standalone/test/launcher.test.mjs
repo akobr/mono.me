@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFileSync, cpSync, linkSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -70,6 +70,22 @@ test('ends by the signal that ended sform', { skip: process.platform === 'win32'
   const result = await launch(['-e', 'process.kill(process.pid, "SIGKILL")']);
 
   assert.equal(result.signal, 'SIGKILL');
+});
+
+// A pipe that Node has opened is non-blocking for every process that has it, and a program that does not expect that loses
+// what a slow reader has not taken yet, or takes a slow writer for the end of its input.
+test('leaves the streams as they are', { skip: process.platform === 'win32' && 'Windows has no non-blocking pipes' }, () => {
+  const size = 1_000_000;
+  rmSync(program);
+  writeFileSync(program, '#!/bin/sh\nsleep 0.2\nexec cat\n', { mode: 0o755 });
+
+  const result = spawnSync(
+    'bash',
+    ['-c', `(sleep 0.7; head -c ${size} /dev/zero) | "$0" "$1" | (sleep 1; wc -c); echo "\${PIPESTATUS[1]}"`, process.execPath, launcher],
+    { cwd: work, encoding: 'utf8' },
+  );
+
+  assert.deepEqual(result.stdout.trim().split(/\s+/), [String(size), '0'], result.stderr);
 });
 
 test('says what is missing without the program of this system', async () => {
