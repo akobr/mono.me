@@ -37,6 +37,7 @@ A suite derives its own base class from `UiTest`. The admin suite's is `Platform
 [Test]
 [Elementary]
 [TestCase(1)]
+[NoInputModel("It only opens the Organizations page and looks at the card of the target's organization.")]
 public async Task SignIn_ShowsOrganizations()
 {
     var organizations = new OrganizationsPage(App, Routes);

@@ -1,0 +1,40 @@
+{
+  // ACC-INV-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <a>, <b> and <c> of the other models are A, B and C
+  // of the cases.
+  "Invitations_InviteResendRevoke_EndsRevoked": [
+    {
+      "$name": "one-address",
+      "email": "<email>"
+    }
+  ],
+
+  // ACC-INV-02. <a-upper> is <a> in upper case.
+  "Invitations_TypedList_SendsOneRoleAndExpiry": [
+    {
+      "$name": "three-contributors-for-14-days",
+      "emails": ["<a>", "<b>", "<c>"],
+      "typed": "<a-upper> <b>,<c>",
+      "role": "Contributor",
+      "expiresInDays": 14
+    }
+  ],
+
+  // ACC-INV-03. The outer < and > of "pasted" are the list's own.
+  "Invitations_PastedListToOrganization_SendsEach": [
+    {
+      "$name": "display-names-and-a-repeat",
+      "emails": ["<a>", "<b>"],
+      "pasted": "First One <<a>>, \"Last, First\" <<b>>;\n<a>"
+    }
+  ],
+
+  // ACC-INV-04
+  "Invitations_InvalidAndPendingAddresses_AreRefused": [
+    {
+      "$name": "one-invalid-one-pending",
+      "invalid": "grace.example.com",
+      "pending": "<a>",
+      "other": "<b>"
+    }
+  ]
+}

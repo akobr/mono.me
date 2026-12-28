@@ -1,0 +1,18 @@
+{
+  // ACC-MYI-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The invited address is the user's own.
+  "MyInvitations_SelfInvitation_DeclineThenAccept": [
+    {
+      "$name": "made-up-landing-id",
+      "landingId": "x"
+    }
+  ],
+
+  // ACC-MYI-03. The token is made up, no secret.
+  "MyInvitations_LandingSignedOut_ContinuesToSignIn": [
+    {
+      "$name": "made-up-invitation",
+      "id": "inv_test",
+      "token": "tok_test"
+    }
+  ]
+}

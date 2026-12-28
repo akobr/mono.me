@@ -1,0 +1,27 @@
+{
+  // ACC-CRT-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Certificates_CertificateMachine_DownloadsPfx": [
+    {
+      "$name": "certificate",
+      "credentialKind": "Certificate"
+    }
+  ],
+
+  // ACC-CRT-02
+  "Certificates_SharedCertificateMachine_ResetsApiKeyOnly": [
+    {
+      "$name": "certificate-and-api-key",
+      "credentialKind": "CertificateAndApiKey"
+    }
+  ],
+
+  // ACC-CRT-03
+  "Certificates_IssueSharedCertificate_DownloadsAndRevokes": [
+    {
+      "$name": "thirty-days",
+      "credentialKind": "CertificateAndApiKey",
+      "label": "<label>",
+      "lifetimeDays": 30
+    }
+  ]
+}

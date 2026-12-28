@@ -2,6 +2,7 @@ using System.Text.Json;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Platform.UI.Admin.Automation.Support;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -19,20 +20,52 @@ public sealed partial class SignInTests
     // user may join as a Reader.
     private static readonly AppRoutes Exhibition = AppRoutes.Parse("exhibition/exhibition");
 
+    // The model of Onboarding_NewUser_CreatesFirstOrganization (JsonModels).
+    public static IEnumerable<TestDataRow<FirstOrganizationModel>> FirstOrganizations()
+        => JsonModels.Read<FirstOrganizationModel>(typeof(SignInTests), nameof(Onboarding_NewUser_CreatesFirstOrganization));
+
+    // The model of Onboarding_Steps_MoveBackAndForthAndKeepInput (JsonModels).
+    public static IEnumerable<TestDataRow<OnboardingDraftModel>> OnboardingDrafts()
+        => JsonModels.Read<OnboardingDraftModel>(typeof(SignInTests), nameof(Onboarding_Steps_MoveBackAndForthAndKeepInput));
+
+    // The model of Onboarding_JoinExhibitionWithOrganization_OpensItAsReader (JsonModels).
+    public static IEnumerable<TestDataRow<ExhibitionVisitModel>> ExhibitionVisits()
+        => JsonModels.Read<ExhibitionVisitModel>(typeof(SignInTests), nameof(Onboarding_JoinExhibitionWithOrganization_OpensItAsReader));
+
+    // The model of Onboarding_JoinOnlyExhibition_CreatesOrganizationLater (JsonModels).
+    public static IEnumerable<TestDataRow<SignUpModel>> ExhibitionOnlySignUps()
+        => JsonModels.Read<SignUpModel>(typeof(SignInTests), nameof(Onboarding_JoinOnlyExhibition_CreatesOrganizationLater));
+
+    // The model of Onboarding_WithoutSignUpAnswers_EndsNothing (JsonModels).
+    public static IEnumerable<TestDataRow<SignUpModel>> UnansweredSignUps()
+        => JsonModels.Read<SignUpModel>(typeof(SignInTests), nameof(Onboarding_WithoutSignUpAnswers_EndsNothing));
+
+    // The model of Onboarding_PrivatePerson_AcceptsLicenseWithoutDataProcessing (JsonModels).
+    public static IEnumerable<TestDataRow<SignUpModel>> PrivateSignUps()
+        => JsonModels.Read<SignUpModel>(typeof(SignInTests), nameof(Onboarding_PrivatePerson_AcceptsLicenseWithoutDataProcessing));
+
     // ACC-SGN-06: A new user passes the onboarding steps and creates the first organization and project.
     // In the mock's new-user scenario Ada Lovelace has no account, so the app opens onboarding on its first step; Next
     // leads through Residency, Security and Exhibition to the organization form. Answered as a business, it names the
     // two agreements under it, refuses empty and reserved names, then creates the organization and the project, whose
-    // card shows the trimmed description.
+    // card shows the trimmed description. The answer, the names and the description come from the JSON model
+    // (SignInTests.json).
     [Test]
+    [MethodDataSource(nameof(FirstOrganizations))]
     [TestCase(21)]
     [MockOnly("the new-user scenario, a signed-in user without an account")]
-    public async Task Onboarding_NewUser_CreatesFirstOrganization()
+    public async Task Onboarding_NewUser_CreatesFirstOrganization(FirstOrganizationModel declared)
     {
-        var organization = PlatformData.OrganizationKey();
-        var project = PlatformData.ProjectKey();
-        var description = PlatformData.Description(200);
-        var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("org", PlatformData.OrganizationKey());
+        Placeholders.Set("prj", PlatformData.ProjectKey());
+        Placeholders.Set("description", PlatformData.Description(200));
+        var model = Fill(declared);
+        var created = new AppRoutes(model.Organization, model.Project, AppRoutes.DefaultView);
+
+        // The product drops the spaces around the description.
+        var description = model.Description.Trim();
 
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
@@ -66,7 +99,7 @@ public sealed partial class SignInTests
         await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsNoAnswerText);
         await onboarding.ExpectLinksAsync(("Customer License Agreement", "https://42for.software/legal/customer-license-agreement"));
 
-        await onboarding.AnswerAsync(OnboardingPage.AsBusiness);
+        await onboarding.AnswerAsync(model.SignUpAs);
         await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsBusinessText);
         await onboarding.ExpectLinksAsync(
             ("Customer License Agreement", "https://42for.software/legal/customer-license-agreement"),
@@ -78,23 +111,23 @@ public sealed partial class SignInTests
         await Expect(onboarding.FieldError("Enter a project name.")).ToBeVisibleAsync();
 
         await Step(5, "Type \"invitations\" in \"Organization\" and click \"Create and continue\"");
-        await onboarding.OrganizationField.FillAsync("invitations");
+        await onboarding.OrganizationField.FillAsync(model.ReservedOrganization);
         await onboarding.SubmitAsync();
         await Expect(onboarding.FieldError("This organization name is reserved.")).ToBeVisibleAsync();
 
         await Step(6, "Fill the organization, the first project and the description, and click \"Create and continue\"");
-        await onboarding.CreateAsync(organization, project, $"  {description}  ");
+        await onboarding.CreateAsync(model.Organization, model.Project, model.Description);
         await app.ExpectAtAsync(created.Annotations);
         await Expect(new AnnotationsPage(app, created).EmptyState).ToBeVisibleAsync();
 
         await Step(7, "Open the organization");
         var overview = new OrganizationOverview(app, created);
         await overview.OpenAsync();
-        var card = overview.ProjectCard(project);
+        var card = overview.ProjectCard(model.Project);
         await Expect(card.GetByText("Owner", new() { Exact = true })).ToBeVisibleAsync();
-        await Expect(card.GetByText($"{organization}.{project}", new() { Exact = true })).ToBeVisibleAsync();
-        await Expect(overview.ProjectCardDescription(project)).ToHaveTextAsync(description);
-        await Expect(overview.ProjectCardDescription(project)).ToHaveAttributeAsync("title", description);
+        await Expect(card.GetByText($"{model.Organization}.{model.Project}", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(overview.ProjectCardDescription(model.Project)).ToHaveTextAsync(description);
+        await Expect(overview.ProjectCardDescription(model.Project)).ToHaveAttributeAsync("title", description);
     }
 
     // ACC-SGN-07: The welcome and residency steps of onboarding introduce the platform, state the EU hosting and list
@@ -106,6 +139,7 @@ public sealed partial class SignInTests
     // hosting and the list of sub-processors in a new tab.
     [Test]
     [TestCase(492)]
+    [NoInputModel("It only opens the welcome and residency steps of the onboarding and reads their texts and links.")]
     [MockOnly("the new-user scenario, a signed-in user without an account")]
     public async Task Onboarding_WelcomeAndResidency_StateEuHostingAndSubProcessors()
     {
@@ -160,6 +194,7 @@ public sealed partial class SignInTests
     // tab.
     [Test]
     [TestCase(493)]
+    [NoInputModel("It only opens the security step of the onboarding and reads its texts and links.")]
     [MockOnly("the new-user scenario, a signed-in user without an account")]
     public async Task Onboarding_Security_ExplainsSafeguardsAndLinksToDetails()
     {
@@ -191,13 +226,18 @@ public sealed partial class SignInTests
     // entered.
     // The first step has no Back. Next and Back move one step and name it in the address; the step list opens any
     // step. The choice of the exhibition is in the address too, and the organization form keeps a typed name over Back
-    // and Next. The browser's back returns to the exhibition step with its box checked, and so does a reload.
+    // and Next. The browser's back returns to the exhibition step with its box checked, and so does a reload. The name
+    // comes from the JSON model (SignInTests.json).
     [Test]
+    [MethodDataSource(nameof(OnboardingDrafts))]
     [TestCase(494)]
     [MockOnly("the new-user scenario, a signed-in user without an account")]
-    public async Task Onboarding_Steps_MoveBackAndForthAndKeepInput()
+    public async Task Onboarding_Steps_MoveBackAndForthAndKeepInput(OnboardingDraftModel declared)
     {
-        var organization = PlatformData.OrganizationKey();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("org", PlatformData.OrganizationKey());
+        var model = Fill(declared);
 
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
@@ -238,11 +278,11 @@ public sealed partial class SignInTests
 
         await Step(5, "Click \"Step 5: Organization\", type the name, click \"Back\", then \"Next\"");
         await onboarding.SelectStepAsync("Step 5: Organization", OnboardingPage.OrganizationHeading);
-        await onboarding.OrganizationField.FillAsync(organization);
+        await onboarding.OrganizationField.FillAsync(model.Organization);
         await onboarding.BackAsync(OnboardingPage.ExhibitionHeading);
         await Expect(onboarding.OrganizationField).ToBeHiddenAsync();
         await onboarding.NextAsync(OnboardingPage.OrganizationHeading);
-        await Expect(onboarding.OrganizationField).ToHaveValueAsync(organization);
+        await Expect(onboarding.OrganizationField).ToHaveValueAsync(model.Organization);
         await Expect(onboarding.JoiningExhibition).ToBeVisibleAsync();
 
         await Step(6, "Go back in the browser's history");
@@ -264,15 +304,19 @@ public sealed partial class SignInTests
     // at first and says what joining does. Checked, the last step says so; the form creates the organization and the
     // wizard ends in its project with a toast that links to the exhibition. /orgs lists the own organization as Owner
     // and the exhibition's as a project member with the Reader role, and the exhibition's catalog has annotations and no
-    // create action.
+    // create action. The answer, the names and the annotation it looks up come from the JSON model (SignInTests.json).
     [Test]
+    [MethodDataSource(nameof(ExhibitionVisits))]
     [TestCase(495)]
     [MockOnly("the new-user scenario, a signed-in user without an account, and the exhibition of the mock")]
-    public async Task Onboarding_JoinExhibitionWithOrganization_OpensItAsReader()
+    public async Task Onboarding_JoinExhibitionWithOrganization_OpensItAsReader(ExhibitionVisitModel declared)
     {
-        var organization = PlatformData.OrganizationKey();
-        var project = PlatformData.ProjectKey();
-        var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("org", PlatformData.OrganizationKey());
+        Placeholders.Set("prj", PlatformData.ProjectKey());
+        var model = Fill(declared);
+        var created = new AppRoutes(model.Organization, model.Project, AppRoutes.DefaultView);
 
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
@@ -294,8 +338,8 @@ public sealed partial class SignInTests
         await Step(3, "Fill the organization and the first project and click \"Create and continue\"");
 
         // The wizard ends in the own project, so the toast is the way to the exhibition; it stays 10 seconds.
-        await onboarding.AnswerAsync(OnboardingPage.AsBusiness);
-        await onboarding.CreateAsync(organization, project);
+        await onboarding.AnswerAsync(model.SignUpAs);
+        await onboarding.CreateAsync(model.Organization, model.Project);
         var joined = app.ToastItem("You joined the exhibition");
         await Expect(joined).ToBeVisibleAsync();
         await Expect(joined.GetByRole(AriaRole.Link, new() { Name = "Open the exhibition", Exact = true })).ToHaveAttributeAsync("href", AppRoutes.HrefEndingWith(Exhibition.Annotations));
@@ -306,7 +350,7 @@ public sealed partial class SignInTests
         // The membership is the project's only: no role in the organization of the exhibition.
         var organizations = new OrganizationsPage(app, created);
         await organizations.OpenAsync();
-        await Expect(organizations.OrganizationRoleBadge(organization, "Owner")).ToBeVisibleAsync();
+        await Expect(organizations.OrganizationRoleBadge(model.Organization, "Owner")).ToBeVisibleAsync();
         await Expect(organizations.OrganizationRoleBadge(Exhibition.Organization, "Project member")).ToBeVisibleAsync();
         var exhibitionLink = organizations.Project(Exhibition.Organization, Exhibition.Project);
         await Expect(exhibitionLink).ToHaveAccessibleNameAsync("exhibition Reader");
@@ -318,23 +362,28 @@ public sealed partial class SignInTests
         var catalog = new AnnotationsPage(app, Exhibition);
         await catalog.OpenAsync();
         await Expect(catalog.AnnotationRows.First).ToBeVisibleAsync();
-        await catalog.FilterAsync("key:sbt.northwind");
-        await Expect(catalog.Item("sbt.northwind")).ToBeVisibleAsync();
+        await catalog.FilterAsync($"key:{model.Subject}");
+        await Expect(catalog.Item(model.Subject)).ToBeVisibleAsync();
         await catalog.ExpectNoCreateActionsAsync();
     }
 
     // ACC-SGN-11: A new user joins only the exhibition and creates an organization later.
     // The last step offers "Continue with the exhibition only" once the exhibition is chosen. It joins without an
     // organization and opens the exhibition, with a toast that needs no link. The user has an account from then on, so
-    // /onboarding opens the exhibition again, and the own organization comes from New organization on /orgs.
+    // /onboarding opens the exhibition again, and the own organization comes from New organization on /orgs. The answer
+    // and the names come from the JSON model (SignInTests.json).
     [Test]
+    [MethodDataSource(nameof(ExhibitionOnlySignUps))]
     [TestCase(496)]
     [MockOnly("the new-user scenario, a signed-in user without an account, and the exhibition of the mock")]
-    public async Task Onboarding_JoinOnlyExhibition_CreatesOrganizationLater()
+    public async Task Onboarding_JoinOnlyExhibition_CreatesOrganizationLater(SignUpModel declared)
     {
-        var organization = PlatformData.OrganizationKey();
-        var project = PlatformData.ProjectKey();
-        var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("org", PlatformData.OrganizationKey());
+        Placeholders.Set("prj", PlatformData.ProjectKey());
+        var model = Fill(declared);
+        var created = new AppRoutes(model.Organization, model.Project, AppRoutes.DefaultView);
 
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
@@ -357,7 +406,7 @@ public sealed partial class SignInTests
         await Step(3, "Click \"Continue with the exhibition only\"");
 
         // The join created the account. The user lands in the exhibition, so the toast has no link to it.
-        await onboarding.AnswerAsync(OnboardingPage.AsBusiness);
+        await onboarding.AnswerAsync(model.SignUpAs);
         await onboarding.ContinueWithExhibitionOnlyAsync();
         await Expect(app.Toast("You joined the exhibition")).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Open the exhibition", Exact = true })).ToHaveCountAsync(0);
@@ -378,14 +427,14 @@ public sealed partial class SignInTests
         await organizations.OpenAsync();
         await Expect(organizations.OrganizationRoleBadge(Exhibition.Organization, "Project member")).ToBeVisibleAsync();
         await organizations.OpenNewOrganizationAsync();
-        await organizations.SubmitNewOrganizationAsync(organization, project);
+        await organizations.SubmitNewOrganizationAsync(model.Organization, model.Project);
         await app.ExpectAtAsync(created.Annotations);
 
         await Step(6, "Open the Organizations page again");
 
         // A new load of /orgs reads the account again.
         await organizations.OpenAsync();
-        await Expect(organizations.OrganizationRoleBadge(organization, "Owner")).ToBeVisibleAsync();
+        await Expect(organizations.OrganizationRoleBadge(model.Organization, "Owner")).ToBeVisibleAsync();
         await Expect(organizations.OrganizationRoleBadge(Exhibition.Organization, "Project member")).ToBeVisibleAsync();
     }
 
@@ -395,6 +444,7 @@ public sealed partial class SignInTests
     // second way to end; the address of the exhibition step shows the first step.
     [Test]
     [TestCase(497)]
+    [NoInputModel("It only turns the mock's exhibition off and clicks through the steps of the onboarding.")]
     [MockOnly("the new-user scenario, and the hook that turns the exhibition of the mock off")]
     public async Task Onboarding_NoExhibition_HasFourSteps()
     {
@@ -430,6 +480,7 @@ public sealed partial class SignInTests
     // Sign out is below the card on every step; from the security step it signs the user out and opens /login.
     [Test]
     [TestCase(498)]
+    [NoInputModel("It only opens the security step of the onboarding and signs out.")]
     [MockOnly("the new-user scenario, a signed-in user without an account")]
     public async Task Onboarding_SignOut_ReturnsToSignIn()
     {
@@ -451,15 +502,19 @@ public sealed partial class SignInTests
     // The organization step asks "How do you sign up?" with no answer chosen and has the box of the age unchecked.
     // Create and continue with the names alone shows an error for each, moves the focus to the question and creates
     // no account; answered, only the age's error stays and the focus moves to its box; with both, the wizard ends in
-    // the new project.
+    // the new project. The answer and the names come from the JSON model (SignInTests.json).
     [Test]
+    [MethodDataSource(nameof(UnansweredSignUps))]
     [TestCase(516)]
     [MockOnly("the new-user scenario, a signed-in user without an account")]
-    public async Task Onboarding_WithoutSignUpAnswers_EndsNothing()
+    public async Task Onboarding_WithoutSignUpAnswers_EndsNothing(SignUpModel declared)
     {
-        var organization = PlatformData.OrganizationKey();
-        var project = PlatformData.ProjectKey();
-        var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("org", PlatformData.OrganizationKey());
+        Placeholders.Set("prj", PlatformData.ProjectKey());
+        var model = Fill(declared);
+        var created = new AppRoutes(model.Organization, model.Project, AppRoutes.DefaultView);
         await InstallRequestRecorderAsync();
 
         await Step(1, "Open /onboarding?step=organization with the \"new-user\" scenario");
@@ -477,8 +532,8 @@ public sealed partial class SignInTests
         await Step(2, "Fill \"Organization\" and \"First project\" with the generated names and click \"Create and continue\"");
 
         // The focus goes to the question's first answer.
-        await onboarding.OrganizationField.FillAsync(organization);
-        await onboarding.ProjectField.FillAsync(project);
+        await onboarding.OrganizationField.FillAsync(model.Organization);
+        await onboarding.ProjectField.FillAsync(model.Project);
         await onboarding.SubmitAsync();
         await Expect(onboarding.FieldError(OnboardingPage.MissingSignUpError)).ToBeVisibleAsync();
         await Expect(onboarding.FieldError(OnboardingPage.MissingAgeError)).ToBeVisibleAsync();
@@ -487,7 +542,7 @@ public sealed partial class SignInTests
         await ExpectNoRequestAsync(IsAccountCreate, "the creation of the account");
 
         await Step(3, "Choose \"As a business\" and click \"Create and continue\"");
-        await onboarding.ChooseSignUpAsync(OnboardingPage.AsBusiness);
+        await onboarding.ChooseSignUpAsync(model.SignUpAs);
         await onboarding.SubmitAsync();
         await Expect(onboarding.FieldError(OnboardingPage.MissingSignUpError)).ToBeHiddenAsync();
         await Expect(onboarding.FieldError(OnboardingPage.MissingAgeError)).ToBeVisibleAsync();
@@ -506,15 +561,20 @@ public sealed partial class SignInTests
     // Without an answer the line under the organization form names the CLA alone; answered as a private person, it adds
     // that the Privacy Policy says how personal data is handled, and links the two, without the DPA. The account is
     // created with the CLA's version, as a private person, at least 18, and no DPA version; the Account page says so,
-    // with the one acceptance and "Switch to business".
+    // with the one acceptance and "Switch to business". The answer and the names come from the JSON model
+    // (SignInTests.json).
     [Test]
+    [MethodDataSource(nameof(PrivateSignUps))]
     [TestCase(517)]
     [MockOnly("the new-user scenario, a signed-in user without an account")]
-    public async Task Onboarding_PrivatePerson_AcceptsLicenseWithoutDataProcessing()
+    public async Task Onboarding_PrivatePerson_AcceptsLicenseWithoutDataProcessing(SignUpModel declared)
     {
-        var organization = PlatformData.OrganizationKey();
-        var project = PlatformData.ProjectKey();
-        var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("org", PlatformData.OrganizationKey());
+        Placeholders.Set("prj", PlatformData.ProjectKey());
+        var model = Fill(declared);
+        var created = new AppRoutes(model.Organization, model.Project, AppRoutes.DefaultView);
         await InstallRequestRecorderAsync();
 
         await Step(1, "Open /onboarding?step=organization with the \"new-user\" scenario");
@@ -526,14 +586,14 @@ public sealed partial class SignInTests
         await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsNoAnswerText);
 
         await Step(2, "Choose \"As a private person\" and check \"I am at least 18 years old.\"");
-        await onboarding.AnswerAsync(OnboardingPage.AsPrivatePerson);
+        await onboarding.AnswerAsync(model.SignUpAs);
         await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsPrivatePersonText);
         await onboarding.ExpectLinksAsync(
             ("Customer License Agreement", "https://42for.software/legal/customer-license-agreement"),
             ("Privacy Policy", "https://42for.software/legal/privacy-policy"));
 
         await Step(3, "Fill \"Organization\" and \"First project\" with the generated names and click \"Create and continue\"");
-        await onboarding.CreateAsync(organization, project);
+        await onboarding.CreateAsync(model.Organization, model.Project);
         await app.ExpectAtAsync(created.Annotations);
 
         // The router opened the project, so the record of the page load holds the creation.

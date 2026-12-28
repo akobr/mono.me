@@ -1,0 +1,67 @@
+{
+  // ACC-MCH-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Machines_CreateApiKey_ShowsCredentialsOnce": [
+    {
+      "$name": "api-key",
+      "credentialKind": "ApiKey"
+    }
+  ],
+
+  // ACC-MCH-02
+  "Machines_ResetApiKey_ShowsNewKey": [
+    {
+      "$name": "api-key",
+      "credentialKind": "ApiKey"
+    }
+  ],
+
+  // ACC-MCH-04. <unknown> is a random GUID.
+  "Machines_ManagementAndSecretsScopes_ShowOnDetail": [
+    {
+      "$name": "backup-with-secrets-write",
+      "preset": "Backup",
+      "addedScope": "Secrets.Write",
+      "credentialKind": "ApiKey",
+      "unknownId": "<unknown>"
+    }
+  ],
+
+  // ACC-MCH-05
+  "Machines_Contributor_GivesRuntimeScopesOnly": [
+    {
+      "$name": "ci-writer",
+      "preset": "CI writer",
+      "credentialKind": "ApiKey"
+    }
+  ],
+
+  // ACC-MCH-06. The scopes have the names of the API.
+  "Machines_Contributor_CannotResetElevatedMachines": [
+    {
+      "$name": "one-runtime-three-elevated",
+      "runtime": { "id": "<runtime>", "scopes": ["AnnotationRead", "ConfigurationRead"], "credentialKind": "ApiKey" },
+      "transfer": {
+        "id": "<transfer>",
+        "scopes": ["AnnotationRead", "ConfigurationRead", "ConfigurationTransfer"],
+        "credentialKind": "ApiKey"
+      },
+      "secrets": { "id": "<secrets>", "scopes": ["ConfigurationRead", "SecretsRead"], "credentialKind": "ApiKey" },
+      "federated": {
+        "id": "<federated>",
+        "scopes": ["AnnotationRead", "ConfigurationRead", "ConfigurationTransfer"],
+        "credentialKind": "Federated",
+        "issuer": "github",
+        "subject": "repo:ui-tests/<repository>:environment:production"
+      }
+    }
+  ],
+
+  // ACC-MCH-07
+  "Machines_AnnotationRestriction_ShowsKey": [
+    {
+      "$name": "one-responsibility",
+      "annotation": "rst.<r>",
+      "credentialKind": "ApiKey"
+    }
+  ]
+}
