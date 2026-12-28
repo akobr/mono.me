@@ -1,6 +1,7 @@
 using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Tests.Navigation;
@@ -12,19 +13,38 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Navigation;
 [Area(Area.Navigation)]
 public sealed class NavigationDetailPanelTests : PlatformTest
 {
+    // The model of DetailPanel_PinAndResize_KeptForEveryDetail (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationSearchModel>> PinnedAnnotations()
+        => JsonModels.Read<AnnotationSearchModel>(typeof(NavigationDetailPanelTests), nameof(DetailPanel_PinAndResize_KeptForEveryDetail));
+
+    // The model of DetailPanel_FullScreen_SurvivesReload (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationSearchModel>> FullScreenAnnotations()
+        => JsonModels.Read<AnnotationSearchModel>(typeof(NavigationDetailPanelTests), nameof(DetailPanel_FullScreen_SurvivesReload));
+
+    // The model of DetailPanel_Phone_CoversListUntilBack (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationSearchModel>> PhoneAnnotations()
+        => JsonModels.Read<AnnotationSearchModel>(typeof(NavigationDetailPanelTests), nameof(DetailPanel_Phone_CoversListUntilBack));
+
     // NAV-DET-01: The detail pins, resizes by keyboard and keeps its mode for every detail.
     // A new responsibility's detail opens as an overlay 40 % wide; pinned, its separator widens it by keyboard and a
     // double-click resets it, Escape on the separator closes it with the list's filter kept, and the pinned mode comes
-    // back for the annotation and for a template of Modeling after a reload, until it is unpinned there.
+    // back for the annotation and for a template of Modeling after a reload, until it is unpinned there. The
+    // responsibility and the filter that finds it come from the JSON model (NavigationDetailPanelTests.json).
     [Test]
+    [MethodDataSource(nameof(PinnedAnnotations))]
     [TestCase(142)]
     [UserRole(Role.Editor)]
     [DesktopOnly]
-    public async Task DetailPanel_PinAndResize_KeptForEveryDetail()
+    public async Task DetailPanel_PinAndResize_KeptForEveryDetail(AnnotationSearchModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var key = model.Annotation;
+
         await Step(1, "Open the annotations, bulk-create a responsibility, filter by its key and click its row");
-        var annotations = await OpenCreatedAnnotationAsync(key);
+        var annotations = await OpenCreatedAnnotationAsync(model);
         var panel = new AnnotationDetail(App, Routes).Panel;
         await panel.ExpectModeAsync(DetailPanel.OverlayMode);
         await Expect(panel.ResizeSeparator).ToHaveAttributeAsync("aria-valuenow", "40");
@@ -55,7 +75,7 @@ public sealed class NavigationDetailPanelTests : PlatformTest
         await Page.Keyboard.PressAsync("Escape");
         await Expect(App.DetailPanels).ToHaveCountAsync(0);
         await App.ExpectAtAsync(Routes.Annotations);
-        await App.ExpectQueryAsync("q", $"key:{key}");
+        await App.ExpectQueryAsync("q", model.Search);
 
         await Step(6, "Click the annotation's row again");
         await annotations.Item(key).ClickAsync();
@@ -79,16 +99,23 @@ public sealed class NavigationDetailPanelTests : PlatformTest
     // NAV-DET-02: The detail goes full screen and stays so after a reload.
     // A new responsibility's detail in full screen replaces the list (its filter hidden) and has neither the pin nor
     // the separator; reloaded by its address it is still full screen, and back as an overlay the list shows again until
-    // "Close the detail" removes the detail.
+    // "Close the detail" removes the detail. The responsibility and the filter that finds it come from the JSON model
+    // (NavigationDetailPanelTests.json).
     [Test]
+    [MethodDataSource(nameof(FullScreenAnnotations))]
     [TestCase(143)]
     [UserRole(Role.Editor)]
     [DesktopOnly]
-    public async Task DetailPanel_FullScreen_SurvivesReload()
+    public async Task DetailPanel_FullScreen_SurvivesReload(AnnotationSearchModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var key = model.Annotation;
+
         await Step(1, "Open the annotations, bulk-create a responsibility, filter by its key and click its row");
-        var annotations = await OpenCreatedAnnotationAsync(key);
+        var annotations = await OpenCreatedAnnotationAsync(model);
         var detail = new AnnotationDetail(App, Routes);
         var panel = detail.Panel;
         await panel.ExpectModeAsync(DetailPanel.OverlayMode);
@@ -123,19 +150,26 @@ public sealed class NavigationDetailPanelTests : PlatformTest
     // NAV-DET-03: On a phone the detail covers the list until Back to the list.
     // Below 768 px a new responsibility's detail is always full screen, without the frame's wide-screen buttons and
     // with the list's navbar hidden behind it; "Back to the list" returns to the filtered list, and after a direct load
-    // of the detail to the list without a filter.
+    // of the detail to the list without a filter. The responsibility and the filter that finds it come from the JSON model
+    // (NavigationDetailPanelTests.json).
     [Test]
+    [MethodDataSource(nameof(PhoneAnnotations))]
     [TestCase(144)]
     [UserRole(Role.Editor)]
     [PhoneOnly]
-    public async Task DetailPanel_Phone_CoversListUntilBack()
+    public async Task DetailPanel_Phone_CoversListUntilBack(AnnotationSearchModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var key = model.Annotation;
+
         await Step(1, "Open the annotations, bulk-create a responsibility and filter by its key");
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
-        await annotations.FilterAsync($"key:{key}");
+        await annotations.FilterAsync(model.Search);
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
 
         await Step(2, "Tap the item");
@@ -159,7 +193,7 @@ public sealed class NavigationDetailPanelTests : PlatformTest
         await Step(4, "Tap \"Back to the list\"");
         await detail.BackToTheListButton.ClickAsync();
         await App.ExpectAtAsync(Routes.Annotations);
-        await App.ExpectQueryAsync("q", $"key:{key}");
+        await App.ExpectQueryAsync("q", model.Search);
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
         await Expect(App.OpenNavigationButton).ToBeVisibleAsync();
 
@@ -175,16 +209,16 @@ public sealed class NavigationDetailPanelTests : PlatformTest
         await Expect(annotations.Filter).ToHaveValueAsync(string.Empty);
     }
 
-    // Opens the annotations, creates the responsibility with Bulk create, filters the list by its key and opens its
-    // detail with a click on its row; returns the list's page.
-    private async Task<AnnotationsPage> OpenCreatedAnnotationAsync(string key)
+    // Opens the annotations, creates the model's responsibility with Bulk create, filters the list by the model's search
+    // and opens the detail with a click on its row; returns the list's page.
+    private async Task<AnnotationsPage> OpenCreatedAnnotationAsync(AnnotationSearchModel model)
     {
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
-        await annotations.BulkCreateAsync(key);
-        await annotations.FilterAsync($"key:{key}");
-        await annotations.Item(key).ClickAsync();
-        await App.ExpectAtAsync(Routes.Annotation(key));
+        await annotations.BulkCreateAsync(model.Annotation);
+        await annotations.FilterAsync(model.Search);
+        await annotations.Item(model.Annotation).ClickAsync();
+        await App.ExpectAtAsync(Routes.Annotation(model.Annotation));
         return annotations;
     }
 }

@@ -13,6 +13,22 @@ public sealed class NavigationMenuTests : PlatformTest
     // The lock badge of a menu entry that the role may only read.
     private const string LockBadge = "[data-slot=\"linkTrailingBadge\"]";
 
+    // The model of Navigation_OtherPages_KeepLastViewSections (JsonModels).
+    public static IEnumerable<TestDataRow<ViewNameModel>> UnregisteredViews()
+        => JsonModels.Read<ViewNameModel>(typeof(NavigationMenuTests), nameof(Navigation_OtherPages_KeepLastViewSections));
+
+    // The model of Navigation_AdministratorMenu_ListsEveryEntryUnlocked (JsonModels).
+    public static IEnumerable<TestDataRow<PaletteSearchModel>> AdministratorSearches()
+        => JsonModels.Read<PaletteSearchModel>(typeof(NavigationMenuTests), nameof(Navigation_AdministratorMenu_ListsEveryEntryUnlocked));
+
+    // The model of Navigation_ContributorMenu_HidesAdministration (JsonModels).
+    public static IEnumerable<TestDataRow<PaletteTabsModel>> ContributorSearches()
+        => JsonModels.Read<PaletteTabsModel>(typeof(NavigationMenuTests), nameof(Navigation_ContributorMenu_HidesAdministration));
+
+    // The model of Navigation_ReaderMenu_LocksEditingSections (JsonModels).
+    public static IEnumerable<TestDataRow<PalettePageAndTabsModel>> ReaderSearches()
+        => JsonModels.Read<PalettePageAndTabsModel>(typeof(NavigationMenuTests), nameof(Navigation_ReaderMenu_LocksEditingSections));
+
     // NAV-MNU-01: Navigation menu opens the pages of the view, the project and the app.
     // From the annotations, the navigation (the docked sidebar on a wide screen, the slideover behind "Open
     // navigation" on a phone or a tablet) opens pages of the view, the project and outside, and back: each with its
@@ -20,6 +36,7 @@ public sealed class NavigationMenuTests : PlatformTest
     [Test]
     [Elementary]
     [TestCase(6)]
+    [NoInputModel("It only follows the links of the navigation menu and looks at the pages they open.")]
     public async Task Navigation_MobileMenu_OpensPages()
     {
         var annotations = new AnnotationsPage(App, Routes);
@@ -53,12 +70,19 @@ public sealed class NavigationMenuTests : PlatformTest
     // NAV-MNU-02: Pages outside the view keep the sections of the last view.
     // After a view of the project, the project's settings, the organization's overview, the organizations and the
     // account keep the menu's view section of that view (its label and its links), so "Annotations" leads back into it.
-    // The view is a generated name that is never registered: views are implicit, so opening it writes nothing.
+    // The view is a generated name that is never registered: views are implicit, so opening it writes nothing. The
+    // view's name comes from the JSON model (NavigationMenuTests.json).
     [Test]
+    [MethodDataSource(nameof(UnregisteredViews))]
     [TestCase(22)]
-    public async Task Navigation_OtherPages_KeepLastViewSections()
+    public async Task Navigation_OtherPages_KeepLastViewSections(ViewNameModel declared)
     {
-        var view = Routes with { View = PlatformData.ViewName() };
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("g", PlatformData.ViewName());
+        var model = Fill(declared);
+
+        var view = Routes with { View = model.View };
 
         await Step(1, "Open the configurations of a new view");
         await App.GotoAsync(view.Configurations);
@@ -103,12 +127,16 @@ public sealed class NavigationMenuTests : PlatformTest
     // NAV-MNU-03: An Administrator's menu lists every entry without locks.
     // An Administrator (or Owner) of the project gets the five view entries in their order without a lock, every page of
     // the project and none of the old pages merged into others, the organization's overview and the global entries;
-    // the palette offers Modeling's Export & Import tab and opens it.
+    // the palette offers Modeling's Export & Import tab and opens it. The search typed into the palette comes from the JSON
+    // model (NavigationMenuTests.json).
     [Test]
+    [MethodDataSource(nameof(AdministratorSearches))]
     [TestCase(24)]
     [UserRole(Role.Admin)]
-    public async Task Navigation_AdministratorMenu_ListsEveryEntryUnlocked()
+    public async Task Navigation_AdministratorMenu_ListsEveryEntryUnlocked(PaletteSearchModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var annotations = new AnnotationsPage(App, Routes);
         await Step(1, "Open the annotations of the target view");
         await annotations.OpenAsync();
@@ -144,20 +172,24 @@ public sealed class NavigationMenuTests : PlatformTest
         await App.NavigateAsync("Views");
         await App.ExpectAtAsync(Routes.Views);
         var search = await App.OpenPaletteAsync();
-        await search.FillAsync("Export & Import");
-        await App.PickFirstPaletteOptionAsync("Export & ImportModeling");
+        await search.FillAsync(model.Search);
+        await App.PickFirstPaletteOptionAsync($"{model.Search}Modeling");
         await App.ExpectAtAsync(Routes.ModelingTab("export-import"));
     }
 
     // NAV-MNU-04: A Contributor's menu leaves out Members, Monitor and Export & Import.
     // A Contributor of the project gets the five view entries without a lock, Views, Machines and Settings of the
     // project but neither Members nor Monitor, and in the palette the editor actions and the Modeling tabs without
-    // Export & Import (an Administrator's tab).
+    // Export & Import (an Administrator's tab). The tabs typed into the palette come from the JSON model
+    // (NavigationMenuTests.json).
     [Test]
+    [MethodDataSource(nameof(ContributorSearches))]
     [TestCase(27)]
     [UserRole(Role.Contributor)]
-    public async Task Navigation_ContributorMenu_HidesAdministration()
+    public async Task Navigation_ContributorMenu_HidesAdministration(PaletteTabsModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var annotations = new AnnotationsPage(App, Routes);
         await Step(1, "Open the annotations of the project and wait for the catalog");
         await annotations.OpenAsync();
@@ -184,15 +216,15 @@ public sealed class NavigationMenuTests : PlatformTest
         await Expect(ExactOption("Bulk create annotations")).ToBeVisibleAsync();
 
         await Step(4, "Type \"Schemas\"");
-        await search.FillAsync("Schemas");
-        await Expect(ExactOption("SchemasModeling")).ToBeVisibleAsync();
+        await search.FillAsync(model.Tab);
+        await Expect(ExactOption($"{model.Tab}Modeling")).ToBeVisibleAsync();
 
         await Step(5, "Type \"Export & Import\"");
 
-        // The filter applies about 100 ms after the input: once the Schemas option has gone, the result is final.
-        await search.FillAsync("Export & Import");
-        await Expect(App.PaletteOption("Schemas")).ToHaveCountAsync(0);
-        await Expect(App.PaletteOption("Export & Import")).ToHaveCountAsync(0);
+        // The filter applies about 100 ms after the input: once the first tab's option has gone, the result is final.
+        await search.FillAsync(model.AdministratorTab);
+        await Expect(App.PaletteOption(model.Tab)).ToHaveCountAsync(0);
+        await Expect(App.PaletteOption(model.AdministratorTab)).ToHaveCountAsync(0);
 
         await Step(6, "Press Escape");
         await Page.Keyboard.PressAsync("Escape");
@@ -202,12 +234,16 @@ public sealed class NavigationMenuTests : PlatformTest
     // NAV-MNU-05: A Reader's menu locks the editing sections.
     // A Reader of the project finds Annotations, Configurations, Values store and Modeling locked read-only (the icon
     // rail's tooltips say why) and Graph open, only Views and Settings of the project, and a palette without the editor
-    // actions, with Modeling's tabs but without Export & Import (an Administrator's tab).
+    // actions, with Modeling's tabs but without Export & Import (an Administrator's tab). The page and the tabs typed into
+    // the palette come from the JSON model (NavigationMenuTests.json).
     [Test]
+    [MethodDataSource(nameof(ReaderSearches))]
     [TestCase(30)]
     [UserRole(Role.Reader)]
-    public async Task Navigation_ReaderMenu_LocksEditingSections()
+    public async Task Navigation_ReaderMenu_LocksEditingSections(PalettePageAndTabsModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var annotations = new AnnotationsPage(App, Routes);
         await Step(1, "Open the annotations of the project and wait for the catalog");
         await annotations.OpenAsync();
@@ -263,17 +299,17 @@ public sealed class NavigationMenuTests : PlatformTest
         await Expect(ExactOption("Bulk create annotations")).ToHaveCountAsync(0);
 
         await Step(5, "Type \"Modeling\", then \"Schemas\", then \"Export & Import\"");
-        await search.FillAsync("Modeling");
-        await Expect(ExactOption($"ModelingView · {Routes.View}")).ToBeVisibleAsync();
+        await search.FillAsync(model.Page);
+        await Expect(ExactOption($"{model.Page}View · {Routes.View}")).ToBeVisibleAsync();
 
         // A lock means read-only, not closed, so the palette lists the Modeling tabs of the Reader's role.
-        await search.FillAsync("Schemas");
-        await Expect(ExactOption("SchemasModeling")).ToBeVisibleAsync();
+        await search.FillAsync(model.Tab);
+        await Expect(ExactOption($"{model.Tab}Modeling")).ToBeVisibleAsync();
 
-        // The filter applies about 100 ms after the input: once the Schemas option has gone, the result is final.
-        await search.FillAsync("Export & Import");
-        await Expect(App.PaletteOption("Schemas")).ToHaveCountAsync(0);
-        await Expect(App.PaletteOption("Export & Import")).ToHaveCountAsync(0);
+        // The filter applies about 100 ms after the input: once the first tab's option has gone, the result is final.
+        await search.FillAsync(model.AdministratorTab);
+        await Expect(App.PaletteOption(model.Tab)).ToHaveCountAsync(0);
+        await Expect(App.PaletteOption(model.AdministratorTab)).ToHaveCountAsync(0);
 
         await Step(6, "Press Escape");
         await Page.Keyboard.PressAsync("Escape");
@@ -285,6 +321,7 @@ public sealed class NavigationMenuTests : PlatformTest
     // whose links navigate and close it; the browser keeps the choice over a reload, and the palette pins it again.
     [Test]
     [TestCase(33)]
+    [NoInputModel("It only unpins the sidebar, follows a link of its menu and pins it again with the palette's action.")]
     [DesktopOnly]
     public async Task Sidebar_Unpin_MovesMenuBehindButtonAndIsKept()
     {
@@ -336,6 +373,7 @@ public sealed class NavigationMenuTests : PlatformTest
     // and "Collapse sidebar" switch it, widening the window expands it, and "[" (with no text box focused) toggles it.
     [Test]
     [TestCase(35)]
+    [NoInputModel("It only expands and collapses the sidebar, by its buttons, by the width of the window and by its key.")]
     [DesktopOnly]
     public async Task Sidebar_IconRail_ExpandsCollapsesAndToggles()
     {

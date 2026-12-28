@@ -1,5 +1,6 @@
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -11,11 +12,16 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Navigation;
 [Area(Area.Navigation)]
 public sealed class NavigationShortcutTests : PlatformTest
 {
+    // The model of Shortcuts_GoTo_OpenSectionsOfLastView (JsonModels).
+    public static IEnumerable<TestDataRow<TypedFilterModel>> TypedChains()
+        => JsonModels.Read<TypedFilterModel>(typeof(NavigationShortcutTests), nameof(Shortcuts_GoTo_OpenSectionsOfLastView));
+
     // NAV-KEY-01: The keyboard shortcuts help opens from ?, the user menu and the palette.
     // "?" opens the help with its three groups and its shortcuts, Escape closes it; the user menu's "Keyboard
     // shortcuts" and the palette's action open it too.
     [Test]
     [TestCase(115)]
+    [NoInputModel("It only opens the help of the keyboard shortcuts by its key, the user menu and the palette's action, and looks at it.")]
     public async Task Shortcuts_Help_OpensFromKeyUserMenuAndPalette()
     {
         var annotations = new AnnotationsPage(App, Routes);
@@ -65,11 +71,15 @@ public sealed class NavigationShortcutTests : PlatformTest
 
     // NAV-KEY-02: Go-to shortcuts open the sections of the last view and are ignored in text boxes.
     // The chains open the view's configurations, graph and annotations; typed into the filter they are text and do not
-    // navigate; from the organizations, which have no view, the chains open Modeling's tabs of the last view.
+    // navigate; from the organizations, which have no view, the chains open Modeling's tabs of the last view. The typed
+    // text comes from the JSON model (NavigationShortcutTests.json).
     [Test]
+    [MethodDataSource(nameof(TypedChains))]
     [TestCase(116)]
-    public async Task Shortcuts_GoTo_OpenSectionsOfLastView()
+    public async Task Shortcuts_GoTo_OpenSectionsOfLastView(TypedFilterModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var annotations = new AnnotationsPage(App, Routes);
         await Step(1, "Open the annotations of the target view and press g, then c");
         await annotations.OpenAsync();
@@ -87,9 +97,9 @@ public sealed class NavigationShortcutTests : PlatformTest
 
         // Once the filter applied (?q=gc, debounced), a navigation of the chain would have happened already.
         await annotations.Filter.ClickAsync();
-        await Page.Keyboard.TypeAsync("gc");
-        await Expect(annotations.Filter).ToHaveValueAsync("gc");
-        await App.ExpectQueryAsync("q", "gc");
+        await Page.Keyboard.TypeAsync(model.Filter);
+        await Expect(annotations.Filter).ToHaveValueAsync(model.Filter);
+        await App.ExpectQueryAsync("q", model.Filter);
         await App.ExpectAtAsync(Routes.Annotations);
 
         await Step(5, "Clear the filter, leave the text box and press g, then o");

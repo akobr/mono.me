@@ -1,0 +1,20 @@
+{
+  // NAV-PAL-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <name> is the case's generated name, which no
+  // annotation has, so the filter matches nothing.
+  "CommandPalette_PagesAndProjects_Navigate": [
+    {
+      "$name": "page-and-unmatched-filter",
+      "search": "Settings",
+      "filter": "key:<name>"
+    }
+  ],
+
+  // NAV-PAL-02. <key> is a new responsibility.
+  "CommandPalette_EditorActions_FindAndRecallAnnotation": [
+    {
+      "$name": "one-responsibility",
+      "annotation": "<key>",
+      "search": "<key>"
+    }
+  ]
+}

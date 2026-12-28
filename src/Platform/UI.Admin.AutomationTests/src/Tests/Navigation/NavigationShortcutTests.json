@@ -1,0 +1,9 @@
+{
+  // NAV-KEY-02 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The text is the chain that opens the configurations.
+  "Shortcuts_GoTo_OpenSectionsOfLastView": [
+    {
+      "$name": "chain-typed-as-text",
+      "filter": "gc"
+    }
+  ]
+}

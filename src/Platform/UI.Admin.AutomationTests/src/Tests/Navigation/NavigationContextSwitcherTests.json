@@ -1,0 +1,17 @@
+{
+  // NAV-CTX-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <g> is the case's generated view.
+  "ContextSwitcher_PickView_KeepsSection": [
+    {
+      "$name": "unregistered-view",
+      "view": "<g>"
+    }
+  ],
+
+  // NAV-CTX-02. <p2> is the case's second project.
+  "ContextSwitcher_PickProject_KeepsSection": [
+    {
+      "$name": "one-new-project",
+      "project": "<p2>"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  // NAV-RTE-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Routing_UnknownAddress_ShowsPageNotFound": [
+    {
+      "$name": "unknown-section",
+      "section": "no-such-page"
+    }
+  ],
+
+  // NAV-RTE-02. <org> and <prj> are {o} and {p} of the case; neither exists.
+  "Routing_ForeignContext_ShowsNoAccess": [
+    {
+      "$name": "unknown-organization-and-project",
+      "organization": "<org>",
+      "project": "<prj>"
+    }
+  ],
+
+  // NAV-RTE-04. key:<a> and key:<c> are the filters {a} and {c} of the case.
+  "PageMemory_ReturnToSection_RestoresItsFilter": [
+    {
+      "$name": "two-filters-without-matches",
+      "annotationsFilter": "key:<a>",
+      "configurationsFilter": "key:<c>"
+    }
+  ]
+}

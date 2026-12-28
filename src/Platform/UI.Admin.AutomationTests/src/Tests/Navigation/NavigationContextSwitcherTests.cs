@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -12,16 +13,31 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Navigation;
 [Area(Area.Navigation)]
 public sealed partial class NavigationContextSwitcherTests : PlatformTest
 {
+    // The model of ContextSwitcher_PickView_KeepsSection (JsonModels).
+    public static IEnumerable<TestDataRow<ViewNameModel>> UnregisteredViews()
+        => JsonModels.Read<ViewNameModel>(typeof(NavigationContextSwitcherTests), nameof(ContextSwitcher_PickView_KeepsSection));
+
+    // The model of ContextSwitcher_PickProject_KeepsSection (JsonModels).
+    public static IEnumerable<TestDataRow<SecondProjectModel>> SecondProjects()
+        => JsonModels.Read<SecondProjectModel>(typeof(NavigationContextSwitcherTests), nameof(ContextSwitcher_PickProject_KeepsSection));
+
     // NAV-CTX-01: The view switcher changes the view, keeps the section and marks the default view.
     // From a generated, never registered view, the view menu offers the default view ("default prod") and "Manage
     // views"; the default view keeps the section (Configurations, and Modeling with its tab) and is marked "prod" on the
-    // button and in the menu's label. The view button is hidden below 640 px, hence the desktop only.
+    // button and in the menu's label. The view button is hidden below 640 px, hence the desktop only. The view's name comes
+    // from the JSON model (NavigationContextSwitcherTests.json).
     [Test]
+    [MethodDataSource(nameof(UnregisteredViews))]
     [TestCase(66)]
     [DesktopOnly]
-    public async Task ContextSwitcher_PickView_KeepsSection()
+    public async Task ContextSwitcher_PickView_KeepsSection(ViewNameModel declared)
     {
-        var view = Routes with { View = PlatformData.ViewName() };
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("g", PlatformData.ViewName());
+        var model = Fill(declared);
+
+        var view = Routes with { View = model.View };
         var defaultView = Routes with { View = AppRoutes.DefaultView };
         var switcher = new ContextSwitcher(App, view);
 
@@ -69,15 +85,22 @@ public sealed partial class NavigationContextSwitcherTests : PlatformTest
     // NAV-CTX-02: The project switcher keeps the project section and the view section.
     // With a second project of the organization (a disposable one), the project menu lists both and "Organization
     // overview"; picking a project keeps a project section (Settings) as it is and opens a view section (Values store)
-    // in the other project's default view.
+    // in the other project's default view. The second project's name comes from the JSON model
+    // (NavigationContextSwitcherTests.json).
     [Test]
+    [MethodDataSource(nameof(SecondProjects))]
     [TestCase(68)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task ContextSwitcher_PickProject_KeepsSection()
+    public async Task ContextSwitcher_PickProject_KeepsSection(SecondProjectModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("p2", PlatformData.ProjectKey());
+        var model = Fill(declared);
+
         await Step(1, "Create a second project with \"New project\"");
-        var other = await CreateDisposableProjectAsync();
+        var other = await CreateDisposableProjectAsync(project: model.Project);
         var switcher = new ContextSwitcher(App, Routes);
 
         await Step(2, "Open the project's settings");
@@ -121,6 +144,7 @@ public sealed partial class NavigationContextSwitcherTests : PlatformTest
     // the view, the organization's item opens its overview, whose context has only the organization.
     [Test]
     [TestCase(70)]
+    [NoInputModel("It only opens the organization menu of the context switcher and follows its items.")]
     public async Task ContextSwitcher_PickOrganization_OpensOverview()
     {
         await Step(1, "Open the annotations and click the organization button");
