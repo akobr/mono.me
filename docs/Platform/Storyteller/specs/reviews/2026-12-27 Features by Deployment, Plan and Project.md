@@ -8,6 +8,8 @@ Nothing changes in production by the deployment alone, except that machines can'
 
 The branch was reviewed by independent readers during the implementation, and their confirmed findings are fixed. They are the section "What the review changed".
 
+The branch was rebased on 2026-12-28 onto the deletion of organizations, projects and views (424-390). What that changed, and what the second look at the reviews of the pull request found, is in [2026-12-28 Rebase onto Main and Reviews of Features by Deployment, Plan and Project.md](<2026-12-28 Rebase onto Main and Reviews of Features by Deployment, Plan and Project.md>).
+
 ## What Was Done
 
 ### 1. Client credentials off in production
@@ -49,7 +51,7 @@ As planned: `409 FeatureNotInPlan` for something new, and `403 FeatureNotInPlan`
 
 ### 8. Contracts and clients
 
-- **OpenAPI, the SDKs and the conformance suite.** The snapshot is `open.api.v0.10.91.json`, and both SDKs are generated from it. The conformance suite is version `1.3.0`, with a vector for each of the two codes.
+- **OpenAPI, the SDKs and the conformance suite.** The snapshot is `open.api.v0.10.110.json`, and both SDKs are generated from it. The conformance suite is version `1.4.0`, with a vector for each of the two codes.
 - **`sform`** asks for the type of a new organization at a prompt, and shows the type, the plan and the features in `account points get`. No new command or option.
 - **The MCP server** has the read-only tool `get_organization_features`, and a hint for each code.
 - **The admin UI.**
@@ -143,7 +145,7 @@ Not verified:
 
 - **Nothing ran against a real API or a deployment.** The switch in the running deployment was tested with a fake platform, and the runbook's steps were checked by reading.
 - The tests that need the classic Cosmos DB emulator didn't finish as a whole suite, because that emulator crashed under it. The pull request runs only the ones that need it.
-- Docker didn't answer on the machine of the implementation. So the integration tests of KeyValues.Azure.KeyVault only compile. The changed automated tests of the admin UI (TC-157, TC-179 and TC-186 in `2SP`) were recorded later, on 2026-12-28 from `6f31dac`: all three passed and are published to their cases. Their QA reviews left three gaps in TC-157 and one in TC-186 (the table and the gaps are in the description of the pull request). The 19 tests that only use changed page objects are not recorded yet; the pipeline `Platform.UI.Admin.Recordings` records them after the merge.
+- Docker didn't answer on the machine of the implementation. So the integration tests of KeyValues.Azure.KeyVault ran only after the rebase, on 2026-12-28, and passed. The changed automated tests of the admin UI (TC-157, TC-179 and TC-186 in `2SP`) were recorded later, on 2026-12-28 from `6f31dac` (after the rebase `528c73a76`): all three passed and are published to their cases. Their QA reviews left three gaps in TC-157 and one in TC-186 (the table and the gaps are in the description of the pull request). The 19 tests that only use changed page objects are not recorded yet; the pipeline `Platform.UI.Admin.Recordings` records them after the merge.
 - No automated test of the two suites that run against a deployment covers the type, the plan and the switch to commercial yet.
 
 ## Rollout and follow-ups
