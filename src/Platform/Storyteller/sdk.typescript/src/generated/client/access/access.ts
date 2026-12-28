@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.110.3262
+ * OpenAPI spec version: 0.10.113.49615
  */
 import type {
   AccessAuditResponse,
@@ -48,6 +48,12 @@ import type {
   SharedCertificateCreate,
   UserTokenRequest,
   UserTokenResponse,
+  WriteConsent,
+  WriteConsentApproval,
+  WriteConsentLookup,
+  WriteConsentRequest,
+  WriteConsentStatus,
+  WriteConsentTarget,
 } from "../../model";
 
 import { storytellerFetch } from "../../../lib/fetcher";
@@ -72,7 +78,7 @@ export const getGetAccessAuditUrl = (
 };
 
 /**
- * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the types of organizations, the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
+ * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the types of organizations, the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers, shared certificates and the write consents of persons for client apps, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
  */
 export const getAccessAudit = async (
   key: string,
@@ -675,7 +681,7 @@ export const getGetAuthConfigurationUrl = () => {
 };
 
 /**
- * Anonymous. Tells clients which identity provider signs users in and with which public settings, whether the user token exchange is enabled, and the step-up of users (whether secrets, role changes and machine credentials need a recent sign-in, and its max age in seconds).
+ * Anonymous. Tells clients which identity provider signs users in and with which public settings, whether the user token exchange is enabled and a person can let a client app write (a write consent), and the step-up of users (whether secrets, role changes and machine credentials need a recent sign-in, and its max age in seconds).
  */
 export const getAuthConfiguration = async (
   options?: Parameters<typeof storytellerFetch>[1],
@@ -1837,5 +1843,170 @@ export const exchangeUserToken = async (
       ...getHeaders(options?.headers),
     },
     body: formUrlEncoded,
+  });
+};
+
+export const getRequestWriteConsentUrl = () => {
+  return `/v1/access/account/write-consents`;
+};
+
+/**
+ * A client app that acts for the person through an actor, and may only read until the person allows more (the restriction ReadOnlyWithoutConsent), asks to write in a project. The answer is a code the app shows the person, who approves it in the admin UI within 15 minutes; only the person may approve it. Asking again while the request waits answers the same code and starts the 15 minutes again. The app sees whether the person allowed it by repeating its write. While a consent holds, the answer is that consent and no code.
+ */
+export const requestWriteConsent = async (
+  writeConsentTarget: WriteConsentTarget,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<WriteConsentStatus> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return storytellerFetch<WriteConsentStatus>(getRequestWriteConsentUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(writeConsentTarget),
+  });
+};
+
+export const getGetWriteConsentsUrl = () => {
+  return `/v1/access/account/write-consents`;
+};
+
+/**
+ * The client apps the signed-in person lets write, one entry per app and project, the newest first. Ended and revoked consents are not in it. It lists the consents of projects where the person lost the role too, although no write passes there.
+ */
+export const getWriteConsents = async (
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<WriteConsent[]> => {
+  return storytellerFetch<WriteConsent[]>(getGetWriteConsentsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getRevokeWriteConsentUrl = (id: string) => {
+  return `/v1/access/account/write-consents/${encodeURIComponent(String(id))}`;
+};
+
+/**
+ * Takes a write consent back. The next write of the client app is refused (WriteConsentRequired); it keeps reading. It needs no recent sign-in, because it only takes access away.
+ */
+export const revokeWriteConsent = async (
+  id: string,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<void> => {
+  return storytellerFetch<void>(getRevokeWriteConsentUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getFindWriteConsentRequestUrl = () => {
+  return `/v1/access/write-consents/lookup`;
+};
+
+/**
+ * The request behind a code a client app of the signed-in person showed: which app asks to write in which project. It changes nothing. A POST, so the code stays out of the URL.
+ */
+export const findWriteConsentRequest = async (
+  writeConsentLookup: WriteConsentLookup,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<WriteConsentRequest> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return storytellerFetch<WriteConsentRequest>(
+    getFindWriteConsentRequestUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(writeConsentLookup),
+    },
+  );
+};
+
+export const getApproveWriteConsentUrl = () => {
+  return `/v1/access/write-consents/approve`;
+};
+
+/**
+ * The signed-in person lets the client app behind the code write in the project it asked for, until the consent ends or is revoked. It takes the place of an earlier consent for the same app and project. The app may change annotations, configurations, schemas, templates and public key/values, as far as the person's role allows it; never a secret, a new binding, a permanent delete, access, machines or settings. The code works once.
+ */
+export const approveWriteConsent = async (
+  writeConsentApproval: WriteConsentApproval,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<WriteConsent> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return storytellerFetch<WriteConsent>(getApproveWriteConsentUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(writeConsentApproval),
   });
 };
