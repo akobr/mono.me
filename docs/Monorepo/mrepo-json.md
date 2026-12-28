@@ -1,38 +1,34 @@
-# Configuration of the monorepo
+# Configuration of the mono-repository
 
-All configuration for the monorepo, his behaviour and CLI toolset is done by one JSON config file `mrepo.json` in the root of the repository.
+The file `mrepo.json` in the root of the git repository makes it a mono-repository for the tool. It says how scripts, releases, triggers and new projects work.
+
+Three other things have their own files: versions are in [`version.json`](versioning.md), versions of packages in [`Directory.Packages.props`](dependency-management.md), and longer scripts in [`.mrepo/scripts`](building.md).
+
+## Example
 
 ```json
 {
   "repo": {
     "name": "mono.me",
     "description": "My personal mono-repository with most of my projects.",
-    "prefix": "Company", // optional and custom namespace prefix to use for all projects
-    "features": [
-        // a list of features used in the mono-repo
-        "git-version",
-        "packages",
-        "build-traversal"
-    ],
-    "shell": "pwsh", // optional, the shell of all scripts; the default is powershell on Windows and pwsh elsewhere
-    "scripts": { /* add any global scripts here */ }
+    "prefix": "Company", // Company.Shop.Api is the assembly of a new project Api in the workstead Shop
+    "features": [ "git-version", "packages", "build-traversal", "tests-xunit" ],
+    "scripts": {
+      "hello": "echo 'Hello from every folder!'"
+    }
   },
   "release": {
-    "branches": [
-      "^refs/heads/main$"
-    ],
+    "branches": [ "^refs/heads/main$" ],
     "changes": {
-      "major": [ /* custom major commit message types */ ],
+      "major": [],
       "minor": [ "feat" ],
       "patch": [ "fix", "perf", "refactor" ],
       "harmless": [ "style", "test", "build", "ci", "docs", "chore" ]
     },
-    // url template used for mapping of issue IDs in git history
-    "issueUrlTemplate": "https://app.clickup.com/t/{0}"
+    "issueUrlTemplate": "https://github.com/me/mono.me/issues/{0}"
   },
   // which commits start which builds, see triggers.md
   "triggers": {
-    "shared": [ "global.json", "nuget.config", "mrepo.json" ],
     "ignore": [ "**/*.md" ],
     "events": {
       "verify": {
@@ -42,43 +38,128 @@ All configuration for the monorepo, his behaviour and CLI toolset is done by one
     }
   },
   "types": {
-    // add custom types of items here (workstead, project)
+    // for every project which does not say something else
     "dotnet-project": {
-      "custom": {
-        "filePattern": "*.*?proj",
-        "useFullProjectName": false,
-        "dotnetVersion": 10
-      },
+      "custom": { "dotnetVersion": 10 },
       "scripts": {
         "build": "dotnet build src",
-        "clean": "dotnet clean src",
-        "pack": "dotnet pack src",
-        "restore": "dotnet restore src",
-        "run": "dotnet run src",
-        "test": "dotnet test --project test"
+        "test": "dotnet test test"
       }
     }
   },
   "items": [
-    // your worksteads/projects configuration is going to be here
     {
-      "path": "src/Monorepo",
-      "name": "Monorepo",
-      "description": "Tooling around mono-repository.",
-      "scripts": { "test": "dotnet test" },
-      // what the item needs and no project file says: items, folders, files or patterns
-      "dependencies": [ "docs/Monorepo/schema.json" ],
-      // run the script "test" when something in the item is affected
-      "events": { "verify": { "script": "test" } }
-    },
-    {
-      "path": "src/Cetris",
-      "name": "Cetris",
-      "description": "The intersection of the legendary game Tetris + Command line = Cetris."
+      "path": "src/Shop",
+      "name": "Shop",
+      "description": "Everything around our e-shop.",
+      "custom": { "startupProject": "src/Shop/Web" },
+      "scripts": { "verify": "dotnet test Directory.Build.proj" },
+      "events": { "verify": {} }
     }
   ]
 }
-
 ```
 
-The sections `triggers`, `events` and `dependencies` are explained in [Triggers](triggers.md#configuration).
+Nothing in the file is required, `{}` is valid too. Comments and trailing commas are allowed.
+
+## `repo`
+
+| Property | Meaning | Default |
+| -- | -- | -- |
+| `name`, `description` | Only for the reader of the file. `mrepo info` shows the name of the folder | |
+| `prefix` | The first part of the assembly name and the namespace in a **new** project, such as `Company.Shop.Api`. Projects which already exist do not change | none |
+| `features` | What the repository uses, see [features](#features) | none |
+| `scripts` | Scripts for every folder, name and command. Run them with `mrepo run <name>` | none |
+| `shell` | The shell of all scripts: `powershell`, `pwsh`, `bash`, `sh`, `cmd`, or a full path. See [building](building.md) | `powershell` on Windows, `pwsh` elsewhere |
+| `folders` | Nothing. `mrepo new repository` writes it, but the tool always uses `src` and `docs` | |
+
+A name of a script cannot contain a colon: `test:unit` is ignored without a message.
+
+### Features
+
+`mrepo new repository` writes the features by your answers. In an existing repository they change only this:
+
+| Feature | What it switches on |
+| -- | -- |
+| `build-traversal` | `mrepo build` uses the files `Directory.Build.proj`, see [building](building.md) |
+| `packages` | `mrepo new workstead` offers a `Directory.Packages.props` of its own. The commands for packages work without the feature |
+| `git-version` | `mrepo new workstead` and `mrepo new project` offer a `version.json` of their own. Versions are calculated without the feature too |
+| `tests-tunit`, `tests-xunit`, `tests-nunit` | `mrepo new project` offers the framework. Without any of them, it creates no test project |
+| `stylecop`, `sonar` | Nothing later. Only `mrepo new repository` uses them, see [coding standards](coding-standards.md) |
+| `iac-pulumi` | Nothing yet, it is planned |
+
+## `release`
+
+| Property | Meaning | Default |
+| -- | -- | -- |
+| `branches` | Regular expressions of the branches from which you release. They are compared with the full name, such as `refs/heads/main`. Write `^` and `$`, because `main` alone also matches `feature/domain-main` | none, no branch can be released |
+| `changes` | Which types of commits make which change: the lists `major`, `minor`, `patch` and `harmless`. A type that is in no list is an [unknown change](commit-messages.md#unknown-changes) | none, every commit is an unknown change |
+| `issueUrlTemplate` | The address of an issue, `{0}` is replaced by its id. With it the [issues in commit messages](commit-messages.md#links-to-issues) become links in the release notes. Another placeholder than `{0}` crashes the release | none |
+| `createReleaseBranch` | Only if the preview of `mrepo release` shows the line `Branch: …`. The tool asks about the branch in any case | `false` |
+
+- The types are compared with their letter case: `Feat` is not `feat`.
+- A breaking change is always `major`, whatever list its type is in. Fill the list `major` only when you have a special type for it.
+- The whole process is described in [releasing](releasing.md).
+
+## `items`
+
+An item is the repository, a workstead or a project. The tool finds them [by the folders](structure.md#how-the-tool-sees-the-folders), so you add an entry only when you want to configure something.
+
+| Property | Meaning |
+| -- | -- |
+| `path` | The folder from the root, such as `src/Shop/Api`. The path `.` is the repository. A folder outside of `src` becomes an item by its entry |
+| `name`, `description` | Shown by `mrepo info` in the item |
+| `type` | The name of an entry in [`types`](#types), instead of the default one |
+| `scripts` | Scripts for the item **and everything below it**. The nearest definition of a name wins |
+| `custom` | [Custom properties](#custom-properties), only for the item itself |
+| `dependencies` | What the item needs and no project file says, see [triggers](triggers.md#a-declaration) |
+| `events` | Which builds a change starts, see [triggers](triggers.md#an-event) |
+| `exclude` | `[ "version" ]` or `[ "release" ]` adds a note to `mrepo info`. **It excludes nothing**: the version is still calculated and the item can still be released |
+
+## `types`
+
+A type holds scripts and custom properties for many items at once. Every item has exactly one:
+
+| Type | Used for |
+| -- | -- |
+| `dotnet-project` | Every project without its own `type` |
+| `dotnet-workstead` | Every workstead without its own `type`. For a workstead directly in `src` only the custom properties count, not the scripts |
+| `special` | Every item outside of `src` without its own `type` |
+| any other name | Items with this `type`. It replaces the default type, nothing is taken from it |
+
+| Property | Meaning |
+| -- | -- |
+| `scripts` | The scripts of [`mrepo build`](building.md), when the item and everything above it has none. `mrepo run` does not know them |
+| `custom` | [Custom properties](#custom-properties) of every item of the type |
+| `events` | See [triggers](triggers.md#an-event) |
+
+Which script for tests is right depends on the test framework: `dotnet test test` for xUnit and NUnit as `mrepo new project` creates them, `dotnet test --project test` when `global.json` selects the [Microsoft.Testing.Platform](good-habits.md#unit-testing). Do not define the script `run`, unless you need something special. Without it, `mrepo build --run` starts the project itself.
+
+## Custom properties
+
+| Property | For | Meaning | Default |
+| -- | -- | -- | -- |
+| `isSuppressed` | workstead | Leaves the name of the workstead out of the assembly name and the namespace of new projects. Good for a folder that only groups things, such as `Libraries` | `false` |
+| `startupProject` | workstead, repository | The project that `mrepo build --run` starts, as a path from the root: `src/Shop/Web` | none |
+| `dotnetVersion` | project | The target framework of new projects, a whole number: `10` | `10` |
+| `useFullProjectName` | project | New projects get the full name for the folder and the file, such as `Company.Shop.Api/src/Company.Shop.Api.csproj` | `false` |
+| `filePattern` | | Nothing. A project file is always `*.*?proj` | |
+
+- The names are compared with their letter case.
+- **The value of the type wins over the one of the item.** Put a value into the type only when no item needs another one.
+- `dotnetVersion` and `useFullProjectName` count when the project is created, so put them into `types/dotnet-project/custom`.
+- `mrepo new repository` writes `useFullProjectNames`, with an `s` at the end. This name has no effect, correct it when you need the option.
+
+## `triggers`
+
+Which commits start which builds in CI/CD. It has [its own guide](triggers.md#configuration).
+
+## Mistakes in the file
+
+| Mistake | What happens |
+| -- | -- |
+| Not a valid JSON, a key or an item defined twice | Every command ends with exit code 2 and says where the problem is |
+| An unknown key, a text instead of a list, a wrong value | It is ignored without a message, except in `triggers` and `events` |
+| A regular expression that is not valid in `release/branches` | `mrepo release` and `mrepo release tag` crash |
+
+When a setting seems to do nothing, check its name and its place first.
