@@ -1,0 +1,24 @@
+{
+  // KV-VER-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated values have the names of the cases in
+  // every entry of this file: <k> the key, <s1> and <s2> the secret values.
+  "KeyValues_JsonVersions_LoadOnDemandAndCompare": [
+    {
+      "$name": "json-flag-off-then-on",
+      "key": "<k>",
+      "contentType": "JSON",
+      "value": { "enabled": false },
+      "newValue": { "enabled": true }
+    }
+  ],
+
+  // KV-VER-02
+  "KeyValues_SecretVersions_RevealAndCompare": [
+    {
+      "$name": "two-standard-values",
+      "key": "<k>",
+      "value": "<s1>",
+      "newValue": "<s2>",
+      "level": "Standard"
+    }
+  ]
+}

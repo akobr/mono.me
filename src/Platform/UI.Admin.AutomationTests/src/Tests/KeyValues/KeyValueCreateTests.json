@@ -1,0 +1,45 @@
+{
+  // KV-CRE-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated values have the names of the cases in
+  // every entry of this file: <k> the key, <v>, <a> and <b> its values, <r> the reference.
+  "KeyValues_CreateAndRead": [
+    {
+      "$name": "public-text-value",
+      "key": "<k>",
+      "value": "<v>"
+    }
+  ],
+
+  // KV-CRE-02. The key <k> is valid and never created; a key may have 128 characters and a value 24,576 bytes.
+  "KeyValues_NewKeyInvalidInput_ShowsFieldErrors": [
+    {
+      "$name": "against-grammar-and-limits",
+      "key": "<k>",
+      "leadingDigit": "1st.key",
+      "hyphen": "db-password",
+      "emptySegment": "a..b",
+      "tooLongKeyLength": 129,
+      "tooLongValueLength": 24577
+    }
+  ],
+
+  // KV-CRE-03
+  "KeyValues_NewKeyExistingName_ShowsKeyError": [
+    {
+      "$name": "one-key-two-values",
+      "key": "<k>",
+      "value": "<a>",
+      "newValue": "<b>"
+    }
+  ],
+
+  // KV-CRE-04
+  "KeyValues_NewSecretReference_ShowsReferenceBadge": [
+    {
+      "$name": "key-vault-reference",
+      "key": "<k>",
+      "contentType": "Secret reference",
+      "noReference": "not-a-ref",
+      "reference": "<r>"
+    }
+  ]
+}

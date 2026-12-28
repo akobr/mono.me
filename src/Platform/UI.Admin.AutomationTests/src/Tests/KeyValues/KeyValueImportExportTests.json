@@ -1,6 +1,43 @@
 {
-  // KV-IEX-04 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated prefix is <prefix>, which is
-  // <root>.<name>, the two levels of the nested document.
+  // KV-IEX-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <env> is the generated prefix <prefix> in its .env
+  // form (PlatformData.ToEnvKey), <w> the secret value.
+  "KeyValues_ImportDotEnv_MarksPasswordAsSecret": [
+    {
+      "$name": "host-and-standard-password",
+      "hostLine": "<env>__HOST=redis.internal",
+      "passwordLine": "<env>__PASSWORD=<w>",
+      "level": "Standard"
+    }
+  ],
+
+  // KV-IEX-02. The flat object keeps a, changes b, adds c and does not list the secret s.
+  "KeyValues_ImportDocumentThenFlat_PlansEachAction": [
+    {
+      "$name": "one-unchanged-one-updated-one-created",
+      "fileName": "kv.json",
+      "document": {
+        "Format": "2s.key-values.v1",
+        "Items": [
+          { "Key": "<prefix>.a", "Protection": "Public", "Value": "1" },
+          { "Key": "<prefix>.b", "Protection": "Public", "Value": "2" },
+          { "Key": "<prefix>.s", "Protection": "Standard", "Value": "<w>" }
+        ]
+      },
+      "flat": { "<prefix>.a": "1", "<prefix>.b": "20", "<prefix>.c": "3" }
+    }
+  ],
+
+  // KV-IEX-03. The key of the invalid line starts with a digit.
+  "KeyValues_ImportUnreadableText_StaysOnSource": [
+    {
+      "$name": "plain-text-and-one-invalid-key",
+      "unreadable": "hello world",
+      "validLine": "<env>__OK=1",
+      "invalidLine": "1BAD=2"
+    }
+  ],
+
+  // KV-IEX-04. The generated prefix is <prefix>, which is <root>.<name>, the two levels of the nested document.
   "KeyValues_ImportReplaceUnderPrefix_UndoRestores": [
     {
       "$name": "one-kept-one-dropped",
@@ -8,6 +45,26 @@
       "nested": { "<root>": { "<name>": { "keep": "1", "drop": "2" } } },
       "flat": { "<prefix>.keep": "1" },
       "onlyUnderPrefix": "<prefix>."
+    }
+  ],
+
+  // KV-IEX-05. As in the case, <k> with <v> is the public pair and <s> with <w> the secret.
+  "KeyValues_ExportWithoutSecrets_LeavesSecretsOut": [
+    {
+      "$name": "public-pair-and-standard-secret",
+      "public": { "key": "<k>", "value": "<v>" },
+      "secret": { "key": "<s>", "value": "<w>" },
+      "level": "Standard"
+    }
+  ],
+
+  // KV-IEX-06. The names of KV-IEX-05.
+  "KeyValues_ExportWithSecrets_IncludesValues": [
+    {
+      "$name": "public-pair-and-standard-secret",
+      "public": { "key": "<k>", "value": "<v>" },
+      "secret": { "key": "<s>", "value": "<w>" },
+      "level": "Standard"
     }
   ]
 }

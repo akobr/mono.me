@@ -1,0 +1,13 @@
+{
+  // KV-ROL-02 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated values have the names of the case: <k>
+  // the key, <v> and <v2> its values, <env> the .env form (PlatformData.ToEnvKey) of the generated prefix <prefix>.
+  "KeyValues_Contributor_CreatesPublicKeysOnly": [
+    {
+      "$name": "two-public-values-and-a-password-line",
+      "key": "<k>",
+      "value": "<v>",
+      "newValue": "<v2>",
+      "passwordLine": "<env>__PASSWORD=x"
+    }
+  ]
+}

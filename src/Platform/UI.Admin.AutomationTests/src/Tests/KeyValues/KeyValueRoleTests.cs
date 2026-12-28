@@ -15,12 +15,17 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.KeyValues;
 [Area(Area.KeyValues)]
 public sealed class KeyValueRoleTests : PlatformTest
 {
+    // The model of KeyValues_Contributor_CreatesPublicKeysOnly (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValueContributorModel>> ContributorChanges()
+        => JsonModels.Read<KeyValueContributorModel>(typeof(KeyValueRoleTests), nameof(KeyValues_Contributor_CreatesPublicKeysOnly));
+
     // KV-ROL-01: A Reader sees Values store read-only and can export it.
     // A Reader has the search and Export but neither Import nor New key; Export offers the three formats without
     // "Include secret values", and the key/value document carries no secret's value. The Reader's view is not known on
     // a live target, so only the controls and the document's format are asserted.
     [Test]
     [TestCase(212)]
+    [NoInputModel("It only opens the values store as a Reader, looks at its controls and downloads the export.")]
     [UserRole(Role.Reader)]
     public async Task KeyValues_Reader_SeesReadOnlyStore()
     {
@@ -48,17 +53,25 @@ public sealed class KeyValueRoleTests : PlatformTest
     // KV-ROL-02: A Contributor creates and edits only public keys.
     // A Contributor's New key offers only Public, also with Secret on; the new key's value is editable and saved as a
     // new version, but there is no Set new value. Export has no "Include secret values", and Import offers no Mark and
-    // only Public per row; Cancel imports nothing.
+    // only Public per row; Cancel imports nothing. The key, its two values and the line of the import come from the
+    // JSON model (KeyValueRoleTests.json).
     [Test]
+    [MethodDataSource(nameof(ContributorChanges))]
     [TestCase(213)]
     [UserRole(Role.Contributor)]
-    public async Task KeyValues_Contributor_CreatesPublicKeysOnly()
+    public async Task KeyValues_Contributor_CreatesPublicKeysOnly(KeyValueContributorModel declared)
     {
-        var key = PlatformData.KeyValueKey();
-        var value = PlatformData.Slug("value");
-        var newValue = PlatformData.Slug("value");
-        var prefix = PlatformData.KeyValuePrefix();
-        var password = $"{prefix}.password";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("k", PlatformData.KeyValueKey());
+        Placeholders.Set("v", PlatformData.Slug("value"));
+        Placeholders.Set("v2", PlatformData.Slug("value"));
+        var prefix = Placeholders.Set("prefix", PlatformData.KeyValuePrefix());
+        Placeholders.Set("env", PlatformData.ToEnvKey(prefix));
+        var model = Fill(declared);
+
+        // The key that the import would make of the line.
+        var password = KeyValueEntry.FromEnvLine(model.PasswordLine).Key;
 
         var keyValues = new KeyValuesPage(App, Routes);
 
@@ -78,19 +91,19 @@ public sealed class KeyValueRoleTests : PlatformTest
         await Expect(keyValues.NewKeyLevel).ToHaveTextAsync("Public");
 
         await Step(4, "Fill \"Key\" and \"Value\", click \"Create\"");
-        await keyValues.NewKeyName.FillAsync(key);
-        await keyValues.NewKeyValue.FillAsync(value);
+        await keyValues.NewKeyName.FillAsync(model.Key);
+        await keyValues.NewKeyValue.FillAsync(model.Value);
         await keyValues.CreateButton.ClickAsync();
         await Expect(keyValues.NewKeyDialog).ToBeHiddenAsync();
-        await App.ExpectAtAsync(Routes.KeyValue(key));
+        await App.ExpectAtAsync(Routes.KeyValue(model.Key));
 
-        var detail = new KeyValueDetail(App, Routes, key);
+        var detail = new KeyValueDetail(App, Routes, model.Key);
         await Expect(detail.Value).ToBeEditableAsync();
         await Expect(detail.SaveButton).ToBeDisabledAsync();
         await Expect(detail.SetNewValueButton).ToHaveCountAsync(0);
 
         await Step(5, "Change \"Value\", click \"Save\"");
-        await detail.Value.FillAsync(newValue);
+        await detail.Value.FillAsync(model.NewValue);
         await detail.SaveAsync(2);
 
         await Step(6, "Close the detail, then click \"Export\"");
@@ -107,7 +120,7 @@ public sealed class KeyValueRoleTests : PlatformTest
 
         var import = new KeyValueImportDialog(App);
         await import.OpenAsync();
-        await import.PasteAndReviewAsync($"{PlatformData.ToEnvKey(prefix)}__PASSWORD=x");
+        await import.PasteAndReviewAsync(model.PasswordLine);
         await Expect(import.MarkPattern).ToHaveCountAsync(0);
         await import.Level(password).ClickAsync();
         await ExpectOnlyPublicAsync(keyValues);

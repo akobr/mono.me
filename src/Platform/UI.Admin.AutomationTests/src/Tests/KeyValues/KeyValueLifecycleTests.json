@@ -1,0 +1,40 @@
+{
+  // KV-LIF-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated values have the names of the cases in
+  // every entry of this file: <k>, <k1> and <k2> the keys, <a> and <b> the values; <v1> and <v2> are the values of <k1> and
+  // <k2>, which the cases do not name.
+  "KeyValues_DeleteFromRowMenu_RestoresFromDetail": [
+    {
+      "$name": "public-text-value",
+      "key": "<k>",
+      "value": "<a>"
+    }
+  ],
+
+  // KV-LIF-02
+  "KeyValues_DeletePermanentlyAndPurge_RemoveForGood": [
+    {
+      "$name": "two-public-pairs",
+      "first": { "key": "<k1>", "value": "<v1>" },
+      "second": { "key": "<k2>", "value": "<v2>" }
+    }
+  ],
+
+  // KV-LIF-03
+  "KeyValues_BulkDeleteAndRestore_ReturnsKeys": [
+    {
+      "$name": "two-public-pairs",
+      "first": { "key": "<k1>", "value": "<v1>" },
+      "second": { "key": "<k2>", "value": "<v2>" }
+    }
+  ],
+
+  // KV-LIF-04
+  "KeyValues_NewKeyOverDeleted_ContinuesVersions": [
+    {
+      "$name": "one-key-two-values",
+      "key": "<k>",
+      "value": "<a>",
+      "newValue": "<b>"
+    }
+  ]
+}
