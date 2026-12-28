@@ -3,6 +3,7 @@ import { createApp } from 'vue'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { useToast } from '@nuxt/ui/composables'
+import { onlineManager } from '@tanstack/vue-query'
 import type { AuthConfiguration, WriteConsentRequest } from '@42for.net/2splatform.sdk'
 import type { AuthService } from '@/boot/auth'
 import { setBootState } from '@/boot/state'
@@ -497,6 +498,31 @@ describe('Allow', () => {
     expect(control('Allow')).toBeDefined()
   })
 
+  it('does not say that nothing was allowed when no answer came', async () => {
+    server.use(http.post(approveUrl, () => HttpResponse.error()))
+    const { router } = await mountPage(link)
+    await press('Allow')
+
+    await vi.waitFor(() => expect(alerts()[0]).toContain('No answer came: the app may be allowed already'))
+    expect(alerts()[0]).toContain('Look at the AI apps on your account page before you try again.')
+    expect(body()).not.toContain('The app was not allowed to write')
+    expect(router.currentRoute.value.path).toBe('/account/ai-apps')
+    expect(toasts()).toEqual([])
+  })
+
+  it('keeps the choice when the request is loaded again after a lost connection', async () => {
+    await mountPage(link)
+    await choose('1 hour')
+    server.use(http.post(lookupUrl, () => HttpResponse.error(), { once: true }))
+    onlineManager.setOnline(false)
+    onlineManager.setOnline(true)
+    await vi.waitFor(() => expect(body()).toContain('The request could not be loaded'))
+    await press('Retry')
+
+    await vi.waitFor(() => expect(control('Allow')).toBeDefined())
+    expect(chosen()).toEqual(['1 hour'])
+  })
+
   it('names the role it takes when the API refuses the person', async () => {
     server.use(
       http.post(approveUrl, () =>
@@ -538,6 +564,18 @@ describe('a person who cannot allow it', () => {
     expect(document.body.querySelector('[role="radio"]')).toBeNull()
     expect(control('Allow')).toBeUndefined()
     expect(control("Don't allow")).toBeDefined()
+  })
+
+  it('leaves the role to the API when the account could not be loaded', async () => {
+    await mountPage(link)
+    const session = useSessionStore()
+    session.account = null
+    session.accountStatus = 'error'
+    await settle()
+
+    expect(alerts()).toEqual([])
+    expect(body()).not.toContain('Your role:')
+    expect(control('Allow')).toBeDefined()
   })
 
   it('lets a Contributor allow it', async () => {
