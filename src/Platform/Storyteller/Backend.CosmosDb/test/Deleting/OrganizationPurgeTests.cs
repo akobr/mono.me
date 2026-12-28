@@ -32,6 +32,8 @@ public class OrganizationPurgeTests(Startup startup)
         var (otherOwnerId, other, _) = await CreateOrganizationAsync();
         await SeedProjectAsync(other, "base", otherOwnerId);
         var otherItems = await ListItemsAsync(other);
+        string[] consents = [.. await CreateWriteConsentAsync(webKey, memberId), .. await CreateWriteConsentAsync(baseKey, ownerId)];
+        var otherConsents = await CreateWriteConsentAsync($"{other}.base", memberId);
 
         // a view and a project deleted on their own before the organization
         var deletions = CreateDeletions();
@@ -85,11 +87,13 @@ public class OrganizationPurgeTests(Startup startup)
         stub.TimeToLiveInSeconds.Should().Be(360);
         (await ReadRecordsAsync(organization)).Should().Contain(record => record.Action == AccessAuditAction.AccessPointPurged);
 
-        // the accounts and invitations
+        // the accounts, the invitations and the write consents of every project
         (await ReadAccountAsync(ownerId))!.AccessMap.Should().BeEmpty();
         (await ReadAccountAsync(memberId))!.AccessMap.Should().BeEmpty();
         (await ExistsInCoreAsync(organizationInvitation.Id)).Should().BeFalse();
         (await ExistsInCoreAsync(projectInvitation.Id)).Should().BeFalse();
+        (await Task.WhenAll(consents.Select(ExistsInCoreAsync))).Should().OnlyContain(exists => !exists);
+        (await Task.WhenAll(otherConsents.Select(ExistsInCoreAsync))).Should().OnlyContain(exists => exists);
         (await ReadAccountAsync(otherOwnerId))!.AccessMap.Should().NotBeEmpty();
     }
 

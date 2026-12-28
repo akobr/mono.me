@@ -259,6 +259,18 @@ public abstract class DeletionWorkerTestsBase(Startup startup)
         return invitation;
     }
 
+    // What an app of the account has in core for a project: a consent to write in it, and a request that waits. Returns
+    // their ids.
+    protected async Task<string[]> CreateWriteConsentAsync(string accessPointKey, string accountId)
+    {
+        var party = WriteConsentEntity.PartyOf(accountId, "mcp", "client_assistant", accessPointKey);
+        var consent = WriteConsentEntity.Create(party, DeletionState.None, Time.Now.AddDays(7), Time.Now);
+        var request = WriteConsentRequestEntity.Create(party, "482-915-037", Time.Now.AddMinutes(15), Time.Now);
+        await Core.CreateItemAsync(consent, new PartitionKey(AccessPointEntity.Partition), cancellationToken: Cancellation);
+        await Core.CreateItemAsync(request, new PartitionKey(AccessPointEntity.Partition), cancellationToken: Cancellation);
+        return [consent.Id, request.Id];
+    }
+
     protected async Task<bool> ExistsInCoreAsync(string id)
     {
         using var response = await Core.ReadItemStreamAsync(id, new PartitionKey(AccessPointEntity.Partition), cancellationToken: Cancellation);
