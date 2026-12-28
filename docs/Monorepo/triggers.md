@@ -24,6 +24,8 @@ Stage 1
 
 Nothing in `src/Monorepo` changed here. Its tests run because its CLI uses a library that did.
 
+[`mrepo trigger history`](#look-back) answers the same for commits of the past.
+
 ## Concepts
 
 | Term | Meaning |
@@ -377,6 +379,88 @@ A pull request can change `mrepo.json` and the scripts, so **the configuration p
 The script gets only the secrets its event declares. This protects against mistakes, not against a script that wants to read more.
 
 An event with an environment that allows only `main` must not start on pull requests, because GitHub refuses the job. Do not use `pull_request_target` for this workflow; `mrepo` refuses it.
+
+## Look back
+
+`mrepo trigger history` goes through past commits and says what each one should have started, and why. Nothing runs, and nothing is checked out: it reads the git history, so uncommitted changes make no difference and no network is needed.
+
+```powershell
+mrepo trigger history v1.4..main
+```
+
+```
+Replayed as pushes to 'main', commit by commit. This is what should have started, not what really ran.
+Commits 7fd34b6..4b0c9d2: 2 commits, 1 started something.
+
+4b0c9d2  2026-12-28 09:40  docs(monorepo): describe the exit codes
+  1 changed file, no affected item
+  No event starts.
+
+9a6653e  2026-12-28 09:12  fix(toolkit): keep the exit code of a cancelled command
+  1 changed file, 13 affected items: src/Libraries/CLI/Toolkit, src/Monorepo/Cli, src/Platform/Cli and 10 more
+  verify src/Monorepo
+    src/Monorepo/Cli: src/Monorepo/Cli/src/Cli.csproj uses src/Libraries/CLI/Toolkit; src/Libraries/CLI/Toolkit/src/BaseCommand.cs changed in 9a6653e "fix(toolkit): keep the exit code of a cancelled command"
+```
+
+Every commit is planned as `mrepo trigger plan` does it, with the `mrepo.json` and the project files that it had. An old commit without a valid configuration cannot be planned; the replay says why and goes on.
+
+| Option | Meaning |
+|---|---|
+| `<from>..<to>` | The commits that `<to>` has and `<from>` has not; a missing side is `HEAD`. Without a range: what the default branch does not have. When it is checked out and has nothing new, its last 50 commits |
+| `--as push` | Every commit is a push to the default branch, or to `--branch <name>`. This is the default |
+| `--as pull-request` | Every commit is a pull request to the default branch, or to `--target <name>`. `--source <name>` is its branch; the default is the branch that the range ends with |
+| `--as-one` | The whole range is one push or one pull request |
+| `-i\|--item <path>` | Only the commits that affected this item, or something in it |
+| `-e\|--event <name>` | Only the commits that started this event. With `--item`: for this item |
+| `-x\|--explain` | The whole plan of every commit |
+| `-j\|--json <file>` | Write the history as [JSON](#the-json-of-a-history) |
+| `--html <file>` | Write the history as a page |
+
+- A **merged branch is one step**, because it came to its target in one push. When a branch merges the default branch into itself, the commits of the default branch do not count again.
+- To see one commit, write `<commit>~1..<commit>`.
+- To see what a pull request started, write `<target>..<branch> --as pull-request --as-one`.
+
+The **page** is one file that you can send to somebody or attach to a run. It loads nothing. It has the commits as a timeline, what each one started and why, and a map of all items with a mark on the affected ones. Filter it, go from commit to commit with `←` and `→`, or let it play.
+
+### What git does not know
+
+The history is a calculation and no record. It can differ from what really ran:
+
+- **Which commits were pushed together.** Commit by commit, the history shows a run for each of five commits that were pushed at once, although there was one for all. Take them as one with `--as-one`.
+- **What happened.** A run can fail, be cancelled, wait for an approval, or never start, for example with `[skip ci]` in the message.
+- **What a pull request was merged with.** GitHub plans it together with its target branch. When the target has newer commits than the branch, `--as-one` has a note about it.
+- **What is gone.** After a squash or a rebase, the commits of the pull request are no longer in the history of its target.
+- **The version of `mrepo` at that time.** The history always uses the rules of the version that you run.
+
+The clone needs all of the history. A shallow one is refused: `git fetch --unshallow` gets the rest. So is a partial one, such as of `git clone --filter=blob:none`, when it lacks the files of an old commit: `git fetch --refetch --no-filter` gets them.
+
+### The JSON of a history
+
+| Member | Meaning |
+|---|---|
+| `schema` | The version of this format: `1`. New members can come without a new version |
+| `tool` | The version of `mrepo` that wrote the file |
+| `notice` | That this is what should have started, not what really ran |
+| `context` | `kind` (`push` or `pullRequest`) with `branch`, or with `source` and `target`; `local` is always `false` |
+| `asOne` | Whether the range is one step |
+| `range` | The commits `from` and `to`; `from` is missing when the range starts with the first commit of the repository |
+| `filter` | `item` and `event`, each only when it was used |
+| `notes` | What to know about the whole history |
+| `replayed`, `unplanned` | The number of all steps, and of the ones that cannot be planned; also of the ones that the filter leaves out |
+| `steps` | The steps that fit the filter, the newest first |
+
+A step has:
+
+| Member | Meaning |
+|---|---|
+| `base`, `head` | The commits that are compared; `base` is missing when there is nothing to compare with |
+| `commits` | The commits of the step, the newest first: `id`, `subject`, `author`, `written`, `committed`, and `type` when the commit is a conventional one |
+| `changedFiles` | The changed files; without a `base`, all files of the commit |
+| `notes` | What to know about this step |
+| `plan` | The same as the file of `mrepo trigger plan --json`, with a `schema` of its own; missing when the commit cannot be planned |
+| `errors` | Why the commit cannot be planned; otherwise empty |
+
+The same range and the same version of `mrepo` always give the same file, on every system.
 
 ## Limits
 

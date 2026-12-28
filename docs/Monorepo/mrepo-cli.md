@@ -28,6 +28,7 @@ dotnet tool install 42.Monorepo.Cli --global --prerelease
 | [`release`](#release), [`release tag`](#release-tag) | Prepares a release, and tags it after the merge |
 | **CI/CD** | |
 | [`trigger plan`](#trigger-plan), [`trigger run`](#trigger-run) | Shows which builds the commits start, and runs one of them |
+| [`trigger history`](#trigger-history) | Shows which builds past commits should have started |
 
 ## How the commands work
 
@@ -229,6 +230,26 @@ Shows which events start for the commits, and why. Nothing runs.
 | `-j`, `--json <file>` | Write the plan to a JSON file |
 | `-m`, `--markdown <file>` | Write the plan to a Markdown file |
 | `-c`, `--context <name>` | Where the range of commits comes from: `Local`, `GitHub`, or `Auto`, the default |
+
+### `trigger history`
+
+```bash
+mrepo trigger history v1.0..main --html history.html
+```
+
+Shows [what past commits should have started](triggers.md#look-back), and why. Nothing runs. Without a range it takes the commits that the default branch does not have yet, or the last 50 commits of the default branch itself.
+
+| Option | |
+| -- | -- |
+| `--as <kind>` | Take the commits as `push`, the default, or as `pull-request` |
+| `--branch <name>` | The branch of the push |
+| `--source <name>`, `--target <name>` | The branches of the pull request |
+| `--as-one` | Take the whole range as one push or pull request, not commit by commit |
+| `-i`, `--item <path>` | Only the commits that affected this item |
+| `-e`, `--event <name>` | Only the commits that started this event |
+| `-x`, `--explain` | Show the whole plan of every commit |
+| `-j`, `--json <file>` | Write the history to a JSON file |
+| `--html <file>` | Write the history to a page for a browser |
 
 ### `trigger run`
 
