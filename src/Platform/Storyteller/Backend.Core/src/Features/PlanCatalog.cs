@@ -53,7 +53,7 @@ public sealed class PlanCatalog
     // features away from everybody on the plan. FormatException says what is wrong, and the last known plans decide.
     public static PlanCatalog Parse(JsonElement content, DateTimeOffset? modifiedAt)
     {
-        if (!PlanJson.TryGet(content, MemberName, out var definitions) || definitions.ValueKind != JsonValueKind.Object)
+        if (!PlanJson.TryGet(content, MemberName, path: null, out var definitions) || definitions.ValueKind != JsonValueKind.Object)
         {
             throw new FormatException($"There is no object {MemberName}.");
         }
@@ -98,7 +98,7 @@ public sealed class PlanCatalog
         var included = new List<string>();
         var addOns = new List<string>();
 
-        if (PlanJson.TryGet(content, "Features", out var features))
+        if (PlanJson.TryGet(content, "Features", path, out var features))
         {
             if (features.ValueKind != JsonValueKind.Object)
             {
@@ -123,6 +123,11 @@ public sealed class PlanCatalog
                 {
                     problems.Add($"{path}.Features.{feature.Name} is no feature that a plan decides, so it is ignored.");
                     continue;
+                }
+
+                if (included.Contains(known) || addOns.Contains(known))
+                {
+                    throw PlanJson.GivenTwice($"{path}.Features.{known}");
                 }
 
                 list.Add(known);

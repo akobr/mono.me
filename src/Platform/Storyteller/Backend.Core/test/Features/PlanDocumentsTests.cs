@@ -71,6 +71,9 @@ public class PlanDocumentsTests
     [InlineData("""{ "Plans": { "Team": { "OrganizationType": "Personal", "Features": { "Byok": true } } } }""", "Plans.Team.Features.Byok must be Included or AddOn; a feature that the plan doesn't have is left out.")]
     [InlineData("""{ "Plans": { "A": { "OrganizationType": "Personal", "IsFree": true }, "B": { "OrganizationType": "Personal", "IsFree": true } } }""", "More than one plan is the free one of the type Personal: A, B.")]
     [InlineData("""{ "Plans": { "Team": { "OrganizationType": "Personal" }, "team": { "OrganizationType": "Personal" } } }""", "The plan Team is defined more than once.")]
+    [InlineData("""{ "Plans": {}, "plans": {} }""", "Plans is given more than once: upper and lower case don't count.")]
+    [InlineData("""{ "Plans": { "Team": { "OrganizationType": "Personal", "Features": { "Hyok": "Included", "hyok": "AddOn" } } } }""", "Plans.Team.Features.Hyok is given more than once: upper and lower case don't count.")]
+    [InlineData("""{ "Plans": { "Team": { "OrganizationType": "Personal", "Features": {}, "features": { "Hyok": "Included" } } } }""", "Plans.Team.Features is given more than once: upper and lower case don't count.")]
     public void Catalog_AMistake_IsRefusedWithItsPlace(string text, string message)
     {
         Should.Throw<FormatException>(() => PlanCatalog.Parse(Read(text), null)).Message.ShouldBe(message);
@@ -121,6 +124,9 @@ public class PlanDocumentsTests
     [InlineData("""{ "Subscription": { "AddOns": ["Hsm"] } }""", "Subscription.AddOns must be an object by the names of the features.")]
     [InlineData("""{ "Subscription": { "AddOns": { "Hsm": true } } }""", "Subscription.AddOns.Hsm must be an object, with an ExpiresAt or empty.")]
     [InlineData("""{ "Subscription": { "AddOns": { "Hsm": { "ExpiresAt": 5 } } } }""", "Subscription.AddOns.Hsm.ExpiresAt must be a text.")]
+    [InlineData("""{ "Subscription": { "ExpiresAt": "2027-12-31T00:00:00Z", "expiresAt": "2028-12-31T00:00:00Z" } }""", "Subscription.ExpiresAt is given more than once: upper and lower case don't count.")]
+    [InlineData("""{ "Subscription": { "Plan": null, "plan": "CommercialBusiness" } }""", "Subscription.Plan is given more than once: upper and lower case don't count.")]
+    [InlineData("""{ "Subscription": { "AddOns": { "Hsm": {}, "HSM": { "ExpiresAt": "2027-12-31T00:00:00Z" } } } }""", "Subscription.AddOns.Hsm is given more than once: upper and lower case don't count.")]
     public void Subscription_AMistake_IsRefusedWithItsPlace(string text, string message)
     {
         Should.Throw<FormatException>(() => PlanSubscription.Parse(Read(text), null)).Message.ShouldBe(message);

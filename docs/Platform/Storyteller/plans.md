@@ -74,10 +74,10 @@ The plans that exist are the member `Plans` of the configuration of `rst.storyte
 | `IsFree` | `true` for the plan that an organization of this type has without an assigned one. At most one per type |
 | `Features` | What the plan has, by the name of the feature: `Included`, or `AddOn` for one that can be added. Leave out what it doesn't have |
 
-- **A mistake makes all definitions unusable**, because a wrong one would take features away from everybody on that plan: no `Plans`, a type that doesn't exist, a value other than `Included` and `AddOn`, the same plan twice, or two free plans of a type. The API then uses the [last known plan](#when-the-plan-cant-be-read) of each organization and logs an error that names the mistake.
+- **A mistake makes all definitions unusable**, because a wrong one would take features away from everybody on that plan: no `Plans`, a type that doesn't exist, a value other than `Included` and `AddOn`, the same plan, member or feature twice, or two free plans of a type. The API then uses the [last known plan](#when-the-plan-cant-be-read) of each organization and logs an error that names the mistake.
 - **A feature this API doesn't know** is ignored with a warning, so the definitions may be ahead of a deployment.
 - **Without a free plan of a type**, the built-in one applies: `FederatedMachines` for a personal organization, nothing for a commercial one.
-- The names of members, plans and features ignore case. The values `Included`, `AddOn`, `Personal` and `Commercial` don't.
+- The names of members, plans and features ignore case. A write merges by the exact name, though: `ExpiresAt` and `expiresAt` are then two members of the document, which is a mistake like the others. Keep to the spelling that is there. The values `Included`, `AddOn`, `Personal` and `Commercial` don't.
 
 ### The five plans
 
@@ -127,7 +127,7 @@ What the operator assigned to an organization is the member `Subscription` of th
 
 - **An add-on counts with any plan**, also with one that doesn't list the feature. The `AddOn` of a definition only says what is on offer. So a trial is an add-on that ends soon.
 - **A feature that is in the plan and added** ends at the later of the two ends.
-- **An add-on this API doesn't know** is ignored with a warning. Any other mistake, such as a date that is none, makes the document unusable, and the [last known plan](#when-the-plan-cant-be-read) decides.
+- **An add-on this API doesn't know** is ignored with a warning. Any other mistake, such as a date that is none or a member that is there twice, makes the document unusable, and the [last known plan](#when-the-plan-cant-be-read) decides.
 - **A time without a time zone** is UTC in the document. Write the `Z` anyway: `sform` reads a date of `-x` without one in the time zone of your computer.
 - Only the document of the annotation itself counts, never what it inherits. The same holds for the definitions.
 
