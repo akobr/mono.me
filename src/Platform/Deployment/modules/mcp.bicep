@@ -59,6 +59,9 @@ param exchangeAudience string
 @description('Storyteller:BaseUrl: the API with /api, e.g. https://api.2s.42for.net/api.')
 param apiBaseUrl string
 
+@description('Mcp:AdminUiUrl: the admin UI, where a person allows a client to write, e.g. https://app.2s.42for.net. The server names it in the answer of the tool request_write_access.')
+param adminUiUrl string
+
 @description('0 scales to zero without calls; 1 or more keeps that many replicas, billed at the idle rate between calls.')
 @minValue(0)
 @maxValue(10)
@@ -132,6 +135,8 @@ var settings = {
   AZURE_CLIENT_ID: identityClientId
   // The tools that return secrets stay off: the API's actor withholds secrets anyway (NoSecretReveal).
   Mcp__SecretTools__Enabled: 'false'
+  // Where a person allows a client to write. Optional: the workflow deploys images without this template.
+  Mcp__AdminUiUrl: adminUiUrl
   Storyteller__BaseUrl: apiBaseUrl
 }
 

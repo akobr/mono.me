@@ -190,9 +190,10 @@ param mcpAllowedClientIds string[]
 @description('The clients that act with the actor\'s own policy only (Actors__0__TrustedClientIds).')
 param mcpTrustedClientIds string[]
 
-@description('The restrictions of every client outside mcpTrustedClientIds (Actors__0__UntrustedClientRestrictions).')
+@description('The restrictions of every client outside mcpTrustedClientIds (Actors__0__UntrustedClientRestrictions): ReadOnly, or ReadOnlyWithoutConsent in its place, and NoSecretReveal. main.bicep refuses ReadOnlyWithoutConsent with authKitCustomDomain.')
 @allowed([
   'ReadOnly'
+  'ReadOnlyWithoutConsent'
   'NoSecretReveal'
 ])
 param mcpUntrustedClientRestrictions string[]
@@ -288,8 +289,8 @@ var authKitApiKeySetting = authKitApiKeyEnabled
 // The client policy (the client is the subject token's azp, appid or client_id): any MCP client may sign in, as dynamic
 // registration needs, until AllowedClientIds lists the clients; a client of DeniedClientIds is refused for every actor;
 // every client outside TrustedClientIds, and a sign-in that names no client, gets UntrustedClientRestrictions (ReadOnly
-// and NoSecretReveal by default: it reads, changes nothing and reveals no secret). Each list is written only while it
-// has entries.
+// and NoSecretReveal by default: it reads, changes nothing and reveals no secret; with ReadOnlyWithoutConsent in place of
+// ReadOnly it changes only what a person allowed it in one project). Each list is written only while it has entries.
 var authKitDomainIssuer = 'https://${authKitDomain}'
 var tokenExchangeIssuerSettings = !tokenExchangeEnabled || empty(authKitDomain) || authKitDomainIssuer == authKitIssuer
   ? {}

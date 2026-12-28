@@ -104,6 +104,7 @@ To run without agreements, as a self-hosted deployment does, set `Legal:Customer
   "Mcp": {
     "Provider": "AuthKit",
     "ResourceUrl": "https://localhost:7180/mcp",
+    "AdminUiUrl": "http://localhost:5173",
     "Authentication": {
       "Issuer": "https://voluntary-entry-98-staging.authkit.app",
       "Scope": "openid"
@@ -151,7 +152,7 @@ dotnet run --project src/Platform/Aspire.Host/src --launch-profile https-local-c
 Checks:
 
 ```sh
-curl http://localhost:7071/api/v1/auth/configuration                       # "TokenExchange": { "Enabled": true }, "StepUp": { "Enabled": false, … } in a Debug build
+curl http://localhost:7071/api/v1/auth/configuration                       # "TokenExchange": { "Enabled": true, "WriteConsents": false }, "StepUp": { "Enabled": false, … } in a Debug build
 curl -k https://localhost:7180/.well-known/oauth-protected-resource/mcp     # the AuthKit domain as authorization server
 ```
 
@@ -180,9 +181,37 @@ What to try:
 - `set_annotation`, then `get_annotation_history`: you, with `Via: "mcp"` and `ViaClient`, the id of the client app the API recorded (`client_01…` for a client that registered itself at AuthKit). The API's log has a line per request, with the actor and the client.
 - A WorkOS user without a local account: *"No Storyteller account exists for this sign-in. Register once with sform or the admin UI."*
 - `Mcp:SecretTools:Enabled=true`: the secret tools stay hidden under the default `NoSecretReveal`; `"Auth:TokenExchange:Actors:0:AllowSecrets": true` on the API (restart, sign in again) shows them, unless you also set the production-like `UntrustedClientRestrictions` above: `NoSecretReveal` there keeps them hidden for an untrusted client, so trust the client (`TrustedClientIds`) or drop that restriction first.
-- `"Auth:TokenExchange:Actors:0:UntrustedClientRestrictions:0": "ReadOnly"` on the API (restart, sign in again): `tools/list` lists only the read tools, and a write answers *"The 2S API lets this client app only read for you, so the change was not made. …"* (`ActorReadOnly`). Adding the recorded `ViaClient` to `Auth:TokenExchange:Actors:0:TrustedClientIds:0` lifts it again.
+- `"Auth:TokenExchange:Actors:0:UntrustedClientRestrictions:0": "ReadOnly"` on the API (restart, sign in again): `tools/list` lists only the read tools, and a write answers *"The 2S API lets this client app only read for you, so the change was not made. …"* (`ActorReadOnly`). Adding the recorded `ViaClient` to `Auth:TokenExchange:Actors:0:TrustedClientIds:0` lifts it again. With `ReadOnlyWithoutConsent` in place of `ReadOnly`, you allow the client yourself: see [Write consents](#write-consents).
 - The recorded `ViaClient` in `Auth:TokenExchange:DeniedClientIds:0` (restart): the next tool call is refused, and the one after it says *"The client app the person signed in with is blocked for this deployment. Use another app, sform or the admin UI."*
 - The MCP sign-in token sent straight to the API (`curl -H "Authorization: Bearer <token>" http://localhost:7071/api/v1/access/account`) answers `401`.
+
+### Write consents
+
+A person can let one client app write in one project for a limited time ([Write consents](Storyteller/access.md#write-consents)). Locally the feature is off, because the actor has no `UntrustedClientRestrictions`. Turn it on with user secrets of the API:
+
+```sh
+cd src/Platform/Storyteller/Api.Functions/src
+dotnet user-secrets set "Auth:TokenExchange:Actors:0:UntrustedClientRestrictions:0" "ReadOnlyWithoutConsent"
+dotnet user-secrets set "Auth:TokenExchange:Actors:0:UntrustedClientRestrictions:1" "NoSecretReveal"
+```
+
+- Restart the API and sign in again in the client. The start log then says that the clients outside the `TrustedClientIds` get `ReadOnlyWithoutConsent, NoSecretReveal`, and `v1/auth/configuration` answers `"WriteConsents": true`.
+- `ReadOnly` must not stay at another index: it wins, and the API warns at start that no write consent has an effect.
+- The client's id must not be in `TrustedClientIds`: a trusted client writes without a consent.
+- In `Development` the API starts although AuthKit staging has one issuer for everything. A deployed API refuses the setting then ([the checks at the start](Storyteller/authentication.md#restrictions-of-actors)).
+
+A walk through it, with the admin UI, the API and the MCP server running:
+
+1. Ask the client to change an annotation. `set_annotation` is refused with `WriteConsentRequired`.
+2. The client calls `request_write_access` with the organization and the project. The answer has a `Code` such as `482-915-037` and `ApproveUrl`, `http://localhost:5173/account/ai-apps?code=482-915-037`. The host comes from `Mcp:AdminUiUrl` of `appsettings.Development.json`.
+3. Open the link in the admin UI as the same person, compare the code, choose the time and press **Allow**. Another account gets `404 WriteConsentRequestNotFound` for the code.
+4. Let the client repeat the change. `get_annotation_history` names you, with `Via` and `ViaClient`.
+5. Let it try something that no consent allows, such as `@secret(db.password)` as a new value of a configuration. The answer is `WriteConsentNotEnough` with the reason.
+6. Press **Revoke** on the card **AI apps** of `http://localhost:5173/account`. The next change is refused with `WriteConsentRequired` again.
+
+A Debug build of the API skips the role checks and leaves the step-up off, so it doesn't ask for a recent sign-in in step 3. To try that too, set `Auth:StepUp:Enabled` as in [step 4](#4-api-settings).
+
+To see only the pages, run `npm run dev:mock` in `src/Platform/ui.admin/src`: the mock API shows `http://localhost:5174/account/ai-apps` and the card on `http://localhost:5174/account` without a backend. The code `482-915-037` finds a request there.
 
 ## 8. Troubleshooting
 

@@ -170,6 +170,9 @@ param mcpBudgetAmount = 12
 // mcpDeniedClientIds cuts off one client with a stable id; mcpAllowedClientIds set to the trusted list cuts off every
 // other client, dynamically registered ones too. That needs at least one trusted client: an empty list accepts every
 // client, so with none turn the exchange off instead (mcpEnabled = false).
+// 'ReadOnlyWithoutConsent' in place of 'ReadOnly' switches the write consents on: a person can then allow one client to
+// write in one project until a time. Only after the runbook's section "Let people allow an app to write"; before a
+// rollback of the API to a build from before 424-335, 'ReadOnly' again, or that build does not start.
 param mcpAllowedClientIds = []
 param mcpTrustedClientIds = [
   'https://claude.ai/oauth/mcp-oauth-client-metadata'

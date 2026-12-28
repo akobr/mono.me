@@ -233,9 +233,10 @@ param mcpAllowedClientIds string[] = []
 @description('The MCP clients that act with the actor\'s own policy only (Auth:TokenExchange:Actors:0:TrustedClientIds), compared exactly: the ids the API recorded for clients with a Client ID Metadata Document of web redirects only, never a dynamically registered id (runbook, "Trust a client").')
 param mcpTrustedClientIds string[] = []
 
-@description('The restrictions of every MCP client outside mcpTrustedClientIds, also of a sign-in that names no client (Auth:TokenExchange:Actors:0:UntrustedClientRestrictions): ReadOnly refuses every change, NoSecretReveal every secret value.')
+@description('The restrictions of every MCP client outside mcpTrustedClientIds, also of a sign-in that names no client (Auth:TokenExchange:Actors:0:UntrustedClientRestrictions): ReadOnly refuses every change; ReadOnlyWithoutConsent, in place of ReadOnly, refuses every change but those a person allowed the client in one project (runbook, "Let people allow an app to write"); NoSecretReveal refuses every secret value. ReadOnly wins over ReadOnlyWithoutConsent. ReadOnlyWithoutConsent with authKitCustomDomain fails the deployment. Before a rollback of the API to a build from before 424-335, set ReadOnly again: such a build does not start with ReadOnlyWithoutConsent.')
 @allowed([
   'ReadOnly'
+  'ReadOnlyWithoutConsent'
   'NoSecretReveal'
 ])
 param mcpUntrustedClientRestrictions string[] = [
@@ -306,6 +307,14 @@ var mcpTrustedClientIdsChecked = mcpEnabled && hasBlankEntry(mcpTrustedClientIds
 var mcpDeniedClientIdsChecked = mcpEnabled && hasBlankEntry(mcpDeniedClientIds)
   ? fail('mcpDeniedClientIds entries must not be blank with mcpEnabled: the API would not start.')
   : mcpDeniedClientIds
+// A person allows a client to write in a direct call, so the client's own token must never pass as one. With the custom
+// AuthKit domain both have one issuer and only aud keeps them apart, so the API refuses to start with the value
+// (TokenExchangeOptionsValidator) until it checks the client of its bearer tokens (424-313). Its other conditions always
+// hold here: the provider is AuthKit, the AuthKit domain is an additional issuer, and NoSecretReveal is the actor's own
+// default, whatever the list says.
+var mcpUntrustedClientRestrictionsChecked = mcpEnabled && authKitCustomDomain && contains(mcpUntrustedClientRestrictions, 'ReadOnlyWithoutConsent')
+  ? fail('mcpUntrustedClientRestrictions must not name ReadOnlyWithoutConsent with authKitCustomDomain = true: the tokens of the MCP clients and the API\'s bearer tokens would have one issuer, a client could allow itself to write, and the API would not start. Use ReadOnly.')
+  : mcpUntrustedClientRestrictions
 
 // The API's own configuration: both ids are checked before anything is written, as a wrong one would leave the API
 // reading anonymously (401 at every poll) or with a token no machine accepts.
@@ -570,6 +579,7 @@ module mcp 'modules/mcp.bicep' = if (mcpEnabled) {
     actorId: mcpActorId
     exchangeAudience: mcpExchangeAudience
     apiBaseUrl: 'https://${apiHostName}/api'
+    adminUiUrl: 'https://${appHostName}'
     minReplicas: mcpMinReplicas > mcpMaxReplicas ? fail('mcpMinReplicas must not exceed mcpMaxReplicas.') : mcpMinReplicas
     maxReplicas: mcpMaxReplicas
     cooldownSeconds: mcpCooldownSeconds
@@ -641,7 +651,7 @@ module functions 'modules/functions.bicep' = {
     mcpExchangeAudience: mcpExchangeAudience
     mcpAllowedClientIds: mcpAllowedClientIdsChecked
     mcpTrustedClientIds: mcpTrustedClientIdsChecked
-    mcpUntrustedClientRestrictions: mcpUntrustedClientRestrictions
+    mcpUntrustedClientRestrictions: mcpUntrustedClientRestrictionsChecked
     mcpDeniedClientIds: mcpDeniedClientIdsChecked
   }
 }

@@ -2,7 +2,7 @@
 
 Organizations and projects are **access points**. An organization has the key `{organization}` and a project the key `{organization}.{project}`. Each access point keeps a map of account IDs to roles, and each account keeps the same map from its side. Both documents live in the main partition (`access`) of the `core` container, so every membership change replaces them together in one transactional batch, guarded by their ETags, with its [access audit](access-audit.md) record. A concurrent change of either document makes the batch fail; the change is then evaluated once more on fresh data, and a second failure answers `409 Conflict`.
 
-Every change of members, access points, machines, the policies of a project, trusted issuers and shared certificates is recorded in the [access audit](access-audit.md), in the same transaction as the change.
+Every change of members, access points, machines, the policies of a project, trusted issuers, shared certificates and [write consents](#write-consents) is recorded in the [access audit](access-audit.md), in the same transaction as the change.
 
 An organization role does not grant access to the organization's projects, with one exception: an `Owner` of the organization may delete, restore and purge its projects without a role in them (see [Deletion](#deletion)). Each project has its own members, and can have a [description](#projects) and [settings](#project-settings). An organization is [personal or commercial](#the-type-of-an-organization), which decides the [plans](plans.md) it can have.
 
@@ -209,7 +209,7 @@ The timer function `DeletionTimer` runs every minute. Timer functions run as one
 | `Data` | every item of the organization in `organizations` | every item of the project's partitions (`{project}.*`) that names the project | the view's items in every partition of the project, its key/value partition `{project}.kv.{view}`, its registration and seed records in `{project}.meta`, and its key/value audit events; the project's usage counters stay |
 | `Keys` | every project | the project's key-encryption keys ([key-values.md](key-values.md#deleting-the-keys-of-a-purged-project)) | — |
 | `Archives` | export and import archives under `{organization}/` | under `{organization}/{project}/` | under `{organization}/{project}/{view}/` |
-| `Invitations` | the organization's and every project's | every invitation to the project; a pending WorkOS invitation is revoked first, best effort | — |
+| `Invitations` | the organization's and every project's, and the [write consents](#write-consents) of the projects | every invitation to the project; a pending WorkOS invitation is revoked first, best effort; and the write consents for the project with their waiting requests, which the report doesn't count | — |
 | `Accounts` | every account loses the organization's key and every `{organization}.*` key | every account loses the project's key | — |
 | `Sweep` | `Data` again, for what was written late (a usage flush, an audit event) | the same | the same |
 | `Finalize` | the open jobs of its projects and views become `Purged` with `SupersededBy`, the project points are deleted, then the organization's stub, its receipt and the `AccessPointPurged` record | the open jobs of its views become `Purged`, then the stub, the receipt and the `AccessPointPurged` record | the view's tombstone goes, with the receipt and the `ViewPurged` record |
@@ -369,7 +369,7 @@ Scopes describe machines, roles describe people. A user is authorized by the rol
 | Delete an annotation permanently (`DELETE …/annotations/deleted/{key}`) | `Administrator` on the project, users only: machine credentials get `403` |
 | Export a view, import into a view, and read those jobs | `Administrator` on the project for users, without data scopes. Machines have no role and need `Configuration.Transfer` and the scopes of every included kind: to export, `Annotation.Read` for annotations and `Configuration.Read` for the other kinds; to import, the scopes of the direct writes: `Annotation.Write` and `Annotation.Manage` for annotations, `Configuration.Write` and `Schema.Write` for schemas, `Configuration.Write` and `Template.Write` for templates, `Configuration.Write` for configurations; a machine restricted to an annotation gets `403` `AnnotationRestricted` (see [export-import.md](export-import.md#access)) |
 | Read key/value secrets, reveal them, export with secrets, resolve a configuration with secret bindings | `ContributorWithSecrets` on the project, and no scope gives it to a user; machines `Secrets.Read`, unless the project gives its secrets only to other kinds of machines (see [Only these machines get secrets](key-values.md#only-these-machines-get-secrets)). Never through an actor under `NoSecretReveal` (see [Actors](#actors)) |
-| Write key/value secrets: set, delete, restore, protect, import with secrets | `ContributorWithSecrets` on the project; machines `Secrets.Write`, with the same limit. A restore answers no `403` for a secret: it reports the key as `Forbidden` |
+| Write key/value secrets: set, delete, restore, protect, import with secrets | `ContributorWithSecrets` on the project; machines `Secrets.Write`, with the same limit. Never by a [write consent](#what-a-write-consent-allows). A restore answers no `403` for a secret: it reports the key as `Forbidden` |
 | Change the key/value policy of a project (levels, the machines that get secrets, customer key, recipients, rotation) | `Administrator` on the project, users only: machine credentials get `403` |
 | Set the [description of a project](#projects) | `Administrator` on the project, users only: machine credentials get `403` |
 | Make a personal organization [commercial](#the-type-of-an-organization) | `Owner` of the organization with a business account, users only and never through an [actor](#actors) |
@@ -383,7 +383,7 @@ Scopes describe machines, roles describe people. A user is authorized by the rol
 
 See [annotation-lifecycle.md](annotation-lifecycle.md#api) for the annotation routes.
 
-**A recent sign-in.** Some operations also need the user's sign-in to be recent: at most `Auth:StepUp:MaxAge` old, 10 minutes by default, on by default under AuthKit (see [Recent sign-in](authentication.md#recent-sign-in-step-up)). They are a grant or revoke, a member's role change, the removal of another member, a new invitation, creating or resetting a machine, replacing its federation rules or a trusted issuer, a shared certificate, the recipients of client-encrypted values, every read or write of a secret value, and the delete, restore and purge of an organization, a project or a view. A stale sign-in gets `401 StepUpRequired` there, and a resolved configuration without its secrets (`X-2S-Secrets-Withheld: step-up-required`); restore and purge report the secret keys as `Forbidden` with `StepUpRequired`. Leaving an access point needs no recent sign-in, and machines are never affected. The checks a new sign-in cannot fix come first, the role checks of the route and the actor's restriction included, so a user without the role still gets `403`; the role checks of grant, revoke, a role change, a removal and a new invitation (with its email, role and validity) run in the service, after the step-up.
+**A recent sign-in.** Some operations also need the user's sign-in to be recent: at most `Auth:StepUp:MaxAge` old, 10 minutes by default, on by default under AuthKit (see [Recent sign-in](authentication.md#recent-sign-in-step-up)). They are a grant or revoke, a member's role change, the removal of another member, a new invitation, creating or resetting a machine, replacing its federation rules or a trusted issuer, a shared certificate, the recipients of client-encrypted values, every read or write of a secret value, allowing a [write consent](#write-consents), and the delete, restore and purge of an organization, a project or a view. A stale sign-in gets `401 StepUpRequired` there, and a resolved configuration without its secrets (`X-2S-Secrets-Withheld: step-up-required`); restore and purge report the secret keys as `Forbidden` with `StepUpRequired`. Leaving an access point needs no recent sign-in, and machines are never affected. The checks a new sign-in cannot fix come first, the role checks of the route and the actor's restriction included, so a user without the role still gets `403`; the role checks of grant, revoke, a role change, a removal and a new invitation (with its email, role and validity) run in the service, after the step-up.
 
 The [MCP server](mcp.md) acts with the role of the signed-in person: its calls carry a Storyteller user token of that person, whose `act` names the server as the actor. The role decides as on a direct call, so an assistant never does more than the person may do, and the audit names the person, with the server's actor id in `Via` and the person's client app in `ViaClient` (see [Audit Stamps](audit-stamps.md#the-actor)). The restrictions of the actor and of the client app apply on top of the role (see [Actors](#actors)). The server offers a part of the API only (see [its limits](mcp.md#limits)).
 
@@ -411,11 +411,15 @@ An actor is a service that calls the API for a person, such as the [MCP server](
 - The actor's restrictions apply on top of the role, in every build, `DEV_AUTH` included. A client app the actor does not trust also gets the actor's `UntrustedClientRestrictions`, and an app the deployment denies gets no token (see [Client apps of the exchange](authentication.md#client-apps-of-the-exchange)). The API enforces the restrictions in the token together with those the actor gives the client app now, so a restriction added to an actor reaches tokens already issued once the API runs with the new settings.
 - The token carries the time of the person's sign-in at the actor (`auth_time`), so the [step-up](authentication.md#recent-sign-in-step-up) judges it as for a direct call. For reads the restriction comes first: a new sign-in does not lift it, so the person gets `ActorRestricted`, not `StepUpRequired`.
 
-The list of restrictions is closed, and has two entries, `NoSecretReveal` and `ReadOnly`.
+The list of restrictions is closed, and has three entries, `NoSecretReveal`, `ReadOnly` and `ReadOnlyWithoutConsent`.
 
 **`ReadOnly`** takes every change away from the person: every request other than a `GET`, `HEAD` or `OPTIONS` answers `403 ActorReadOnly`, except two `POST`s that only read, the lookup of deleted annotations and the export of key/values. It comes before the role checks and the step-up, and also refuses the writes that need no role: registering an account, a new organization, joining the [exhibition](#exhibition), leaving an access point. Production gives it to every client app of the MCP server that the deployment does not trust. It says nothing about secrets, which `NoSecretReveal` governs (see [Restrictions of actors](authentication.md#restrictions-of-actors)).
 
+**`ReadOnlyWithoutConsent`** takes the same changes away, until the person allows the client app to write in a project. A change that a consent would allow answers `403 WriteConsentRequired`, and one that no consent allows answers `403 WriteConsentNotEnough`. [Write consents](#write-consents) describes what the person allows and how. `ReadOnly` next to it wins: then no consent has an effect.
+
 **Deleting is never through an actor.** The delete, restore and purge of an organization, a project or a view answer every actor `403 ActorRestricted`, whatever its restrictions, also under `ReadOnly`, so the code is the same for every actor. The reads of a deletion stay open (see [Deletion](#deletion)).
+
+**Neither is deciding about a write consent.** Looking up the code of a [write consent](#write-consents), allowing it, listing the consents and revoking one answer every actor `403 ActorRestricted`, a trusted client app included. Only the person decides what a client app may write.
 
 **`NoSecretReveal`**: every actor has it unless its configuration sets `AllowSecrets: true`, and `UntrustedClientRestrictions` can give it to the untrusted client apps of an actor that allows secrets. A secret read through an assistant would enter the model's context, the client's transcript and the model provider, so `NoSecretReveal` takes the reading of secret values away from the person, also from a `ContributorWithSecrets`, an `Administrator` or an `Owner`:
 
@@ -425,9 +429,145 @@ The list of restrictions is closed, and has two entries, `NoSecretReveal` and `R
 - Replacing an existing [trusted issuer](authentication.md#trusted-issuers) answers `403 ActorRestricted`, because new keys or pins would hand the tokens of the machines its rules name to another workload. Creating a trusted issuer and deleting one are allowed.
 - Giving the secrets of the project to more kinds of machines answers `403 ActorRestricted`: an update of [Only these machines get secrets](key-values.md#only-these-machines-get-secrets) that does, and the enabling of a credential kind when machines the project already has would then get them. Limiting the secrets is allowed.
 - Granting a role that reads secrets, `ContributorWithSecrets` or higher, answers `403 ActorRestricted`: by a grant (`POST v1/access/grant`), by a member's role change and by an invitation, because the person who gets the role could be the one acting through the assistant. Lower roles, revoking a role and removing a member are allowed.
-- Writing secrets is not affected, because a write returns no value: the person's role decides a set, delete, restore, protect or import of secrets, as on a direct call. A set or an import through the actor never compares a secret with the stored value, so it does not tell whether a guess was right: the same secret makes a new version, and an import reports it as `Update`.
+- Writing secrets is not affected, because a write returns no value: the person's role decides a set, delete, restore, protect or import of secrets, as on a direct call. A write by a [write consent](#what-a-write-consent-allows) is the exception: a consent never covers a secret. A set or an import through the actor never compares a secret with the stored value, so it does not tell whether a guess was right: the same secret makes a new version, and an import reports it as `Update`.
 
 The restriction takes away only what the role gives. A user whose role gives no secret reads, such as a `Reader`, gets `403 AccessDenied` through the actor, as on a direct call, and the role checks of machines and trusted issuers come before the restriction. Debug builds give every user the secret rights and skip those role checks, so there the answer is `ActorRestricted`. The refusal of a role that reads secrets comes before the role check of the grant, the role change or the invitation, so through the actor it answers `ActorRestricted` also to a person who may not grant that role. Invitations and role changes to `Reader` or `Contributor` stay open to an `Administrator` through an actor.
+
+## Write consents
+
+A write consent lets one person allow one AI app to write in one project until a time. The app is a client app that works through the [MCP server](mcp.md). The API knows it by its OAuth client id.
+
+A consent matters only for an app under the restriction `ReadOnlyWithoutConsent` (see [Actors](#actors)). Such an app reads what the person may read, and writes in a project only while a consent of the person holds there. An app the deployment trusts needs no consent. An app under `ReadOnly` can't get one.
+
+A consent gives the person no right. The role of the person decides every write, as on a direct call, so an app never does more than the person may do. The person needs `Contributor` on the project, both when the app asks and when the person allows it.
+
+[Restrictions of actors](authentication.md#restrictions-of-actors) describes the restriction and how an operator turns it on. [Write consent](mcp.md#write-consent) describes the tool of the MCP server.
+
+### Giving a write consent
+
+1. The app writes in a project. The API answers `403 WriteConsentRequired`.
+2. The app asks for a consent for this project. The API stores a request and answers its code, for example `482-915-037`.
+3. The app shows the code to the person. The person opens the page **AI apps** of the admin UI (`/account/ai-apps`), signed in to the same account, and enters the code or follows the app's link.
+4. The page shows which app asks for which project. The person compares the code, chooses the time and allows it. This needs a [recent sign-in](authentication.md#recent-sign-in-step-up).
+5. The app repeats the write. It needs no new token.
+
+The card **AI apps** of the account page (`/account`) lists the consents of the person and revokes them.
+
+**The code** has three groups of three digits. It can be typed with or without the hyphens and with spaces.
+
+- It is not a secret. It finds the request, and only among the requests of the account that the app acts for. For another account the same code answers `404 WriteConsentRequestNotFound`.
+- It works once: the approval removes the request.
+- It has digits on purpose. The code of a device sign-in has letters (`XXXX-XXXX`) and gives full access to the account. A consent is given only at the address of the admin UI. A page that asks to sign in a device gives far more.
+
+**The times:**
+
+| What | How long |
+| --- | --- |
+| A request waits | 15 minutes. When the app asks again in this time, the answer is the same code, and its 15 minutes start again. |
+| A consent holds | 1 to 168 hours (7 days), 24 hours when the approval names none. |
+
+A consent can't be extended. While it holds, an app that asks again gets this consent and no code. To get a longer one, the person revokes the consent, and the app asks again.
+
+### Routes of the write consents
+
+| Method | Route | Body | Who | Answer |
+| --- | --- | --- | --- | --- |
+| POST | `v1/access/account/write-consents` | `{ "Organization": "acme", "Project": "web" }` | A client app under `ReadOnlyWithoutConsent`, through its actor | `200` with `{ "Request": { … } }`, or `{ "Consent": { … } }` while a consent holds |
+| GET | `v1/access/account/write-consents` | | The person | `200` with the consents that have not ended, the newest first |
+| DELETE | `v1/access/account/write-consents/{id}` | | The person | `204` |
+| POST | `v1/access/write-consents/lookup` | `{ "Code": "482-915-037" }` | The person | `200` with the request; it changes nothing |
+| POST | `v1/access/write-consents/approve` | `{ "Code": "482-915-037", "ExpiresInHours": 8 }` | The person, with a [recent sign-in](authentication.md#recent-sign-in-step-up) | `200` with the consent |
+
+A request and a consent:
+
+```json
+{ "Code": "482-915-037", "Organization": "acme", "Project": "web", "ActorId": "mcp", "ClientId": "client_01…", "ExpiresAt": "2026-12-28T10:15:00+00:00" }
+{ "Id": "5f0c…", "Organization": "acme", "Project": "web", "ActorId": "mcp", "ClientId": "client_01…", "GivenAt": "2026-12-28T10:04:00+00:00", "ExpiresAt": "2026-12-28T18:04:00+00:00" }
+```
+
+All five routes are for users: a machine gets `403 AccessDenied`. The four routes of the person refuse every [actor](#actors) with `403 ActorRestricted`, a trusted app included, so an app never allows itself to write. The code travels in bodies only, never in a route. The answers of asking and looking up are `Cache-Control: no-store`.
+
+**Asking** checks in this order:
+
+1. **The restriction.** Under `ReadOnly` the answer is `403 ActorReadOnly`. So is the answer for a token that names no client app, because a consent is for one app.
+2. **Something to ask for.** A direct call, and an app that needs no consent, get `409 Conflict`.
+3. **The body.** `400` for one that is not JSON, `413 BodyTooLarge` above 8 KiB, `400 InvalidName` for a missing body and for names that break the [name rules](#names).
+4. **The role.** Without `Contributor` on the project the answer is `403 AccessDenied`: a consent would not help. Debug builds skip this check.
+5. **The target.** A [deleted](#deletion) organization or project answers `404 OrganizationDeleted` or `ProjectDeleted`.
+
+**Looking up** refuses an actor, then a body that is not JSON (`400`) or is too large (`413`). Then it answers `404 WriteConsentRequestNotFound` for a code that is missing, wrong, used or older than 15 minutes, and for a code of another account. The answer is the same for all of them.
+
+**Allowing** checks in this order:
+
+1. **The caller.** Every actor gets `403 ActorRestricted`.
+2. **The body.** `400` for one that is not JSON or whose `ExpiresInHours` is not 1 to 168, `413 BodyTooLarge` above 8 KiB.
+3. **The code.** `404 WriteConsentRequestNotFound`, as for the lookup.
+4. **The role and the target**, as for asking.
+5. **The sign-in.** One that is not recent answers `401 StepUpRequired`. The code stays valid, so the person signs in again and repeats the request.
+
+The new consent takes the place of an earlier one of the same app and project.
+
+**Listing** names the consents of every project, so a person who lost the role in a project still sees and revokes a consent for it. **Revoking** needs no recent sign-in, because it only removes access. The id of a consent that is unknown, has ended or belongs to another account answers `404 NotFound`.
+
+### What a write consent allows
+
+The list is closed. These functions of the API are on it, and any other write stays refused with `403 WriteConsentNotEnough`, a new route included:
+
+| Data | Functions |
+| --- | --- |
+| Annotations | `SetAnnotation`, `PatchAnnotation`, `SetAnnotations`, `SetAnnotationsSimple`, `DeleteAnnotation`, `RestoreAnnotations` |
+| Configurations | `SetConfiguration`, `PatchConfiguration`, `DeleteConfiguration`, `RestoreConfigurationVersion` |
+| Schemas | `SetConfigurationSchema`, `SetAnnotationSchema`, `SetDescendantTypeSchema`, `RestoreSchemaVersion`, `RestoreAnnotationSchemaVersion`, `RestoreDescendantTypeSchemaVersion` |
+| Templates | `SetTemplate`, `PatchTemplate`, `RestoreTemplateVersion` |
+| Public key/value pairs | `SetKeyValue`, `DeleteKeyValue` without `permanent=true` |
+
+No consent allows:
+
+| Refused | Why |
+| --- | --- |
+| Permanent deletes: `PurgeAnnotation`, `PurgeKeyValues`, `DeleteKeyValue` with `permanent=true` | Nothing brings the data back. |
+| `DeleteTemplate`, `DeleteConfigurationSchema`, `DeleteAnnotationSchema`, `DeleteDescendantTypeSchema`, `RestoreKeyValues` | They record nobody, so nothing would name the app afterwards. |
+| The import of key/values, and the import and export of a view | One call can replace a whole view, and a job would run on after the consent is revoked. |
+| The protection level of a pair, the key/value policy, recipients and keys | They decide about secrets. |
+| Machines, trusted issuers, certificates, project settings and views | They are credentials and structure. |
+| Members, invitations, grants, access points, the agreements and the exhibition | They are access. A delete of an organization, a project or a view answers `403 ActorRestricted`, as for every actor. |
+
+Three limits hold inside an allowed write too:
+
+- **No secret pair.** A write or a delete of a secret pair answers `403 WriteConsentNotEnough`, also for a person whose role writes secrets. For a lower role it answers `403 AccessDenied`, as on a direct call. A public pair can't get a value that refers to a secret (see [References](key-values.md#references)).
+- **No new binding.** A [binding](binding.md) runs with the rights of whoever reads the configuration, so a binding that an app adds could give a secret to the wrong place. A write of a configuration or a template answers `403 WriteConsentNotEnough` when the new content has a binding that the stored content doesn't have at the same place. A binding is a string that starts with `@`, or an object with `$binding`, `$definition` or `$context`, which counts as one whole. `@public(key)` and `@(key, public)` with the key written out are allowed, because they read no secret. The same holds for a patch, for the restore of a version, and for the `Values` of an annotation. Where nothing is stored, every binding is new, so an app can't bring back a deleted configuration that has bindings. The value of a public pair never starts with `@`, `@public(key)` included.
+- **No re-creation.** A create of a [deleted](annotation-lifecycle.md#re-create) annotation, or of one below it, answers `409 AnnotationDeleted`, because it would lose what can still be restored. The app restores the annotation first, which a consent allows.
+
+A bulk create (`SetAnnotations`, `SetAnnotationsSimple`) works key by key, so the annotations before the refused one are already created.
+
+### How a write consent is checked
+
+The API reads the consent from the database at every write, without a cache. A consent holds for:
+
+- the exact account, actor and client id;
+- the exact project of the route, in all its views;
+- the project that exists now. A project that is created again under the same name is another project, and an old consent never counts there.
+
+The check comes before the role checks and the recent sign-in. A write without a consent answers `403 WriteConsentRequired`, and the app can ask for one. A write that no consent allows answers `403 WriteConsentNotEnough`, also while a consent holds, and the person makes the change in the admin UI or with `sform`. When the consent can't be read, the write fails.
+
+An allowed write is recorded with the person, and with the app in `Via` and `ViaClient` (see [Audit stamps](audit-stamps.md#the-actor)). Giving a consent and revoking it are recorded in the [access audit](access-audit.md) of the project.
+
+### When a write consent ends
+
+- **At its time.** The next write answers `403 WriteConsentRequired`. The app keeps reading.
+- **When the person revokes it.** The next write is refused. A write that is already running ends.
+- **When the person loses the role.** Every write answers `403 AccessDenied`, although the consent stays in the list. When the person gets the role back before its end, the app writes again.
+- **When the project is deleted.** Its writes answer `404 ProjectDeleted`. A restored project keeps its consents. The [purge](#the-purge) removes them and the waiting requests.
+- **When the operator changes the settings.** `ReadOnly` in place of `ReadOnlyWithoutConsent`, or the app's client id in the denied clients, stops the writes once the API runs with the new settings (see [Client apps of the exchange](authentication.md#client-apps-of-the-exchange)). The consent stays stored: when the operator turns the setting back before its end, it holds again.
+
+### Limits of the write consents
+
+- **Some changes can't be undone.** The old description, objects and lists of an overwritten annotation are gone. The [audit](annotation-lifecycle.md#audit) keeps the old simple values, and cuts long texts. A public pair keeps its versions for a year ([Lifecycle](key-values.md#lifecycle)). A pair that an app deleted is restored by the person, not by the app.
+- **A configuration decides where a secret goes.** An app with a consent can write a plain value next to a binding that is already there, for example another address. The machine that reads the configuration then sends its secret to this address. A person with the role `Contributor` can do the same.
+- **A consent covers every conversation with the app**, on every computer where the person uses it, and the app acts on what it reads. A text that it reads can make it write something the person didn't want.
+- **An app that registers itself again needs a new consent**, because it gets another client id. The old consent holds until its end for the old id.
+- **A client id is a name, not a proof.** A program on the person's own computer can present the client id of another local app, and the person's sign-in completes it.
+- **Only the person lists and revokes their consents.** An `Administrator` of the project sees them in the access audit, and stops the writes by changing the role of the member.
 
 ## Members
 
@@ -549,7 +689,7 @@ The cases are checked in this order, and a request logs one Warning. A Warning n
 
 The account and the membership are two writes. A join that fails after it created the account leaves an account without memberships. A second call joins, and creates nothing.
 
-Through an [actor](#actors), such as the MCP server, both routes work as for the person, also under `NoSecretReveal`: an actor may give `Reader`, and its token names an account that exists. Under `ReadOnly` the join answers `403 ActorReadOnly`; the read of the exhibition still works.
+Through an [actor](#actors), such as the MCP server, both routes work as for the person, also under `NoSecretReveal`: an actor may give `Reader`, and its token names an account that exists. Under `ReadOnly` the join answers `403 ActorReadOnly`, and under `ReadOnlyWithoutConsent` `403 WriteConsentNotEnough`; the read of the exhibition still works.
 
 ### What a visitor reads
 
@@ -689,7 +829,7 @@ The code `AgreementVersionsOutdated` differs from `Conflict`, so the join never 
 `POST v1/access/account/agreements` records the acceptance of an account that exists. Its body is an `AgreementAcceptanceRequest`: the versions, and `SignedUpAs` when the capacity is not the account's own. In this order:
 
 1. **A user.** A machine gets `403 AccessDenied`.
-2. **The person.** Through an [actor](#actors), such as the MCP server, the route answers `403` with `ErrorCode` `ActorRestricted` (*"Only the person accepts the agreements, not a client that acts for them."*), whatever the actor's restrictions. Under `ReadOnly`, the middleware answers `403 ActorReadOnly` before.
+2. **The person.** Through an [actor](#actors), such as the MCP server, the route answers `403` with `ErrorCode` `ActorRestricted` (*"Only the person accepts the agreements, not a client that acts for them."*), whatever the actor's restrictions. Under `ReadOnly`, the middleware answers `403 ActorReadOnly` before, and under `ReadOnlyWithoutConsent` `403 WriteConsentNotEnough`.
 3. **Agreements.** A deployment that asks for none answers `404` with `ErrorCode` `NotFound`.
 4. **The body.** Without one, or with `null`, the route answers `400`.
 5. **The account.** The route reads the caller's account (`sub`, as `GET v1/access/account`). One that doesn't exist answers `404 NotFound`.
@@ -748,12 +888,15 @@ The `404` of the two [exhibition](#exhibition) routes has no body, and so no `Er
 | `400` | `PatchInvalid` | A merge patch of the project settings that is empty, not JSON, or not a JSON object. |
 | `400` | `SignUpIncomplete` | A request that creates an account in a deployment that asks for the [agreements](#agreements) doesn't say `SignedUpAs` (`Business` or `Consumer`), or doesn't confirm the age (`AgeConfirmed: true`); or an acceptance names a `SignedUpAs` that is neither. Nothing is created or recorded. |
 | `400` | `ConfirmationRequired` | A delete, restore or purge of an organization, a project or a view without `confirm`, or with a `confirm` that is not the target's name ([Deletion](#deletion)). |
-| `401` | `StepUpRequired` | The operation needs a [recent sign-in](authentication.md#recent-sign-in-step-up) and the user's is older than `Auth:StepUp:MaxAge`: a grant, a revoke, a role change, the removal of another member, a new invitation, machine credentials, secret values, the delete, restore and purge of an organization, a project or a view. `Details.MaxAge` and the `WWW-Authenticate` header name the window in seconds; sign in again and repeat the request. |
-| `403` | `AccessDenied` | The caller's role on the access point is too low (a delete, restore or purge needs the `Owner` of the organization or the project, or a view's `Administrator`), a machine lacks a scope of the operation, or a machine calls an operation for users only (such as registering, describing, discovering or deleting views, a permanent delete, setting the description of a project, changing its settings, listing projects, the deletion of an organization or a project and its reads, reading or joining the exhibition, or reading or accepting the agreements). |
-| `403` | `ActorRestricted` | The token acts for the person through an [actor](#actors) whose restrictions forbid the operation (under `NoSecretReveal`: reading secret values, or giving out what reads them), or, through any actor, forbid it always: accepting the [agreements](#agreements) or changing the [type of an organization](#the-type-of-an-organization), which only the person does, and a delete, restore or purge of an organization, a project or a view. |
-| `403` | `ActorReadOnly` | The token acts for the person through an [actor](#actors) with a client app that may only read (`ReadOnly`), and the operation changes something; before the role checks. A delete, restore or purge of an organization, a project or a view answers `ActorRestricted` instead. |
+| `401` | `StepUpRequired` | The operation needs a [recent sign-in](authentication.md#recent-sign-in-step-up) and the user's is older than `Auth:StepUp:MaxAge`: a grant, a revoke, a role change, the removal of another member, a new invitation, machine credentials, secret values, allowing a [write consent](#write-consents), the delete, restore and purge of an organization, a project or a view. `Details.MaxAge` and the `WWW-Authenticate` header name the window in seconds; sign in again and repeat the request. |
+| `403` | `AccessDenied` | The caller's role on the access point is too low (a delete, restore or purge needs the `Owner` of the organization or the project, or a view's `Administrator`), a machine lacks a scope of the operation, or a machine calls an operation for users only (such as registering, describing, discovering or deleting views, a permanent delete, setting the description of a project, changing its settings, listing projects, the deletion of an organization or a project and its reads, reading or joining the exhibition, reading or accepting the agreements, or the routes of the [write consents](#write-consents)). |
+| `403` | `ActorRestricted` | The token acts for the person through an [actor](#actors) whose restrictions forbid the operation (under `NoSecretReveal`: reading secret values, or giving out what reads them), or, through any actor, forbid it always: accepting the [agreements](#agreements), changing the [type of an organization](#the-type-of-an-organization), or deciding about a [write consent](#write-consents), which only the person does, and a delete, restore or purge of an organization, a project or a view. |
+| `403` | `ActorReadOnly` | The token acts for the person through an [actor](#actors) with a client app that may only read (`ReadOnly`), and the operation changes something; before the role checks. No [write consent](#write-consents) helps. Under `ReadOnlyWithoutConsent` it answers only a token that names no client app. A delete, restore or purge of an organization, a project or a view, and deciding about a write consent, answer `ActorRestricted` instead. |
+| `403` | `WriteConsentRequired` | The client app may only read in the project until the person allows it to write there (`ReadOnlyWithoutConsent`), and no [write consent](#write-consents) holds. The app asks for one and repeats the request after the person allowed it. |
+| `403` | `WriteConsentNotEnough` | The client app may only read until the person allows it to write, and [no write consent allows](#what-a-write-consent-allows) this change. The person makes it in the admin UI or with `sform`. |
 | `403` | `EmailMismatch`, `EmailNotVerified` | Accepting or declining with another or an unverified email, or through an actor. |
-| `404` | `NotFound` | The access point, account, invitation, view or deletion does not exist, or the deployment asks for no [agreements](#agreements) to accept; a restore of a purged target. |
+| `404` | `WriteConsentRequestNotFound` | No request for a [write consent](#write-consents) waits with the code: it is missing, wrong, used or older than 15 minutes, or the client app acts for another account. |
+| `404` | `NotFound` | The access point, account, invitation, view, deletion or [write consent](#write-consents) does not exist, or the deployment asks for no [agreements](#agreements) to accept; a restore of a purged target. |
 | `404` | `OrganizationDeleted`, `ProjectDeleted`, `ViewDeleted` | The organization, project or view, or an ancestor, is [deleted](#deletion); only to those who passed its role check. `Details` hold the notice: `Kind`, `Organization`, `Project`, `View`, `DeletionId`, `DeletedAt`, `DeletedBy` (not for a machine) and `PurgeAfter`. |
 | `404` | `MemberNotFound` | The account is not a member of the access point. |
 | `409` | `LastOwner`, `SelfRoleChange` | Member rules above. |
@@ -772,8 +915,8 @@ The `404` of the two [exhibition](#exhibition) routes has no body, and so no `Er
 | `409` | `PersonalOrganizationExists` | The account has a [personal organization](#the-type-of-an-organization) already; the message names it. |
 | `409` | `OrganizationTypeChangeRefused` | `Personal` for a commercial organization. Only the operator of the platform changes it back. |
 | `409` | `FeatureNotOffered`, `FeatureNotInPlan` | The deployment doesn't offer the machine kind or the secret level, or the plan of the organization doesn't include it: [The two codes](plans.md#the-two-codes). |
-| `409` | `Conflict` | The membership, the invitation, the organization whose type is set, or the project whose description or settings are set changed concurrently twice; repeat the request. The join of the [exhibition](#exhibition) answers it only after it tried again three times. A delete, restore or purge answers it after three attempts on access points that kept changing. |
+| `409` | `Conflict` | The membership, the invitation, the organization whose type is set, or the project whose description or settings are set changed concurrently twice; repeat the request. The join of the [exhibition](#exhibition) answers it only after it tried again three times. A delete, restore or purge answers it after three attempts on access points that kept changing. Asking for a [write consent](#write-consents) answers it when the token needs none; repeating does not help there. |
 | `412` | `SettingsPreconditionFailed` | The `If-Match` of a settings write names another version; `Details.Version` is the current one. |
 | `503` | `AccessAuditUnavailable` | The identity provider replaced the client secret of a machine, but the [access audit](access-audit.md) record of the reset could not be stored; the new secret is withheld, reset the machine again. |
-| `413` | `BodyTooLarge` | The body is larger than its route reads: 64 KiB for a view, 16 KiB for the project settings, 8 KiB for an account, an acceptance of the agreements, a new project, a project update, the type of an organization, a member role or an invitation. |
+| `413` | `BodyTooLarge` | The body is larger than its route reads: 64 KiB for a view, 16 KiB for the project settings, 8 KiB for an account, an acceptance of the agreements, a new project, a project update, the type of an organization, a member role, an invitation, or a request, a lookup or an approval of a write consent. |
 | `415` | `InvalidContentType` | A `PATCH` of the project settings with a media type other than `application/merge-patch+json` or `application/json` (a `PATCH` without a `Content-Type` is read as a merge patch); `Accept-Patch` names the patch format. A `PUT` of the project settings with `application/merge-patch+json` or `application/json-patch+json`. |
