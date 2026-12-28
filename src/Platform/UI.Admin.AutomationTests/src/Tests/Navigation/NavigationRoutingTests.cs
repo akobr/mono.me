@@ -1,5 +1,6 @@
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -15,20 +16,36 @@ public sealed class NavigationRoutingTests : PlatformTest
 {
     private const string NoAccessDescription = "Your account is not a member of this organization or project. Ask an administrator to invite you.";
 
+    // The model of Routing_UnknownAddress_ShowsPageNotFound (JsonModels).
+    public static IEnumerable<TestDataRow<UnknownSectionModel>> UnknownSections()
+        => JsonModels.Read<UnknownSectionModel>(typeof(NavigationRoutingTests), nameof(Routing_UnknownAddress_ShowsPageNotFound));
+
+    // The model of Routing_ForeignContext_ShowsNoAccess (JsonModels).
+    public static IEnumerable<TestDataRow<ForeignContextModel>> ForeignContexts()
+        => JsonModels.Read<ForeignContextModel>(typeof(NavigationRoutingTests), nameof(Routing_ForeignContext_ShowsNoAccess));
+
+    // The model of PageMemory_ReturnToSection_RestoresItsFilter (JsonModels).
+    public static IEnumerable<TestDataRow<SectionFiltersModel>> SectionFilters()
+        => JsonModels.Read<SectionFiltersModel>(typeof(NavigationRoutingTests), nameof(PageMemory_ReturnToSection_RestoresItsFilter));
+
     // NAV-RTE-01: An unknown address shows Page not found, and Go home opens the last view.
     // An address below the view that no route matches, and the view's own address without a section, show "Page not
-    // found" with the path; the menu still offers the last view, and "Go home" opens its annotations.
+    // found" with the path; the menu still offers the last view, and "Go home" opens its annotations. The unknown section
+    // comes from the JSON model (NavigationRoutingTests.json).
     [Test]
+    [MethodDataSource(nameof(UnknownSections))]
     [TestCase(117)]
-    public async Task Routing_UnknownAddress_ShowsPageNotFound()
+    public async Task Routing_UnknownAddress_ShowsPageNotFound(UnknownSectionModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var annotations = new AnnotationsPage(App, Routes);
         await Step(1, "Open the annotations of the target view");
         await annotations.OpenAsync();
         await Expect(annotations.Filter).ToBeVisibleAsync();
 
         await Step(2, "Open an unknown address below the view");
-        var unknown = $"{Routes.ViewRoot}/no-such-page";
+        var unknown = $"{Routes.ViewRoot}/{model.Section}";
         await App.GotoAsync(unknown);
         await Expect(App.NotFoundHeading).ToBeVisibleAsync();
         await Expect(Page.GetByText($"Nothing lives at /{unknown}.", new() { Exact = true })).ToBeVisibleAsync();
@@ -53,12 +70,20 @@ public sealed class NavigationRoutingTests : PlatformTest
     // NAV-RTE-02: An organization or a project outside the memberships shows No access.
     // A generated organization and a generated project of the target organization (neither exists, and the app cannot
     // tell that from a missing membership) show "You have no access here"; "Your organizations" leads to /orgs, and the
-    // project menu of the forbidden context opens the user's own project in its default view.
+    // project menu of the forbidden context opens the user's own project in its default view. The organization and the
+    // project come from the JSON model (NavigationRoutingTests.json).
     [Test]
+    [MethodDataSource(nameof(ForeignContexts))]
     [TestCase(119)]
-    public async Task Routing_ForeignContext_ShowsNoAccess()
+    public async Task Routing_ForeignContext_ShowsNoAccess(ForeignContextModel declared)
     {
-        var foreignOrganization = Routes with { Organization = PlatformData.OrganizationKey() };
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("org", PlatformData.OrganizationKey());
+        Placeholders.Set("prj", PlatformData.ProjectKey());
+        var model = Fill(declared);
+
+        var foreignOrganization = Routes with { Organization = model.Organization };
         await Step(1, "Open an unknown organization");
         await App.GotoAsync(foreignOrganization.OrganizationOverview);
         await App.WaitForReadyAsync();
@@ -71,7 +96,7 @@ public sealed class NavigationRoutingTests : PlatformTest
         await Expect(new OrganizationsPage(App, Routes).Heading).ToBeVisibleAsync();
 
         await Step(3, "Open the annotations of an unknown project");
-        var foreignProject = Routes with { Project = PlatformData.ProjectKey(), View = AppRoutes.DefaultView };
+        var foreignProject = Routes with { Project = model.Project, View = AppRoutes.DefaultView };
         await App.GotoAsync(foreignProject.Annotations);
         await Expect(App.NoAccessHeading).ToBeVisibleAsync();
         var context = new ContextSwitcher(App, foreignProject);
@@ -94,6 +119,7 @@ public sealed class NavigationRoutingTests : PlatformTest
     // account open that context again.
     [Test]
     [TestCase(120)]
+    [NoInputModel("It only opens the home link and addresses of the app and looks at where they lead.")]
     public async Task Routing_Home_OpensLastContext()
     {
         var configurations = new ConfigurationsPage(App, Routes);
@@ -129,47 +155,53 @@ public sealed class NavigationRoutingTests : PlatformTest
     // NAV-RTE-04: Each section of a view comes back with its own filter until a reload.
     // The annotations and the configurations keep their own filters (which match nothing) while the user moves between
     // the sections in the app, by the menu and by the go-to keys, also across the Values store, which is not
-    // remembered; a reload forgets them, so the annotations open without a filter.
+    // remembered; a reload forgets them, so the annotations open without a filter. The two filters come from the JSON
+    // model (NavigationRoutingTests.json).
     [Test]
+    [MethodDataSource(nameof(SectionFilters))]
     [TestCase(121)]
-    public async Task PageMemory_ReturnToSection_RestoresItsFilter()
+    public async Task PageMemory_ReturnToSection_RestoresItsFilter(SectionFiltersModel declared)
     {
-        var annotationsFilter = $"key:{PlatformData.Slug("a")}";
-        var configurationsFilter = $"key:{PlatformData.Slug("c")}";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("a", PlatformData.Slug("a"));
+        Placeholders.Set("c", PlatformData.Slug("c"));
+        var model = Fill(declared);
+
         var annotations = new AnnotationsPage(App, Routes);
         var configurations = new ConfigurationsPage(App, Routes);
 
         await Step(1, "Open the annotations and filter them");
         await annotations.OpenAsync();
-        await annotations.FilterAsync(annotationsFilter);
+        await annotations.FilterAsync(model.AnnotationsFilter);
         await App.ExpectAtAsync(Routes.Annotations);
 
         await Step(2, "Follow \"Configurations\" and filter them");
         await App.NavigateAsync("Configurations");
         await App.ExpectAtAsync(Routes.Configurations);
-        await configurations.FilterAsync(configurationsFilter);
+        await configurations.FilterAsync(model.ConfigurationsFilter);
 
         await Step(3, "Leave the text box and press g, then a");
 
         // The chain blurs the filter first: the app ignores its shortcuts in a text box.
         await App.PressShortcutAsync("g", "a");
         await App.ExpectAtAsync(Routes.Annotations);
-        await App.ExpectQueryAsync("q", annotationsFilter);
-        await Expect(annotations.Filter).ToHaveValueAsync(annotationsFilter);
+        await App.ExpectQueryAsync("q", model.AnnotationsFilter);
+        await Expect(annotations.Filter).ToHaveValueAsync(model.AnnotationsFilter);
 
         await Step(4, "Follow \"Configurations\"");
         await App.NavigateAsync("Configurations");
         await App.ExpectAtAsync(Routes.Configurations);
-        await App.ExpectQueryAsync("q", configurationsFilter);
-        await Expect(configurations.Filter).ToHaveValueAsync(configurationsFilter);
+        await App.ExpectQueryAsync("q", model.ConfigurationsFilter);
+        await Expect(configurations.Filter).ToHaveValueAsync(model.ConfigurationsFilter);
 
         await Step(5, "Follow \"Values store\", then \"Annotations\"");
         await App.NavigateAsync("Values store");
         await App.ExpectAtAsync(Routes.KeyValues);
         await App.NavigateAsync("Annotations");
         await App.ExpectAtAsync(Routes.Annotations);
-        await App.ExpectQueryAsync("q", annotationsFilter);
-        await Expect(annotations.Filter).ToHaveValueAsync(annotationsFilter);
+        await App.ExpectQueryAsync("q", model.AnnotationsFilter);
+        await Expect(annotations.Filter).ToHaveValueAsync(model.AnnotationsFilter);
 
         await Step(6, "Reload the configurations, then follow \"Annotations\"");
 
@@ -187,6 +219,7 @@ public sealed class NavigationRoutingTests : PlatformTest
     // certificates are an Administrator's section.
     [Test]
     [TestCase(122)]
+    [NoInputModel("It only opens three old addresses of the project and looks at the sections they lead to.")]
     [UserRole(Role.Admin)]
     public async Task Routing_OldProjectLinks_OpenTheirSections()
     {

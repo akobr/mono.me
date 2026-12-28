@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -16,14 +17,29 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
     // The suffix of a project's option in the palette: the user's role in the project.
     private const string ProjectRoles = "(?:Owner|Administrator|ContributorWithSecrets|Contributor|Reader)";
 
+    // The model of CommandPalette_PagesAndProjects_Navigate (JsonModels).
+    public static IEnumerable<TestDataRow<SearchAndFilterModel>> SearchesAndFilters()
+        => JsonModels.Read<SearchAndFilterModel>(typeof(NavigationCommandPaletteTests), nameof(CommandPalette_PagesAndProjects_Navigate));
+
+    // The model of CommandPalette_EditorActions_FindAndRecallAnnotation (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationSearchModel>> FoundAnnotations()
+        => JsonModels.Read<AnnotationSearchModel>(typeof(NavigationCommandPaletteTests), nameof(CommandPalette_EditorActions_FindAndRecallAnnotation));
+
     // NAV-PAL-01: The command palette opens pages and projects, also from a text box.
     // Off a view page (where no annotation of a live catalog can rank first) the palette lists its groups, opens the
     // remembered project's Settings, and a project with the user's role as its suffix; Ctrl/Meta+K opens it although
-    // the filter has the focus, which keeps its value after Escape, and "Switch project" opens the organizations.
+    // the filter has the focus, which keeps its value after Escape, and "Switch project" opens the organizations. The
+    // search for Settings and the filter come from the JSON model (NavigationCommandPaletteTests.json).
     [Test]
+    [MethodDataSource(nameof(SearchesAndFilters))]
     [TestCase(72)]
-    public async Task CommandPalette_PagesAndProjects_Navigate()
+    public async Task CommandPalette_PagesAndProjects_Navigate(SearchAndFilterModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("name", PlatformData.Slug("pal"));
+        var model = Fill(declared);
+
         var annotations = new AnnotationsPage(App, Routes);
         var defaultView = Routes with { View = AppRoutes.DefaultView };
         await Step(1, "Open the annotations of the target view, then follow \"Organizations\"");
@@ -39,8 +55,8 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
         }
 
         await Step(3, "Type \"Settings\" and pick the first option");
-        await search.FillAsync("Settings");
-        await App.PickFirstPaletteOptionAsync("SettingsProject");
+        await search.FillAsync(model.Search);
+        await App.PickFirstPaletteOptionAsync($"{model.Search}Project");
         await App.ExpectAtAsync(Routes.Settings());
 
         await Step(4, "Press Ctrl+K, type the project and pick its option");
@@ -53,16 +69,15 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
 
         await Step(5, "Type a value that matches nothing into \"Filter annotations\" and press Ctrl+K");
 
-        // A value that matches nothing, so the check that the filter keeps it can fail.
-        var filter = $"key:{PlatformData.Slug("pal")}";
-        await annotations.FilterAsync(filter);
+        // The model's filter matches nothing, so the check that the filter keeps it can fail.
+        await annotations.FilterAsync(model.Filter);
         await annotations.Filter.ClickAsync();
         await Expect(annotations.Filter).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("ControlOrMeta+K");
         await Expect(App.CommandInput).ToBeVisibleAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(App.CommandPalette).ToBeHiddenAsync();
-        await Expect(annotations.Filter).ToHaveValueAsync(filter);
+        await Expect(annotations.Filter).ToHaveValueAsync(model.Filter);
 
         await Step(6, "Follow \"Settings\", then run \"Switch project\" in the palette");
         await App.NavigateAsync("Settings");
@@ -75,13 +90,20 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
     // NAV-PAL-02: The palette's editor actions create an annotation that the palette then finds and lists as recent.
     // On a view page with its catalog, the palette's Bulk create creates a responsibility and New annotation opens its
     // dialog; the palette then finds the responsibility by its key in "Annotations", opens its detail, and lists it in
-    // "Recent" once the detail closed.
+    // "Recent" once the detail closed. The responsibility and the text that finds it come from the JSON model
+    // (NavigationCommandPaletteTests.json).
     [Test]
+    [MethodDataSource(nameof(FoundAnnotations))]
     [TestCase(75)]
     [UserRole(Role.Editor)]
-    public async Task CommandPalette_EditorActions_FindAndRecallAnnotation()
+    public async Task CommandPalette_EditorActions_FindAndRecallAnnotation(AnnotationSearchModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var key = model.Annotation;
+
         var configurations = new ConfigurationsPage(App, Routes);
         await Step(1, "Open the configurations of the target view");
         await configurations.OpenAsync();
@@ -110,7 +132,7 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
 
         // Not RunCommandAsync: the option's name starts with the annotation's name, not with its key.
         var search = await App.OpenPaletteAsync();
-        await search.FillAsync(key);
+        await search.FillAsync(model.Search);
         var found = PaletteGroup("Annotations").GetByRole(AriaRole.Option).Filter(new() { HasText = key });
         await Expect(found).ToBeVisibleAsync();
         await Step(6, "Pick the annotation");
@@ -135,6 +157,7 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
     // has no theme button of its own.
     [Test]
     [TestCase(76)]
+    [NoInputModel("It only switches the browser's theme through its three options, in the palette and on the Account page, and looks at the page.")]
     public async Task Theme_SwitchInPaletteAndAccount_IsKept()
     {
         await Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });

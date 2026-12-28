@@ -1,0 +1,36 @@
+{
+  // NAV-MNU-02 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <g> is the case's generated view.
+  "Navigation_OtherPages_KeepLastViewSections": [
+    {
+      "$name": "unregistered-view",
+      "view": "<g>"
+    }
+  ],
+
+  // NAV-MNU-03
+  "Navigation_AdministratorMenu_ListsEveryEntryUnlocked": [
+    {
+      "$name": "administrator-tab",
+      "search": "Export & Import"
+    }
+  ],
+
+  // NAV-MNU-04
+  "Navigation_ContributorMenu_HidesAdministration": [
+    {
+      "$name": "two-tabs",
+      "tab": "Schemas",
+      "administratorTab": "Export & Import"
+    }
+  ],
+
+  // NAV-MNU-05
+  "Navigation_ReaderMenu_LocksEditingSections": [
+    {
+      "$name": "page-and-two-tabs",
+      "page": "Modeling",
+      "tab": "Schemas",
+      "administratorTab": "Export & Import"
+    }
+  ]
+}

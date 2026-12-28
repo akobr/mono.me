@@ -1,0 +1,28 @@
+{
+  // NAV-DET-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <key> is a new responsibility in each model.
+  "DetailPanel_PinAndResize_KeptForEveryDetail": [
+    {
+      "$name": "one-responsibility",
+      "annotation": "<key>",
+      "search": "key:<key>"
+    }
+  ],
+
+  // NAV-DET-02
+  "DetailPanel_FullScreen_SurvivesReload": [
+    {
+      "$name": "one-responsibility",
+      "annotation": "<key>",
+      "search": "key:<key>"
+    }
+  ],
+
+  // NAV-DET-03
+  "DetailPanel_Phone_CoversListUntilBack": [
+    {
+      "$name": "one-responsibility",
+      "annotation": "<key>",
+      "search": "key:<key>"
+    }
+  ]
+}
