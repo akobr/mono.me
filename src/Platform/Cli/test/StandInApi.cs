@@ -10,7 +10,7 @@ namespace _42.Platform.Cli.UnitTests;
 // A Storyteller API on this machine that answers the given paths, and 404 to the others, for a real sform process.
 public sealed class StandInApi : IDisposable
 {
-    private readonly HttpListener _listener = new();
+    private readonly HttpListener _listener;
     private readonly ConcurrentDictionary<string, Answer> _answers = new(StringComparer.Ordinal);
     private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -19,9 +19,7 @@ public sealed class StandInApi : IDisposable
 
     public StandInApi()
     {
-        BaseUrl = $"http://localhost:{SformProcess.ClosedPort()}/api";
-        _listener.Prefixes.Add($"{BaseUrl}/");
-        _listener.Start();
+        (_listener, BaseUrl) = Listen();
         _server = ServeAsync();
     }
 
@@ -51,9 +49,31 @@ public sealed class StandInApi : IDisposable
     public void Dispose()
     {
         Release();
-        _listener.Stop();
-        _server.GetAwaiter().GetResult();
+
+        // Not Stop first: on Linux a Close after it listens on the port once more, which a parallel test may have by then.
         _listener.Close();
+        _server.GetAwaiter().GetResult();
+    }
+
+    // A parallel test may take the free port before this one listens on it.
+    private static (HttpListener Listener, string BaseUrl) Listen()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var baseUrl = $"http://localhost:{SformProcess.ClosedPort()}/api";
+            var listener = new HttpListener();
+            listener.Prefixes.Add($"{baseUrl}/");
+
+            try
+            {
+                listener.Start();
+                return (listener, baseUrl);
+            }
+            catch (HttpListenerException) when (attempt < 5)
+            {
+                // Another port. A listener that did not start holds nothing.
+            }
+        }
     }
 
     private async Task ServeAsync()
@@ -81,21 +101,22 @@ public sealed class StandInApi : IDisposable
             }
 
             var answer = _answers.GetValueOrDefault(path) ?? new Answer(404, """{"Message":"Not found.","ErrorCode":"NotFound"}""", null);
-            context.Response.StatusCode = answer.Status;
-            context.Response.ContentType = "application/json";
-
-            if (answer.SecretsWithheld is not null)
-            {
-                context.Response.Headers["X-2S-Secrets-Withheld"] = answer.SecretsWithheld;
-            }
 
             try
             {
+                context.Response.StatusCode = answer.Status;
+                context.Response.ContentType = "application/json";
+
+                if (answer.SecretsWithheld is not null)
+                {
+                    context.Response.Headers["X-2S-Secrets-Withheld"] = answer.SecretsWithheld;
+                }
+
                 context.Response.Close(Encoding.UTF8.GetBytes(answer.Body), willBlock: true);
             }
-            catch (HttpListenerException) when (path == _held)
+            catch (Exception exception) when (path == _held && exception is HttpListenerException or ObjectDisposedException)
             {
-                // The process that asked has ended.
+                // The process that asked has ended, or this API.
             }
         }
     }
