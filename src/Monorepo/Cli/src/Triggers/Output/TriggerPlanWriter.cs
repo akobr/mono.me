@@ -214,9 +214,35 @@ internal static class TriggerPlanWriter
         }
     }
 
+    /// <summary>
+    /// Gets the stages that have an event, in their order.
+    /// </summary>
+    public static IEnumerable<(string Name, IReadOnlyList<PlannedEvent> Events)> GetStages(TriggerPlan plan)
+    {
+        return plan.Stages
+            .Where(stage => stage.Value.Count > 0)
+            .OrderBy(stage => stage.Key, StringComparer.Ordinal)
+            .Select(stage => (stage.Key, stage.Value));
+    }
+
     public static string DescribeUnknownRange(string reason)
     {
         return $"Every item counts as affected, because {reason}.";
+    }
+
+    /// <summary>
+    /// Describes the first reasons of an item, each one with all steps of its chain, and counts the others.
+    /// </summary>
+    public static (IEnumerable<IEnumerable<string>> Reasons, int More) DescribeReasons(
+        TriggerPlan plan,
+        AffectedItem item,
+        IReadOnlyDictionary<string, AffectedItem> affected)
+    {
+        var reasons = item.Reasons
+            .Take(MAXIMUM_REASONS)
+            .Select(reason => ReasonText.Follow(reason, affected).Select(step => ReasonText.Describe(step, plan.FindSubject)));
+
+        return (reasons, Math.Max(0, item.Reasons.Count - MAXIMUM_REASONS));
     }
 
     private static IEnumerable<string> CreateReasons(TriggerPlan plan)
@@ -230,15 +256,16 @@ internal static class TriggerPlanWriter
         {
             yield return $"  {item.Path}";
 
-            foreach (var reason in item.Reasons.Take(MAXIMUM_REASONS))
+            var (reasons, more) = DescribeReasons(plan, item, affected);
+
+            foreach (var steps in reasons)
             {
-                var steps = ReasonText.Follow(reason, affected).Select(step => ReasonText.Describe(step, plan.FindSubject));
                 yield return $"    {string.Join("; ", steps)}";
             }
 
-            if (item.Reasons.Count > MAXIMUM_REASONS)
+            if (more > 0)
             {
-                yield return $"    and {item.Reasons.Count - MAXIMUM_REASONS} more reasons";
+                yield return $"    and {more} more reasons";
             }
         }
 
@@ -254,14 +281,6 @@ internal static class TriggerPlanWriter
         return entries.Count < 1
             ? []
             : entries.Select(entry => $"  {entry}").Prepend(title).Prepend(string.Empty);
-    }
-
-    private static IEnumerable<(string Name, IReadOnlyList<PlannedEvent> Events)> GetStages(TriggerPlan plan)
-    {
-        return plan.Stages
-            .Where(stage => stage.Value.Count > 0)
-            .OrderBy(stage => stage.Key, StringComparer.Ordinal)
-            .Select(stage => (stage.Key, stage.Value));
     }
 
     private static string DescribeContext(TriggerPlan plan)

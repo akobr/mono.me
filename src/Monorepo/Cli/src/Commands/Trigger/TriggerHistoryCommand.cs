@@ -1,5 +1,6 @@
 using System;
 using System.IO.Abstractions;
+using System.Reflection;
 using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
 using _42.Monorepo.Cli.Triggers;
@@ -55,6 +56,12 @@ public class TriggerHistoryCommand : BaseTriggerCommand
     [Option("-x|--explain", CommandOptionType.NoValue, Description = "Show the whole plan of every commit: all affected items with their reasons, all skipped events and the changed files.")]
     public bool Explain { get; set; }
 
+    [Option("-j|--json", CommandOptionType.SingleValue, Description = "Write the history as JSON into a file.")]
+    public string? JsonFile { get; set; }
+
+    [Option("--html", CommandOptionType.SingleValue, Description = "Write the history as a page into a file, to go through the commits in a browser. The page needs no network.")]
+    public string? HtmlFile { get; set; }
+
     protected override Task<int?> ExecutePreconditionsAsync()
     {
         // The working tree does not count, so it needs no mrepo.json.
@@ -64,6 +71,17 @@ public class TriggerHistoryCommand : BaseTriggerCommand
     protected override Task<int> ExecuteTriggerAsync()
     {
         var history = _historyService.Replay(CreateRequest());
+        var version = typeof(TriggerHistoryCommand).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+
+        if (JsonFile is not null)
+        {
+            WriteFile(JsonFile, TriggerHistorySerializer.Serialize(history, version));
+        }
+
+        if (HtmlFile is not null)
+        {
+            WriteFile(HtmlFile, TriggerHistoryPage.Create(history, version));
+        }
 
         foreach (var line in TriggerHistoryWriter.CreateText(history, Explain))
         {
@@ -93,6 +111,8 @@ public class TriggerHistoryCommand : BaseTriggerCommand
                      ("--source", Source),
                      ("--item", ItemPath),
                      ("--event", EventName),
+                     ("--json", JsonFile),
+                     ("--html", HtmlFile),
                  })
         {
             Refuse(value is not null && string.IsNullOrWhiteSpace(value), $"{name} is empty.");
@@ -101,6 +121,10 @@ public class TriggerHistoryCommand : BaseTriggerCommand
         var kind = GetKind();
         Refuse(kind is TriggerKind.PullRequest && Branch is not null, "--branch is the branch of a push. A pull request has --source and --target.");
         Refuse(kind is TriggerKind.Push && (Source ?? Target) is not null, "--source and --target are the branches of a pull request: add '--as pull-request'. A push has --branch.");
+
+        Refuse(
+            JsonFile is not null && HtmlFile is not null && FileSystem.Path.GetFullPath(JsonFile).Equals(FileSystem.Path.GetFullPath(HtmlFile), StringComparison.OrdinalIgnoreCase),
+            "--json and --html are the same file.");
 
         return new HistoryRequest
         {

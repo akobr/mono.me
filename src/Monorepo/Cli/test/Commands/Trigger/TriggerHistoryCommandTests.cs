@@ -74,12 +74,29 @@ public class TriggerHistoryCommandTests
     [InlineData("--branch is empty.", "--branch", "")]
     [InlineData("--item is empty.", "--item", " ")]
     [InlineData("The range is empty.", "")]
+    [InlineData("--json is empty.", "--json", "")]
+    [InlineData("--html is empty.", "--html", " ")]
+    [InlineData("--json and --html are the same file.", "--json", "out/a.txt", "--html", "./out/A.txt")]
     public async Task WhatDoesNotFitIsRefused(string expected, params string[] arguments)
     {
         (await RunAsync(arguments)).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
 
         _error.ToString().ShouldStartWith($"Error: {expected}");
         _request.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ItWritesOnlyTheFilesThatSomebodyAsksFor()
+    {
+        await RunAsync();
+        _fileSystem.AllFiles.ShouldBeEmpty();
+
+        (await RunAsync("-j", "out/history.json", "--html", "out/history.html")).ShouldBe(ExitCodes.SUCCESS);
+
+        _fileSystem.AllFiles.Count().ShouldBe(2);
+        _fileSystem.File.ReadAllText("out/history.json").ShouldStartWith("{\n  \"schema\": 1,\n  \"tool\": \"");
+        _fileSystem.File.ReadAllText("out/history.html").ShouldStartWith("<!DOCTYPE html>");
+        _output.ToString().ShouldContain("Replayed as pushes to 'main'");
     }
 
     [Fact]
