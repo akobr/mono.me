@@ -47,8 +47,8 @@ public class ContainerFactory : IContainerFactory
     }
 
     // The container organizations gets its hierarchical key and its settings; any other container (core) the single
-    // path /PartitionKey, the default indexing and TTL on without a default expiry: only the access audit records have a
-    // ttl there. An existing core container created before gets TTL on now (DbCreator runs this on every start).
+    // path /PartitionKey, the default indexing and TTL on without a default expiry: only the access audit records and
+    // the write consents with their requests have a ttl there. An existing core container created before gets TTL on now (DbCreator runs this on every start).
     public async Task<Container> CreateContainerIfNotExistsAsync(string containerName)
     {
         if (string.Equals(containerName, CosmosConstants.OrganizationsContainerName, StringComparison.Ordinal))

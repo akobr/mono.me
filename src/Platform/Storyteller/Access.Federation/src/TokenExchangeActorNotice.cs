@@ -8,7 +8,8 @@ namespace _42.Platform.Storyteller;
 // Tells the operator once at start, while the exchange is enabled, how each actor treats the clients of the provider:
 // without AllowedClientIds the subject token may come from any client, as long as its aud is one of the actor's
 // SubjectAudiences, so it warns unless UntrustedClientRestrictions narrows the clients outside TrustedClientIds. It also
-// warns about client lists without effect and about denied clients an actor lists, and counts the denied clients.
+// warns about client lists without effect, about ReadOnly next to ReadOnlyWithoutConsent and about denied clients an actor
+// lists, and counts the denied clients.
 // Logging only, without I/O.
 internal sealed class TokenExchangeActorNotice : IHostedService
 {
@@ -113,6 +114,17 @@ internal sealed class TokenExchangeActorNotice : IHostedService
                 "The actor {ActorId} of Auth:TokenExchange:Actors lists {TrustedCount} TrustedClientIds: TrustedClientIds has no effect without UntrustedClientRestrictions that add to the actor's own restrictions.",
                 actor.Id,
                 trustedCount);
+        }
+
+        // ReadOnly wins, so the write consents of the persons do nothing.
+        var effective = actor.GetRestrictions(null);
+
+        if (effective.Contains(ActorRestrictions.ReadOnly, StringComparer.Ordinal)
+            && effective.Contains(ActorRestrictions.ReadOnlyWithoutConsent, StringComparer.Ordinal))
+        {
+            _logger.LogWarning(
+                "The actor {ActorId} of Auth:TokenExchange:Actors names ReadOnly and ReadOnlyWithoutConsent: ReadOnly wins, so no write consent of a person has an effect.",
+                actor.Id);
         }
 
         // With AllowedClientIds, a trusted client that is not allowed never gets a token, so its trust never applies.

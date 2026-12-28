@@ -40,6 +40,10 @@ public enum AccessAuditAction
 
     // The type of an organization (OrganizationTypes): by an Owner to commercial, by the operator either way.
     OrganizationTypeChanged,
+
+    // A person let a client app write in the project, or took that back; the target is the client app.
+    WriteConsentGiven,
+    WriteConsentRevoked,
 }
 
 [JsonConverter(typeof(StringEnumConverter))]
@@ -50,10 +54,11 @@ public enum AccessAuditTargetKind
     Issuer,
     Certificate,
     View,
+    ClientApp,
 }
 
-// What a change was made to: an account, a machine, a trusted issuer, a shared certificate or a view. Name is a display
-// snapshot taken at the change, so a removed member keeps one; it is never looked up and may be stale.
+// What a change was made to: an account, a machine, a trusted issuer, a shared certificate, a view or a client app. Name
+// is a display snapshot taken at the change, so a removed member keeps one; it is never looked up and may be stale.
 public record class AccessAuditTarget
 {
     public required AccessAuditTargetKind Kind { get; init; }
@@ -71,6 +76,9 @@ public record class AccessAuditTarget
     public static AccessAuditTarget Certificate(string thumbprint, string? label = null) => new() { Kind = AccessAuditTargetKind.Certificate, Id = thumbprint, Name = label };
 
     public static AccessAuditTarget View(string name) => new() { Kind = AccessAuditTargetKind.View, Id = name };
+
+    // By its client id only: the names client apps give themselves are no identity.
+    public static AccessAuditTarget ClientApp(string clientId) => new() { Kind = AccessAuditTargetKind.ClientApp, Id = clientId };
 }
 
 // One record of an organization's access audit trail, written in the same transaction as the change it records and

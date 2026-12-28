@@ -47,8 +47,8 @@ internal static class KeyValueAuthorization
         return UnderSecretRuleAsync(rights, isRead: true, action);
     }
 
-    // A write the service may refuse for a secret key or item (set, delete, import): under the step-up and the machines
-    // the project limits its secrets to; an actor never withholds writes.
+    // A write the service may refuse for a secret key or item (set, delete, import): under a write consent, which covers no
+    // secret, the step-up and the machines the project limits its secrets to.
     public static Task<T> UnderSecretWriteRuleAsync<T>(SecretRights rights, Func<Task<T>> action)
     {
         return UnderSecretRuleAsync(rights, isRead: false, action);
@@ -110,13 +110,13 @@ internal static class KeyValueAuthorization
         }
     }
 
-    // Whether the right of the direction was withheld from a caller that has it: by the actor (reads only), by the
-    // step-up or because the project gives its secrets to other machines.
+    // Whether the right of the direction was withheld from a caller that has it: by the actor, by the step-up or because
+    // the project gives its secrets to other machines.
     private static bool IsWithheld(SecretRights rights, bool isRead)
     {
         return isRead
             ? rights.IsReadWithheldByActor || rights.IsReadWithheldByStepUp || rights.IsReadWithheldByDelivery
-            : rights.IsWriteWithheldByStepUp || rights.IsWriteWithheldByDelivery;
+            : rights.IsWriteWithheldByActor || rights.IsWriteWithheldByStepUp || rights.IsWriteWithheldByDelivery;
     }
 
     // When the right was withheld only by the actor, the step-up or the machines the project chose, the client learns that:
@@ -124,9 +124,9 @@ internal static class KeyValueAuthorization
     // withheld by the choice of machines and a machine never by the actor or the step-up.
     private static StorytellerException Refused(SecretRights rights, bool isRead)
     {
-        if (isRead && rights.IsReadWithheldByActor)
+        if (isRead ? rights.IsReadWithheldByActor : rights.IsWriteWithheldByActor)
         {
-            return KeyValueErrors.ActorRestricted();
+            return isRead ? KeyValueErrors.ActorRestricted() : WriteConsentLimits.NotEnough("it writes a secret.");
         }
 
         if (isRead ? rights.IsReadWithheldByStepUp : rights.IsWriteWithheldByStepUp)

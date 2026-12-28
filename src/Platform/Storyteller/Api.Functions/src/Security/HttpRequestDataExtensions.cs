@@ -19,9 +19,10 @@ namespace _42.Platform.Storyteller.Api.Security;
 // because the project limits its secrets to other machines (KeyValuePolicy.SecretDeliveryKinds, here DeliveryKinds). A
 // refusal names them only for a right the machine has: without the scope, no other credentials would help.
 // IsReadWithheldByActor is the same for a user acting through an actor under NoSecretReveal: the role gives the read
-// right and the actor withholds it. Writes are never withheld by an actor. IsReadWithheldByStepUp and
-// IsWriteWithheldByStepUp are the rights the role gives a user whose sign-in is not recent (Auth:StepUp); the actor wins
-// for reads, because a new sign-in does not lift NoSecretReveal. A user is never withheld by the delivery, a machine never
+// right and the actor withholds it. IsWriteWithheldByActor is the write right of a request that passed only by the
+// person's write consent for a client app: no consent covers a secret; other actors keep the write right.
+// IsReadWithheldByStepUp and IsWriteWithheldByStepUp are the rights the role gives a user whose sign-in is not recent
+// (Auth:StepUp); the actor wins, because a new sign-in lifts neither. A user is never withheld by the delivery, a machine never
 // by an actor or the step-up.
 public sealed record SecretRights(KeyValueCaller Caller, bool IsReadWithheldByDelivery, bool IsWriteWithheldByDelivery)
 {
@@ -41,6 +42,8 @@ public sealed record SecretRights(KeyValueCaller Caller, bool IsReadWithheldByDe
     public IReadOnlyList<SecretDeliveryKind> DeliveryKinds { get; init; } = [];
 
     public bool IsReadWithheldByActor { get; init; }
+
+    public bool IsWriteWithheldByActor { get; init; }
 
     public bool IsReadWithheldByStepUp { get; init; }
 
@@ -167,8 +170,9 @@ public static class HttpRequestDataExtensions
     // each is reported withheld only when the machine has it. A user needs ContributorWithSecrets for both, and no scope
     // gives them; Debug builds (DEV_AUTH) skip that role check. An actor under NoSecretReveal withholds the read right
     // of the user it acts for, in every build, and it is reported withheld only when the role gives it; the write right
-    // stays. A sign-in that is not recent (Auth:StepUp) withholds both rights, in every build, reported the same way; the
-    // actor wins for the read. Handlers call AsAmbient() on the result before they resolve bindings.
+    // stays, but for a request that passed by a write consent (WriteConsentScope), which never writes a secret. A
+    // sign-in that is not recent (Auth:StepUp) withholds both rights, in every build, reported the same way; the actor
+    // wins. Handlers call AsAmbient() on the result before they resolve bindings.
     public static async Task<SecretRights> GetSecretRightsAsync(
         this HttpRequestData @this,
         IAccessService accessService,
@@ -218,17 +222,19 @@ public static class HttpRequestDataExtensions
 
         // After the DEV_AUTH block, so the restriction of the actor and the step-up hold in every build.
         var withheldByActor = canReadSecrets && @this.HasActorRestriction(ActorRestrictions.NoSecretReveal);
+        var writeWithheldByActor = canWriteSecrets && WriteConsentScope.IsActive;
         var recency = @this.GetSignInRecency();
         var readWithheldByStepUp = canReadSecrets && !withheldByActor && !recency.IsRecent;
-        var writeWithheldByStepUp = canWriteSecrets && !recency.IsRecent;
+        var writeWithheldByStepUp = canWriteSecrets && !writeWithheldByActor && !recency.IsRecent;
         var user = new KeyValueCaller(
             actor,
             canReadSecrets && !withheldByActor && !readWithheldByStepUp,
-            canWriteSecrets && !writeWithheldByStepUp,
+            canWriteSecrets && !writeWithheldByActor && !writeWithheldByStepUp,
             KeyValueChannel.User) { CorrelationId = correlationId };
         return new SecretRights(user, IsReadWithheldByDelivery: false, IsWriteWithheldByDelivery: false)
         {
             IsReadWithheldByActor = withheldByActor,
+            IsWriteWithheldByActor = writeWithheldByActor,
             IsReadWithheldByStepUp = readWithheldByStepUp,
             IsWriteWithheldByStepUp = writeWithheldByStepUp,
             StepUpMaxAge = recency.MaxAge,
@@ -405,14 +411,14 @@ public static class HttpRequestDataExtensions
     }
 
     // The guard of the operations no actor may call for the person (ActorRefusedOperations: deleting, restoring and
-    // purging an organization, a project or a view): a person's token through any actor is refused with 403
-    // ActorRestricted, whatever the actor's restrictions, in every build. Direct users and machines pass; a machine is
-    // refused by EnsureUser before this.
-    public static void EnsureNoActor(this HttpRequestData @this)
+    // purging an organization, a project or a view, and the write consents): a person's token through any actor is refused
+    // with 403 ActorRestricted, whatever the actor's restrictions, in every build. Direct users and machines pass; a machine is
+    // refused by EnsureUser before this. The message says what needs the person's own sign-in.
+    public static void EnsureNoActor(this HttpRequestData @this, string message = ActorRefusedOperations.Message)
     {
         if (@this.TryGetDelegatedActor(out _))
         {
-            throw ActorRefusedOperations.Refused();
+            throw new AccessDeniedException(message, ErrorCodes.ActorRestricted);
         }
     }
 

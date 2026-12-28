@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Entities;
 using _42.Platform.Storyteller.Entities.Configurations;
 using _42.Platform.Storyteller.Json;
@@ -563,6 +564,7 @@ public class CosmosConfigurationTemplateService : IConfigurationTemplateService
         AuditStamp modified,
         ulong? restoredFrom = null)
     {
+        WriteConsentLimits.EnsureNoNewBinding(content, stored: null);
         var partitionKeyValue = PartitionKeys.GetTemplate(project);
         var partitionKey = repository.Key(partitionKeyValue);
         var id = GetTemplateId(view, annotationType);
@@ -612,6 +614,7 @@ public class CosmosConfigurationTemplateService : IConfigurationTemplateService
         AuditStamp modified,
         ulong? restoredFrom = null)
     {
+        WriteConsentLimits.EnsureNoNewBinding(newContent, existing.Content);
         var updated = existing with
         {
             Version = Math.Max(existing.Version, state?.LastVersion ?? 0) + 1,

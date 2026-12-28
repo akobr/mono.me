@@ -21,8 +21,8 @@ internal static class OperationAccess
         .ToFrozenSet(StringComparer.Ordinal);
 
     // These answer 401 StepUpRequired with the RFC 9470 challenge when the user's sign-in is not recent (Auth:StepUp): role
-    // and member changes, machine credentials, the reads and writes of secret values, and the delete, restore and purge of an
-    // organization, a project or a view. Restore and purge of key/values report it per item instead (200).
+    // and member changes, machine credentials, write consents for client apps, the reads and writes of secret values, and the
+    // delete, restore and purge of an organization, a project or a view. Restore and purge of key/values report it per item instead (200).
     public static readonly FrozenSet<string> StepUp = FrozenSet.ToFrozenSet(
     [
         Definitions.RouteIds.Access.GrantUserAccess,
@@ -30,6 +30,7 @@ internal static class OperationAccess
         Definitions.RouteIds.Access.SetMemberRole,
         Definitions.RouteIds.Access.RemoveMember,
         Definitions.RouteIds.Access.CreateInvitation,
+        Definitions.RouteIds.Access.ApproveWriteConsent,
         Definitions.RouteIds.Access.CreateMachineAccess,
         Definitions.RouteIds.Access.ResetMachineAccess,
         Definitions.RouteIds.Access.IssueSharedCertificate,

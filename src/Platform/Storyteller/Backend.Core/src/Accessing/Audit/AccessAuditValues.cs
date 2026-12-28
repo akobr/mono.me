@@ -66,6 +66,16 @@ public static class AccessAuditValues
         });
     }
 
+    // A write consent: the actor the client app acts through, and when it ends (nothing is recorded then).
+    public static string WriteConsent(string actorId, DateTimeOffset expiresAt)
+    {
+        return Json(new
+        {
+            Actor = actorId,
+            ExpiresAt = expiresAt,
+        });
+    }
+
     public static string FederationRules(IReadOnlyList<FederationRule>? rules)
     {
         return Json(rules ?? []);

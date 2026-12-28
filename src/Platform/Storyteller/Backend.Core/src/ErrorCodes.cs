@@ -17,13 +17,28 @@ public static class ErrorCodes
 
     // A token acts for the user through an actor (the MCP server) whose restrictions refuse the operation, such as
     // NoSecretReveal for a request of secret values; or through any actor, whatever its restrictions, for an operation that
-    // needs the person's own sign-in: the delete, restore and purge of an organization, a project or a view (403).
+    // needs the person's own sign-in: the delete, restore and purge of an organization, a project or a view, and the write
+    // consents (403).
     public const string ActorRestricted = "ActorRestricted";
 
     // A token acts for the user through an actor for a client app that may only read (the restriction ReadOnly): every
     // change is refused, before the role checks (403), but those no actor may make, which answer ActorRestricted as for
     // every actor. Neither a new sign-in nor a role lifts it.
     public const string ActorReadOnly = "ActorReadOnly";
+
+    // As ActorReadOnly, for a change the person can allow (the restriction ReadOnlyWithoutConsent): the client app has no
+    // write consent of the person for this project, or it ended or was revoked (403). The app asks for one with
+    // POST v1/access/account/write-consents.
+    public const string WriteConsentRequired = "WriteConsentRequired";
+
+    // As ActorReadOnly, for a change no write consent allows: an operation outside the consents, a permanent delete, a secret,
+    // or a new binding in a configuration, a template, an annotation or a public key/value (403). The person makes it
+    // themselves.
+    public const string WriteConsentNotEnough = "WriteConsentNotEnough";
+
+    // No request for a write consent waits with this code for the account: it is wrong, used, older than 15 minutes, or of
+    // another account (404).
+    public const string WriteConsentRequestNotFound = "WriteConsentRequestNotFound";
 
     // The operation needs a recent sign-in of the user (Auth:StepUp, RFC 9470): 401 with WWW-Authenticate. Signing in
     // again helps, unlike every 403.

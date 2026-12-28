@@ -39,7 +39,7 @@ public sealed partial class DeletionWorker
             DeletionStage.Data or DeletionStage.Sweep => DeleteDataAsync(context, cancellationToken),
             DeletionStage.Keys => ForEachProjectAsync(context, project => DeleteKeysAsync(context, project, cancellationToken), cancellationToken),
             DeletionStage.Archives => DeleteArchivesAsync(context, cancellationToken),
-            DeletionStage.Invitations => DeleteInvitationsAsync(context, cancellationToken),
+            DeletionStage.Invitations => DeleteInvitationsAndConsentsAsync(context, cancellationToken),
             DeletionStage.Accounts => CleanAccountsAsync(context, cancellationToken),
             DeletionStage.Finalize => context.Job.Kind == DeletionTargetKind.View
                 ? FinalizeViewAsync(context, cancellationToken)
@@ -295,6 +295,12 @@ public sealed partial class DeletionWorker
         context.Progressed();
     }
 
+    private async Task DeleteInvitationsAndConsentsAsync(PurgeContext context, CancellationToken cancellationToken)
+    {
+        await DeleteInvitationsAsync(context, cancellationToken);
+        await DeleteWriteConsentsAsync(context, cancellationToken);
+    }
+
     // The invitations to the target (for an organization also to its projects): a pending one sent through the identity
     // provider is revoked there first, best effort, so its email no longer works.
     private async Task DeleteInvitationsAsync(PurgeContext context, CancellationToken cancellationToken)
@@ -331,6 +337,35 @@ public sealed partial class DeletionWorker
                 invitations.Select(invitation => invitation.Id).ToList(),
                 deleted => context.Report = context.Report with { Invitations = context.Report.Invitations + deleted.Count },
                 cancellationToken);
+            context.Progressed();
+            await SaveProgressAsync(context, cancellationToken);
+        }
+    }
+
+    // What persons let client apps write in the target (for an organization also in its projects), and the requests that
+    // wait. They could not be used in a later project of the name (its instance differs), but would stay in the lists of
+    // the persons until they end. Not counted in the report.
+    private async Task DeleteWriteConsentsAsync(PurgeContext context, CancellationToken cancellationToken)
+    {
+        var job = context.Job;
+        var query = new QueryDefinition(
+                $"SELECT TOP {MaxBatchOperations} VALUE c.id FROM c WHERE (STARTSWITH(c.id, @consents) OR STARTSWITH(c.id, @requests)) AND IS_DEFINED(c.AccessPointKey) AND "
+                + (job.Kind == DeletionTargetKind.Organization ? "(c.AccessPointKey = @key OR STARTSWITH(c.AccessPointKey, @keyPrefix))" : "c.AccessPointKey = @key"))
+            .WithParameter("@consents", WriteConsentEntity.IdPrefix)
+            .WithParameter("@requests", WriteConsentRequestEntity.IdPrefix)
+            .WithParameter("@key", job.Key)
+            .WithParameter("@keyPrefix", $"{job.Key}.");
+
+        while (true)
+        {
+            var ids = await QueryCoreAsync<string>(query, context.Run.Pacer, cancellationToken);
+
+            if (ids.Count == 0)
+            {
+                return;
+            }
+
+            await DeleteBatchAsync(context, Core, new PartitionKey(Partition), ids, _ => { }, cancellationToken);
             context.Progressed();
             await SaveProgressAsync(context, cancellationToken);
         }

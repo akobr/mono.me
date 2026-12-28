@@ -730,8 +730,8 @@ public class TokenExchangeOptionsTests
         Validate(new TokenExchangeOptions { Actors = [Actor(actor => actor.UntrustedClientRestrictions = [ActorRestrictions.ReadOnly, "readonly", "NoWrites"])] })
             .Failures.ShouldBe(
             [
-                $"{Section}:Actors:0:UntrustedClientRestrictions names 'readonly', which is not one of NoSecretReveal, ReadOnly.",
-                $"{Section}:Actors:0:UntrustedClientRestrictions names 'NoWrites', which is not one of NoSecretReveal, ReadOnly.",
+                $"{Section}:Actors:0:UntrustedClientRestrictions names 'readonly', which is not one of NoSecretReveal, ReadOnly, ReadOnlyWithoutConsent.",
+                $"{Section}:Actors:0:UntrustedClientRestrictions names 'NoWrites', which is not one of NoSecretReveal, ReadOnly, ReadOnlyWithoutConsent.",
             ]);
     }
 
@@ -803,6 +803,72 @@ public class TokenExchangeOptionsTests
         });
 
         result.Failures.ShouldBe([$"{Section}:Actors:0:AllowSecrets is true while {Section}:Actors:0:Restrictions names NoSecretReveal; set one of them."]);
+    }
+
+    // A write consent (424-335) is for an app nobody vetted, so it never comes with secrets.
+    [Fact]
+    public void Validate_WriteConsents_NeedNoSecretReveal()
+    {
+        ValidateConsents(actor => actor.UntrustedClientRestrictions = [ActorRestrictions.ReadOnlyWithoutConsent]).Succeeded.ShouldBeTrue();
+        ValidateConsents(actor => actor.Restrictions = [ActorRestrictions.ReadOnlyWithoutConsent]).Succeeded.ShouldBeTrue();
+        ValidateConsents(actor =>
+        {
+            actor.AllowSecrets = true;
+            actor.UntrustedClientRestrictions = [ActorRestrictions.ReadOnlyWithoutConsent, ActorRestrictions.NoSecretReveal];
+        }).Succeeded.ShouldBeTrue();
+
+        ValidateConsents(actor =>
+        {
+            actor.AllowSecrets = true;
+            actor.UntrustedClientRestrictions = [ActorRestrictions.ReadOnlyWithoutConsent];
+        }).Failures.ShouldBe([$"{Section}:Actors:0:UntrustedClientRestrictions names ReadOnlyWithoutConsent, which needs NoSecretReveal next to it."]);
+        ValidateConsents(actor =>
+        {
+            actor.AllowSecrets = true;
+            actor.Restrictions = [ActorRestrictions.ReadOnlyWithoutConsent];
+        }).Failures.ShouldBe([$"{Section}:Actors:0:Restrictions names ReadOnlyWithoutConsent, which needs NoSecretReveal: turn {Section}:Actors:0:AllowSecrets off."]);
+    }
+
+    // The admin UI, the only place to give a consent, signs in with AuthKit.
+    [Fact]
+    public void Validate_WriteConsents_NeedAuthKit()
+    {
+        Validate(new TokenExchangeOptions { Actors = [Actor(actor => actor.UntrustedClientRestrictions = [ActorRestrictions.ReadOnlyWithoutConsent])] })
+            .Failures.ShouldHaveSingleItem().ShouldContain("needs Auth:Provider AuthKit");
+    }
+
+    // The tokens of the apps come from the AuthKit domain. It must be an issuer only the exchange accepts, or an app's token
+    // could pass as a direct call and approve its own consent (424-313).
+    [Theory]
+    [InlineData(AuthKitDomain, AuthKitDomain, true)]
+    [InlineData(AuthKitDomain + "/", AuthKitDomain, true)]
+    [InlineData("", AuthKitDomain, false)]
+    [InlineData("https://other.authkit.app", AuthKitDomain, false)]
+    [InlineData(AuthKitDomain, null, false)]
+    [InlineData(AuthKitIssuer, null, false)]
+    public void Validate_WriteConsents_NeedAnIssuerOfTheirOwnForTheApps(string authKitDomain, string? additionalIssuer, bool valid)
+    {
+        var user = AuthKitUser();
+        user.AuthKit.AuthKitDomain = authKitDomain;
+        var options = new TokenExchangeOptions
+        {
+            AdditionalIssuers = additionalIssuer is null ? [] : [Issuer(additionalIssuer)],
+            Actors = [Actor(actor => actor.UntrustedClientRestrictions = [ActorRestrictions.ReadOnlyWithoutConsent])],
+        };
+
+        var result = Validate(options, user: user);
+
+        result.Succeeded.ShouldBe(valid);
+
+        if (!valid)
+        {
+            result.Failures!.ShouldHaveSingleItem().ShouldContain("could pass as a direct call and approve its own write consent");
+        }
+
+        // one issuer is normal in Development, and without the restriction nothing depends on it
+        Validate(options, "Development", user).Succeeded.ShouldBeTrue();
+        options.Actors[0].UntrustedClientRestrictions = [ActorRestrictions.ReadOnly];
+        Validate(options, user: user).Succeeded.ShouldBeTrue();
     }
 
     [Fact]
@@ -971,6 +1037,14 @@ public class TokenExchangeOptionsTests
         };
 
         options.IsIssuedToAnActor(["https://mcp.example.com/mcp"]).ShouldBeTrue();
+    }
+
+    // A production deployment as the write consents need it: AuthKit, with its domain among the additional issuers.
+    private static ValidateOptionsResult ValidateConsents(Action<TokenExchangeActorOptions> configure)
+    {
+        var user = AuthKitUser();
+        user.AuthKit.AuthKitDomain = AuthKitDomain;
+        return Validate(new TokenExchangeOptions { AdditionalIssuers = [Issuer(AuthKitDomain)], Actors = [Actor(configure)] }, user: user);
     }
 
     private static ValidateOptionsResult Validate(

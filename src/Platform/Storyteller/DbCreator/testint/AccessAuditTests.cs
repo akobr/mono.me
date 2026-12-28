@@ -136,7 +136,7 @@ public class AccessAuditTests(DbCreatorFixture fixture) : SeedTestsBase(fixture)
     {
         var database = Services.GetRequiredService<ICosmosClientProvider>().Client.GetDatabase(CosmosConstants.DatabaseName);
 
-        // on without a default expiry: only the access audit records have a ttl in core; the default indexing stays
+        // on without a default expiry: only the access audit records and the write consents have a ttl in core; the default indexing stays
         var core = (await database.GetContainer(CosmosConstants.CoreContainerName).ReadContainerAsync(cancellationToken: Cancellation)).Resource;
         core.DefaultTimeToLive.ShouldBe(-1);
         core.PartitionKeyPath.ShouldBe(OrganizationKeys.PartitionKeyPath);

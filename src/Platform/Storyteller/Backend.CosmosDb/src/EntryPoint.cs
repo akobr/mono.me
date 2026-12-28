@@ -209,6 +209,9 @@ public static class EntryPoint
         services.TryAddSingleton(TimeProvider.System);
         services.AddTransient<IInvitationService, CosmosInvitationService>();
 
+        // What the persons let client apps write; read before every write it may allow.
+        services.AddSingleton<IWriteConsentService, CosmosWriteConsentService>();
+
         services.AddMemoryCache();
 
         return services;
