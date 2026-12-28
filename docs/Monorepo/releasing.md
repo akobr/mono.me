@@ -102,7 +102,7 @@ The tool shows what it wants to do. Nothing is changed yet.
 
 | Choice | What it does |
 | -- | -- |
-| `show unknown changes` | Lists the commits whose message the tool does not understand. It is there only when such commits exist |
+| `show unknown changes` | Lists the newest [unknown changes](commit-messages.md#unknown-changes). The choice is there only when such commits exist |
 | `show release notes` | Prints the notes as they will be written |
 | `change version` | Asks for another version, such as `2.0.0` or `1.1.0-beta.1` |
 | `release it!` | Goes on to the last question |
@@ -139,7 +139,7 @@ The tool takes the version of the last tag and the most important change since t
 | harmless | the tool asks if you want to release anyway | `docs`, `test`, `build`, … |
 
 - The types are configured in [mrepo.json](mrepo-json.md#release). The commits themselves are described in [commit messages](commit-messages.md).
-- **Unknown changes do not count.** These are the commits without a type, and the ones with a type that `mrepo.json` does not list. Look at them with `show unknown changes`, and use `change version` when one of them is important.
+- **[Unknown changes](commit-messages.md#unknown-changes) do not count.** These are the commits without a type, and the ones with a type that `mrepo.json` does not list. Look at them with `show unknown changes`, and use `change version` when one of them is important.
 - There is no special rule for `0.x` versions: a breaking change after `0.9.0` offers `1.0.0`. Use `change version` if you do not want that.
 - The tool counts from the last tag, not from `version.json`. When you have already set a higher version in the file, for example `2.0.0-beta.1` for the next milestone, pick `change version` and type it.
 - How two and three parts of a version behave is described in [versioning](versioning.md#version-with-two-or-three-parts).
@@ -216,8 +216,8 @@ The notes are a markdown file in the `docs` folder of the item, one file per ver
 
 - The sections are `Breaking changes`, `New features`, `Minor changes` and `Unknown changes`. A section without a change is left out, and so are the harmless changes.
 - The text is the description of the commit, so [write it for the reader of the notes](commit-messages.md).
-- Links to issues come from the footer of the commit and from `issueUrlTemplate` in [mrepo.json](mrepo-json.md#release).
-- A breaking `feat!` is listed twice, as a breaking change and as a new feature.
+- Ids of issues in the message become links when `issueUrlTemplate` is set in [mrepo.json](mrepo-json.md#release), see [links to issues](commit-messages.md#links-to-issues).
+- A breaking change is listed twice: under `Breaking changes`, and in the section of its type.
 
 ## A release without the automatic commit
 

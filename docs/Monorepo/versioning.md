@@ -1,6 +1,6 @@
 # Versioning
 
-I recommend to use [NerdBank.GetVersioning](https://github.com/dotnet/Nerdbank.GitVersioning) library for version control based on git history, where every single commit can be built and produce a unique version.
+I recommend to use [Nerdbank.GitVersioning](https://github.com/dotnet/Nerdbank.GitVersioning) library for version control based on git history, where every single commit can be built and produce a unique version.
 
 > This package adds precise, semver-compatible git commit information to every assembly, VSIX, NuGet and NPM package, and more. It implicitly supports all cloud build services and CI server software because it simply uses git itself and integrates naturally in MSBuild, gulp and other build scripts.
 
@@ -14,11 +14,10 @@ For needs of a mono-repository, I slightly [bend its functionality](https://gith
 
 ## Install manually
 
-The versioning can be added into .NET project by the Visual Studio
-NuGet package manager GUI, or the NuGet package manager console:
+A repository created by `mrepo new repository` has the versioning in every project, nothing has to be installed. Elsewhere add the package to the root `Directory.Build.props`, and its version to [`Directory.Packages.props`](dependency-management.md):
 
-```bash
-Install-Package 42.Monorepo.GitVersioning
+```xml
+<PackageReference Include="42.Monorepo.GitVersioning" PrivateAssets="all" />
 ```
 
 ## Version with two or three parts
@@ -73,7 +72,7 @@ To specify an exact version for any project or an entire workstead just simply a
 }
 ```
 
-The `pathFilters` is quite important because the default behavior of the versioning library is to calculate version height by all commits in entire repository. With the filter `.`, which is relative to the `version.json`, the version will be bump when a commit was made within that subtree. For more information how to specify filters, please refer to the [original documentation](https://github.com/dotnet/Nerdbank.GitVersioning/blob/master/doc/pathFilters.md).
+The `pathFilters` is quite important because the default behavior of the versioning library is to calculate version height by all commits in entire repository. With the filter `.`, which is relative to the `version.json`, the version will be bumped when a commit was made within that subtree. For more information how to specify filters, please refer to the [original documentation](https://github.com/dotnet/Nerdbank.GitVersioning/blob/main/docfx/docs/path-filters.md).
 
 > If you need to inherit some important settings you can add `inherit` property with value `true` and the version file higher in the structure is used as the parent.
 
@@ -81,7 +80,7 @@ The `pathFilters` is quite important because the default behavior of the version
 
 In case of a single version for a project group or workstead:
 
-- all projects has the same version
+- all projects have the same version
 - any change/commit affects the version (*version of all projects*)
 
 In some cases we want one exclusive version for all projects and any change means version update for all of them, they are strictly connected together and shared one specific version.
@@ -90,7 +89,7 @@ Second possibility is to synchronize version only on main milestones like major 
 
 ## Synchronized version for all projects under a workstead
 
-If a single version for entire workstead is required but you still want to allow small changes between releases, in each project independently, please use `hierarchivalVersion`. This approach will still defines one and centralized version for all sub-projects, but in the same time an independent changes are allowed. If the patch segment is not explicitly defined then the each change generate different version independently in each folder subtree.
+If a single version for entire workstead is required but you still want to allow small changes between releases, in each project independently, please use `hierarchicalVersion`. This approach still defines one centralized version for all sub-projects, but at the same time independent changes are allowed. If the patch number is not in the file, then each change generates a new version independently in each folder subtree.
 
 ```json
 {
@@ -104,7 +103,7 @@ If a single version for entire workstead is required but you still want to allow
 
 ### A workstead with a simple version
 
-A worksted with a single `version.json` file:
+A workstead with a single `version.json` file:
 
 ```json
 {
@@ -113,23 +112,25 @@ A worksted with a single `version.json` file:
 }
 ```
 
-- **ThanosProject** (2.1) *[workstead]*
-  - version.json
-  - **Console.Application** (2.1) *[project]*
-  - **Web.Application** (2.1) *[project]*
+The commit that adds the file is counted too:
 
-after two new commit into the Console.Application:
-
-- **ThanosProject** (2.1.2) *[workstead]*
+- **ThanosProject** (2.1.1) *[workstead]*
   - version.json
-  - **Console.Application** (2.1.2) *[project]*
-  - **Web.Application** (2.1.2) *[project]*
+  - **Console.Application** (2.1.1) *[project]*
+  - **Web.Application** (2.1.1) *[project]*
+
+after two new commits into the Console.Application:
+
+- **ThanosProject** (2.1.3) *[workstead]*
+  - version.json
+  - **Console.Application** (2.1.3) *[project]*
+  - **Web.Application** (2.1.3) *[project]*
 
 > Any change in the entire workstead will affect version of all projects.
 
 ### A workstead with a synchronized version
 
-A worksted with a single `version.json` file:
+A workstead with a single `version.json` file:
 
 ```json
 {
@@ -138,16 +139,16 @@ A worksted with a single `version.json` file:
 }
 ```
 
-- **ThanosProject** (2.1) *[workstead]*
+- **ThanosProject** (2.1.1) *[workstead]*
   - version.json
-  - **Console.Application** (2.1) *[project]*
-  - **Web.Application** (2.1) *[project]*
+  - **Console.Application** (2.1.0) *[project]*
+  - **Web.Application** (2.1.0) *[project]*
 
-after two new commit into the Console.Application:
+after two new commits into the Console.Application:
 
-- **ThanosProject** (2.1) *[workstead]*
+- **ThanosProject** (2.1.3) *[workstead]*
   - version.json
   - **Console.Application** (2.1.2) *[project]*
-  - **Web.Application** (2.1) *[project]*
+  - **Web.Application** (2.1.0) *[project]*
 
-> Any change in any project is affecting only the concrete project, but the global update of the `version.json` affects the entire version of the workstead.
+> Any change in any project affects only this project and the workstead above it, but the global update of the `version.json` affects the entire version of the workstead.

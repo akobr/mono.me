@@ -33,19 +33,19 @@ You can use the tool to learn which Nuget packages are used and which versions, 
 By calling a single command from any place in the repository. The MsBuild will be triggered, and the corresponding subtree will be built. Or set custom scripts for your custom content.
 
 ``` powershell
-mrepo build [--clean|restore|build|test|pack|run]
+mrepo build [--clean] [--restore] [--build] [--test] [--pack] [--run]
 ```
 
 <YouTubeVideo id="dYmqYdOqNs8" title="mrepo: build any subtree" />
 
 ## Prepare release + notes
 
-A possibility to fully automate releases and release notes, just with the help of git history and clean commits.
+The next version and the release notes are made from the git history, just with the help of clean commits. The [release guide](https://github.com/akobr/mono.me/blob/main/docs/Monorepo/releasing.md) explains every step.
 
 ``` powershell
 # initiate the step-by-step release process
 mrepo release
-# when finished, you can generate a release tag
+# when the release is merged, tag it; the next release needs the tag
 mrepo release tag
 ```
 
