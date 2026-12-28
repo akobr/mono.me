@@ -49,6 +49,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Remove="Triggers\Output\Timeline\*" />
+    <EmbeddedResource Include="Triggers\Output\Timeline\*" LogicalName="Timeline/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="app.config.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

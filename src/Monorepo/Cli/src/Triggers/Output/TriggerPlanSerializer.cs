@@ -11,7 +11,10 @@ namespace _42.Monorepo.Cli.Triggers.Output;
 /// </summary>
 internal static class TriggerPlanSerializer
 {
-    private static readonly JsonSerializerOptions Options = new()
+    /// <summary>
+    /// Gets the format of a plan.
+    /// </summary>
+    public static JsonSerializerOptions Options { get; } = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,

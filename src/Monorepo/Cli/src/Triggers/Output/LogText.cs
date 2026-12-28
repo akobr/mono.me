@@ -18,15 +18,24 @@ internal static class LogText
     /// </summary>
     public static string CreateLine(string text)
     {
-        var line = string
-            .Concat(text.Select(character => IsUnsafe(character) ? ' ' : character))
-            .Replace(OLD_COMMAND_PREFIX, "## [", StringComparison.Ordinal);
+        var line = RemoveControls(text).Replace(OLD_COMMAND_PREFIX, "## [", StringComparison.Ordinal);
 
         var start = line.Length - line.TrimStart().Length;
 
         return line.AsSpan(start).StartsWith(COMMAND_PREFIX, StringComparison.Ordinal)
             ? line.Insert(start + 1, " ")
             : line;
+    }
+
+    /// <summary>
+    /// Makes one line without the characters that nobody sees but that change what is shown: controls, and the ones for the direction
+    /// of a text.
+    /// </summary>
+    public static string RemoveControls(string text)
+    {
+        return text.Any(IsUnsafe)
+            ? string.Concat(text.Select(character => IsUnsafe(character) ? ' ' : character))
+            : text;
     }
 
     /// <summary>

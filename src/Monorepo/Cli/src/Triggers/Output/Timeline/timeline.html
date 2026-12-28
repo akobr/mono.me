@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="<!--policy-->">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Trigger history</title>
+<style><!--style--></style>
+</head>
+<body>
+<header>
+  <h1>Trigger history</h1>
+  <p id="notice" class="message"></p>
+  <div id="about"></div>
+  <ul id="notes" class="plain"></ul>
+</header>
+<noscript><p class="message">This page needs JavaScript. The script is in the file itself, and the page loads nothing.</p></noscript>
+<section id="toolbar" aria-label="Steps and filters">
+  <div class="group" role="group" aria-label="Step through the commits">
+    <button type="button" id="previous" title="The older commit (left arrow key)"><span aria-hidden="true">◀</span> Previous</button>
+    <button type="button" id="play" title="Go from commit to commit, from the old to the new"><span aria-hidden="true" id="play-icon">▶</span> <span id="play-text">Play</span></button>
+    <button type="button" id="next" title="The newer commit (right arrow key)">Next <span aria-hidden="true">▶</span></button>
+  </div>
+  <div class="group" role="group" aria-label="Filter the commits">
+    <label>Item <select id="filter-item"></select></label>
+    <label>Event <select id="filter-event"></select></label>
+    <label>Type <select id="filter-type"></select></label>
+    <label><input type="checkbox" id="filter-started"> Only commits that started something</label>
+  </div>
+  <p id="count"></p>
+</section>
+<p id="status" class="hidden" role="status"></p>
+<main>
+  <nav aria-labelledby="commits-title">
+    <h2 id="commits-title">Commits</h2>
+    <ol id="commits" class="plain"></ol>
+  </nav>
+  <article id="step" aria-labelledby="step-title"></article>
+  <section id="map" aria-labelledby="map-title">
+    <h2 id="map-title">Map of the items</h2>
+    <label><input type="checkbox" id="map-affected"> Only what is affected</label>
+    <details><summary>What the marks mean</summary><dl id="legend"></dl></details>
+    <div id="tree" role="group" aria-label="Items" tabindex="0"></div>
+  </section>
+</main>
+<script type="application/json" id="data"><!--data--></script>
+<script><!--script--></script>
+</body>
+</html>
