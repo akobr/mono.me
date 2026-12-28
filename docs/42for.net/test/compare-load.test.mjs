@@ -1,7 +1,7 @@
 // Which two recordings the comparison takes, and what it says about them.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { comparisonNotices, entryOf, guessText, loadComparison } from '../public/tools/recording-player/compare-load.js'
+import { comparisonNotices, entryOf, guessText, loadComparison, newestFirst } from '../public/tools/recording-player/compare-load.js'
 import { compareRecordings } from '../public/tools/recording-player/recording-compare.js'
 import { groupFiles } from '../public/tools/recording-player/recording-set.js'
 import { click, filesOf, inputOf, outputOf, timelineOf, visible } from './browser/support/recordings.mjs'
@@ -63,6 +63,25 @@ test('a recording of another case is never the page\'s own choice', async () => 
 test('a case whose id is spelled in other letters is the same one', async () => {
   const [lower, upper] = [recorded({ caseId: 'sch-typ-06', date: '2026-12-10', commit: 'aaaaaa5' }), recorded({ caseId: 'SCH-TYP-06', date: '2026-12-20', commit: 'aaaaaa6' })]
   assert.equal((await loadComparison(entriesOf([lower, upper]))).older.entry.key, lower.base)
+})
+
+test('the input model tells the variant of a set whose output model cannot be read', async () => {
+  const small = recorded({ date: '2026-12-10', commit: 'aaaaaa5', variant: 'small' })
+  const large = recorded({ date: '2026-12-12', commit: 'aaaaaa6', variant: 'large' })
+  const newer = recorded({ date: '2026-12-20', commit: 'aaaaaa7', variant: 'small' })
+  // The names of the files of a run tell no variant.
+  const sets = [small, large, newer].map(({ base, files }, index) => ({ folder: `run-${index}`, files: Object.fromEntries(Object.entries(files).map(([name, content]) => [name.endsWith('.webm') ? 'recording.webm' : name.slice(base.length + 1), name.endsWith('.output.json') && index < 2 ? Buffer.from('{ "schema": ') : content])) }))
+  const { older, guess } = await loadComparison(entriesOf(sets), { newer: 'run-2/recording' })
+  assert.deepEqual([older.entry.key, guess], ['run-0/recording', { objections: [] }])
+})
+
+test('the newest of some sets is the one whose test started last, whatever their names', async () => {
+  const [morning, evening, unknown] = [
+    recorded({ date: '2026-12-10', commit: 'fffffff', startedAt: '2026-12-10T08:00:00Z' }),
+    recorded({ date: '2026-12-10', commit: 'aaaaaa5', startedAt: '2026-12-10T20:00:00Z' }),
+    recorded({ date: '2026-12-10', commit: 'ccccccc', without: ['timeline'] }),
+  ]
+  assert.deepEqual((await newestFirst(entriesOf([unknown, morning, evening]))).map(entry => entry.key), [evening, morning, unknown].map(keyOf))
 })
 
 test('the files of two runs, whose names tell nothing, belong together by their tests', async () => {

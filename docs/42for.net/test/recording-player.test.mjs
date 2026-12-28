@@ -173,6 +173,10 @@ describe('the timeline', () => {
     assert.throws(() => readTimeline('{"schema":"other"}'), /not a recording's timeline/)
     assert.throws(() => readTimeline('not json'), /not JSON/)
     assert.throws(() => readTimeline(JSON.stringify({ ...timeline, steps: {} })), /The timeline has no list of steps/)
+    for (const odd of [{ steps: [null] }, { steps: [{ index: 1, events: [null] }] }, { events: ['open'] }]) {
+      assert.throws(() => readTimeline(JSON.stringify({ ...timeline, ...odd })), /a step or an event without its data/)
+    }
+
     assert.equal(readTimeline(JSON.stringify(timeline)).outcome, 'Passed')
   })
 
@@ -397,6 +401,7 @@ describe('the input and output models', () => {
     assert.throws(() => readInput(JSON.stringify(output)), /42\.ui-automation\.input\./)
     assert.throws(() => readOutput('null'), /not a test's output model/)
     assert.throws(() => readOutput(JSON.stringify({ ...output, steps: {} })), /The output model has no list of steps/)
+    assert.deepEqual(readOutput(JSON.stringify({ ...output, steps: [null, ...output.steps, 3] })).steps, output.steps.filter(Boolean))
   })
 
   it('gives what the Model tab shows, as text', () => {

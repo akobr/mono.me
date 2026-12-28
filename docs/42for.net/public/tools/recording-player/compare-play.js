@@ -33,13 +33,13 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
   let used = 'newer'
   // The times to which the page itself moved the videos while each is on its own: no move of the viewer.
   const placed = { older: null, newer: null }
-  const isPlaced = (side, ms) => placed[side] !== null && videos[side].paused && Math.abs(ms - placed[side]) < FrameMs
+  const isPlaced = (side, ms) => placed[side] !== null && Math.abs(ms - placed[side]) < FrameMs
   const isReady = side => panes[side].loaded && videos[side].readyState >= 1
 
   const panes = Object.fromEntries(Sides.map(side => [side, createPane(videos[side], {
     onTime(ms) {
       onPicture(side, ms)
-      if (together || isPlaced(side, ms)) {
+      if (together || (videos[side].paused && isPlaced(side, ms))) {
         return
       }
 
@@ -64,9 +64,9 @@ export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}
   })]))
 
   for (const side of Sides) {
-    // The viewer moves a video by its own bar, which uses it as much as playing it.
+    // The viewer moves a video by its own bar, which uses it as much as playing it, also while the other one plays.
     videos[side].addEventListener('seeking', () => {
-      if (!together && Sides.every(each => videos[each].paused) && !isPlaced(side, panes[side].timeMs)) {
+      if (!together && !isPlaced(side, panes[side].timeMs)) {
         used = side
       }
     })

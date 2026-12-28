@@ -15,12 +15,18 @@ const anchorsOf = row => row.events
   .filter(({ change, older, newer }) => (change === 'kept' || change === 'changed') && older && newer)
   .map(({ older, newer }) => [older.startMs, newer.startMs])
 
+// The order in which a recording had two of its steps: one that took no time starts together with the next one.
+const byTime = (left, right) => left.startMs - right.startMs || (left.index ?? 0) - (right.index ?? 0)
+
 // The clock of the rows of compareRecordings; lengths are those of the two recordings in ms, 0 for an unknown one.
 export function createClock(rows, lengths) {
   const isTimed = Sides.every(side => rows.some(row => Number.isFinite(row[side]?.startMs)))
   // { from, to } on the clock, and [from, to] of each side; one that waits has the same time twice.
   const segments = []
   const starts = []
+  // The rows whose time is known, one after the other. They are so on the clock of both; where only one side has times, a
+  // step that moved stands elsewhere among them.
+  let inTime = []
   let length = 0
   const add = (older, newer, atLeast = 0) => {
     const ms = Math.max(older[1] - older[0], newer[1] - newer[0], atLeast)
@@ -31,7 +37,7 @@ export function createClock(rows, lengths) {
   }
 
   if (isTimed) {
-    const lastOf = side => rows.reduce((last, row) => (row[side] && row[side].startMs >= (last?.startMs ?? 0) ? row[side] : last), null)
+    const lastOf = side => rows.map(row => row[side]).filter(Boolean).sort(byTime).at(-1)
     const last = { older: lastOf('older'), newer: lastOf('newer') }
     const rangeOf = (side, step) => [step.startMs, Math.max(step.startMs, step.endMs, step === last[side] ? lengths[side] : 0)]
     const waiting = { older: 0, newer: 0 }
@@ -51,11 +57,14 @@ export function createClock(rows, lengths) {
       waiting.older = range.older[1]
       waiting.newer = range.newer[1]
     }
+
+    inTime = starts.map((_, index) => index)
   } else {
     // The steps of a side are not known on its video: both just play from their starts, and the shorter one waits at its
     // end. The rows are where the side that knows its times has them.
     const known = Sides.find(side => rows.some(row => Number.isFinite(row[side]?.startMs)))
     starts.push(...rows.map(row => row[known]?.startMs ?? null))
+    inTime = rows.map((_, index) => index).filter(index => starts[index] !== null).sort((left, right) => byTime(rows[left][known], rows[right][known]))
     const total = { older: lengths.older || 0, newer: lengths.newer || 0 }
     if (known) {
       total[known] = Math.max(total[known], ...rows.map(row => row[known]?.endMs ?? 0))
@@ -66,10 +75,6 @@ export function createClock(rows, lengths) {
     add([both, total.older], [both, total.newer])
   }
 
-  // The rows whose time is known, one after the other. They are so on the clock of both; where only the older side has
-  // times, a step that moved stands elsewhere among them.
-  const inTime = starts.map((start, index) => ({ start, index })).filter(({ start }) => start !== null).sort((left, right) => left.start - right.start)
-
   const segmentAt = position => segments.find(segment => position < segment.to) ?? segments.at(-1) ?? { from: 0, to: 1, older: [0, 0], newer: [0, 0] }
   const clock = {
     // Whether the steps of both recordings are known on the clock.
@@ -79,12 +84,12 @@ export function createClock(rows, lengths) {
     // Where a row starts, null for one whose time is not known, and how long it takes.
     startOf: index => starts[index] ?? null,
     lengthOf(index) {
-      const at = inTime.findIndex(row => row.index === index)
-      return at < 0 ? 0 : (inTime[at + 1]?.start ?? length) - inTime[at].start
+      const at = inTime.indexOf(index)
+      return at < 0 ? 0 : (starts[inTime[at + 1]] ?? length) - starts[index]
     },
 
     // The row at a position, -1 for none.
-    rowAt: position => inTime.findLast(({ start }) => start <= position)?.index ?? -1,
+    rowAt: position => inTime.findLast(index => starts[index] <= position) ?? -1,
 
     // The times of both recordings, { older, newer } in ms.
     timesAt(position) {

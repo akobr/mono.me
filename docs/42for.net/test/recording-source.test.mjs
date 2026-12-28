@@ -147,6 +147,9 @@ describe('the client of the helper', () => {
     assert.deepEqual(recording.problems, ['timeline.json: The timeline is not JSON.'])
     assert.equal(recording.rows[0].title, 'Open')
     assert.equal(noticesOf(recording).length, 3)
+
+    const odd = await readRecording({ base: 'recording', timeline: file('timeline.json', '{ "schema": "42.ui-automation.timeline.v1", "steps": [null] }'), chapters: file('chapters.vtt', 'WEBVTT\n\n00:00.000 --> 00:01.000\nStep 1 · Open') })
+    assert.deepEqual([odd.problems, odd.timeline, odd.rows[0].title], [['timeline.json: The timeline has a step or an event without its data.'], null, 'Open'])
   })
 
   it('ends a reading with its signal', async () => {

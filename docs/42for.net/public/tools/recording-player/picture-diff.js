@@ -49,11 +49,12 @@ export function cellsOfPlane(plane, { width, height, offset = 0, stride = width,
   return cells
 }
 
-// The cells of a picture as a canvas gives it: red, green, blue and alpha of each pixel.
+// The cells of a picture as a canvas gives it: red, green, blue and alpha of each pixel. Their brightness is that of BT.709,
+// by which a browser reads the plane of a recording, so a picture that was decoded and one that was drawn are alike.
 export function cellsOfPixels(pixels, { width, height }, grid) {
   const plane = new Uint8Array(width * height)
   for (let index = 0, at = 0; index < plane.length; index++, at += 4) {
-    plane[index] = (77 * pixels[at] + 150 * pixels[at + 1] + 29 * pixels[at + 2]) >> 8
+    plane[index] = (54 * pixels[at] + 183 * pixels[at + 1] + 19 * pixels[at + 2]) >> 8
   }
 
   return cellsOfPlane(plane, { width, height, isFullRange: true }, grid)

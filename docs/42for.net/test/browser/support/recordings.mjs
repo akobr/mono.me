@@ -142,11 +142,11 @@ export function filesOf({ caseId = '12', date = '2026-12-24', commit, variant = 
   return { base, files }
 }
 
-// The set with nothing in place of the first event of its first step, which its schema does not tell.
+// The set with a title of its first step that is no text and cannot become one, which its schema does not tell.
 export function damaged(set) {
   const name = `${set.base}.timeline.json`
   const timeline = JSON.parse(set.files[name])
-  timeline.steps[0].events[0] = null
+  timeline.steps[0].title = { toString: null }
   return { ...set, files: { ...set.files, [name]: Buffer.from(JSON.stringify(timeline)) } }
 }
 

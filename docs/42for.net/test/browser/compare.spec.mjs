@@ -424,6 +424,27 @@ test.describe('the way through it', () => {
     await expect(view.locator('#compare-time')).toHaveText('Older 0:04 · Newer 0:05')
   })
 
+  test('the page follows a video that the viewer moves while the other one plays on', async ({ page: view, testinySite, video }) => {
+    const url = await testinySite({ cases, sets: await withVideos(video) })
+    await view.goto(`${url}${Link}`)
+    const [left, right] = [view.locator('#video-older'), view.locator('#video-newer')]
+    await expect.poll(() => timeOf(right)).toBeCloseTo(1000, -1)
+    await view.getByLabel('Play together').uncheck()
+    await view.locator('#compare-speed').selectOption('0.25')
+    await view.locator('#compare-play').click()
+    await expect.poll(() => timeOf(right)).toBeGreaterThan(1050)
+    await expect(current(view)).toHaveText('Open the machines')
+
+    await left.evaluate(node => {
+      node.currentTime = 4
+    })
+    await expect(current(view)).toHaveText('Delete the machine')
+    const before = await timeOf(right)
+    await expect.poll(() => timeOf(right), 'it plays on').toBeGreaterThan(before + 50)
+    await expect(current(view), 'which does not take the steps back').toHaveText('Delete the machine')
+    expect(await timeOf(left)).toBeCloseTo(4000, -1)
+  })
+
   test('the captions and the speed are those that the viewer chose', async ({ page: view, testinySite, video }) => {
     const url = await testinySite({ cases, sets: await withVideos(video) })
     await view.goto(`${url}${Link}/preparation`)
@@ -595,6 +616,14 @@ test.describe('the ways to it', () => {
     await drop(view, uploadOf(olderSet(), newerSet()))
     await expect(view.locator('#pick-older')).toHaveValue('case-12-20261208-2b20650')
     await expect(view.locator('#pick-problem')).toHaveText('')
+  })
+
+  test('of dropped sets of one day, by the times at which their tests started', async ({ page: view, publicPage }) => {
+    const [morning, evening] = [['fffffff', '08'], ['aaaaaaa', '20']].map(([commit, hour]) => filesOf({ commit, timeline: timelineOf({ steps: [Open], commit, startedAt: `2026-12-24T${hour}:00:00Z` }) }))
+    await view.goto(publicPage)
+    await drop(view, uploadOf(morning, evening))
+    await expect(view.locator('#pick-newer')).toHaveValue(evening.base)
+    await expect(view.locator('#pick-older')).toHaveValue(morning.base)
   })
 
   test('from dropped files, which have no link', async ({ page: view, publicPage }) => {

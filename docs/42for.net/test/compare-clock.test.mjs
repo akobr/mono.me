@@ -86,6 +86,18 @@ test('without the times of the newer side a step that moved is where the older o
   assert.deepEqual([500, 1500, 2500, 3000].map(clock.rowAt), [0, 2, 1, 1])
 })
 
+test('steps that start together stand in the order in which they ran', () => {
+  const at = (index, startMs, endMs) => ({ index, startMs, endMs })
+  // The older recording had the step that took no time before the one that lasts until its end; the newer one has it after.
+  const clock = createClock([row(at(2, 1000, 1500), at(1, 0, 1000)), row(at(1, 1000, 1000), at(2, 1000, 1000))], { older: 3000, newer: 1000 })
+  assert.equal(clock.lengthOf(0), 2000)
+  assert.deepEqual(clock.timesAt(1000), { older: 2000, newer: 500 })
+
+  const unknown = { startMs: null, endMs: null }
+  const alone = createClock([row(at(2, 0, 1000), unknown), row(at(1, 0, 0), unknown)], { older: 1000, newer: 0 })
+  assert.deepEqual([0, 500, 1000].map(alone.rowAt), [0, 0, 0])
+})
+
 test('the rows of a comparison have no times on a side whose timeline does not tell them', () => {
   const recordingOf = (...ms) => {
     const timeline = timelineOf({ preparation: { ms: 1000, events: [open('machines')] }, steps: ms.map((ms, index) => ({ title: `Step ${index + 1}`, ms })) })

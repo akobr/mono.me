@@ -48,6 +48,8 @@ test('the names of two recordings are mapped one to one by the most votes', () =
   assert.deepEqual([...names], [['a', 'x'], ['b', 'y']])
   assert.ok(onlyOrdered([[['a'], ['y']], [['b'], ['x']]], names))
   assert.ok(!onlyOrdered([[['a'], ['y']]], names))
+  assert.ok(onlyOrdered([[['a', 'b'], ['y', 'x']], [['b', 'a'], ['x', 'y']]], names), 'two lines that changed places')
+  assert.ok(!onlyOrdered([[['a', 'b'], ['y', 'x']]], names), 'two names that changed places in one line')
   assert.equal(replaceAll('a.b and ab', new Map([['a', 'x'], ['ab', 'z']])), 'x.b xnd z')
 })
 
@@ -273,6 +275,15 @@ test('a declared model shows its changed lines, a new one all of them', () => {
   assert.deepEqual(row.lines.filter(line => line.change !== 'kept'), [{ change: 'removed', text: '  "b": 2' }, { change: 'added', text: '  "b": 3' }])
   const [fresh] = compareInputs(recordingOf(null, { input: inputOf() }), recordingOf(null, { input: inputOf(model({ a: 1 })) }), new Map())
   assert.deepEqual([fresh.older, fresh.newer, fresh.lines.map(line => line.change)], [null, 'large', ['added', 'added', 'added']])
+})
+
+test('an input model without the facts of its run or the value of its model is compared too', () => {
+  const lacking = { ...inputOf({ model: { name: 'large', hash: 'a' } }), run: undefined }
+  const [older, newer] = [recordingOf(null, { input: lacking }), recordingOf(null, { input: inputOf({ model: { name: 'large', hash: 'b', value: 1 } }) })]
+  for (const [left, right, change] of [[older, newer, 'added'], [newer, older, 'removed']]) {
+    const row = compareInputs(left, right, new Map()).find(({ label }) => label === 'Declared model')
+    assert.deepEqual(row.lines.filter(line => line.text === '1'), [{ change, text: '1' }])
+  }
 })
 
 test('the target, its names, the browser and the layout are rows', () => {

@@ -41,6 +41,11 @@ describe('the cells of a picture', () => {
     assert.deepEqual([decoded[0], decoded[79], decoded[80], decoded[50 * 160 + 120], decoded[50 * 160 + 121]], [255, 255, 0, 255, 0])
   })
 
+  it('takes the brightness of a colour as a decoder does, by BT.709', () => {
+    const cellOf = (...color) => cellsOfPixels(Uint8ClampedArray.from({ length: Size.width * Size.height * 4 }, (_, index) => [...color, 255][index % 4]), Size, Grid)[0]
+    assert.deepEqual([cellOf(255, 0, 0), cellOf(0, 255, 0), cellOf(0, 0, 255), cellOf(255, 255, 255)], [53, 182, 18, 255])
+  })
+
   it('covers every cell of a picture that does not divide evenly', () => {
     const size = { width: 250, height: 90 }
     const cells = cellsOfPlane(new Uint8Array(size.width * size.height).fill(100), { ...size, isFullRange: true }, gridOf(size.width, size.height))

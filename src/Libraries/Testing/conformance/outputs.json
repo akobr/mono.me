@@ -2614,6 +2614,161 @@
       },
       "rows": [{ "step": 1, "blocks": [{ "observation": "answer", "path": "$.value", "removed": ["[\"http://old:5000\"]"], "added": ["http://new:5000"] }] }],
       "count": 1
+    },
+    {
+      "name": "a list of one number and the text that reads like it",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "answer": { "kind": "value", "value": [1] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "answer": { "kind": "value", "value": "[1]" } }
+            }
+          ]
+        }
+      },
+      "rows": [{ "step": 1, "blocks": [{ "observation": "answer", "path": "$.value", "removed": ["[1]"], "added": ["\"[1]\""] }] }],
+      "count": 1
+    },
+    {
+      "name": "a text that reads like a number, and one that reads like the same text in quotes",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "answer": { "kind": "value", "value": ["3", 3] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "answer": { "kind": "value", "value": ["\"3\"", 3] } }
+            }
+          ]
+        }
+      },
+      "rows": [{ "step": 1, "blocks": [{ "observation": "answer", "path": "$.value", "removed": ["\"3\""], "added": ["\"\\\"3\\\"\""] }] }],
+      "count": 1
+    },
+    {
+      "name": "two generated names that change places in one line",
+      "older": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<a>": "at-20261224-003420-knie-57bb-amet", "<b>": "at-20261224-003420-knie-11aa-ut" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: first <a>", "- text: second <b>", "- text: <a> is before <b>"] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": { "<organization>": "acme", "<a>": "at-20261226-101500-abcd-0400-vox", "<b>": "at-20261226-101500-abcd-22bb-qui" }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": { "page": { "kind": "aria", "aria": ["- text: first <a>", "- text: second <b>", "- text: <b> is before <a>"] } }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            {
+              "observation": "page",
+              "path": "$.aria",
+              "removed": ["- text: <a> is before <b>"],
+              "added": ["- text: <b> is before <a>"],
+              "why": "name"
+            }
+          ]
+        }
+      ],
+      "count": 1
+    },
+    {
+      "name": "without timelines a step whose title looks like the second one of another title",
+      "older": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": null,
+              "title": "Open",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"One\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": null,
+              "title": "Open",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Two\""] } }
+            },
+            {
+              "index": 3,
+              "caseStep": null,
+              "title": "Open#2",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Three\""] } }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": null,
+              "title": "Open",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"One\""] } }
+            },
+            {
+              "index": 2,
+              "caseStep": null,
+              "title": "Open#2",
+              "observations": { "page": { "kind": "aria", "aria": ["- heading \"Three\""] } }
+            }
+          ]
+        }
+      },
+      "rows": [],
+      "count": 1
     }
   ]
 }

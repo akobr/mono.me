@@ -13,8 +13,8 @@ export function entryOf(set, { key = set.base, label = set.base } = {}) {
   return { key, label, caseId: name?.caseId ?? null, date: name?.date ?? null, commit: name?.commit ?? null, variant: name?.variant ?? null, set }
 }
 
-// The timeline and the models of an entry, null without a timeline that can be read; the input model only where there is no
-// output model, because either tells the variant.
+// The timeline and the models of an entry, null without a timeline that can be read; the input model only where no output
+// model can be read, because either tells the variant.
 async function readFacts({ set }, signal) {
   const read = async (part, reader) => {
     try {
@@ -24,12 +24,15 @@ async function readFacts({ set }, signal) {
       return null
     }
   }
-  const [timeline, output, input] = await Promise.all([read(set.timeline, readTimeline), read(set.output, readOutput), read(set.output ? null : set.input, readInput)])
-  return timeline && { timeline, output, input }
+  const [timeline, output] = await Promise.all([read(set.timeline, readTimeline), read(set.output, readOutput)])
+  return timeline && { timeline, output, input: output ? null : await read(set.input, readInput) }
 }
 
 // The variant of a recording: by the name of its files, else by its models.
 const variantOf = (entry, { input, output }) => entry.variant ?? output?.test?.variant ?? input?.test?.variant ?? null
+
+// When the test of a recording started, 0 when that is not known.
+const startMsOf = facts => Date.parse(facts?.timeline.run?.startedAt) || 0
 
 // Whether the names of two entries are of one case, which a store may spell in other letters.
 export const isOfOneCase = (entry, other) => Boolean(entry.caseId) && entry.caseId.toLowerCase() === other.caseId?.toLowerCase()
@@ -46,6 +49,12 @@ function isSameCase(entry, timeline, other, otherTimeline) {
   return Boolean(id && id === otherTimeline?.test?.id) || casesOf(timeline).some(id => casesOf(otherTimeline).includes(id))
 }
 
+// The entries with the newest first, by the times at which their tests started; one without a time comes last.
+export async function newestFirst(entries, { signal } = {}) {
+  const read = await Promise.all(entries.map(async entry => ({ entry, at: startMsOf(await readFacts(entry, signal)) })))
+  return read.sort((left, right) => right.at - left.at).map(({ entry }) => entry)
+}
+
 // The candidates with the newest first and with their variants. The helper lists its sets so; the files of a viewer come by
 // their names, which may tell neither, so they are read for it.
 async function inOrder(candidates) {
@@ -55,7 +64,7 @@ async function inOrder(candidates) {
 
   const read = await Promise.all(candidates.map(async candidate => {
     const facts = await candidate.read()
-    return { candidate: { ...candidate, variant: variantOf(candidate, facts ?? {}) }, at: Date.parse(facts?.timeline.run?.startedAt) || 0 }
+    return { candidate: { ...candidate, variant: variantOf(candidate, facts ?? {}) }, at: startMsOf(facts) }
   }))
   return read.sort((left, right) => right.at - left.at).map(({ candidate }) => candidate)
 }
