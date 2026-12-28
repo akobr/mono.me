@@ -4,6 +4,7 @@ using System.IO.Abstractions;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Cli.Services;
 using _42.Utils.Async;
 
 namespace _42.Platform.Cli.Authentication;
@@ -30,6 +31,8 @@ public sealed class AuthenticationServiceSelector : IAuthenticationService, IDis
         _machine = machine;
         _inner = new AsyncLazy<IAuthenticationService>(async () =>
         {
+            // Every sign-in of a user goes over https, and the names of the stored ones are hashed.
+            OpenSsl.Require();
             var settings = await resolver.ResolveAsync();
             return settings.Provider switch
             {

@@ -5,6 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
 using _42.Platform.Cli.Output;
+using _42.Platform.Cli.Services;
 using _42.Platform.Storyteller.Sdk;
 using McMaster.Extensions.CommandLineUtils;
 using Microsoft.Extensions.DependencyInjection;
@@ -61,6 +62,7 @@ public class MachineRenewCommand : BaseContextCommand
 
         if (!string.IsNullOrWhiteSpace(CertificatePath))
         {
+            OpenSsl.Require();
             var password = ReadCertificatePassword();
             var cert = X509CertificateLoader.LoadPkcs12FromFile(CertificatePath, password);
             ((SdkConfiguration)_sdkConfiguration).ClientCertificate = cert;

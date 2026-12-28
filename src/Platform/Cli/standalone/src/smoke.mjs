@@ -3,7 +3,7 @@
 //   node src/smoke.mjs --version <version> [--command <sform, sform.exe or sform.js>]
 // Without --command, the build of this machine in .artifacts/sform-standalone.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -157,6 +157,31 @@ const checks = {
 
     assert.equal(result.output, 'stopped\n');
     assert.equal(result.code, 7, JSON.stringify(result));
+  },
+
+  // As an image of node:24-slim. Without DO_NOT_TRACK, whose requests over https would be the first of them; without
+  // OpenSSL none goes out.
+  async 'works without OpenSSL, and asks for it where it needs it'() {
+    if (process.platform !== 'linux' || (spawnSync('ldconfig', ['-p'], { encoding: 'utf8' }).stdout ?? 'libssl.so.').includes('libssl.so.')) {
+      return 'skipped, this system has OpenSSL, or needs none';
+    }
+
+    const tracked = { DO_NOT_TRACK: '', SFORM_TELEMETRY_OPTOUT: '' };
+    const version = await sform(['--version'], { variables: tracked });
+    assert.equal(version.code, 0, JSON.stringify(version));
+    assert.equal(version.error, '');
+
+    const local = await sform(['run', 'exe.shop.web.prod', '--', process.execPath, app], { variables: tracked });
+    assert.equal(local.code, 23, JSON.stringify(local));
+
+    const machine = await sform(['run', 'exe.shop.web.prod', '--', process.execPath, app], { variables: { ...tracked, STORYTELLER_ENDPOINT: 'https://localhost:1/api' } });
+    assert.equal(machine.code, 2, JSON.stringify(machine));
+    assert.equal(machine.output, '');
+    assert.match(machine.error, /needs OpenSSL[^]*Nothing was started\./);
+
+    const user = await sform(['account'], { variables: { ...tracked, STORYTELLER_ENDPOINT: '', STORYTELLER_API_KEY: '', SFORM_general__baseUrl: 'https://localhost:1/api' } });
+    assert.equal(user.code, 2, JSON.stringify(user));
+    assert.match(user.output + user.error, /needs OpenSSL/);
   },
 
   async 'keeps no value, and nothing next to the program'() {

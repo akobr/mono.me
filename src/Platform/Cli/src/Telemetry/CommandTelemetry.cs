@@ -3,6 +3,7 @@ using System.IO.Abstractions;
 using System.Net.Http;
 using _42.Platform.Cli.Authentication;
 using _42.Platform.Cli.Configuration;
+using _42.Platform.Cli.Services;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using PostHog;
@@ -33,6 +34,12 @@ internal static class CommandTelemetry
     {
         try
         {
+            // Its requests would end the process, after a command that needed none.
+            if (OpenSsl.IsMissing)
+            {
+                return NoCommandTelemetry.Instance;
+            }
+
             return Create(
                 TelemetrySettings.Resolve(options ?? new TelemetryOptions(), System.Environment.GetEnvironmentVariable),
                 new InstallationIdStore(fileSystem, paths),

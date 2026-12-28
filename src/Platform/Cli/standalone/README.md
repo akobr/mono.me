@@ -29,7 +29,7 @@ node src/npm.mjs --version <version>      # the npm packages out of the archives
 
 - `src/build.mjs --rid <runtime id>` builds for another system too, but an archive for Linux or macOS made on Windows has no execute bit. The release builds each one on its own system.
 - `src/npm.mjs --partial` packs the builds at hand, to try the launcher.
-- `src/smoke.mjs --command <file>` takes another executable, or the `sform.js` of an installed npm package.
+- `src/smoke.mjs --command <file>` takes another executable, or the `sform.js` of an installed npm package. On a Linux without OpenSSL, such as `node:24-bookworm-slim`, it also checks that `sform` runs, and asks for OpenSSL where it needs HTTPS.
 
 `@42for.net/sform` (`src/launcher/`) is one plain JavaScript file without an install script. The six packages of the builds are its optional dependencies, in exactly its version, and npm installs the one whose `os`, `cpu` and `libc` fit. The launcher starts it with its own streams, passes signals on, and ends with its exit code.
 

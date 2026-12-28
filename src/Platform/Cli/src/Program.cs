@@ -571,14 +571,15 @@ public class Program
     }
 
     // Never throws: without a reporter the failures are only printed. The opt-out is read here, not taken from the
-    // telemetry, which turns itself off on any failure of its own and would lose it.
+    // telemetry, which turns itself off on any failure of its own and would lose it. Without OpenSSL a report would end the
+    // process, so the failures go to the log file only.
     private static ErrorReporter CreateErrorReporter(IHostEnvironment environment)
     {
         try
         {
             var settings = ErrorReportingSettings.Create(
                 _loggingOptions,
-                TelemetrySettings.IsOptedOutBy(System.Environment.GetEnvironmentVariable),
+                TelemetrySettings.IsOptedOutBy(System.Environment.GetEnvironmentVariable) || OpenSsl.IsMissing,
                 _telemetry.InstallationId,
                 environment.EnvironmentName.ToLowerInvariant(),
                 $"{typeof(Program).Assembly.GetName().Name}@{PostHogCommandTelemetry.CliVersion}",
