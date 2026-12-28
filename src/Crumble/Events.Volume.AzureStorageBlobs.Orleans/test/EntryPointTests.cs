@@ -179,6 +179,7 @@ public class EntryPointTests
             {
                 CrumbKey = declared.Crumb,
                 Event = new VolumeEventAttribute { VolumeKey = declared.Volume, PathFilter = declared.Filter },
+                Executor = static (_, _) => Task.CompletedTask,
             })
             .ToArray();
         var factory = new Mock<IGrainFactory>();
