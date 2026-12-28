@@ -17,7 +17,7 @@ namespace _42.Platform.Storyteller.Backend.CosmosDb.UnitTests.Deleting;
 // The purge of a project (spec 2026-12-06, section 7): every partition of the project goes, its access first, while a
 // sibling project, a legacy sibling whose name starts with the project's, a project of the same name in another
 // organization and every access audit record stay; the point becomes a stub that keeps the name for a few minutes, with
-// a receipt and an AccessPointPurged record; its members, invitations and keys are cleaned up.
+// a receipt and an AccessPointPurged record; its members, invitations, write consents and keys are cleaned up.
 public class ProjectPurgeTests(Startup startup)
     : DeletionWorkerTestsBase(startup)
 {
@@ -49,6 +49,15 @@ public class ProjectPurgeTests(Startup startup)
         var pending = await CreateInvitationAsync(webKey, ownerId, InvitationStatus.Pending, "inv_ext_pending");
         var accepted = await CreateInvitationAsync(webKey, ownerId, InvitationStatus.Accepted, "inv_ext_accepted");
         var sibling = await CreateInvitationAsync(baseKey, ownerId, InvitationStatus.Pending, "inv_ext_sibling");
+
+        // what a member let an app write in the project, and in those that stay
+        var consents = await CreateWriteConsentAsync(webKey, memberId);
+        string[] otherConsents =
+        [
+            .. await CreateWriteConsentAsync(baseKey, memberId),
+            .. await CreateWriteConsentAsync($"{organization}.web.v2", memberId),
+            .. await CreateWriteConsentAsync($"{other}.web", memberId),
+        ];
 
         var point = await ReadPointAsync(webKey);
         var deletion = await CreateDeletions().DeleteAccessPointAsync(webKey, AccessCaller.Account(ownerId), Cancellation);
@@ -113,6 +122,10 @@ public class ProjectPurgeTests(Startup startup)
         (await ExistsInCoreAsync(accepted.Id)).Should().BeFalse();
         (await ExistsInCoreAsync(sibling.Id)).Should().BeTrue();
         InvitationSender.Revoked.Should().Equal("inv_ext_pending");
+
+        // so are the write consents and their requests
+        (await Task.WhenAll(consents.Select(ExistsInCoreAsync))).Should().OnlyContain(exists => !exists);
+        (await Task.WhenAll(otherConsents.Select(ExistsInCoreAsync))).Should().OnlyContain(exists => exists);
 
         // every account loses the project, the one outside the point's map too; nothing else
         (await ReadAccountAsync(ownerId))!.AccessMap.Keys.Should().BeEquivalentTo([organization, baseKey]);

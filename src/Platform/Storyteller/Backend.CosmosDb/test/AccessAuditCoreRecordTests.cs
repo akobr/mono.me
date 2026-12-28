@@ -650,7 +650,7 @@ public class AccessAuditCoreRecordTests(Startup startup)
     {
         var core = (await Repositories.GetCore().Container.ReadContainerAsync()).Resource;
 
-        core.DefaultTimeToLive.Should().Be(-1, "only the records have a ttl in core");
+        core.DefaultTimeToLive.Should().Be(-1, "only the records and the write consents have a ttl in core");
         core.PartitionKeyPath.Should().Be("/PartitionKey");
     }
 
