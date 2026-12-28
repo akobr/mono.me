@@ -8,15 +8,9 @@ namespace _42.Platform.UI.Admin.Automation.Support;
 // even when midnight passes during the test.
 public sealed record UtcDates(DateOnly Today)
 {
-    public DateOnly Yesterday => Today.AddDays(-1);
-
     public DateOnly Tomorrow => Today.AddDays(1);
 
     public DateOnly FirstOfMonth => new(Today.Year, Today.Month, 1);
-
-    public DateOnly FirstOfPreviousMonth => FirstOfMonth.AddMonths(-1);
-
-    public DateOnly LastOfPreviousMonth => FirstOfMonth.AddDays(-1);
 
     public static UtcDates Now()
     {

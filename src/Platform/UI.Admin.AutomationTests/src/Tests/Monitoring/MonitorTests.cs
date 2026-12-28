@@ -13,16 +13,31 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Monitoring;
 [Area(Area.Monitoring)]
 public sealed partial class MonitorTests : PlatformTest
 {
+    // The model of Monitor_SwitchTabs_ShowsUsageAndAudit (JsonModels).
+    public static IEnumerable<TestDataRow<AuditKeyFilterModel>> KeyFilters()
+        => JsonModels.Read<AuditKeyFilterModel>(typeof(MonitorTests), nameof(Monitor_SwitchTabs_ShowsUsageAndAudit));
+
+    // The model of MonitorUsage_ChangeRange_ShowsReportOfRange (JsonModels).
+    public static IEnumerable<TestDataRow<UsageRangeModel>> UsageRanges()
+        => JsonModels.Read<UsageRangeModel>(typeof(MonitorTests), nameof(MonitorUsage_ChangeRange_ShowsReportOfRange));
+
     // MON-PAG-01: Monitor opens on Usage and switches to Audit through the tabs.
     // Monitor opens on Usage without a tab in the URL, with this month's report (From the first day of the month, To
     // today, in UTC); the tab Audit adds ?tab=audit and shows the audit's filters, its counter and its events or the
     // empty state, and stays selected after a reload, which clears a typed Key filter; the tab Usage drops ?tab= again.
+    // The typed key comes from the JSON model (MonitorTests.json).
     [Test]
+    [MethodDataSource(nameof(KeyFilters))]
     [Elementary]
     [TestCase(7)]
     [UserRole(Role.Admin)]
-    public async Task Monitor_SwitchTabs_ShowsUsageAndAudit()
+    public async Task Monitor_SwitchTabs_ShowsUsageAndAudit(AuditKeyFilterModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.KeyValueKey());
+        var model = Fill(declared);
+
         await Step(1, "Open Monitor");
 
         // Read right before the navigation: near midnight UTC the page may already show the next day.
@@ -54,7 +69,7 @@ public sealed partial class MonitorTests : PlatformTest
         await Step(4, "Type a key without events into \"Key filter\"");
 
         // A key without events in Key filter, so that the reload has a filter to clear.
-        await audit.KeyFilter.FillAsync(PlatformData.KeyValueKey());
+        await audit.KeyFilter.FillAsync(model.KeyFilter);
         await Expect(audit.NoEvents).ToBeVisibleAsync();
         await Expect(audit.Counter).ToHaveTextAsync(AuditTrail.CounterOf(0));
 
@@ -75,6 +90,7 @@ public sealed partial class MonitorTests : PlatformTest
     // the old link /audit leads to the same empty state at monitor?tab=audit, without the audit's filters.
     [Test]
     [TestCase(9)]
+    [NoInputModel("It only opens Monitor and the old link of Audit as a Reader and looks at the empty state.")]
     [UserRole(Role.Reader)]
     public async Task Monitor_OpenAsReader_ShowsAdministratorsOnly()
     {
@@ -103,16 +119,20 @@ public sealed partial class MonitorTests : PlatformTest
     // The report of the previous calendar month (From its first day, To its last) is titled with that range and shows
     // meters or "No usage recorded in this range.", a chart of at most that month's days within the range or "No days
     // with data.", and dollar charges or the note that no prices are configured; a To before From is refused with an
-    // error alert and Retry instead of the report, and the range's report is back once To is valid again.
+    // error alert and Retry instead of the report, and the range's report is back once To is valid again. The month and
+    // the refused To come from the JSON model (MonitorTests.json).
     [Test]
+    [MethodDataSource(nameof(UsageRanges))]
     [TestCase(10)]
     [UserRole(Role.Admin)]
-    public async Task MonitorUsage_ChangeRange_ShowsReportOfRange()
+    public async Task MonitorUsage_ChangeRange_ShowsReportOfRange(UsageRangeModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var dates = UtcDates.Now();
-        var first = dates.FirstOfPreviousMonth;
-        var last = dates.LastOfPreviousMonth;
-        var (from, to, before) = (UtcDates.Iso(first), UtcDates.Iso(last), UtcDates.Iso(first.AddDays(-1)));
+        var first = dates.FirstOfMonth.AddMonths(-model.MonthsAgo);
+        var last = first.AddMonths(1).AddDays(-1);
+        var (from, to, before) = (UtcDates.Iso(first), UtcDates.Iso(last), UtcDates.Iso(first.AddDays(-model.DaysBeforeFrom)));
 
         var monitor = new MonitorPage(App, Routes);
 
@@ -187,6 +207,7 @@ public sealed partial class MonitorTests : PlatformTest
     // an unknown tab (?tab=summary) opens Usage.
     [Test]
     [TestCase(11)]
+    [NoInputModel("It only opens Monitor by its old links and with an unknown tab, and looks at the tabs.")]
     [UserRole(Role.Admin)]
     public async Task Monitor_OpenOldLinks_OpensTheirTabs()
     {

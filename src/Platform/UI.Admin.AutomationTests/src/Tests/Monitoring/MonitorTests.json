@@ -1,0 +1,19 @@
+{
+  // MON-PAG-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <key> is a new key of the values store, which no
+  // pair has.
+  "Monitor_SwitchTabs_ShowsUsageAndAudit": [
+    {
+      "$name": "key-without-events",
+      "keyFilter": "<key>"
+    }
+  ],
+
+  // MON-PAG-03. F and L of the case are the first and the last day of the month, P is the day before F.
+  "MonitorUsage_ChangeRange_ShowsReportOfRange": [
+    {
+      "$name": "previous-month",
+      "monthsAgo": 1,
+      "daysBeforeFrom": 1
+    }
+  ]
+}
