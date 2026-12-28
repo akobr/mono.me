@@ -4,8 +4,8 @@ The expected list and the order of new features.
 
 ## Version 1.1
 
-- trigger system for CI/CD builds realized as git changes (traceable and transparent)
-- better and detailed documentation, especially for releasing system
+- [trigger system for CI/CD builds](https://github.com/akobr/mono.me/blob/main/docs/Monorepo/triggers.md) realized as git changes (traceable and transparent)
+- better and detailed [documentation](https://github.com/akobr/mono.me/blob/main/docs/Monorepo/README.md), especially for [releasing system](https://github.com/akobr/mono.me/blob/main/docs/Monorepo/releasing.md)
 
 ## Version 1.2
 
