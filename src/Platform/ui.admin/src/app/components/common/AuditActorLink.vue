@@ -7,7 +7,9 @@ import { actorName } from '@/utils/audit'
 /**
  * Who made a change (spec 4.3, and the audit stamps of every record). An account links to its row on the members
  * page for Administrators and shows its id in a tooltip for everyone else; a machine links to its page for
- * Contributors; System is plain text. Subtle renders it as muted text, for table cells and version lists.
+ * Contributors; System is plain text. Subtle renders it as muted text, for table cells and version lists. A change that
+ * a client app made for the person through an actor says "via mcp", with the client id in its title (424-335), so it
+ * doesn't look like the person's own.
  */
 const props = defineProps<{ actor?: AuditActor; subtle?: boolean }>()
 
@@ -42,4 +44,5 @@ const textClass = computed(() => ['ph-no-capture', props.subtle ? 'text-muted' :
     <span :class="textClass">{{ name }}</span>
   </UTooltip>
   <span v-else :class="textClass">{{ name }}</span>
+  <span v-if="actor?.Via" class="ph-no-capture text-muted" :title="actor.ViaClient"> via {{ actor.Via }}</span>
 </template>

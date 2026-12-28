@@ -8,7 +8,7 @@ import { useCatalogStore } from '@/stores/catalog'
 import { useContextStore } from '@/stores/context'
 import { deletedWith } from '@/utils/annotation-key'
 import { annotationStatus } from '@/utils/annotation-status'
-import { actorName } from '@/utils/audit'
+import { actorText } from '@/utils/audit'
 import { errorMessage, writeFailureTitle } from '@/utils/errors'
 import type { TreePerspective } from '@/utils/tree-projection'
 
@@ -199,7 +199,7 @@ async function remove() {
         <span>Created <RelativeTime :value="created.At" /></span>
         <template v-if="modified">
           <span aria-hidden="true">·</span>
-          <span>Updated <RelativeTime :value="modified.At" /> by {{ actorName(modified.By) }}</span>
+          <span>Updated <RelativeTime :value="modified.At" /> by {{ actorText(modified.By) }}</span>
         </template>
       </RouterLink>
     </div>

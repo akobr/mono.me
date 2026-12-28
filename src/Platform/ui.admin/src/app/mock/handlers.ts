@@ -173,7 +173,14 @@ function createOrganization(db: MockDb, organization: string, type: MockOrganiza
 
 export const accessHandlers: HttpHandler[] = [
   http.get(`${api}/auth/configuration`, () =>
-    HttpResponse.json({ Provider: 'AuthKit', ClientId: 'client_mock', Scopes: [], StepUp: mockStepUpConfiguration }),
+    HttpResponse.json({
+      Provider: 'AuthKit',
+      ClientId: 'client_mock',
+      Scopes: [],
+      StepUp: mockStepUpConfiguration,
+      // Client apps may ask to write (424-335).
+      TokenExchange: { Enabled: true, WriteConsents: true },
+    }),
   ),
 
   http.get(

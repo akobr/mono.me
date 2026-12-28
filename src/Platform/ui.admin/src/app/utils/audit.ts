@@ -66,6 +66,14 @@ export function actorName(actor: AuditActor | undefined): string {
   }
 }
 
+/**
+ * The name for plain text, with the actor a client app made the change through (424-335): "Ada Lovelace via mcp". Where
+ * a component fits, AuditActorLink says the same.
+ */
+export function actorText(actor: AuditActor | undefined): string {
+  return actor?.Via ? `${actorName(actor)} via ${actor.Via}` : actorName(actor)
+}
+
 /** "with sbt.northwind" for a cascade, "for exe.a.b.c" for an ancestor created or restored for a key. */
 export function causeText(cause: AnnotationAuditCause | undefined): string | undefined {
   if (!cause?.Key) {

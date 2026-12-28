@@ -14,6 +14,7 @@ declare module 'vue' {
     AccessAuditChange: typeof import('./components/access/AccessAuditChange.vue')['default']
     AccessAuditTrail: typeof import('./components/access/AccessAuditTrail.vue')['default']
     AgreementsDialog: typeof import('./components/shell/AgreementsDialog.vue')['default']
+    AiAppsCard: typeof import('./components/access/AiAppsCard.vue')['default']
     AnnotationBreadcrumb: typeof import('./components/annotations/AnnotationBreadcrumb.vue')['default']
     AnnotationBulkBar: typeof import('./components/annotations/AnnotationBulkBar.vue')['default']
     AnnotationBulkCreateDialog: typeof import('./components/annotations/AnnotationBulkCreateDialog.vue')['default']

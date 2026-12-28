@@ -18,7 +18,7 @@ import { useUsableLevels } from '@/composables/useUsableLevels'
 import { invalidateKeyValues } from '@/queries/invalidation'
 import { useKeyValue, useKeyValuePolicy, useRecipients } from '@/queries/scope'
 import { useContextStore } from '@/stores/context'
-import { actorName } from '@/utils/audit'
+import { actorText } from '@/utils/audit'
 import { formatDateTime } from '@/utils/dates'
 import { errorMessage, writeFailureTitle } from '@/utils/errors'
 import {
@@ -207,7 +207,7 @@ async function save(options: { overwrite?: boolean } = {}) {
   } catch (error) {
     if (isPreconditionFailed(error) || hasErrorCode(error, 'KeyValueVersionMismatch')) {
       const fresh = await pair.refetch()
-      conflict.value = { version: fresh.data?.Version, author: fresh.data?.Modified ? actorName(fresh.data.Modified.By) : undefined }
+      conflict.value = { version: fresh.data?.Version, author: fresh.data?.Modified ? actorText(fresh.data.Modified.By) : undefined }
     } else if (hasErrorCode(error, 'ProtectionNotAllowed')) {
       saveError.value = `${error.message} An Administrator allows levels in the Secrets section of Settings.`
     } else if (hasErrorCode(error, 'CustomerKeyUnavailable')) {

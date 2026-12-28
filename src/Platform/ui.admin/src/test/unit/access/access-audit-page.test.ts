@@ -7,6 +7,7 @@ import { routes } from 'vue-router/auto-routes'
 import type { AccessAuditEntry, AccessAuditResponse, AuditActor } from '@42for.net/2splatform.sdk'
 import { mockHandlers } from '@/mock/all-handlers'
 import { createSeed } from '@/mock/db'
+import { formatDateTime } from '@/utils/dates'
 import { mountScreen, settle, type AppMountOptions } from '../../helpers'
 
 // The organization's Audit page (424-263): the records of the mock's seeded trail of acme, the filters as request
@@ -156,6 +157,40 @@ describe('organization Audit page', () => {
     )
     expect(clientText?.classList).toContain('wrap-anywhere')
     expect(clientText?.classList).toContain('whitespace-normal')
+  })
+
+  it('shows a write consent with the client app it is for and its end in words (424-335)', async () => {
+    const client = 'https://assistant.example.com/client.json'
+    const value = (ExpiresAt: string) => JSON.stringify({ Actor: 'mcp', ExpiresAt })
+    const [earlier, later] = ['2026-10-02T10:00:00Z', '2026-10-08T10:00:00Z']
+    server.use(
+      http.get('*/api/v1/access/points/:key/audit', () =>
+        HttpResponse.json({
+          Items: [
+            entry('given', {
+              Action: 'WriteConsentGiven',
+              Target: { Kind: 'ClientApp', Id: client },
+              OldValue: value(earlier!),
+              NewValue: value(later!),
+            }),
+          ],
+          Count: 1,
+        }),
+      ),
+    )
+    await mountAudit()
+    await vi.waitFor(() => expect(rows()).toHaveLength(1))
+
+    const row = rows()[0]!
+    expect(row.textContent).toContain('Write consent given')
+    expect(row.textContent).toContain(client)
+    expect(row.querySelector('a[href*="assistant.example.com"]')).toBeNull()
+    expect(row.textContent).toContain(`until ${formatDateTime(new Date(earlier!))}`)
+    expect(row.textContent).toContain(`until ${formatDateTime(new Date(later!))}`)
+    expect(row.querySelector('code')?.textContent ?? '').not.toContain('ExpiresAt')
+    // the actor the app uses is in the full value
+    button('Show the full values', row)!.click()
+    await vi.waitFor(() => expect(text()).toContain('"Actor": "mcp"'))
   })
 
   it('shows a change of roles as badges, and JSON compactly with its full values on demand', async () => {

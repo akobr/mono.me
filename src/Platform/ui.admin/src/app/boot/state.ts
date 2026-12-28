@@ -39,3 +39,12 @@ export function getStepUpSettings(): StepUpSettings {
     maxAge: typeof maxAge === 'number' && Number.isFinite(maxAge) && maxAge > 0 ? maxAge : defaultStepUpMaxAge,
   }
 }
+
+/**
+ * Whether a person can let a client app write here (424-335): the API's token exchange is on and offers write consents.
+ * An older API reports neither, and offers none.
+ */
+export function offersWriteConsents(): boolean {
+  const exchange = state.value.status === 'ready' ? state.value.authConfiguration?.TokenExchange : undefined
+  return exchange?.Enabled === true && exchange.WriteConsents === true
+}
