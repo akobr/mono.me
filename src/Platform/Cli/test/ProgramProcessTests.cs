@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Clients;
@@ -116,6 +117,18 @@ public sealed class ProgramProcessTests : IDisposable
         // The telemetry is on with the platform's token: its first run says so and keeps an installation id.
         first.Error.ShouldContain("sform sends anonymous usage data");
         File.Exists(Path.Combine(_home, "telemetry.json")).ShouldBeTrue();
+    }
+
+    // The version of sform, not the one of the library that prints it.
+    [Fact]
+    public async Task TheVersion_IsTheOneOfSform()
+    {
+        var version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+
+        var result = await RunAsync(["--version"]);
+
+        result.ExitCode.ShouldBe(ExitCodes.SUCCESS, result.ToString());
+        result.Output.ShouldContain($"({version})");
     }
 
     // A machine of a kind that left the plan of its organization: its credential is right, so sform prints why it was

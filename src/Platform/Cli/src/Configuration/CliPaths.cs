@@ -10,7 +10,8 @@ namespace _42.Platform.Cli.Configuration;
 // location of the assembly or the user profile:
 // - ApplicationDirectory, the folder of the assembly: app.config.json, always;
 // - StateDirectory: access.default.json, editor.config.json, auth.discovery.json, project-settings.cache.json and the
-//   log files (logs/). Without SFORM_HOME the folder of the assembly, as before;
+//   log files (logs/). Without SFORM_HOME the folder of the assembly for the dotnet tool, as before, and UserDirectory for
+//   a standalone build, whose folder may be /opt or a global npm prefix;
 // - UserDirectory: the AuthKit session, the Entra ID MSAL cache, telemetry.json and client-configuration.cache.json. Without SFORM_HOME the user's
 //   .42for.net folder (%LOCALAPPDATA%\.42for.net on Windows, ~/.42for.net elsewhere), which survives tool updates.
 // With SFORM_HOME both are SFORM_HOME. SFORM_HOME must be an absolute path; a relative one, or one that names a file,
@@ -20,15 +21,24 @@ public sealed class CliPaths
     public const string USER_DIRECTORY_NAME = UserSettingsLocation.DIRECTORY_NAME;
     public const string DEFAULT_LOG_FILE_PATH = "logs/cli.log";
 
+    // A build with SformStandalone=true (Cli.csproj).
+    private const bool IsStandalone =
+#if STANDALONE
+        true;
+#else
+        false;
+#endif
+
     private readonly IFileSystem _fileSystem;
     private readonly Lazy<string> _userDirectory;
+    private readonly bool _isStandalone;
 
-    private CliPaths(IFileSystem fileSystem, string applicationDirectory, string? home, Func<string> userRootDirectory)
+    private CliPaths(IFileSystem fileSystem, string applicationDirectory, string? home, Func<string> userRootDirectory, bool isStandalone)
     {
         _fileSystem = fileSystem;
         ApplicationDirectory = fileSystem.Path.TrimEndingDirectorySeparator(applicationDirectory);
         Home = home;
-        StateDirectory = home ?? ApplicationDirectory;
+        _isStandalone = isStandalone;
 
         // Read only when needed: with SFORM_HOME the user profile is never touched.
         _userDirectory = new Lazy<string>(() => home ?? fileSystem.Path.Combine(userRootDirectory(), USER_DIRECTORY_NAME));
@@ -41,7 +51,7 @@ public sealed class CliPaths
 
     public bool IsHomeSet => Home is not null;
 
-    public string StateDirectory { get; }
+    public string StateDirectory => Home ?? (_isStandalone ? UserDirectory : ApplicationDirectory);
 
     public string UserDirectory => _userDirectory.Value;
 
@@ -69,7 +79,7 @@ public sealed class CliPaths
     // Throws a WrongInputException with the reason when SFORM_HOME is set to something sform cannot use.
     public static CliPaths FromEnvironment(IFileSystem fileSystem, Func<string, string?> getVariable)
     {
-        return Create(fileSystem, getVariable(SformVariables.HOME), AppContext.BaseDirectory, () => MsalCacheHelper.UserRootDirectory);
+        return Create(fileSystem, getVariable(SformVariables.HOME), AppContext.BaseDirectory, () => MsalCacheHelper.UserRootDirectory, IsStandalone);
     }
 
     // The log file template of logging.logFilePath (logs/cli.log by default), under the state directory unless absolute.
@@ -99,9 +109,9 @@ public sealed class CliPaths
         }
     }
 
-    internal static CliPaths Create(IFileSystem fileSystem, string? home, string applicationDirectory, Func<string> userRootDirectory)
+    internal static CliPaths Create(IFileSystem fileSystem, string? home, string applicationDirectory, Func<string> userRootDirectory, bool isStandalone = false)
     {
-        return new CliPaths(fileSystem, applicationDirectory, ResolveHome(fileSystem, home), userRootDirectory);
+        return new CliPaths(fileSystem, applicationDirectory, ResolveHome(fileSystem, home), userRootDirectory, isStandalone);
     }
 
     private static string? ResolveHome(IFileSystem fileSystem, string? home)

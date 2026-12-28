@@ -15,14 +15,20 @@ public static class CommandLineApplicationExtensions
         return commands.First(c => c.Name == commandName).ExecuteAsync(Array.Empty<string>());
     }
 
+    // --version prints the version of the started application.
     public static void SetLongVersionGetter(this CommandLineApplication application)
     {
-        application.LongVersionGetter = GetApplicationVersion;
+        application.SetLongVersionGetter(Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly());
     }
 
-    private static string GetApplicationVersion()
+    // --version prints the version of the assembly.
+    public static void SetLongVersionGetter(this CommandLineApplication application, Assembly assembly)
     {
-        var assembly = Assembly.GetExecutingAssembly();
+        application.LongVersionGetter = () => GetVersion(assembly);
+    }
+
+    private static string GetVersion(Assembly assembly)
+    {
         var fileVersionAttribute = assembly.GetCustomAttribute<AssemblyFileVersionAttribute>();
         var informationalVersionAttribute = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
         var result = new StringBuilder();

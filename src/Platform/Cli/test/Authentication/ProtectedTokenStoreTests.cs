@@ -5,6 +5,7 @@ using System.IO.Abstractions;
 using System.Text;
 using System.Threading.Tasks;
 using _42.Platform.Cli.Authentication;
+using Microsoft.Identity.Client.Extensions.Msal;
 using Shouldly;
 using Xunit;
 
@@ -96,6 +97,29 @@ public sealed class ProtectedTokenStoreTests : IDisposable
         await store.ClearAsync();
 
         (await store.ReadAsync()).ShouldBeNull();
+    }
+
+    // A machine without libsecret, and one whose keyring or Keychain cannot be opened: the way without them, not a crash.
+    [Fact]
+    public void AMissingKeyring_IsASettingOfTheMachine()
+    {
+        Exception[] failures = [new DllNotFoundException("libsecret-1.so.0"), new MsalCachePersistenceException("no keyring")];
+
+        foreach (var failure in failures)
+        {
+            var exception = Should.Throw<AuthenticationException>(() => ProtectedTokenStore.Access<int>(() => throw failure));
+
+            exception.Reason.ShouldBe(AuthenticationFailureReason.Configuration);
+            exception.InnerException.ShouldBe(failure);
+            exception.Message.ShouldStartWith("sform cannot keep a sign-in on this machine: it needs ");
+            exception.Message.ShouldContain("set SFORM_HOME to a folder of your own and SFORM_TOKEN_STORE=file");
+        }
+    }
+
+    [Fact]
+    public void AnotherFailure_IsNoMissingKeyring()
+    {
+        Should.Throw<IOException>(() => ProtectedTokenStore.Access<int>(() => throw new IOException("The disk is full.")));
     }
 
     [Fact]
