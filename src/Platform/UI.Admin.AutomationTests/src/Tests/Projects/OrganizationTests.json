@@ -1,0 +1,33 @@
+{
+  // ORG-ORG-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Organization_Create_ListsItWithFirstProject": [
+    {
+      "$name": "organization-with-described-project",
+      "organization": "<org>",
+      "project": "<prj>",
+      "description": "<description>"
+    }
+  ],
+
+  // ORG-ORG-02. The organization and the project that exist already are the target's, so the test takes them from there.
+  "Organization_CreateInvalid_ShowsFieldErrors": [
+    {
+      "$name": "malformed-reserved-and-long",
+      "organization": "<org>",
+      "project": "<prj>",
+      "malformedName": "Bad_Name",
+      "reservedOrganization": "orgs",
+      "reservedProject": "settings",
+      "descriptionLength": 501
+    }
+  ],
+
+  // ORG-ORG-04. The exhibition of the mock's data.
+  "Organization_ExhibitionOffer_HiddenForMemberOrWithoutExhibition": [
+    {
+      "$name": "exhibition-of-the-mock",
+      "organization": "exhibition",
+      "project": "exhibition"
+    }
+  ]
+}

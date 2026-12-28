@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -21,20 +22,50 @@ public sealed partial class DeletionTests : PlatformTest
     // the worker runs every minute, and an empty project is purged in one run.
     private static readonly TimeSpan PurgeTimeout = TimeSpan.FromMinutes(6);
 
+    // The model of Deletion_ProjectFromDangerZone_UndoRestoresIt (JsonModels).
+    public static IEnumerable<TestDataRow<DeletedProjectModel>> UndoneProjects()
+        => JsonModels.Read<DeletedProjectModel>(typeof(DeletionTests), nameof(Deletion_ProjectFromDangerZone_UndoRestoresIt));
+
+    // The model of Deletion_ProjectRestoredFromRecentlyDeleted_ReopensIt (JsonModels).
+    public static IEnumerable<TestDataRow<DeletedProjectModel>> RestoredProjects()
+        => JsonModels.Read<DeletedProjectModel>(typeof(DeletionTests), nameof(Deletion_ProjectRestoredFromRecentlyDeleted_ReopensIt));
+
+    // The model of Deletion_DeleteNow_PurgesTheProject (JsonModels).
+    public static IEnumerable<TestDataRow<DeletedProjectModel>> PurgedProjects()
+        => JsonModels.Read<DeletedProjectModel>(typeof(DeletionTests), nameof(Deletion_DeleteNow_PurgesTheProject));
+
+    // The model of Deletion_Organization_RestoredOnOrganizations (JsonModels).
+    public static IEnumerable<TestDataRow<DeletedOrganizationModel>> DeletedOrganizations()
+        => JsonModels.Read<DeletedOrganizationModel>(typeof(DeletionTests), nameof(Deletion_Organization_RestoredOnOrganizations));
+
+    // The model of Deletion_View_ShowDeletedRestoresIt (JsonModels).
+    public static IEnumerable<TestDataRow<DeletedViewModel>> DeletedViews()
+        => JsonModels.Read<DeletedViewModel>(typeof(DeletionTests), nameof(Deletion_View_ShowDeletedRestoresIt));
+
+    // The model of Deletion_DeepLinkToDeletedProject_RestoreReopensIt (JsonModels).
+    public static IEnumerable<TestDataRow<DeletedProjectModel>> LinkedProjects()
+        => JsonModels.Read<DeletedProjectModel>(typeof(DeletionTests), nameof(Deletion_DeepLinkToDeletedProject_RestoreReopensIt));
+
     // ORG-DEL-01: An Owner deletes a project from its Danger zone, and Undo of the toast restores it.
     // The Danger zone is the last section of a project's Settings for its Owner. Delete project shows what goes and asks
     // for the key; a wrong key keeps the button disabled, and Cancel deletes nothing. The delete opens the organization's
-    // overview without the project's card, and Undo of the toast restores it with its Settings.
+    // overview without the project's card, and Undo of the toast restores it with its Settings. The project comes from
+    // the JSON model (DeletionTests.json).
     [Test]
+    [MethodDataSource(nameof(UndoneProjects))]
     [TestCase(535)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Deletion_ProjectFromDangerZone_UndoRestoresIt()
+    public async Task Deletion_ProjectFromDangerZone_UndoRestoresIt(DeletedProjectModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("disposable-project", PlatformData.ProjectKey());
+        var model = Fill(declared);
         await SignInRecentlyAsync();
 
         await Step(1, "Create a new project on the organization's page");
-        var project = await CreateDisposableProjectAsync();
+        var project = await CreateDisposableProjectAsync(project: model.Project);
         var key = KeyOf(project);
         var settings = new ProjectSettingsPage(App, project);
         await InstallRequestRecorderAsync();
@@ -87,17 +118,23 @@ public sealed partial class DeletionTests : PlatformTest
 
     // ORG-DEL-02: A deleted project is listed in the organization's Recently deleted and restored from there.
     // Organization settings, in the navigation of an Owner of the organization, lists the deleted project with who
-    // deleted it and the day its purge starts; Restore takes it off the list and brings its card and its page back.
+    // deleted it and the day its purge starts; Restore takes it off the list and brings its card and its page back. The
+    // project comes from the JSON model (DeletionTests.json).
     [Test]
+    [MethodDataSource(nameof(RestoredProjects))]
     [TestCase(536)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Deletion_ProjectRestoredFromRecentlyDeleted_ReopensIt()
+    public async Task Deletion_ProjectRestoredFromRecentlyDeleted_ReopensIt(DeletedProjectModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("disposable-project", PlatformData.ProjectKey());
+        var model = Fill(declared);
         await SignInRecentlyAsync();
 
         await Step(1, "Create a new project on the organization's page");
-        var project = await CreateDisposableProjectAsync();
+        var project = await CreateDisposableProjectAsync(project: model.Project);
         var key = KeyOf(project);
 
         await Step(2, "Delete the project from its Danger zone");
@@ -130,17 +167,22 @@ public sealed partial class DeletionTests : PlatformTest
     // ORG-DEL-03: Delete now purges a deleted project, whose deep link then shows it purged.
     // Delete now of Recently deleted asks for the key again, without the counts, and starts the purge: the API's worker
     // purges within minutes (the mock at once), after which the list no longer has the project and its deep link says
-    // when it was purged, without Restore or Delete now.
+    // when it was purged, without Restore or Delete now. The project comes from the JSON model (DeletionTests.json).
     [Test]
+    [MethodDataSource(nameof(PurgedProjects))]
     [TestCase(537)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Deletion_DeleteNow_PurgesTheProject()
+    public async Task Deletion_DeleteNow_PurgesTheProject(DeletedProjectModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("disposable-project", PlatformData.ProjectKey());
+        var model = Fill(declared);
         await SignInRecentlyAsync();
 
         await Step(1, "Create a new project on the organization's page");
-        var project = await CreateDisposableProjectAsync();
+        var project = await CreateDisposableProjectAsync(project: model.Project);
         var key = KeyOf(project);
 
         await Step(2, "Delete the project from its Danger zone");
@@ -178,16 +220,23 @@ public sealed partial class DeletionTests : PlatformTest
     // Any user may create an organization and owns it. Its settings list nothing deleted; Delete organization lists
     // every project that goes with it. The delete opens /orgs without the organization, which Recently deleted
     // organizations offers to restore; the organization's own address shows its deletion. Restore brings the
-    // organization and its project back.
+    // organization and its project back. The organization and its project come from the JSON model
+    // (DeletionTests.json).
     [Test]
+    [MethodDataSource(nameof(DeletedOrganizations))]
     [TestCase(538)]
     [DisposableProject]
-    public async Task Deletion_Organization_RestoredOnOrganizations()
+    public async Task Deletion_Organization_RestoredOnOrganizations(DeletedOrganizationModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("org", PlatformData.OrganizationKey());
+        Placeholders.Set("prj", PlatformData.ProjectKey());
+        var model = Fill(declared);
         await SignInRecentlyAsync();
 
         await Step(1, "Create a new organization on the Organizations page");
-        var created = await CreateDisposableOrganizationAsync();
+        var created = await CreateDisposableOrganizationAsync(organization: model.Organization, project: model.Project);
         var organization = created.Organization;
 
         await Step(2, "Open \"Organization settings\" in the navigation");
@@ -241,17 +290,24 @@ public sealed partial class DeletionTests : PlatformTest
     // ORG-DEL-05: Delete a view on Views, see its deep link, and restore it with Show deleted.
     // Administrators delete any view but the default one. The deleted view leaves the list, its address shows its
     // deletion with a way back to Views, and Show deleted lists it with Restore and Delete now; Restore lists it again.
+    // The project and the view come from the JSON model (DeletionTests.json).
     [Test]
+    [MethodDataSource(nameof(DeletedViews))]
     [TestCase(539)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Deletion_View_ShowDeletedRestoresIt()
+    public async Task Deletion_View_ShowDeletedRestoresIt(DeletedViewModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("disposable-project", PlatformData.ProjectKey());
+        Placeholders.Set("v", PlatformData.ViewName());
+        var model = Fill(declared);
         await SignInRecentlyAsync();
 
         await Step(1, "Create a new project on the organization's page");
-        var project = await CreateDisposableProjectAsync();
-        var view = PlatformData.ViewName();
+        var project = await CreateDisposableProjectAsync(project: model.Project);
+        var view = model.View;
 
         await Step(2, "Create a view on the project's Views page");
         var views = new ViewsPage(App, project);
@@ -312,16 +368,22 @@ public sealed partial class DeletionTests : PlatformTest
     // ORG-DEL-06: A deep link into a deleted project shows the deletion, and Restore opens the page again.
     // The address of any page of a deleted project shows who deleted it and until when it is restorable, with Restore
     // and Delete now for its Owner, instead of "You have no access here"; Restore opens the page of the address again.
+    // The project comes from the JSON model (DeletionTests.json).
     [Test]
+    [MethodDataSource(nameof(LinkedProjects))]
     [TestCase(540)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Deletion_DeepLinkToDeletedProject_RestoreReopensIt()
+    public async Task Deletion_DeepLinkToDeletedProject_RestoreReopensIt(DeletedProjectModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("disposable-project", PlatformData.ProjectKey());
+        var model = Fill(declared);
         await SignInRecentlyAsync();
 
         await Step(1, "Create a new project on the organization's page");
-        var project = await CreateDisposableProjectAsync();
+        var project = await CreateDisposableProjectAsync(project: model.Project);
 
         await Step(2, "Delete the project from its Danger zone");
         await DeleteFromDangerZoneAsync(project);
@@ -352,6 +414,7 @@ public sealed partial class DeletionTests : PlatformTest
     // no user who is exactly an Administrator, and on a deployed target the pool's Admin may be an Owner.
     [Test]
     [TestCase(541)]
+    [NoInputModel("It only opens the settings of the project and of the organization and the navigation as a Reader, and looks at them.")]
     [UserRole(Role.Reader)]
     public async Task Deletion_BelowOwner_NoDangerZoneOrOrganizationSettings()
     {

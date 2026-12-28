@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Tests.Projects;
@@ -15,19 +16,36 @@ public sealed partial class OrganizationTests : PlatformTest
     // user may join as a Reader.
     private static readonly AppRoutes Exhibition = AppRoutes.Parse("exhibition/exhibition");
 
+    // The model of Organization_Create_ListsItWithFirstProject (JsonModels).
+    public static IEnumerable<TestDataRow<NewOrganizationModel>> NewOrganizations()
+        => JsonModels.Read<NewOrganizationModel>(typeof(OrganizationTests), nameof(Organization_Create_ListsItWithFirstProject));
+
+    // The model of Organization_CreateInvalid_ShowsFieldErrors (JsonModels).
+    public static IEnumerable<TestDataRow<InvalidOrganizationModel>> InvalidOrganizations()
+        => JsonModels.Read<InvalidOrganizationModel>(typeof(OrganizationTests), nameof(Organization_CreateInvalid_ShowsFieldErrors));
+
+    // The model of Organization_ExhibitionOffer_HiddenForMemberOrWithoutExhibition (JsonModels).
+    public static IEnumerable<TestDataRow<ExhibitionModel>> OfferedExhibitions()
+        => JsonModels.Read<ExhibitionModel>(typeof(OrganizationTests), nameof(Organization_ExhibitionOffer_HiddenForMemberOrWithoutExhibition));
+
     // ORG-ORG-01: New organization creates the organization with its first project and lists it.
     // Every user may create an organization. New organization on /orgs creates it with its first project and the
     // project's description and opens the project's empty annotations; /orgs then lists the organization and the
     // project with the Owner role, and the organization's overview shows the project's card with its key and the whole
     // description. On a deployed target the organization, with its project, is deleted and purged when the test ends
-    // (as a disposable organization of the deletion cases).
+    // (as a disposable organization of the deletion cases). The names and the description come from the JSON model
+    // (OrganizationTests.json).
     [Test]
+    [MethodDataSource(nameof(NewOrganizations))]
     [TestCase(8)]
-    public async Task Organization_Create_ListsItWithFirstProject()
+    public async Task Organization_Create_ListsItWithFirstProject(NewOrganizationModel declared)
     {
-        var organization = PlatformData.OrganizationKey();
-        var project = PlatformData.ProjectKey();
-        var description = PlatformData.Description(200);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("org", PlatformData.OrganizationKey());
+        Placeholders.Set("prj", PlatformData.ProjectKey());
+        Placeholders.Set("description", PlatformData.Description(200));
+        var (organization, project, description) = Fill(declared);
         var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
 
         var organizations = new OrganizationsPage(App, Routes);
@@ -83,14 +101,19 @@ public sealed partial class OrganizationTests : PlatformTest
     // The client shows the first error of each field under it, after each submit: the empty names, a name against the
     // pattern, the reserved organization and project names and a description over 500 characters. The organization
     // and project of the target, whose Owner the user is, pass the client and the API refuses them as a conflict,
-    // shown under Organization without a toast. Cancel creates nothing.
+    // shown under Organization without a toast. Cancel creates nothing. The names and the length of the description
+    // come from the JSON model (OrganizationTests.json).
     [Test]
+    [MethodDataSource(nameof(InvalidOrganizations))]
     [TestCase(23)]
     [UserRole(Role.Owner)]
-    public async Task Organization_CreateInvalid_ShowsFieldErrors()
+    public async Task Organization_CreateInvalid_ShowsFieldErrors(InvalidOrganizationModel declared)
     {
-        var organization = PlatformData.OrganizationKey();
-        var project = PlatformData.ProjectKey();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("org", PlatformData.OrganizationKey());
+        Placeholders.Set("prj", PlatformData.ProjectKey());
+        var model = Fill(declared);
 
         var organizations = new OrganizationsPage(App, Routes);
 
@@ -104,25 +127,25 @@ public sealed partial class OrganizationTests : PlatformTest
         await Expect(organizations.NewOrganizationDialog).ToBeVisibleAsync();
 
         await Step(2, "Fill \"Organization\" with \"Bad_Name\" and click \"Create organization\"");
-        await organizations.NewOrganizationName.FillAsync("Bad_Name");
+        await organizations.NewOrganizationName.FillAsync(model.MalformedName);
         await organizations.CreateOrganizationButton.ClickAsync();
         await Expect(organizations.NewOrganizationName).ToHaveAccessibleDescriptionAsync(NameRules.PatternMessage);
 
         await Step(3, "Fill \"Organization\" with \"orgs\" and click \"Create organization\"");
-        await organizations.NewOrganizationName.FillAsync("orgs");
+        await organizations.NewOrganizationName.FillAsync(model.ReservedOrganization);
         await organizations.CreateOrganizationButton.ClickAsync();
         await Expect(organizations.NewOrganizationName).ToHaveAccessibleDescriptionAsync("This organization name is reserved.");
 
         await Step(4, "Fill a new organization and \"First project\" \"settings\"; click \"Create organization\"");
-        await organizations.NewOrganizationName.FillAsync(organization);
-        await organizations.NewOrganizationFirstProject.FillAsync("settings");
+        await organizations.NewOrganizationName.FillAsync(model.Organization);
+        await organizations.NewOrganizationFirstProject.FillAsync(model.ReservedProject);
         await organizations.CreateOrganizationButton.ClickAsync();
         await Expect(organizations.NewOrganizationFirstProject).ToHaveAccessibleDescriptionAsync("This project name is reserved.");
         await Expect(organizations.NewOrganizationMessage("This organization name is reserved.")).ToHaveCountAsync(0);
 
         await Step(5, "Fill a new first project and a description of 501 characters; click \"Create organization\"");
-        await organizations.NewOrganizationFirstProject.FillAsync(project);
-        await organizations.NewOrganizationDescription.FillAsync(PlatformData.Text(501));
+        await organizations.NewOrganizationFirstProject.FillAsync(model.Project);
+        await organizations.NewOrganizationDescription.FillAsync(PlatformData.Text(model.DescriptionLength));
         await organizations.CreateOrganizationButton.ClickAsync();
         await Expect(organizations.NewOrganizationDescription).ToHaveAccessibleDescriptionAsync("At most 500 characters.");
         await Expect(organizations.NewOrganizationMessage("This project name is reserved.")).ToHaveCountAsync(0);
@@ -142,7 +165,7 @@ public sealed partial class OrganizationTests : PlatformTest
         await Step(7, "Click \"Cancel\"");
         await organizations.NewOrganizationCancelButton.ClickAsync();
         await Expect(organizations.NewOrganizationDialog).ToBeHiddenAsync();
-        await Expect(organizations.Organization(organization)).ToHaveCountAsync(0);
+        await Expect(organizations.Organization(model.Organization)).ToHaveCountAsync(0);
     }
 
     // ORG-ORG-03: A user with an account joins the exhibition from the Organizations page and opens it as a Reader.
@@ -152,6 +175,7 @@ public sealed partial class OrganizationTests : PlatformTest
     // the exhibition's organization as a project member's with the project link 'exhibition Reader', and offers nothing.
     [Test]
     [TestCase(510)]
+    [NoInputModel("It only joins the exhibition from Organizations and looks at its project.")]
     [MockOnly("the exhibition of the mock, which the default scenario's user is no member of")]
     public async Task Organization_JoinExhibition_OpensItAsReader()
     {
@@ -197,12 +221,16 @@ public sealed partial class OrganizationTests : PlatformTest
     // The page asks for the exhibition once per page load, so each change of the mock is followed by a new load of
     // /orgs. Without an exhibition the page lists the user's organizations and offers nothing; with it again, the offer
     // is back. After a join behind the page's back (the mock API, as from another tab) the user is a member: the page
-    // lists the project 'exhibition Reader' and offers nothing.
+    // lists the project 'exhibition Reader' and offers nothing. The exhibition comes from the JSON model
+    // (OrganizationTests.json).
     [Test]
+    [MethodDataSource(nameof(OfferedExhibitions))]
     [TestCase(511)]
     [MockOnly("the hook that turns the exhibition of the mock off and on, and a join through the mock API")]
-    public async Task Organization_ExhibitionOffer_HiddenForMemberOrWithoutExhibition()
+    public async Task Organization_ExhibitionOffer_HiddenForMemberOrWithoutExhibition(ExhibitionModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var organizations = new OrganizationsPage(App, Routes);
 
         await Step(1, "Open Organizations, turn the exhibition off and open Organizations again");
@@ -216,7 +244,7 @@ public sealed partial class OrganizationTests : PlatformTest
         await Expect(organizations.JoinExhibitionButton).ToHaveCountAsync(0);
 
         await Step(2, "Turn the exhibition on again and open Organizations");
-        await MockApi.SetExhibitionAsync((Exhibition.Organization, Exhibition.Project));
+        await MockApi.SetExhibitionAsync((model.Organization, model.Project));
         await organizations.OpenAsync();
         await Expect(organizations.JoinExhibitionButton).ToBeVisibleAsync();
 
@@ -224,7 +252,7 @@ public sealed partial class OrganizationTests : PlatformTest
         var joined = await MockApi.JoinExhibitionAsync();
         await Assert.That(joined.Status).IsEqualTo(200);
         await organizations.OpenAsync();
-        await Expect(organizations.Project(Exhibition.Organization, Exhibition.Project)).ToHaveAccessibleNameAsync("exhibition Reader");
+        await Expect(organizations.Project(model.Organization, model.Project)).ToHaveAccessibleNameAsync($"{model.Project} Reader");
         await Expect(organizations.ExhibitionOfferHeading).ToHaveCountAsync(0);
         await Expect(organizations.JoinExhibitionButton).ToHaveCountAsync(0);
     }
