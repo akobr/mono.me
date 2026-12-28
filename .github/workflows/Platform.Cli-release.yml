@@ -22,6 +22,7 @@ on:
       - 'src/Platform/Cli/src/Cli.csproj'
       - 'src/Platform/Cli/src/app.config.json'
       - 'src/Platform/Cli/src/Configuration/CliPaths.cs'
+      - 'src/Platform/Cli/src/Services/OpenSsl.cs'
       - 'Directory.Build.props'
       - 'Directory.Packages.props'
       - 'global.json'
@@ -42,6 +43,8 @@ permissions:
 env:
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  # The runs of sform here are no usage.
+  DO_NOT_TRACK: '1'
   STANDALONE_DIR: src/Platform/Cli/standalone
   OUTPUT_DIR: .artifacts/sform-standalone
   NODE_VERSION: '24'
