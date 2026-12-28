@@ -1,0 +1,43 @@
+{
+  // ANN-FLT-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The keys have the names of the case for the parts
+  // that the test generates: <s> the subject, <r> the responsibility, <c1> and <c2> the contexts, <u> the unit.
+  "AnnotationFilter_Qualifiers_NarrowTheCatalog": [
+    {
+      "$name": "two-executions-of-one-subject",
+      "unitOfExecution": "uxe.<s>.<r>.<c1>.<u>",
+      "execution": "exe.<s>.<r>.<c2>",
+      "terms": {
+        "subject": "subject:<s>",
+        "executions": "type:exe",
+        "notExecutionsOrContexts": "-type:exe,cnt",
+        "key": "key:exe.<s>.*",
+        "ancestor": "ancestor:usg.<s>.<r>",
+        "responsibility": "responsibility:<r>",
+        "context": "context:<c1>",
+        "unit": "unit:<u>",
+        "text": "<c2>"
+      }
+    }
+  ],
+
+  // ANN-FLT-02. <p> is a new word, which no annotation has.
+  "AnnotationFilter_InvalidTerms_WarnAndAreIgnored": [
+    {
+      "$name": "unknown-and-empty-terms",
+      "unknownType": "type:foo",
+      "unknownStatus": "is:gone",
+      "unknownAttribute": "has:x",
+      "withoutValue": "type:",
+      "unknownQualifier": "zz:<p>"
+    }
+  ],
+
+  // ANN-FLT-03
+  "AnnotationFilter_PhoneSheet_BuildsTheQuery": [
+    {
+      "$name": "type-status-and-configuration",
+      "toggles": ["Executions", "Active", "Has a configuration"],
+      "removed": "Active"
+    }
+  ]
+}

@@ -128,17 +128,22 @@ protected App App => app ??= new App(Page, Target.MockScenario, Target.ApiTimeou
 
 Sharing steps between tests needs no counter either. A shared action is a step class that never calls `Step`, and each test says which step of its own case the action is ([12, Keeping the narration in the test](12-step-libraries-and-shared-fixtures.md#keeping-the-narration-in-the-test)).
 
-**Example.** The admin suite's example of a narrated test, ANN-BLK-01. That is the case's reference, by which the catalogue names it; in Testiny it is case 2, the id that `[TestCase]` takes ([07, Case links](07-cases-and-test-management.md#case-links)):
+**Example.** The admin suite's example of a narrated test, ANN-BLK-01. That is the case's reference, by which the catalogue names it; in Testiny it is case 2, the id that `[TestCase]` takes ([07, Case links](07-cases-and-test-management.md#case-links)). Its key and its filter come from a JSON model, `declared`, whose placeholder `<r>` the test names before it fills the model ([10](10-scenario-models.md)):
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Tests/Annotations/AnnotationBulkCreateTests.cs#AnnotationBulkCreateTests.Annotations_CreateResponsibility_AppearsInGrid -->
 ```csharp
 [Test]
+[MethodDataSource(nameof(Responsibilities))]
 [Elementary]
 [TestCase(2)]
 [UserRole(Role.Editor)]
-public async Task Annotations_CreateResponsibility_AppearsInGrid()
+public async Task Annotations_CreateResponsibility_AppearsInGrid(AnnotationFilterModel declared)
 {
-    var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+    ArgumentNullException.ThrowIfNull(declared);
+
+    Placeholders.Set("r", PlatformData.AnnotationPart());
+    var model = Fill(declared);
+    var key = model.Key;
     var annotations = new AnnotationsPage(App, Routes);
     await Step(1, "Open the Annotations page");
     await annotations.OpenAsync();
@@ -168,7 +173,7 @@ public async Task Annotations_CreateResponsibility_AppearsInGrid()
     await bulkCreate.CloseAsync();
 
     await Step(6, "Filter the annotations by the key");
-    await annotations.FilterAsync($"key:{key}");
+    await annotations.FilterAsync(model.Filter);
     await Expect(annotations.Item(key)).ToBeVisibleAsync();
 
     await Step(7, "Open the annotation's page");

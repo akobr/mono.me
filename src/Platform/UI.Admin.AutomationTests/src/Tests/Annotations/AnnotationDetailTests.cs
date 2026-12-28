@@ -13,23 +13,48 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Annotations;
 [Area(Area.Annotations)]
 public sealed partial class AnnotationDetailTests : PlatformTest
 {
+    // The model of AnnotationDetail_OpenFromList_ClosesBackToTheFilter (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationFilterModel>> ListedSubjects()
+        => JsonModels.Read<AnnotationFilterModel>(typeof(AnnotationDetailTests), nameof(AnnotationDetail_OpenFromList_ClosesBackToTheFilter));
+
+    // The model of AnnotationDetail_Keyboard_MovesOpensAndCloses (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationSetModel>> KeyboardRows()
+        => JsonModels.Read<AnnotationSetModel>(typeof(AnnotationDetailTests), nameof(AnnotationDetail_Keyboard_MovesOpensAndCloses));
+
+    // The model of AnnotationDetail_MoreActions_CopyAndShowInGraph (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationKeyModel>> CopiedSubjects()
+        => JsonModels.Read<AnnotationKeyModel>(typeof(AnnotationDetailTests), nameof(AnnotationDetail_MoreActions_CopyAndShowInGraph));
+
     // The model of AnnotationDetail_Lineage_LinksAncestorsAndDescendants (JsonModels).
     public static IEnumerable<TestDataRow<AnnotationLineageModel>> Lineages()
         => JsonModels.Read<AnnotationLineageModel>(typeof(AnnotationDetailTests), nameof(AnnotationDetail_Lineage_LinksAncestorsAndDescendants));
+
+    // The model of AnnotationHistory_CreateAndUpdate_ListsEntries (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationTitleModel>> Histories()
+        => JsonModels.Read<AnnotationTitleModel>(typeof(AnnotationDetailTests), nameof(AnnotationHistory_CreateAndUpdate_ListsEntries));
+
+    // The model of AnnotationDetail_OldTabUrls_Redirect (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationOldUrlModel>> OldUrls()
+        => JsonModels.Read<AnnotationOldUrlModel>(typeof(AnnotationDetailTests), nameof(AnnotationDetail_OldTabUrls_Redirect));
 
     // ANN-DET-01: Open an annotation from the list and close it back to the filtered list.
     // A row of the filtered list opens the detail with the list's query kept: an overlay on a wide screen, full screen
     // on a phone, named by the annotation's Name. The header shows a new subject as active, with its key, More actions,
     // the tabs (Annotation current) and only its creation; the form shows the identity instead of a Name field. Closing
-    // returns to the same filtered list.
+    // returns to the same filtered list. The key and its filter come from the JSON model (AnnotationDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(ListedSubjects))]
     [TestCase(152)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationDetail_OpenFromList_ClosesBackToTheFilter()
+    public async Task AnnotationDetail_OpenFromList_ClosesBackToTheFilter(AnnotationFilterModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Subject);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Key;
         var name = key.Split('.')[1];
-        var filter = $"key:{key}";
+        var filter = model.Filter;
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         await annotations.OpenAsync();
@@ -73,28 +98,33 @@ public sealed partial class AnnotationDetailTests : PlatformTest
     // ANN-DET-02: Keyboard: J and K move, Enter opens, Escape closes, / focuses the filter.
     // On the grid sorted by key, J and K move the keyboard cursor over the rows, which a live region announces as
     // "<Name>, <key>"; Enter opens the cursor's row with the list's query, Escape on the page closes it again, and /
-    // puts the focus into the filter. Keys typed into a control do not move the cursor, so the focus leaves it first.
+    // puts the focus into the filter. Keys typed into a control do not move the cursor, so the focus leaves it first. The
+    // subjects and their filter come from the JSON model (AnnotationDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(KeyboardRows))]
     [TestCase(154)]
     [UserRole(Role.Editor)]
     [DesktopOnly]
-    public async Task AnnotationDetail_Keyboard_MovesOpensAndCloses()
+    public async Task AnnotationDetail_Keyboard_MovesOpensAndCloses(AnnotationSetModel declared)
     {
-        var prefix = PlatformData.AnnotationKeySetPrefix(PlatformData.Subject);
-        var keys = PlatformData.AnnotationKeySet(prefix, 3);
-        var filter = $"key:{prefix}";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("p", PlatformData.AnnotationKeySetPrefix(PlatformData.Subject).Split('.')[1]);
+        var model = Fill(declared);
+        var keys = model.Keys;
+        var filter = model.Filter;
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         await annotations.OpenAsync();
-        await annotations.BulkCreateAsync([.. keys]);
+        await annotations.BulkCreateAsync(keys);
         await annotations.WaitForCatalogAsync();
 
         await Step(1, "Filter the subjects and click \"Sort by Key\"");
         await annotations.FilterAsync(filter);
 
         await annotations.SortButton("Key").ClickAsync();
-        await Expect(annotations.AnnotationRows).ToHaveCountAsync(keys.Count);
-        for (var index = 0; index < keys.Count; index++)
+        await Expect(annotations.AnnotationRows).ToHaveCountAsync(keys.Length);
+        for (var index = 0; index < keys.Length; index++)
         {
             await Expect(annotations.AnnotationRows.Nth(index).GetByRole(AriaRole.Checkbox)).ToHaveAccessibleNameAsync($"Select {keys[index]}");
         }
@@ -133,13 +163,19 @@ public sealed partial class AnnotationDetailTests : PlatformTest
     // More actions offers Show in graph, Copy link, Copy key and Delete. Copy link copies the detail's absolute URL with a
     // toast, Copy key and the key's copy button copy the key without one. A new subject has no configuration of its own,
     // so the configuration link reads "No configuration" (or "Inherited configuration" where type templates apply) and
-    // opens the configuration; Show in graph opens the graph focused on the key.
+    // opens the configuration; Show in graph opens the graph focused on the key. The key comes from the JSON model
+    // (AnnotationDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(CopiedSubjects))]
     [TestCase(176)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationDetail_MoreActions_CopyAndShowInGraph()
+    public async Task AnnotationDetail_MoreActions_CopyAndShowInGraph(AnnotationKeyModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Subject);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Key;
         await InstallClipboardRecorderAsync();
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
@@ -310,15 +346,23 @@ public sealed partial class AnnotationDetailTests : PlatformTest
     // Bulk create of an execution creates its responsibility for it, which its history names as the cause. Saving the
     // execution's title adds "Updated" to its stamps (by the signed-in user), which lead to the History tab: the update
     // with the title's change is the newest entry, the plain creation the oldest. The Annotation tab shows the form
-    // again.
+    // again. The execution and the title come from the JSON model (AnnotationDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(Histories))]
     [TestCase(178)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationHistory_CreateAndUpdate_ListsEntries()
+    public async Task AnnotationHistory_CreateAndUpdate_ListsEntries(AnnotationTitleModel declared)
     {
-        var execution = PlatformData.AnnotationKey(PlatformData.Execution);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        Placeholders.Set("t", PlatformData.Title());
+        var model = Fill(declared);
+        var execution = model.Key;
         var responsibility = PlatformData.AncestorKey(execution, PlatformData.Responsibility);
-        var title = PlatformData.Title();
+        var title = model.Title;
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         var form = new AnnotationForm(App);
@@ -368,12 +412,17 @@ public sealed partial class AnnotationDetailTests : PlatformTest
     // ANN-DET-06: Old annotation tab URLs open the configuration tabs.
     // The annotation detail's old tabs (configuration with cfg=effective or resolved, schema, versions) redirect to the
     // same tab of the configuration detail, keeping only the list's filter and the version (v); the key need not exist,
-    // and nothing is written.
+    // and nothing is written. The key, the filter and the version come from the JSON model (AnnotationDetailTests.json).
     [Test]
+    [MethodDataSource(nameof(OldUrls))]
     [TestCase(180)]
-    public async Task AnnotationDetail_OldTabUrls_Redirect()
+    public async Task AnnotationDetail_OldTabUrls_Redirect(AnnotationOldUrlModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Subject);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Key;
         var configuration = Routes.OldAnnotationTab(key, "configuration");
 
         await Step(1, "Open the old URL of the configuration tab");
@@ -381,10 +430,10 @@ public sealed partial class AnnotationDetailTests : PlatformTest
 
         await Step(2, "Open it for the effective configuration, with a filter");
         await ExpectRedirectAsync(
-            AppRoutes.WithQuery(configuration, ("cfg", "effective"), ("q", "type:exe")),
+            AppRoutes.WithQuery(configuration, ("cfg", "effective"), ("q", model.Filter)),
             Routes.ConfigurationTab(key, "effective"),
             "Effective",
-            "type:exe",
+            model.Filter,
             null);
 
         await Step(3, "Open it for the resolved configuration");
@@ -395,11 +444,11 @@ public sealed partial class AnnotationDetailTests : PlatformTest
 
         await Step(5, "Open the old URL of the versions tab at version 2");
         await ExpectRedirectAsync(
-            AppRoutes.WithQuery(Routes.OldAnnotationTab(key, "versions"), ("v", "2")),
+            AppRoutes.WithQuery(Routes.OldAnnotationTab(key, "versions"), ("v", model.Version)),
             Routes.ConfigurationTab(key, "versions"),
             "Versions",
             null,
-            "2");
+            model.Version);
     }
 
     // "<Name>, <key>" of the keyboard cursor's row; a key set's Name is the part after the code.

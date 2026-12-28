@@ -1,0 +1,19 @@
+{
+  // ANN-ROL-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <v> is a new name, which no view has.
+  "AnnotationAccess_Reader_HasNoCreateActions": [
+    {
+      "$name": "unregistered-view",
+      "view": "<v>"
+    }
+  ],
+
+  // ANN-ROL-02. <s> is the subject's name, <t> the title.
+  "AnnotationAccess_Contributor_CreatesEditsDeletes": [
+    {
+      "$name": "titled-subject",
+      "key": "sbt.<s>",
+      "title": "<t>",
+      "filter": "key:sbt.<s>"
+    }
+  ]
+}
