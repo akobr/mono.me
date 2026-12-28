@@ -16,16 +16,14 @@ internal static class GitHubEnvironmentFile
 {
     public const int MaxTotalBytes = 512 * 1024;
 
-    // The names only the runner, or a shell it starts, reads.
-    private const string ShellStartupFile = "ENV";
-
+    // The names only the runner reads.
     private static readonly string[] RunnerPrefixes = ["GITHUB_", "RUNNER_", "ACTIONS_", "INPUT_", "STATE_"];
 
-    // The names compare without regard to case, prefix included.
+    // ENV whatever its value: a file or a command in it runs in the shells of later steps. The names compare without regard to case, prefix included.
     public static bool IsReserved(string name)
     {
         return VariableRules.IsReserved(name)
-            || name.Equals(ShellStartupFile, StringComparison.OrdinalIgnoreCase)
+            || name.Equals(VariableRules.ShellStartupFile, StringComparison.OrdinalIgnoreCase)
             || RunnerPrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 

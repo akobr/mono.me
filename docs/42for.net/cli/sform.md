@@ -435,9 +435,9 @@ The options of `sform` stand before `--`, and everything after it belongs to the
 
 **It starts everything or nothing.** `sform` starts no program with a part of its configuration. It says why on standard error, ends with "Nothing was started." and the exit code, when:
 
-- the platform withholds the secrets that the configuration has: the message says why and what helps, for example a [recent sign-in](#sign-in). A configuration without secrets starts, unless an object binding (`$binding`) in it gets a binding: `sform` cannot tell what became of it. A withheld secret inside a longer expression, such as `@[Password=@db.password]`, fails the read itself, and the message names its path, not the reason;
+- the platform withholds the secrets that the configuration has: the message says why and what helps, for example a [recent sign-in](#sign-in). A configuration without secrets starts, unless an object binding (`$binding`) in it gets a binding that may be a secret, which is any but a field of an annotation (`@annotation("/tier")`) or a copy of a plain value (`@config("/db/host")`): `sform` cannot tell what became of it. A withheld secret inside a longer expression, such as `@[Password=@db.password]`, fails the read itself, and the message names its path, not the reason;
 - a binding was not resolved. Either its key/value pair does not exist, or it is a secret that you may not read: a user needs the `ContributorWithSecrets` role, a machine the scopes `Configuration.Read` and `Secrets.Read`. Or `@config` points at a value that is a binding itself: it copies the expression, not the result, so repeat the binding there. Unlike `config export`, no option turns this off. A text that only looks like a binding, such as `@acme`, is written `@[\\@acme]` in the JSON of the configuration. When an object binding took the expression apart, `sform` may not recognize what is left of it;
-- a variable would change how programs start or what they load, such as `PATH`, `NODE_OPTIONS` or `LD_PRELOAD`: the people who edit a configuration should not choose what runs on your machine. These are [the refused names](#export-to-github-actions) of `--github-env`, except the ones that only GitHub's runner reads (`GITHUB_`, `RUNNER_`, `ACTIONS_`, `INPUT_`, `STATE_` and `ENV`). `--prefix` gives them other names;
+- a variable would change how programs start or what they load, such as `PATH`, `NODE_OPTIONS` or `LD_PRELOAD`: the people who edit a configuration should not choose what runs on your machine. These are [the refused names](#export-to-github-actions) of `--github-env`, except the ones that only GitHub's runner reads (`GITHUB_`, `RUNNER_`, `ACTIONS_`, `INPUT_` and `STATE_`). `ENV` may be a plain word, such as `production`; with a `/`, `\`, `$` or backtick in it, it is refused, because an interactive `sh` runs the file and the commands that it names. `--prefix` gives them other names;
 - a name cannot be a variable: it has other characters than ASCII letters, digits, `.`, `-` and single underscores, or does not start with a letter; or two names differ only in case, as both would be the same variable in upper case;
 - a value contains the character U+0000, or is longer than 32,767 characters as `NAME=value`, the limit of Windows.
 
@@ -445,7 +445,7 @@ A configuration without values starts the program, and `sform` says that it was 
 
 **Output and input.** Standard input, output and error belong to the program. Every message of `sform` goes to standard error, with names and paths and never a value, so `sform run … -- node report.js > report.json` gets the report alone.
 
-**Stopping.** Ctrl+C reaches your program, and `sform` waits for it to end. On Linux and macOS `sform` also passes on `SIGTERM` and `SIGHUP`, as a container or a service manager sends them. Without a terminal it passes on `SIGINT` and `SIGQUIT` too; in a terminal, your program gets those itself.
+**Stopping.** Ctrl+C reaches your program, and `sform` waits for it to end. On Linux and macOS `sform` also passes on `SIGTERM` and `SIGHUP`, as a container or a service manager sends them. Without a terminal it passes on `SIGINT` and `SIGQUIT` too; in a terminal, your program gets those itself. So to stop `sform` in a terminal from another place, use `kill <pid>` and not `kill -INT <pid>`, which `sform` takes for the Ctrl+C that your program got too.
 
 | Exit code | When |
 |---|---|
@@ -463,7 +463,7 @@ Your program may use the same codes. "Nothing was started." on standard error te
 - `sform` reads the configuration once, at the start. Restart the program to get a change.
 - The program gets the whole environment of `sform`, a machine's `STORYTELLER_*` credentials included.
 - "No file" is about `sform`. The program, or what it starts, can still print its variables or write them down, and other programs of your user can read the environment of a running one.
-- To use a variable on the command line, start a shell: `sh -c 'echo "$LOG__LEVEL"'`, or `cmd /c "echo %LOG__LEVEL%"` on Windows. Without it, your own shell fills in the variable before `sform` starts.
+- To use a variable on the command line, start a shell: `sh -c 'echo "$LOG__LEVEL"'`, or `cmd /v:on /c "echo !LOG__LEVEL!"` on Windows. Without it, your own shell fills in the variable before `sform` starts.
 - On Windows, `npm`, `npx` and other `.cmd` files work as they are.
 :::
 

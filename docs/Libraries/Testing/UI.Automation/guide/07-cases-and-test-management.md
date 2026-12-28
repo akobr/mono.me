@@ -257,7 +257,7 @@ The CLI suite is the pilot:
 - `CliAutomationSetup` registers Testiny, then the repository ([Systems and providers](#systems-and-providers)).
 - `Reporting:CaseSystem` stays `Testiny` ([The case system](#the-case-system)).
 - The 24 cases of the Schemas area have case files in `docs/Platform/Cli.AutomationTests/cases/Schemas/`, besides their Testiny cases. The 8 cases of `sform run` in `cases/Configurations/ConfigRunTests/` have only their files. The build copies them to `cases/` next to the test assembly, which `CasesPath` reads.
-- A published recording of such a case goes to its Testiny case and to the folder store, under the case file's id.
+- A published recording of such a case goes to the folder store, under the case file's id, and to its Testiny case when it has one: a recording of `sform run` is in the store only.
 
 **Example.** The provider's cases are at hand, so the tools read them without a snapshot and without a key:
 

@@ -17,6 +17,9 @@ internal static class VariableRules
     // NAME=value, the limit of Windows, below the 128 KiB of Linux.
     public const int MaxVariableLength = 32_767;
 
+    // The file that an interactive sh, dash or bash in POSIX mode runs first; it expands the value, commands in it included.
+    public const string ShellStartupFile = "ENV";
+
     private static readonly FrozenSet<string> Names = new[]
     {
         "NODE_OPTIONS", "PATH", "HOME", "SHELL", "BASH_ENV", "CDPATH", "IFS", "PS4", "PROMPT_COMMAND", "SHELLOPTS",
@@ -39,6 +42,13 @@ internal static class VariableRules
     {
         return Names.Contains(name)
             || Prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    }
+
+    // ENV as a shell means it. A plain word is the name of an environment, which many configurations have there.
+    public static bool IsShellStartupFile(EnvironmentVariable variable)
+    {
+        return variable.Name.Equals(ShellStartupFile, StringComparison.OrdinalIgnoreCase)
+            && variable.Value.AsSpan().IndexOfAny("/\\$`") >= 0;
     }
 
     // The values no variable can hold, one message per reason, by names and paths only.

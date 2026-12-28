@@ -2,7 +2,7 @@
 
 ## Overview
 
-`sform run <key> -- <command>` starts a program with the resolved configuration of a key as its environment variables, writes no value to a file or the output, and ends with the exit code of the program. `sform` can be built without .NET for Windows, Linux and macOS on x64 and arm64, as archives with checksums and as the npm package `@42for.net/sform`, and a workflow releases them. The documentation got a guide for Node and Python. The plan is [2026-12-28 Use sform without .NET](../2026-12-28%20Use%20sform%20without%20.NET.md) (Linear 424-336). All its phases were delivered on the branch `feat/424-336`, one commit each, followed by the fixes of four reviews (see 8).
+`sform run <key> -- <command>` starts a program with the resolved configuration of a key as its environment variables, writes no value to a file or the output, and ends with the exit code of the program. `sform` can be built without .NET for Windows, Linux and macOS on x64 and arm64, as archives with checksums and as the npm package `@42for.net/sform`, and a workflow releases them. The documentation got a guide for Node and Python. The plan is [2026-12-28 Use sform without .NET](../2026-12-28%20Use%20sform%20without%20.NET.md) (Linear 424-336). All its phases were delivered on the branch `feat/424-336`, one commit each, followed by the fixes of five reviews (see 8).
 
 Nothing is published yet: the first release waits for 424-330 and for the owner's steps in `src/Platform/Cli/standalone/README.md`.
 
@@ -12,11 +12,12 @@ Nothing is published yet: the first release waits for 424-330 and for the owner'
 
 As planned, in `Commands/RunCommand.cs` and `Services/Processes/`. What differs from the plan:
 
-- The list of refused names is in `Commands/Configuration/VariableRules.cs`, not `ReservedVariables.cs`, as it also checks the values (U+0000, 32,767 characters). `SFORM_*` is new in it, so `config export --github-env` refuses such names too: they would send a later `sform` elsewhere.
+- The list of refused names is in `Commands/Configuration/VariableRules.cs`, not `ReservedVariables.cs`, as it also checks the values (U+0000, 32,767 characters). `SFORM_*` is new in it, so `config export --github-env` refuses such names too: they would send a later `sform` elsewhere. `ENV`, which the plan allows, is allowed only as a plain word such as `production`: an interactive `sh` runs the file that it names, and the commands in it, so a value with `/`, `\`, `$` or a backtick is refused.
 - The prepared command is in `ICommandLauncher.Pending`, not in a singleton `PendingCommand`: the launcher finds the program, prepares the start and keeps it. `Program` starts it once the host has ended (`EndRunCommandAsync`, `RunChildAsync`).
 - `Program` decides by the arguments alone (`IsRunCommand`) whether the run is one of `sform run`, and gives its standard output away before anything can write to it: McMaster writes a hint to it while it parses.
 - The unresolved values are found from a string that contains an `@`, not only one that starts with it, and also below an object binding (`$binding` `jsone` or `jlogic`): its result has other paths than the binding, so each string of the result is searched for the expressions of its `$context`, and compared with those that its `$definition` writes (`ConfigurationMasks.FindUnresolved`). An expression that `@config` copied from another value counts as well; the search follows the path of each call, as a mail address or an npm scope may look like the expression of any other value. `config export` shares this. `config get` keeps its rule that only a value that starts with `@` makes it read the effective document, so it does not warn of an expression inside a longer text.
-- Withheld secrets stop a start only when the configuration has any. The API names the reason by the caller's rights (`X-2S-Secrets-Withheld`), also for a configuration without a secret, and a developer would have to sign in every 10 minutes for plain values. So `sform run` reads the effective document then, and starts when it finds nothing that a secret could be missing from. Below an object binding that gets an expression it cannot know, and refuses.
+- Withheld secrets stop a start only when the configuration has any. The API names the reason by the caller's rights (`X-2S-Secrets-Withheld`), also for a configuration without a secret, and a developer would have to sign in every 10 minutes for plain values. So `sform run` reads the effective document then, and starts when it finds nothing that a secret could be missing from. Below an object binding that gets an expression it cannot know, and refuses, unless the expression is only a field of an annotation or a copy of a plain value.
+- In a terminal `sform` leaves `SIGINT` and `SIGQUIT` to the terminal, which sends them to every program in it. It cannot tell them from the ones that another program sends to `sform` alone (`kill -INT <pid>`), so those do not reach the command; `SIGTERM` does. The documentation says so.
 - The message about them names each reason, a pair that does not exist, a secret that the caller may not read and a copy by `@config`, because the API answers them alike.
 - The search has limits, as the API does not say which bindings it left: without the header, a part of an expression that an object binding cut out (`split(key, '.')[0]`) looks like any text, and so does an expression that one object binding writes for another one to put into a longer text. The other way round, an object binding that gets the pair `@acme` cannot make a text with `@acme` in it, such as a mail address at `acme.com`: `sform run` refuses it.
 
@@ -46,8 +47,8 @@ As planned, in `Platform.Cli-release.yml`. A package that npm has already is ski
 
 | Suite | Result on 2026-12-28 |
 |---|---|
-| CLI unit and process tests, Windows | 3,146 passed, 3 skipped (signals) |
-| CLI unit and process tests, Linux container without `libsecret` | 3,146 passed, 3 skipped (batch files) |
+| CLI unit and process tests, Windows | 3,160 passed, 7 skipped (signals, and names and execute bits of Unix) |
+| CLI unit and process tests, Linux container without `libsecret` | 3,163 passed, 4 skipped (batch files, and the execute bits, which passed as a user other than root) |
 | CLI process tests, Linux container with `libsecret` and no keyring | 33 passed, 1 skipped |
 | Scripts and launcher (`npm test`), Windows and Linux | passed |
 | Smoke test of the build and of the installed npm package | `win-x64` (the build), `linux-x64` (both, with and without OpenSSL) passed |
@@ -67,7 +68,7 @@ As planned. Two more pages changed: `cli/github-action.md` (the refused names) a
 
 ### 8. The reviews
 
-Four reviews with several agents each, whose findings a second agent tried to refute, went over the branch.
+Four reviews with several agents each, whose findings a second agent tried to refute, went over the branch, and then CodeRabbit's on the pull request.
 
 The first one led to these fixes:
 
@@ -98,6 +99,17 @@ The fourth one looked at the fixes of the third with the real binding engine:
   The new search was then compared with the binding engine on 120,000 random configurations, by an experiment that is not in the repository. It missed only the limits of 1 and sections that an object binding escapes or changes as JSON text, and refused too much only where a value holds the text of an expression of the same object binding.
 - With withheld secrets a start was possible when a `$definition` writes an object binding of its own (`$$binding`).
 - `kv get --private-key` asked for OpenSSL also for a pair that needs no decryption.
+
+CodeRabbit's review of the pull request had 18 comments and one more in its summary. Each was checked against the code, and all but one led to a change:
+
+- A text elsewhere in the document that equals an unresolved value hid it from the search. Only the texts of the binding itself, and those that it copies, count now. The comparison with the binding engine gave the same numbers as before on 120,000 random configurations.
+- Withheld secrets stopped a configuration without any when an object binding gets a field of an annotation or a copy of a plain value.
+- `ENV` could name a file or a command for an interactive shell (1). The comment asked to refuse the name; that would refuse `env: production` too, so the value decides.
+- On Linux and macOS a program that only other users may start hid the next one on the `PATH`, and names with a backslash, a space at the end or a quote were not found.
+- A version such as `1.2.3-..` passed the check of the scripts, `build.mjs --rid win-x64` could not pack on Linux and macOS, and two checks of the smoke test and one process test depended on the variables of the machine or passed without a successful run.
+- The documentation: the `cmd` example printed the old value when it was typed in `cmd.exe`, the advice to retry a `3` did not leave out `sform run`, the guide did not say when to type `npx` nor where Node answers, and two pages said that the recordings of `sform run` go to Testiny.
+
+The one without a change of the code is the `SIGINT` that another program sends to `sform` in a terminal (1).
 
 The pull request's own checks found three more. Without a keyring every call of the API stopped with the new message, where it went out without a token before (2). `ProgramProcessTests.AnUnreachableApi_IsAServiceFailure` failed for it on the runner, which has no keyring, and passed on the machine this was written on. The code was fixed, not the test. And the npm package failed in `node:24-bookworm-slim`, which has no OpenSSL (2): the smoke test had passed there, as it sets `DO_NOT_TRACK`, and now has a check without it. The third was in the tests: on Linux the stand-in API of the process tests listened on its port once more while it closed, which a parallel test could have taken.
 

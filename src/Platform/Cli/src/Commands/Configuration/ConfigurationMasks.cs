@@ -49,16 +49,15 @@ internal static partial class ConfigurationMasks
     // withheld the secrets. Such a string is the expression that the effective document has at its path. It also holds an
     // expression that @config copied, as @config reads the document before any binding is evaluated, for the string itself,
     // for a section above it, or into a longer text. Any other string with an @ is a value: a pair may hold @acme,
-    // @[\@acme] writes it, and a mail address may look like it holds the expression of another value. So is a text that the
-    // document has as it is, also when @config copied it.
+    // @[\@acme] writes it, and a mail address may look like it holds the expression of another value. So is a text that
+    // @config copied or an object binding has as it is.
     public static IReadOnlyList<DocumentLeaf> FindUnresolved(IReadOnlyList<DocumentLeaf> resolved, IReadOnlyDictionary<string, string> effective)
     {
         var expressions = effective.Where(value => IsExpression(value.Value)).ToList();
-        var texts = effective.Values.Where(value => !IsExpression(value)).ToHashSet(StringComparer.Ordinal);
         var objectBindings = FindObjectBindings(effective);
 
         return resolved
-            .Where(value => value.Kind == DocumentValueKind.String && value.Value.Contains('@', StringComparison.Ordinal) && !texts.Contains(value.Value))
+            .Where(value => value.Kind == DocumentValueKind.String && value.Value.Contains('@', StringComparison.Ordinal))
             .Where(IsUnresolved)
             .ToList();
 
@@ -69,7 +68,7 @@ internal static partial class ConfigurationMasks
                 if (IsWithin(value.Path, path))
                 {
                     return string.Equals(value.Value, expression, StringComparison.Ordinal)
-                        || FindCopied(expression, effective).Any(copied => HoldsExpression(value.Value, copied));
+                        || HoldsExpressionOf(value.Value, FindCopied(expression, effective));
                 }
             }
 
@@ -78,12 +77,12 @@ internal static partial class ConfigurationMasks
         }
     }
 
-    // Whether an engine got an expression. What it made of a secret that the API withheld, such as a part of the expression,
-    // cannot be recognized in its result. What a $definition writes stands in the document as it is, for FindUnresolved,
+    // Whether an engine got an expression that may need a secret. What it made of one that the API withheld, such as a part of
+    // the expression, cannot be recognized in its result. What a $definition writes stands in the document as it is, for FindUnresolved,
     // unless another engine gets it: the one of the object binding around, or of one that the $definition writes.
-    public static bool HasObjectBindingWithExpression(IReadOnlyDictionary<string, string> effective)
+    public static bool HasObjectBindingThatMayNeedSecrets(IReadOnlyDictionary<string, string> effective)
     {
-        return FindObjectBindings(effective).Any(binding => binding.Given.Count > 0
+        return FindObjectBindings(effective).Any(binding => binding.Given.Any(expression => MayNeedSecret(expression, effective))
             || (binding.Starts.Count > 0
                 && (IsOfContext(binding.Path) || effective.Keys.Any(path => IsWithin(path, binding.Path) && path.EndsWith(WrittenObjectBindingKind, StringComparison.Ordinal)))));
     }
@@ -134,12 +133,12 @@ internal static partial class ConfigurationMasks
     // put into a longer one, and the API evaluates the bindings that its $definition writes.
     private static bool IsLeftBy(ObjectBinding binding, string value)
     {
-        return binding.Given.Concat(binding.Copied).Any(expression => HoldsExpression(value, expression))
+        return HoldsExpressionOf(value, binding.Texts)
             || binding.Starts.Any(start => value.StartsWith(start, StringComparison.Ordinal));
     }
 
-    // Every object binding of the effective document: its path, the expressions of its $context, those that @config copies
-    // in it, and how those that its $definition writes start.
+    // Every object binding of the effective document: its path, the expressions of its $context, these with the texts of the
+    // binding and what @config copies in it, and how the expressions that its $definition writes start.
     private static List<ObjectBinding> FindObjectBindings(IReadOnlyDictionary<string, string> effective)
     {
         return effective
@@ -152,7 +151,9 @@ internal static partial class ConfigurationMasks
                 return new ObjectBinding(
                     path,
                     given,
-                    given.Concat(stored[false]).SelectMany(text => FindCopied(text, effective)).Distinct(StringComparer.Ordinal).ToList(),
+                    stored[true].Concat(stored[false].Where(text => !IsExpression(text)))
+                        .Concat(given.Concat(stored[false]).SelectMany(text => FindCopied(text, effective)))
+                        .ToHashSet(StringComparer.Ordinal),
                     stored[false].SelectMany(ExpressionStarts).ToList());
             })
             .ToList();
@@ -163,8 +164,8 @@ internal static partial class ConfigurationMasks
         return text.StartsWith('@');
     }
 
-    // The expressions that the calls of @config in the text can copy: those at or below the path of each, and what these
-    // copy themselves. A path that is computed, or not in the document, may be any.
+    // The strings with an @ that the calls of @config in the text can copy, expressions and texts: those at or below the path
+    // of each, and what these expressions copy themselves. A path that is computed, or not in the document, may be any.
     private static HashSet<string> FindCopied(string text, IReadOnlyDictionary<string, string> effective)
     {
         var copied = new HashSet<string>(StringComparer.Ordinal);
@@ -178,7 +179,7 @@ internal static partial class ConfigurationMasks
 
                 foreach (var (valuePath, value) in effective)
                 {
-                    if (IsExpression(value) && (path is null || IsWithin(valuePath, path)) && copied.Add(value))
+                    if (value.Contains('@', StringComparison.Ordinal) && (path is null || IsWithin(valuePath, path)) && copied.Add(value) && IsExpression(value))
                     {
                         texts.Enqueue(value);
                     }
@@ -238,6 +239,17 @@ internal static partial class ConfigurationMasks
     [GeneratedRegex("""@config\s*\((?:\s*"(?<query>[^"\\]*)"\s*\))?""", RegexOptions.CultureInvariant)]
     private static partial Regex ConfigCall();
 
+    // Not a field of an annotation, nor a copy without an expression in it. Anything else may be a pair, whose level the
+    // expression does not say.
+    private static bool MayNeedSecret(string expression, IReadOnlyDictionary<string, string> effective)
+    {
+        return !CallWithoutPair().IsMatch(expression) || FindCopied(expression, effective).Any(IsExpression);
+    }
+
+    // @annotation("/tier"), @annotation("/tier", "Subject") or @config("/db/host") alone, without a binding in it.
+    [GeneratedRegex("""^@(?:annotation\(\s*"[^"\\]*"\s*(?:,\s*"[^"\\]*"\s*)?|config\(\s*"[^"\\]*"\s*)\)\z""", RegexOptions.CultureInvariant)]
+    private static partial Regex CallWithoutPair();
+
     // One object binding may stand in the $context or the $definition of another; the nearest of them counts.
     private static bool IsOfContext(string path)
     {
@@ -264,6 +276,13 @@ internal static partial class ConfigurationMasks
     {
         return path.StartsWith(parent, StringComparison.Ordinal)
             && (path.Length == parent.Length || path[parent.Length] is '.' or '[');
+    }
+
+    // One of the expressions, unless the value is one of the texts next to them.
+    private static bool HoldsExpressionOf(string value, IReadOnlySet<string> strings)
+    {
+        return (IsExpression(value) || !strings.Contains(value))
+            && strings.Any(text => IsExpression(text) && HoldsExpression(value, text));
     }
 
     // The expression as it is, as a part of JSON (a section in a longer text, $json), or in the case that uppercase() and
@@ -357,5 +376,5 @@ internal static partial class ConfigurationMasks
         return text == value || text == JsonConvert.ToString(value)[1..^1] ? null : text;
     }
 
-    private sealed record ObjectBinding(string Path, IReadOnlyList<string> Given, IReadOnlyList<string> Copied, IReadOnlyList<string> Starts);
+    private sealed record ObjectBinding(string Path, IReadOnlyList<string> Given, IReadOnlySet<string> Texts, IReadOnlyList<string> Starts);
 }

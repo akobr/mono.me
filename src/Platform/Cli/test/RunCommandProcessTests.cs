@@ -45,14 +45,14 @@ public sealed class RunCommandProcessTests : RunCommandProcessTestBase
     [Fact]
     public async Task ASetVariable_IsKept_AndNamed_WithoutAValue()
     {
-        Resolve(new JsonObject { ["port"] = 3000, ["mode"] = Secret, ["same"] = "1" });
+        Resolve(new JsonObject { ["port"] = 3000, ["unset"] = Secret, ["same"] = "1" });
         var variables = new Dictionary<string, string> { ["PORT"] = "4000", ["SAME"] = "1" };
 
-        var kept = await RunAsync(["run", Key, "--", Probe, "--env", "PORT", "--env", "MODE"], variables);
+        var kept = await RunAsync(["run", Key, "--", Probe, "--env", "PORT", "--env", "UNSET"], variables);
         var replaced = await RunAsync(["run", Key, "--override", "--", Probe, "--env", "PORT"], variables);
 
         kept.ExitCode.ShouldBe(0, kept.ToString());
-        Variables(Printed(kept)).ShouldBe(new Dictionary<string, string?> { ["PORT"] = "4000", ["MODE"] = Secret });
+        Variables(Printed(kept)).ShouldBe(new Dictionary<string, string?> { ["PORT"] = "4000", ["UNSET"] = Secret });
         kept.Error.Trim().ShouldBe("Set already, and kept instead of the configuration (--override replaces them): PORT ($.port).");
         Variables(Printed(replaced)).ShouldBe(new Dictionary<string, string?> { ["PORT"] = "3000" });
         replaced.Error.ShouldBeEmpty();

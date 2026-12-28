@@ -27,7 +27,7 @@ node src/checksums.mjs                    # SHA256SUMS over the archives
 node src/npm.mjs --version <version>      # the npm packages out of the archives, on Linux or macOS
 ```
 
-- `src/build.mjs --rid <runtime id>` builds for another system too, but an archive for Linux or macOS made on Windows has no execute bit. The release builds each one on its own system.
+- `src/build.mjs --rid <runtime id>` builds for another system too (on Linux and macOS, `zip` packs the build for Windows), but an archive for Linux or macOS made on Windows has no execute bit. The release builds each one on its own system.
 - `src/npm.mjs --partial` packs the builds at hand, to try the launcher.
 - `src/smoke.mjs --command <file>` takes another executable, or the `sform.js` of an installed npm package. On a Linux without OpenSSL, such as `node:24-bookworm-slim`, it also checks that `sform` runs, and asks for OpenSSL where it needs HTTPS.
 
