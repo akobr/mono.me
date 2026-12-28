@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using _42.Monorepo.Cli.Configuration;
+using Microsoft.Extensions.Configuration;
 
 namespace _42.Monorepo.Cli.Triggers.Configuration;
 
@@ -62,15 +65,31 @@ internal sealed partial class TriggersConfigurationReader
             var reader = new TriggersConfigurationReader();
             var configuration = reader.ReadRoot(document.RootElement);
 
-            return reader._errors.Count > 0
-                ? throw new TriggerException(reader._errors.Select(error => $"{Constants.MONOREPO_CONFIG_JSON}: {error}").ToList())
-                : configuration;
+            if (reader._errors.Count > 0)
+            {
+                throw new TriggerException(reader._errors.Select(error => $"{Constants.MONOREPO_CONFIG_JSON}: {error}").ToList());
+            }
+
+            EnsureLoadable(json);
+            return configuration;
+        }
+        catch (FormatException exception)
+        {
+            throw new TriggerException($"{Constants.MONOREPO_CONFIG_JSON} cannot be loaded: {exception.Message}");
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             // The second one is for half of a character, such as '\ud800', which is found only when its text is read.
             throw new TriggerException($"{Constants.MONOREPO_CONFIG_JSON} is no valid JSON: {exception.Message}");
         }
+    }
+
+    // The tool loads the whole file before a command runs, and refuses a name that is defined twice in any part of it, also in one that
+    // nothing here reads. A commit with such a file started nothing.
+    private static void EnsureLoadable(string json)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+        new ConfigurationBuilder().AddJsonStream(stream).Build();
     }
 
     private static string Describe(JsonElement element)

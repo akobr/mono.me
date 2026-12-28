@@ -20,10 +20,10 @@
 
   const byId = id => document.getElementById(id);
   const data = JSON.parse(byId('data').textContent);
-  const NOTHING_FITS = `No ${data.unit} fits the filters.`;
 
   // The newest step comes first, in the data and on the page.
   const steps = data.steps;
+  const NOTHING_TO_SHOW = steps.length > 0 ? `No ${data.unit} fits the filters.` : 'There is no commit to show.';
   const commitList = byId('commits');
   const details = byId('step');
   const map = byId('map');
@@ -189,18 +189,13 @@
     list.scrollTop += Math.min(0, row.top - box.top) + Math.max(0, row.bottom - box.bottom);
   }
 
-  // A new step starts with its title, unless somebody looks at the map below the details.
+  // A new step starts with its title. Who looks at the map below the details keeps it in its place, whatever the details need.
   function findScroll() {
+    const getHidden = () => details.getBoundingClientRect().top - Math.max(0, toolbar.getBoundingClientRect().bottom);
     const top = map.getBoundingClientRect().top;
-    const isAtMap = top >= details.getBoundingClientRect().bottom - 1 && top < innerHeight;
+    const isAtMap = getHidden() < 0 && top >= details.getBoundingClientRect().bottom - 1 && top < innerHeight / 2;
 
-    return () => {
-      const hidden = details.getBoundingClientRect().top - Math.max(0, toolbar.getBoundingClientRect().bottom);
-
-      if (hidden < 0 && !isAtMap) {
-        scrollBy(0, hidden);
-      }
-    };
+    return () => scrollBy(0, isAtMap ? map.getBoundingClientRect().top - top : Math.min(0, getHidden()));
   }
 
   function setAvailable(button, isAvailable) {
@@ -210,7 +205,7 @@
 
   function describe(step, index) {
     if (step === null) {
-      return NOTHING_FITS;
+      return NOTHING_TO_SHOW;
     }
 
     const events = getEvents(step);
@@ -315,13 +310,13 @@
 
   function showStep(step) {
     const hadFocus = details.contains(document.activeElement);
-    const title = create('h2', '', step?.title ?? (steps.length > 0 ? NOTHING_FITS : 'There is no commit to show.'));
+    const title = create('h2', '', step?.title ?? NOTHING_TO_SHOW);
     title.id = 'step-title';
     title.tabIndex = -1;
     details.replaceChildren(title, ...(step === null ? [] : createDetails(step)));
 
     if (hadFocus) {
-      title.focus();
+      title.focus({ preventScroll: true });
     }
 
     return hadFocus;

@@ -29,7 +29,7 @@ public class TriggerHistoryCommand : BaseTriggerCommand
         _historyService = historyService;
     }
 
-    [Argument(0, "<from>..<to>", "The commits that <to> has and <from> has not. A missing side is HEAD. The default is what the default branch does not have, or else its last 50 commits.")]
+    [Argument(0, "<from>..<to>", "The commits that <to> has and <from> has not. A missing side is HEAD. The default is what the default branch does not have. When that branch is checked out and has nothing new, it is its last 50 commits.")]
     public string? Range { get; set; }
 
     [Option("--as", CommandOptionType.SingleValue, Description = "What the commits are replayed as: push (the default) or pull-request.")]
