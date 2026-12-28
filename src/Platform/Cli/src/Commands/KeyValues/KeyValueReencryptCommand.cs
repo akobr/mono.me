@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
 using _42.Platform.Cli.Output.Exceptions;
+using _42.Platform.Cli.Services;
 using _42.Platform.Storyteller.KeyValues.ClientEncryption;
 using _42.Platform.Storyteller.Sdk;
 using _42.Platform.Storyteller.Sdk.ClientSideEncryption;
@@ -54,6 +55,7 @@ public class KeyValueReencryptCommand : KeyValueBulkCommandBase
             throw new WrongInputException();
         }
 
+        OpenSsl.Require();
         var request = BuildRequest();
         using var rsa = RSA.Create();
         rsa.ImportFromPem(KeyValuePrivateKeys.Read(_fileSystem, PrivateKeyPath));

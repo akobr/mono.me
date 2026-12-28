@@ -70,7 +70,7 @@ internal static class GitHubEnvironmentFile
 
     private static string NewDelimiter(IReadOnlyList<EnvironmentVariable> variables, Func<string> newDelimiter)
     {
-        // 128 random bits do not repeat; the bound only stops a source that always returns the same delimiter.
+        // A random UUID does not repeat; the bound only stops a source that always returns the same delimiter.
         for (var attempt = 0; attempt < 100; attempt++)
         {
             var delimiter = newDelimiter();

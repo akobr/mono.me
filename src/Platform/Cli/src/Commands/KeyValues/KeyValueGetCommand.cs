@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
 using _42.Platform.Cli.Output;
 using _42.Platform.Cli.Output.Exceptions;
+using _42.Platform.Cli.Services;
 using _42.Platform.Storyteller.KeyValues.ClientEncryption;
 using _42.Platform.Storyteller.Sdk;
 using McMaster.Extensions.CommandLineUtils;
@@ -51,6 +52,11 @@ public class KeyValueGetCommand : KeyValueCommandBase
     {
         var key = RequireKey(Key);
         var reveal = Reveal || PrivateKeyPath is not null;
+
+        if (PrivateKeyPath is not null)
+        {
+            OpenSsl.Require();
+        }
 
         var pair = Version.HasValue
             ? await KeyValues.GetKeyValueVersionAsync(Context.OrganizationName, Context.ProjectName, Context.ViewName, key, Version.Value, reveal ? true : null)

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using System;
 using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -15,37 +15,26 @@ namespace _42.Platform.Cli.UnitTests.Services;
 [Collection(nameof(GlobalJsonSettingsCollection))]
 public class OpenSslTests
 {
+    // What .NET throws for RSA: it found no library, or its own native library, which a
+    // distribution linked to OpenSSL, does not load.
+    public static TheoryData<Exception> Answers =>
+    [
+        new PlatformNotSupportedException(),
+        new DllNotFoundException(),
+        new TypeInitializationException("Interop", new DllNotFoundException()),
+    ];
+
     [Theory]
-    [InlineData("libssl.so.3")]
-    [InlineData("libssl.so.1.1")]
-    [InlineData("libssl.so.10")]
-    [InlineData("libssl.so.4")]
-    public void AnyVersionOfDotNet_IsFound(string library)
+    [MemberData(nameof(Answers))]
+    public void AnExceptionOfDotNet_MeansThatItIsMissing(Exception exception)
     {
-        OpenSsl.IsFound(_ => null, name => name == library).ShouldBeTrue();
+        OpenSsl.IsFound(() => throw exception).ShouldBeFalse();
     }
 
     [Fact]
-    public void TheVersionOfTheVariable_IsTriedFirst()
+    public void NoException_MeansThatItIsThere()
     {
-        var tried = new List<string>();
-
-        OpenSsl.IsFound(
-            name => name == "DOTNET_OPENSSL_VERSION_OVERRIDE" ? "3.9" : null,
-            name =>
-            {
-                tried.Add(name);
-                return true;
-            }).ShouldBeTrue();
-
-        tried.ShouldBe(["libssl.so.3.9"]);
-    }
-
-    [Fact]
-    public void NoLibrary_IsNotFound()
-    {
-        OpenSsl.IsFound(_ => null, _ => false).ShouldBeFalse();
-        OpenSsl.IsFound(_ => string.Empty, name => name == "libssl.so.").ShouldBeFalse();
+        OpenSsl.IsFound(() => { }).ShouldBeTrue();
     }
 
     // The tests themselves run on systems that have it.

@@ -177,6 +177,7 @@ public class ConfigExportCommandTests
             "Not masked, shorter than 4 characters: $.db.pin.",
             "Wrote the configuration to app.env.",
         ]);
+        _delimiters.Count.ShouldBe(2, "only GITHUB_ENV needs a delimiter");
         ShouldNotRevealAValue();
         ShouldWriteOnlyThroughTheInnerConsole();
     }

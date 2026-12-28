@@ -41,29 +41,39 @@ internal static class ConfigurationMasks
     }
 
     // The strings with a binding nobody evaluated: its pair does not exist, the caller lacks Secrets.Read, or the API
-    // withheld the secrets. Outside an object binding, such a string starts with @ and is the same in the effective
-    // document. The result of an object binding has paths of its own. The engine got the expressions of its $context as
-    // text, also to put into a longer one, and the API evaluates the bindings that its $definition writes. Any other string
-    // with an @ is a value: a pair may hold @acme, and @[\@acme] writes it.
+    // withheld the secrets. Such a string is an expression of the effective document: its own, or the one that @config
+    // copied, as it reads the document before any binding is evaluated; @config also puts it into a longer text. The
+    // result of an object binding has paths of its own. The engine got the expressions of its $context as text, to put
+    // into a longer one or to change, and the API evaluates the bindings that its $definition writes. Any other string with
+    // an @ is a value: a pair may hold @acme, and @[\@acme] writes it.
     public static IReadOnlyList<DocumentLeaf> FindUnresolved(IReadOnlyList<DocumentLeaf> resolved, IReadOnlyDictionary<string, string> effective)
     {
+        var stored = effective.Values.ToHashSet(StringComparer.Ordinal);
+        var expressions = stored.Where(IsExpression).ToList();
         var objectBindings = FindObjectBindings(effective);
 
         return resolved
             .Where(value => value.Kind == DocumentValueKind.String && value.Value.Contains('@', StringComparison.Ordinal))
-            .Where(value => effective.TryGetValue(value.Path, out var effectiveValue)
-                ? value.Value.StartsWith('@') && string.Equals(effectiveValue, value.Value, StringComparison.Ordinal)
-                : objectBindings.Any(binding => IsWithin(value.Path, binding.Path)
-                    && (binding.Expressions.Any(expression => HoldsExpression(value.Value, expression))
-                        || binding.Starts.Any(start => value.Value.StartsWith(start, StringComparison.Ordinal)))))
+            .Where(value => stored.Contains(value.Value) ? IsExpression(value.Value) : IsMadeWithExpression(value))
             .ToList();
+
+        bool IsMadeWithExpression(DocumentLeaf value)
+        {
+            return effective.TryGetValue(value.Path, out var effectiveValue)
+                ? CopiesValues(effectiveValue) && expressions.Any(expression => HoldsExpression(value.Value, expression))
+                : objectBindings.Any(binding => IsWithin(value.Path, binding.Path)
+                    && (binding.Expressions.Any(expression => HoldsExpression(value.Value, expression) || IsPartOf(value.Value, expression))
+                        || binding.Starts.Any(start => value.Value.StartsWith(start, StringComparison.Ordinal))));
+        }
     }
 
-    // Whether an engine got an expression, or writes one. What it made of a secret that the API withheld, such as a part of
-    // the expression, cannot be recognized in its result.
+    // Whether an engine got an expression. What it made of a secret that the API withheld, such as a part of the expression,
+    // cannot always be recognized in its result. What a $definition writes stands in the document as it is, for
+    // FindUnresolved, unless another engine gets it.
     public static bool HasObjectBindingWithExpression(IReadOnlyDictionary<string, string> effective)
     {
-        return FindObjectBindings(effective).Any(binding => binding.Expressions.Count > 0 || binding.Starts.Count > 0);
+        return FindObjectBindings(effective)
+            .Any(binding => binding.Expressions.Count > 0 || (binding.Starts.Count > 0 && IsOfContext(binding.Path)));
     }
 
     // effective: null when it is unknown, and every string and number counts as produced by resolution. written: the
@@ -108,8 +118,8 @@ internal static class ConfigurationMasks
         return new MaskPlan(masked, tooShort, MaskData(masked, written));
     }
 
-    // Every object binding of the effective document: its path, the expressions of its $context, and how those that its
-    // $definition writes start.
+    // Every object binding of the effective document: its path, the expressions that its engine may have got from its
+    // $context, and how those that its $definition writes start.
     private static List<ObjectBinding> FindObjectBindings(IReadOnlyDictionary<string, string> effective)
     {
         return effective
@@ -118,9 +128,21 @@ internal static class ConfigurationMasks
             .Select(path =>
             {
                 var stored = effective.Where(value => value.Value.Contains('@', StringComparison.Ordinal) && IsWithin(value.Key, path)).ToLookup(value => IsOfContext(value.Key), value => value.Value);
-                return new ObjectBinding(path, stored[true].Where(text => text.StartsWith('@')).ToList(), stored[false].SelectMany(ExpressionStarts).ToList());
+                var given = stored[true].Where(IsExpression).ToList();
+                return new ObjectBinding(path, given.Any(CopiesValues) ? effective.Values.Where(IsExpression).ToList() : given, stored[false].SelectMany(ExpressionStarts).ToList());
             })
             .ToList();
+    }
+
+    private static bool IsExpression(string text)
+    {
+        return text.StartsWith('@');
+    }
+
+    // @config("/db/password") reads another value of the document as it is stored, an expression too.
+    private static bool CopiesValues(string expression)
+    {
+        return IsExpression(expression) && expression.Contains("config", StringComparison.Ordinal);
     }
 
     // One object binding may stand in the $context or the $definition of another; the nearest of them counts.
@@ -165,6 +187,14 @@ internal static class ConfigurationMasks
         }
 
         return false;
+    }
+
+    // The start of the expression, or all of it in another case, as split(password, '.')[0] and uppercase(password) make of
+    // it. What an engine made of its other parts looks like any text.
+    private static bool IsPartOf(string value, string expression)
+    {
+        return IsExpression(value)
+            && (expression.StartsWith(value, StringComparison.OrdinalIgnoreCase) || value.Contains(expression, StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool IsNameCharacter(char character)

@@ -234,7 +234,7 @@ public class RunCommand : BaseContextCommand
             return ExitCodes.SUCCESS;
         }
 
-        Console.WriteErrorLine($"These values are binding expressions that were not resolved: {ConfigurationReads.Paths(unresolved)}. The key/value pair does not exist, or it is a secret that you may not read: a user needs the ContributorWithSecrets role on the project, and a machine the scope Secrets.Read.");
+        Console.WriteErrorLine($"These values are binding expressions that were not resolved: {ConfigurationReads.Paths(unresolved)}. The key/value pair does not exist, or it is a secret that you may not read: a user needs the ContributorWithSecrets role on the project, and a machine the scope Secrets.Read. Or @config copied the expression of another value: it reads the values before they are resolved, so repeat the binding there instead.");
         return ExitCodes.ERROR_WRONG_INPUT;
     }
 

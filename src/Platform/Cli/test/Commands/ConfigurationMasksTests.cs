@@ -100,13 +100,34 @@ public class ConfigurationMasksTests
         ConfigurationMasks.FindUnresolved(resolved, effective).Select(value => value.Path).ShouldBe(["$.a"]);
     }
 
+    // @config reads the document before any binding is evaluated, so it copies the expression of a bound value. The text
+    // that it copies is a value, whatever it looks like.
+    [Theory]
+    [InlineData("\"@config(\\\"/db/password\\\")\"", "\"@db.password\"", "$.copy")]
+    [InlineData("\"@[postgres://app:@config(\\\"/db/password\\\")@sql/x]\"", "\"postgres://app:@db.password@sql/x\"", "$.copy")]
+    [InlineData("\"@config(\\\"/db\\\")\"", """{ "password": "@db.password", "user": "app" }""", "$.copy.password")]
+    [InlineData("\"@config(\\\"/mail\\\")\"", "\"ada@db.password\"", "")]
+    [InlineData("\"@db.url\"", "\"postgres://app:s3cr3t@db.password/x\"", "")]
+    public void FindUnresolved_FindsTheExpressionThatConfigCopied(string expression, string copy, string expected)
+    {
+        var content = JObject.Parse("""{ "db": { "password": "@db.password", "user": "app" }, "mail": "ada@db.password" }""");
+        content["copy"] = JToken.Parse(expression);
+        var effective = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(content));
+        content["db"]!["password"] = "s3cr3t";
+        content["copy"] = JToken.Parse(copy);
+
+        var unresolved = ConfigurationMasks.FindUnresolved(ConfigurationMasks.ReadValues(content), effective);
+
+        string.Join(',', unresolved.Select(value => value.Path)).ShouldBe(expected);
+    }
+
     // The result of an object binding has other paths than its $context, and the engine may put the expression into a
     // longer text. A resolved pair may hold a text that starts with @, too.
     [Theory]
     [InlineData("""{ "db": { "password": "@db.password", "url": "postgres://app:@db.password@sql/x", "user": "app@db.passwords", "host": "sql" } }""", "$.db", "$.db.password,$.db.url")]
     [InlineData("""{ "db": { "password": "s3cr3t", "url": "postgres://app:s3cr3t@sql/x" }, "mail": "a@db.password" }""", "$.db", "")]
     [InlineData("""{ "db": { "password": "@dm1n" } }""", "$.db", "")]
-    [InlineData("""{ "db": ["x", "@db.password"], "dbs": "@db.password" }""", "$.db", "$.db[1]")]
+    [InlineData("""{ "db": ["x", "@db.password"], "dbs": "x @db.password" }""", "$.db", "$.db[1]")]
     [InlineData("""{ "password": "@db.password" }""", "$", "$.password")]
     public void FindUnresolved_BelowAnObjectBinding_IsEveryStringWithAnExpressionOfIt(string resolved, string binding, string expected)
     {
@@ -131,10 +152,15 @@ public class ConfigurationMasksTests
     [InlineData("""{ "$eval": "'@db.' + user" }""", "s3cr3t", false)]
     [InlineData("\"@(db.pin, vault)\"", "@(db.pin, vault)", true)]
     [InlineData("""{ "$binding": "jlogic", "$definition": { "var": "x" }, "$context": { "x": "@db.pin" } }""", "pin @db.pin", true)]
+    [InlineData("""{ "$binding": "jlogic", "$definition": { "var": "x" }, "$context": { "x": "@config(\"/pin\")" } }""", "pin @db.pin", true)]
+    [InlineData("""{ "$eval": "split(pw, '.')[0]" }""", "@db", true)]
+    [InlineData("""{ "$eval": "uppercase(pw)" }""", "@DB.PASSWORD", true)]
+    [InlineData("""{ "$eval": "uppercase(pw)" }""", "@DM1N", false)]
     public void FindUnresolved_BelowAnObjectBinding_TellsAnExpressionFromAText(string definition, string value, bool expected)
     {
         var effective = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(new JObject
         {
+            ["pin"] = "@db.pin",
             ["value"] = new JObject
             {
                 ["$binding"] = "jsone",
@@ -152,7 +178,9 @@ public class ConfigurationMasksTests
     [InlineData("""{ "a": "@db.password", "b": { "c": "d" } }""", false)]
     [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "1 + x" }, "$context": { "x": 1, "mail": "a@b.c" } } }""", false)]
     [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "@db.password" } } }""", true)]
-    [InlineData("""{ "b": { "$binding": "jsone", "$definition": "@db.password" } }""", true)]
+    [InlineData("""{ "b": { "$binding": "jsone", "$definition": "@db.password" } }""", false)]
+    [InlineData("""{ "b": { "$binding": "jlogic", "$definition": { "cat": ["postgres://", { "var": "user" }, "@", { "var": "host" }] }, "$context": { "user": "app", "host": "sql" } } }""", false)]
+    [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": { "$binding": "jsone", "$definition": "@db.password" } } } }""", true)]
     public void HasObjectBindingWithExpression_IsAboutWhatTheEngineGetsOrWrites(string content, bool expected)
     {
         var effective = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(JObject.Parse(content)));
