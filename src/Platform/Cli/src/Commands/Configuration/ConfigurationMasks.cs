@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using _42.Platform.Storyteller.ConfigurationFormats;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -11,7 +13,7 @@ namespace _42.Platform.Cli.Commands.Configuration;
 // the values of the resolved and the effective document by JSON path. The read has no secret paths, so under Bound a
 // value is possibly secret when resolution produced it: its path has no value in the effective document, or another
 // one. That over-masks bound public values and cannot see a secret stored literally, which is what All is for.
-internal static class ConfigurationMasks
+internal static partial class ConfigurationMasks
 {
     // Masking 1 or on would hide those characters in the whole log.
     public const int MinimumBoundLength = 4;
@@ -20,6 +22,9 @@ internal static class ConfigurationMasks
     private const string ObjectBindingKind = "['$binding']";
     private const string ObjectBindingContext = "['$context']";
     private const string ObjectBindingDefinition = "['$definition']";
+
+    // An object binding that a $definition writes, as $$binding (or with more $).
+    private const string WrittenObjectBindingKind = "$$binding']";
 
     // Every value of the document, without the rules of the formats: an effective document with object bindings may
     // break them.
@@ -41,39 +46,46 @@ internal static class ConfigurationMasks
     }
 
     // The strings with a binding nobody evaluated: its pair does not exist, the caller lacks Secrets.Read, or the API
-    // withheld the secrets. Such a string is an expression of the effective document: its own, or the one that @config
-    // copied, as it reads the document before any binding is evaluated; @config also puts it into a longer text. The
-    // result of an object binding has paths of its own. The engine got the expressions of its $context as text, to put
-    // into a longer one or to change, and the API evaluates the bindings that its $definition writes. Any other string with
-    // an @ is a value: a pair may hold @acme, and @[\@acme] writes it.
+    // withheld the secrets. Such a string is the expression that the effective document has at its path. It also holds an
+    // expression that @config copied, as @config reads the document before any binding is evaluated, for the string itself,
+    // for a section above it, or into a longer text. Any other string with an @ is a value: a pair may hold @acme,
+    // @[\@acme] writes it, and a mail address may look like it holds the expression of another value. So is a text that the
+    // document has as it is, also when @config copied it.
     public static IReadOnlyList<DocumentLeaf> FindUnresolved(IReadOnlyList<DocumentLeaf> resolved, IReadOnlyDictionary<string, string> effective)
     {
-        var stored = effective.Values.ToHashSet(StringComparer.Ordinal);
-        var expressions = stored.Where(IsExpression).ToList();
+        var expressions = effective.Where(value => IsExpression(value.Value)).ToList();
+        var texts = effective.Values.Where(value => !IsExpression(value)).ToHashSet(StringComparer.Ordinal);
         var objectBindings = FindObjectBindings(effective);
 
         return resolved
-            .Where(value => value.Kind == DocumentValueKind.String && value.Value.Contains('@', StringComparison.Ordinal))
-            .Where(value => stored.Contains(value.Value) ? IsExpression(value.Value) : IsMadeWithExpression(value))
+            .Where(value => value.Kind == DocumentValueKind.String && value.Value.Contains('@', StringComparison.Ordinal) && !texts.Contains(value.Value))
+            .Where(IsUnresolved)
             .ToList();
 
-        bool IsMadeWithExpression(DocumentLeaf value)
+        bool IsUnresolved(DocumentLeaf value)
         {
-            return effective.TryGetValue(value.Path, out var effectiveValue)
-                ? CopiesValues(effectiveValue) && expressions.Any(expression => HoldsExpression(value.Value, expression))
-                : objectBindings.Any(binding => IsWithin(value.Path, binding.Path)
-                    && (binding.Expressions.Any(expression => HoldsExpression(value.Value, expression) || IsPartOf(value.Value, expression))
-                        || binding.Starts.Any(start => value.Value.StartsWith(start, StringComparison.Ordinal))));
+            foreach (var (path, expression) in expressions)
+            {
+                if (IsWithin(value.Path, path))
+                {
+                    return string.Equals(value.Value, expression, StringComparison.Ordinal)
+                        || FindCopied(expression, effective).Any(copied => HoldsExpression(value.Value, copied));
+                }
+            }
+
+            return !effective.ContainsKey(value.Path)
+                && objectBindings.Any(binding => IsWithin(value.Path, binding.Path) && IsLeftBy(binding, value.Value));
         }
     }
 
     // Whether an engine got an expression. What it made of a secret that the API withheld, such as a part of the expression,
-    // cannot always be recognized in its result. What a $definition writes stands in the document as it is, for
-    // FindUnresolved, unless another engine gets it.
+    // cannot be recognized in its result. What a $definition writes stands in the document as it is, for FindUnresolved,
+    // unless another engine gets it: the one of the object binding around, or of one that the $definition writes.
     public static bool HasObjectBindingWithExpression(IReadOnlyDictionary<string, string> effective)
     {
-        return FindObjectBindings(effective)
-            .Any(binding => binding.Expressions.Count > 0 || (binding.Starts.Count > 0 && IsOfContext(binding.Path)));
+        return FindObjectBindings(effective).Any(binding => binding.Given.Count > 0
+            || (binding.Starts.Count > 0
+                && (IsOfContext(binding.Path) || effective.Keys.Any(path => IsWithin(path, binding.Path) && path.EndsWith(WrittenObjectBindingKind, StringComparison.Ordinal)))));
     }
 
     // effective: null when it is unknown, and every string and number counts as produced by resolution. written: the
@@ -118,8 +130,16 @@ internal static class ConfigurationMasks
         return new MaskPlan(masked, tooShort, MaskData(masked, written));
     }
 
-    // Every object binding of the effective document: its path, the expressions that its engine may have got from its
-    // $context, and how those that its $definition writes start.
+    // The result of an object binding has paths of its own. The engine got the expressions of its $context as text, also to
+    // put into a longer one, and the API evaluates the bindings that its $definition writes.
+    private static bool IsLeftBy(ObjectBinding binding, string value)
+    {
+        return binding.Given.Concat(binding.Copied).Any(expression => HoldsExpression(value, expression))
+            || binding.Starts.Any(start => value.StartsWith(start, StringComparison.Ordinal));
+    }
+
+    // Every object binding of the effective document: its path, the expressions of its $context, those that @config copies
+    // in it, and how those that its $definition writes start.
     private static List<ObjectBinding> FindObjectBindings(IReadOnlyDictionary<string, string> effective)
     {
         return effective
@@ -129,7 +149,11 @@ internal static class ConfigurationMasks
             {
                 var stored = effective.Where(value => value.Value.Contains('@', StringComparison.Ordinal) && IsWithin(value.Key, path)).ToLookup(value => IsOfContext(value.Key), value => value.Value);
                 var given = stored[true].Where(IsExpression).ToList();
-                return new ObjectBinding(path, given.Any(CopiesValues) ? effective.Values.Where(IsExpression).ToList() : given, stored[false].SelectMany(ExpressionStarts).ToList());
+                return new ObjectBinding(
+                    path,
+                    given,
+                    given.Concat(stored[false]).SelectMany(text => FindCopied(text, effective)).Distinct(StringComparer.Ordinal).ToList(),
+                    stored[false].SelectMany(ExpressionStarts).ToList());
             })
             .ToList();
     }
@@ -139,11 +163,80 @@ internal static class ConfigurationMasks
         return text.StartsWith('@');
     }
 
-    // @config("/db/password") reads another value of the document as it is stored, an expression too.
-    private static bool CopiesValues(string expression)
+    // The expressions that the calls of @config in the text can copy: those at or below the path of each, and what these
+    // copy themselves. A path that is computed, or not in the document, may be any.
+    private static HashSet<string> FindCopied(string text, IReadOnlyDictionary<string, string> effective)
     {
-        return IsExpression(expression) && expression.Contains("config", StringComparison.Ordinal);
+        var copied = new HashSet<string>(StringComparer.Ordinal);
+        var texts = new Queue<string>([text]);
+
+        while (texts.TryDequeue(out var next))
+        {
+            foreach (Match call in ConfigCall().Matches(next))
+            {
+                var path = call.Groups["query"] is { Success: true } query ? FindPath(query.Value, effective) : null;
+
+                foreach (var (valuePath, value) in effective)
+                {
+                    if (IsExpression(value) && (path is null || IsWithin(valuePath, path)) && copied.Add(value))
+                    {
+                        texts.Enqueue(value);
+                    }
+                }
+            }
+        }
+
+        return copied;
     }
+
+    // The path of a JSON Pointer or a plain JSONPath as the values have it; null when the document has none there.
+    private static string? FindPath(string query, IReadOnlyDictionary<string, string> effective)
+    {
+        var path = JsonPaths.Root;
+
+        if (query.StartsWith('$'))
+        {
+            try
+            {
+                path = JsonPaths.Of(JsonPaths.Parse(query));
+            }
+            catch (JsonPathFormatException)
+            {
+                return null;
+            }
+
+            return IsInDocument(path) ? path : null;
+        }
+
+        foreach (var segment in query.Split('/').Skip(1).Select(segment => segment.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal)))
+        {
+            var property = JsonPaths.Property(path, segment);
+
+            if (IsInDocument(property))
+            {
+                path = property;
+            }
+            else if (int.TryParse(segment, NumberStyles.None, CultureInfo.InvariantCulture, out var index) && IsInDocument(JsonPaths.Item(path, index)))
+            {
+                path = JsonPaths.Item(path, index);
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        return path;
+
+        bool IsInDocument(string candidate)
+        {
+            return effective.Keys.Any(valuePath => IsWithin(valuePath, candidate));
+        }
+    }
+
+    // @config("/db/password"), and without the group any other call.
+    [GeneratedRegex("""@config\s*\((?:\s*"(?<query>[^"\\]*)"\s*\))?""", RegexOptions.CultureInvariant)]
+    private static partial Regex ConfigCall();
 
     // One object binding may stand in the $context or the $definition of another; the nearest of them counts.
     private static bool IsOfContext(string path)
@@ -173,28 +266,30 @@ internal static class ConfigurationMasks
             && (path.Length == parent.Length || path[parent.Length] is '.' or '[');
     }
 
-    // Not the start of a longer name: @db.pass is no part of @db.password.
+    // The expression as it is, as a part of JSON (a section in a longer text, $json), or in the case that uppercase() and
+    // lowercase() give it. What an engine made of a part of it looks like any text.
     private static bool HoldsExpression(string value, string expression)
     {
-        for (var index = value.IndexOf(expression, StringComparison.Ordinal); index >= 0; index = value.IndexOf(expression, index + 1, StringComparison.Ordinal))
-        {
-            var end = index + expression.Length;
+        return HoldsText(value, expression)
+            || HoldsText(value, JsonConvert.ToString(expression)[1..^1])
+            || HoldsText(value, expression.ToUpperInvariant())
+            || HoldsText(value, expression.ToLowerInvariant());
+    }
 
-            if (end == value.Length || !IsNameCharacter(expression[^1]) || !IsNameCharacter(value[end]))
+    // Not the start of a longer name: @db.pass is no part of @db.password.
+    private static bool HoldsText(string value, string text)
+    {
+        for (var index = value.IndexOf(text, StringComparison.Ordinal); index >= 0; index = value.IndexOf(text, index + 1, StringComparison.Ordinal))
+        {
+            var end = index + text.Length;
+
+            if (end == value.Length || !IsNameCharacter(text[^1]) || !IsNameCharacter(value[end]))
             {
                 return true;
             }
         }
 
         return false;
-    }
-
-    // The start of the expression, or all of it in another case, as split(password, '.')[0] and uppercase(password) make of
-    // it. What an engine made of its other parts looks like any text.
-    private static bool IsPartOf(string value, string expression)
-    {
-        return IsExpression(value)
-            && (expression.StartsWith(value, StringComparison.OrdinalIgnoreCase) || value.Contains(expression, StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool IsNameCharacter(char character)
@@ -262,5 +357,5 @@ internal static class ConfigurationMasks
         return text == value || text == JsonConvert.ToString(value)[1..^1] ? null : text;
     }
 
-    private sealed record ObjectBinding(string Path, IReadOnlyList<string> Expressions, IReadOnlyList<string> Starts);
+    private sealed record ObjectBinding(string Path, IReadOnlyList<string> Given, IReadOnlyList<string> Copied, IReadOnlyList<string> Starts);
 }

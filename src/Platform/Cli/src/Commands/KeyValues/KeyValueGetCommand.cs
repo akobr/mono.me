@@ -53,11 +53,6 @@ public class KeyValueGetCommand : KeyValueCommandBase
         var key = RequireKey(Key);
         var reveal = Reveal || PrivateKeyPath is not null;
 
-        if (PrivateKeyPath is not null)
-        {
-            OpenSsl.Require();
-        }
-
         var pair = Version.HasValue
             ? await KeyValues.GetKeyValueVersionAsync(Context.OrganizationName, Context.ProjectName, Context.ViewName, key, Version.Value, reveal ? true : null)
             : await KeyValues.GetKeyValueAsync(Context.OrganizationName, Context.ProjectName, Context.ViewName, key, reveal ? true : null, IncludeDeleted ? true : null);
@@ -103,6 +98,7 @@ public class KeyValueGetCommand : KeyValueCommandBase
             throw new WrongInputException();
         }
 
+        OpenSsl.Require();
         using var rsa = RSA.Create();
         rsa.ImportFromPem(KeyValuePrivateKeys.Read(_fileSystem, PrivateKeyPath!));
 
