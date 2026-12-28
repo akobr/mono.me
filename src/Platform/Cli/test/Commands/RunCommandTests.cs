@@ -280,7 +280,7 @@ public class RunCommandTests
 
         var exitCode = await Execute(Key, "--", "node");
 
-        ShouldHaveRefused(exitCode, "These values are binding expressions that were not resolved: $.db.password, $.db.pin. The key/value pair does not exist, or it is a secret that you may not read: a user needs the ContributorWithSecrets role on the project, and a machine the scope Secrets.Read.");
+        ShouldHaveRefused(exitCode, "These values are binding expressions that were not resolved: $.db.password, $.db.pin. The key/value pair does not exist, or it is a secret that you may not read: a user needs the ContributorWithSecrets role on the project, and a machine the scope Secrets.Read. Or @config copied the expression of another value: it reads the values before they are resolved, so repeat the binding there instead.");
     }
 
     // The engine got the expression in its $context, and the API says nothing here either.
@@ -294,7 +294,7 @@ public class RunCommandTests
 
         var exitCode = await Execute(Key, "--", "node");
 
-        ShouldHaveRefused(exitCode, "These values are binding expressions that were not resolved: $.db.value. The key/value pair does not exist, or it is a secret that you may not read: a user needs the ContributorWithSecrets role on the project, and a machine the scope Secrets.Read.");
+        ShouldHaveRefused(exitCode, "These values are binding expressions that were not resolved: $.db.value. The key/value pair does not exist, or it is a secret that you may not read: a user needs the ContributorWithSecrets role on the project, and a machine the scope Secrets.Read. Or @config copied the expression of another value: it reads the values before they are resolved, so repeat the binding there instead.");
     }
 
     // @[ \@handle ] gives a value that starts with @, which is no expression.

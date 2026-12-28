@@ -155,7 +155,7 @@ Expressions that the Storyteller API evaluates:
 
 | Expression | Resolves to |
 | --- | --- |
-| `@config("$.currency")` or `@config("/currency")` | Another value in this resolved document. The lookup uses a snapshot taken before evaluation, so order inside the document does not matter. JSONPath and JSON Pointer are both accepted. |
+| `@config("$.currency")` or `@config("/currency")` | Another value in this resolved document. The lookup uses a snapshot taken before evaluation, so order inside the document does not matter, and a value that is a binding itself gives its expression, not its result: repeat the binding instead. JSONPath and JSON Pointer are both accepted. |
 | `@annotation("$.tier")` | A field of the `values` object on the annotation being resolved |
 | `@annotation("$.tier", "Subject")` | The same lookup on an ancestor. The second argument is an annotation type name: `Subject`, `Responsibility`, `Context`, `Usage`, `Execution`, `Unit` |
 | `@(api.key, keyvault)` | A value from a named source. With the Azure Key Vault source, the secret name is the path joined by `--`, here `api--key`. The source is skipped when the caller is not allowed to receive secrets |

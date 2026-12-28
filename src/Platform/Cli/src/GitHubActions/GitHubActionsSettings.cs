@@ -1,5 +1,4 @@
 using System;
-using System.Security.Cryptography;
 
 namespace _42.Platform.Cli.GitHubActions;
 
@@ -32,8 +31,9 @@ public sealed class GitHubActionsSettings
             newDelimiter ?? NewRandomDelimiter);
     }
 
+    // A random UUID, as the runner's own; .NET takes its bits from the system, also on a Linux without OpenSSL.
     private static string NewRandomDelimiter()
     {
-        return DelimiterPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        return DelimiterPrefix + Guid.NewGuid().ToString("N");
     }
 }

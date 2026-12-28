@@ -91,7 +91,8 @@ internal sealed class ClientConfigurationProvider : IClientConfigurationProvider
     {
         try
         {
-            if (TelemetrySettings.IsOptedOutBy(_getVariable) || GetRequestUri() is not { } uri)
+            // Without OpenSSL there is no telemetry to set up, and the request over https would only fail.
+            if (OpenSsl.IsMissing || TelemetrySettings.IsOptedOutBy(_getVariable) || GetRequestUri() is not { } uri)
             {
                 return None;
             }

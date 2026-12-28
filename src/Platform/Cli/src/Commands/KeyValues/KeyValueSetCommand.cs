@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
 using _42.Platform.Cli.Output;
 using _42.Platform.Cli.Output.Exceptions;
+using _42.Platform.Cli.Services;
 using _42.Platform.Storyteller.Sdk;
 using _42.Platform.Storyteller.Sdk.ClientSideEncryption;
 using McMaster.Extensions.CommandLineUtils;
@@ -63,6 +64,11 @@ public class KeyValueSetCommand : KeyValueCommandBase
         {
             Console.WriteImportant("A reference is a public pair; the platform never resolves it. Drop --protection or --secret.");
             throw new WrongInputException();
+        }
+
+        if (effectiveLevel == KeyValueProtection.Hyok)
+        {
+            OpenSsl.Require();
         }
 
         var value = await ReadValueAsync(effectiveLevel);

@@ -276,12 +276,12 @@ public class ConfigExportCommand : BaseContextCommand
         }
 
         var plan = ConfigurationMasks.Plan(values, effective, options.Mask, payload is null ? null : options.Format);
-        var environmentText = GitHubEnvironmentFile.Build(variables, _gitHubActions.NewDelimiter);
+        var environmentText = IsGitHubEnvRequested ? GitHubEnvironmentFile.Build(variables, _gitHubActions.NewDelimiter) : string.Empty;
 
         // From here on a value may reach GITHUB_ENV, a file, or the log of a later step.
         Console.WriteRaw(string.Concat(plan.Data.Select(WorkflowCommands.AddMask)));
 
-        if (IsGitHubEnvRequested && environmentText.Length > 0)
+        if (environmentText.Length > 0)
         {
             try
             {

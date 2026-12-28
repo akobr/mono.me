@@ -34,6 +34,8 @@ const api = createServer((request, response) => {
   switch (request.url) {
     case `${project}/exe.shop.web.prod/resolved`:
       return reply({ db: { host: 'db.local', password: secret }, port: 3000 });
+    case `${project}/exe.shop.web.prod`:
+      return reply({ db: { host: 'db.local', password: '@db.password' }, port: 3000 });
     case `${project}/exe.shop.web.withheld/resolved`:
       return reply({ db: { password: '@db.password' } }, { 'X-2S-Secrets-Withheld': 'mtls-required' });
     case `${project}/exe.shop.web.withheld`:
@@ -173,6 +175,16 @@ const checks = {
 
     const local = await sform(['run', 'exe.shop.web.prod', '--', process.execPath, app], { variables: tracked });
     assert.equal(local.code, 23, JSON.stringify(local));
+
+    const environmentFile = join(work, 'github-env');
+    writeFileSync(environmentFile, '');
+    const exported = await sform(['story', 'config', 'export', 'exe.shop.web.prod', '--github-env', '--prefix', 'APP_', '-e', 'app.env'], { variables: { ...tracked, GITHUB_ENV: environmentFile } });
+    assert.equal(exported.code, 0, JSON.stringify(exported));
+    assert.match(readFileSync(environmentFile, 'utf8'), /^APP_DB__HOST<<ghadelimiter_/m);
+
+    const encrypted = await sform(['story', 'kv', 'reencrypt', 'db.password', '--private-key', 'key.pem', '--kid', 'team'], { variables: tracked });
+    assert.equal(encrypted.code, 2, JSON.stringify(encrypted));
+    assert.match(encrypted.output + encrypted.error, /needs OpenSSL/);
 
     const machine = await sform(['run', 'exe.shop.web.prod', '--', process.execPath, app], { variables: { ...tracked, STORYTELLER_ENDPOINT: 'https://localhost:1/api' } });
     assert.equal(machine.code, 2, JSON.stringify(machine));
