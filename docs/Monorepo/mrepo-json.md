@@ -147,7 +147,7 @@ These are the usual scripts of .NET projects:
 }
 ```
 
-The script `run` is not needed, `mrepo build --run` starts the project without it. The one that `mrepo new repository` writes, `dotnet run src`, does not work: change it to `dotnet run --project src`, or delete it.
+The script `run` that `mrepo new repository` writes, `dotnet run src`, does not work: change it to `dotnet run --project src`. Without this script, `mrepo build --run` starts the project itself, but that fails when the path of the repository has a space.
 
 ## Custom properties
 

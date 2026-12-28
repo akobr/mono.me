@@ -52,7 +52,7 @@ Check the name of the profile: when nothing is found for a build, the tool offer
 
 When the project has a script `run`, its own or one from above, this script runs instead, in the folder of the project.
 
-> The script `run` that `mrepo new repository` writes to `mrepo.json` does not work: `Couldn't find a project to run`. Change `dotnet run src` to `dotnet run --project src`, or delete the line.
+> The script `run` that `mrepo new repository` writes to `mrepo.json` does not work: `Couldn't find a project to run`. Change `dotnet run src` to `dotnet run --project src`. Deleting the line works too, but only when the path of the repository has no space.
 
 ## Scripts
 

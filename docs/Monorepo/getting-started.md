@@ -4,14 +4,14 @@ From an empty folder to the first release. The example creates a mono-repository
 
 ## 1. Install the tool
 
-You need [git](https://git-scm.com/) and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+You need [git](https://git-scm.com/) and the [.NET 10 SDK](https://dotnet.microsoft.com/download). On Linux and macOS, `mrepo` runs its builds in [PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell), or in bash [with one setting](#linux-and-macos).
 
 ```bash
 dotnet tool install 42.Monorepo.Cli --global --prerelease
 mrepo --version
 ```
 
-> The newest published version is `1.2.0-g946c3335e0`. It needs the .NET 8 runtime as well. This documentation describes the code in the `main` branch, which is newer; the differences are [listed with the commands](mrepo-cli.md#the-published-version).
+> The newest published version is `1.2.0-g946c3335e0`. It needs the .NET 8 runtime as well, and it can build only on Windows. This documentation describes the code in the `main` branch, which is newer. The differences are [listed with the commands](mrepo-cli.md#the-published-version). On Linux and macOS, [install the newest code](mrepo-cli.md#install-the-newest-code) instead.
 
 ## 2. Create the mono-repository
 
@@ -29,7 +29,7 @@ The tool explains each decision and asks. For the first try, confirm everything:
 | Versioning system | `version.json`, versions counted from the git history, see [versioning](versioning.md) |
 | `Directory.Build.proj` with each workstead | A build of any folder with one command, see [building](building.md) |
 | CommitLint | Nothing, the tool only prints how to install it. See [commit messages](commit-messages.md#check-the-messages) |
-| Coding standards | StyleCop and Sonar analyzers for every project, see [coding standards](coding-standards.md) |
+| Coding standards | StyleCop and Sonar analyzers for every project, see [coding standards](coding-standards.md). Without StyleCop, create the folder `src` before you start the command, otherwise the tool crashes at the end |
 
 Two generated files need a small correction before you go on.
 
@@ -50,8 +50,32 @@ Leave the rest of the line as it is. Then correct the script `run`, otherwise `m
 ```bash
 git init -b main
 mrepo new package FluentAssertions 7.2.2
+```
+
+On Linux and macOS continue with the next part, then commit everything:
+
+```bash
 git add .
 git commit -m "chore: init the mono-repo"
+```
+
+### Linux and macOS
+
+On these systems the tool writes the files of `src` with a backslash in the name, into the root. Move them to the right place:
+
+```bash
+mkdir -p src/.stylecop
+mv 'src\.stylecop\GlobalStylecopSuppressions.cs' src/.stylecop/GlobalStylecopSuppressions.cs
+mv 'src\Directory.Build.proj' src/Directory.Build.proj
+rmdir 'src\.stylecop'
+```
+
+When you do not have PowerShell 7 (`pwsh`), select bash in `mrepo.json`:
+
+```json
+"repo": {
+  "shell": "bash",
+  …
 ```
 
 ## 3. Create a workstead and a project
@@ -101,6 +125,8 @@ mrepo build
 ```
 
 The command builds the folder you are in: here the whole workstead, in `Api` only the project. `mrepo build -t` runs the tests and `mrepo build -p` creates the packages. The whole repository is built from the root with `dotnet build src`.
+
+> The published version `1.2.0` creates the test project for .NET 6. Change `net6.0` to `net8.0` in `Api/test/Api.Tests.csproj`, otherwise the tests need the .NET 6 runtime.
 
 Look around with `mrepo list --tree` and `mrepo info`. They show the version `0.1.0-alpha` until the new `version.json` is committed in the next step. Then it is `0.1.0`.
 
@@ -204,7 +230,7 @@ The tool starts to work with two things: a git repository, and the file `mrepo.j
 
 To release from this repository, it needs three more things:
 
-1. **`version.json` in the root.** Write it by hand, for example `{ "version": "1.0.0" }`, see [versioning](versioning.md#global-version-settings-for-entire-mono-repository). The tool cannot create this one.
+1. **`version.json` in the root.** Write it by hand, the tool cannot create this one: `{ "version": "1.0.0", "publicReleaseRefSpec": [ "^refs/heads/main$" ] }`. Without `publicReleaseRefSpec` all packages get a suffix with the commit, such as `1.4.3-g662ab5c9e8`. See [versioning](versioning.md#global-version-settings-for-entire-mono-repository).
 2. **`version.json` in each workstead that is released on its own.** Run `mrepo new version` in its folder and type the version, such as `1.4.2`.
 3. **A tag for what is already published**, so that the tool counts from it: `git tag Shop/v.1.4.2 <commit>`.
 
