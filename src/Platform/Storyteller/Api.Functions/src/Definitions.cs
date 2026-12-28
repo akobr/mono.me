@@ -640,7 +640,7 @@ public static class Definitions
         public const string ResponseAccount = "Details about the log in account, contains all accessible access points and the agreements it accepted.";
         public const string ResponseBadRequest = "The request is not well formed.";
         public const string ResponseBadRequestDescendantType = "The request is not well formed, or the descendant type cannot descend from the annotation key (ErrorCode InvalidKey).";
-        public const string ResponseBadRequestMachineAccessCreate = "The annotation key is not valid (ErrorCode InvalidKey), a scope doesn't exist, the scopes have no runtime scope, or the project does not enable the credential kind or its shared certificate (ErrorCode MachineAccessNotSupported).";
+        public const string ResponseBadRequestMachineAccessCreate = "The annotation key is not valid (ErrorCode InvalidKey), a scope doesn't exist, the scopes have no runtime scope, or the project does not enable the credential kind or its shared certificate, or every kind it enables is turned off by the deployment (ErrorCode MachineAccessNotSupported).";
 
         // The 501 of the machine routes whose credential kind needs configuration the deployment lacks.
         // The 409 of what exists but can't be used here: the deployment turned it off, or the plan of the organization and
