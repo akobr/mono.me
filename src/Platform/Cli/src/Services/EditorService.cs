@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
 using _42.Platform.Cli.Configuration;
 using _42.Platform.Cli.Output;
+using _42.Platform.Cli.Services.Processes;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Sharprompt;
@@ -496,37 +497,10 @@ public class EditorService : IEditorService
         }
 
         IReadOnlyList<string> extensions = isWindows && !fileSystem.Path.HasExtension(executable)
-            ? (string.IsNullOrWhiteSpace(pathExtensions) ? ".COM;.EXE;.BAT;.CMD" : pathExtensions)
-                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(extension => extension.ToLowerInvariant())
-                .ToList()
+            ? SearchPath.ReadExtensions(pathExtensions)
             : [string.Empty];
-        var hasFolder = executable.IndexOfAny(['/', '\\']) >= 0;
-        IEnumerable<string> folders = hasFolder
-            ? [string.Empty]
-            : (searchPath ?? string.Empty).Split(isWindows ? ';' : ':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        foreach (var folder in folders)
-        {
-            foreach (var extension in extensions)
-            {
-                try
-                {
-                    var candidate = hasFolder ? executable + extension : fileSystem.Path.Combine(folder.Trim('"'), executable + extension);
-
-                    if (fileSystem.File.Exists(candidate))
-                    {
-                        return candidate;
-                    }
-                }
-                catch (ArgumentException)
-                {
-                    // A folder of the PATH that is no valid path.
-                }
-            }
-        }
-
-        return null;
+        return SearchPath.Find(fileSystem, executable, searchPath, extensions, isWindows, _ => true);
     }
 
     /// <summary>

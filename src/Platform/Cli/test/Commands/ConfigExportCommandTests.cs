@@ -524,8 +524,8 @@ public class ConfigExportCommandTests
         var document = new JObject
         {
             ["nul"] = "before\0after",
-            ["fits"] = new string('x', GitHubEnvironmentFile.MaxVariableLength - "FITS=".Length),
-            ["long"] = new string('x', GitHubEnvironmentFile.MaxVariableLength - "LONG=".Length + 1),
+            ["fits"] = new string('x', VariableRules.MaxVariableLength - "FITS=".Length),
+            ["long"] = new string('x', VariableRules.MaxVariableLength - "LONG=".Length + 1),
         };
         SetupResolved(Envelope(document));
 

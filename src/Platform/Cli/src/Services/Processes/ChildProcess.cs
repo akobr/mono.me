@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace _42.Platform.Cli.Services.Processes;
+
+// The process of sform run: it has the standard streams, the folder and the terminal of sform, and sform only waits for
+// it. A signal never ends sform before its child, whose exit code it returns.
+internal sealed class ChildProcess : IDisposable
+{
+    private readonly Process _process;
+    private readonly List<PosixSignalRegistration> _signals = [];
+    private readonly Lock _lock = new();
+    private readonly List<int> _early = [];
+    private bool _isStarted;
+
+    private ChildProcess(Process process)
+    {
+        _process = process;
+    }
+
+    // Throws a Win32Exception when the program cannot be started.
+    public static ChildProcess Start(ProcessStartInfo command)
+    {
+        command.UseShellExecute = false;
+        var child = new ChildProcess(new Process { StartInfo = command });
+
+        try
+        {
+            // Before the start, so that no signal ends sform and leaves the child alone.
+            child.HandleSignals();
+            child._process.Start();
+            child.SendEarlySignals();
+            return child;
+        }
+        catch
+        {
+            child.Dispose();
+            throw;
+        }
+    }
+
+    // The exit code as the system gives it: on Linux and macOS 128 and the number of the signal that ended the process.
+    public async Task<int> WaitAsync()
+    {
+        await _process.WaitForExitAsync();
+        return _process.ExitCode;
+    }
+
+    public void Dispose()
+    {
+        foreach (var signal in _signals)
+        {
+            signal.Dispose();
+        }
+
+        _process.Dispose();
+    }
+
+    // Ctrl+C and Ctrl+Break (Ctrl+\) reach every process of the terminal, the child too, so sform only outlives them; sent
+    // twice, they would end a program that takes the second one as "now". A signal that came from no terminal, and SIGTERM
+    // and SIGHUP, which a container or a supervisor sends to sform alone, go on to the child. Windows has only the first
+    // two, and ends the processes of a closed terminal itself.
+    private void HandleSignals()
+    {
+        var isInTerminal = !Console.IsInputRedirected || !Console.IsOutputRedirected || !Console.IsErrorRedirected;
+
+        Handle(PosixSignal.SIGINT, NativeMethods.SIGINT, isForwarded: !isInTerminal);
+        Handle(PosixSignal.SIGQUIT, NativeMethods.SIGQUIT, isForwarded: !isInTerminal);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Handle(PosixSignal.SIGTERM, NativeMethods.SIGTERM, isForwarded: true);
+            Handle(PosixSignal.SIGHUP, NativeMethods.SIGHUP, isForwarded: true);
+        }
+    }
+
+    private void Handle(PosixSignal signal, int number, bool isForwarded)
+    {
+        _signals.Add(PosixSignalRegistration.Create(signal, context =>
+        {
+            context.Cancel = true;
+
+            lock (_lock)
+            {
+                if (!_isStarted)
+                {
+                    _early.Add(number);
+                }
+                else if (isForwarded)
+                {
+                    Send(number);
+                }
+            }
+        }));
+    }
+
+    // A signal that came while the child started has not reached it, whoever sent it.
+    private void SendEarlySignals()
+    {
+        lock (_lock)
+        {
+            _isStarted = true;
+            _early.ForEach(Send);
+        }
+    }
+
+    private void Send(int signal)
+    {
+        if (!OperatingSystem.IsWindows() && !_process.HasExited)
+        {
+            _ = NativeMethods.Kill(_process.Id, signal);
+        }
+    }
+
+    private static class NativeMethods
+    {
+        // The same numbers on Linux and macOS.
+        public const int SIGHUP = 1;
+        public const int SIGINT = 2;
+        public const int SIGQUIT = 3;
+        public const int SIGTERM = 15;
+
+        [DllImport("libc", EntryPoint = "kill")]
+        public static extern int Kill(int processId, int signal);
+    }
+}

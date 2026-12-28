@@ -10,6 +10,7 @@ using _42.Platform.Cli.GitHubActions;
 using _42.Platform.Cli.Output;
 using _42.Platform.Cli.PlatformConfiguration;
 using _42.Platform.Cli.Services;
+using _42.Platform.Cli.Services.Processes;
 using _42.Platform.Cli.Services.Projects;
 using _42.Platform.Storyteller.Sdk;
 using _42.Platform.Storyteller.Sdk.Credentials;
@@ -80,6 +81,7 @@ namespace _42.Platform.Cli
             services.AddSingleton<IUserSettingsStore, UserSettingsStore>();
             services.AddSingleton(EnvironmentEditor.FromEnvironment(System.Environment.GetEnvironmentVariable));
             services.AddSingleton<IEditorService, EditorService>();
+            services.AddSingleton<ICommandLauncher, CommandLauncher>();
             services.AddSingleton<OutputSwitches>();
             services.AddSingleton<ProjectSettingsProvider>();
             services.AddSingleton<IProjectSettingsProvider>(provider => provider.GetRequiredService<ProjectSettingsProvider>());

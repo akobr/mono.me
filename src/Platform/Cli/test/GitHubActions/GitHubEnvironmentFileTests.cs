@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text.RegularExpressions;
+using _42.Platform.Cli.Commands.Configuration;
 using _42.Platform.Cli.GitHubActions;
 using _42.Platform.Storyteller.ConfigurationFormats;
 using Shouldly;
@@ -77,7 +78,7 @@ public class GitHubEnvironmentFileTests
         [
             Variable("PATH", "s3cr3t-value"),
             Variable("NUL", "s3cr3t\0value"),
-            Variable("LONG", new string('s', GitHubEnvironmentFile.MaxVariableLength)),
+            Variable("LONG", new string('s', VariableRules.MaxVariableLength)),
         ]);
 
         refusals.Count.ShouldBe(3);

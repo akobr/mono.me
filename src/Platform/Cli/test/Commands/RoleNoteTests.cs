@@ -85,6 +85,7 @@ public partial class RoleNoteTests
     }
 
     [Theory]
+    [InlineData("run", "Run an app with its variables (for contributors with secrets).")]
     [InlineData("story export", "Export the view (for administrators).")]
     [InlineData("story import", "Import into the view (for administrators).")]
     [InlineData("story kv audit", "The audit trail of secrets (for administrators).")]
@@ -147,6 +148,7 @@ public partial class RoleNoteTests
     }
 
     [Theory]
+    [InlineData("run")]
     [InlineData("story kv audit")]
     [InlineData("story kv usage")]
     [InlineData("story kv purge")]
@@ -220,6 +222,7 @@ public partial class RoleNoteTests
     // detail says which role each case needs, and what a machine needs. points create has no note, as a new
     // organization needs no role, but its detail gives the rule.
     [Theory]
+    [InlineData("run", "A user needs the ContributorWithSecrets role on the project. A machine needs no role but the scopes Configuration.Read and Secrets.Read, in a project that gives secrets to machines of its kind.")]
     [InlineData("story kv protect", "A user needs the ContributorWithSecrets role on the project. A machine needs no role but the scopes Configuration.Write, KeyValue.Manage and Secrets.Write, in a project that gives secrets to machines of its kind.")]
     [InlineData("story kv reencrypt", "A user needs the ContributorWithSecrets role on the project. A machine needs no role but the scopes Configuration.Read, Configuration.Write, Secrets.Read and Secrets.Write, in a project that gives secrets to machines of its kind.")]
     [InlineData("account points get", "A user needs the Administrator role on the access point. A machine cannot read it, whatever its scopes.")]

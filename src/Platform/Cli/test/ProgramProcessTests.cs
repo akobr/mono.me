@@ -1,13 +1,10 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Clients;
 using Shouldly;
@@ -20,8 +17,6 @@ namespace _42.Platform.Cli.UnitTests;
 // mayhem"), before anything a test could read. The build of the CLI sits next to the tests (a project reference).
 public sealed class ProgramProcessTests : IDisposable
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(90);
-
     private readonly string _home = Path.Combine(Path.GetTempPath(), "sform-process-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -38,7 +33,7 @@ public sealed class ProgramProcessTests : IDisposable
     [Fact]
     public async Task AMachineSignIn_WritesItsHeaderAndSummary()
     {
-        var result = await RunAsync(["account"], MachineVariables($"http://127.0.0.1:{ClosedPort()}/api"));
+        var result = await RunAsync(["account"], SformProcess.MachineVariables($"http://127.0.0.1:{SformProcess.ClosedPort()}/api"));
 
         result.ExitCode.ShouldBe(ExitCodes.SUCCESS, result.ToString());
         result.Lines.ShouldContain("# Machine sign-in");
@@ -51,7 +46,7 @@ public sealed class ProgramProcessTests : IDisposable
     [Fact]
     public async Task AnUnreachableApi_IsAServiceFailure()
     {
-        var baseUrl = $"http://127.0.0.1:{ClosedPort()}/api";
+        var baseUrl = $"http://127.0.0.1:{SformProcess.ClosedPort()}/api";
 
         var result = await RunAsync(["story", "-p", "org1.proj1"], new Dictionary<string, string> { ["SFORM_general__baseUrl"] = baseUrl });
 
@@ -82,9 +77,9 @@ public sealed class ProgramProcessTests : IDisposable
     [InlineData("story", "kv", "-p", "org1.proj1")]
     public async Task AKeyValueCommand_OfAMachine_ReachesTheApi(params string[] args)
     {
-        var baseUrl = $"http://127.0.0.1:{ClosedPort()}/api";
+        var baseUrl = $"http://127.0.0.1:{SformProcess.ClosedPort()}/api";
 
-        var result = await RunAsync(args, MachineVariables(baseUrl));
+        var result = await RunAsync(args, SformProcess.MachineVariables(baseUrl));
 
         result.ExitCode.ShouldBe(ExitCodes.ERROR_SERVICE_FAILURE, result.ToString());
         result.Output.ShouldContain("! The 2S platform could not be reached: ");
@@ -99,14 +94,14 @@ public sealed class ProgramProcessTests : IDisposable
     public async Task TheConfigurationOfSform_IsReadFromTheApiOfTheRun_Once()
     {
         using var api = new HttpListener();
-        var baseUrl = $"http://localhost:{ClosedPort()}/api";
+        var baseUrl = $"http://localhost:{SformProcess.ClosedPort()}/api";
         api.Prefixes.Add($"{baseUrl}/");
         api.Start();
         var requests = new ConcurrentQueue<(string Path, string? Key, string? Authorization)>();
         var server = ServeAsync(api, requests, """{"Sform":{"SentryDsn":"","PostHogProjectToken":"phc_process-test"}}""");
-        var variables = MachineVariables(baseUrl);
+        var variables = SformProcess.MachineVariables(baseUrl);
         variables["DO_NOT_TRACK"] = "0";
-        variables["SFORM_telemetry__postHogHost"] = $"https://127.0.0.1:{ClosedPort()}";
+        variables["SFORM_telemetry__postHogHost"] = $"https://127.0.0.1:{SformProcess.ClosedPort()}";
 
         var first = await RunAsync(["account"], variables);
         var second = await RunAsync(["account"], variables);
@@ -164,18 +159,6 @@ public sealed class ProgramProcessTests : IDisposable
         }
     }
 
-    // The API key of machine m1 of org1.proj1, which signs in without a call.
-    private static Dictionary<string, string> MachineVariables(string endpoint)
-    {
-        var machine = Convert.ToBase64String(Encoding.UTF8.GetBytes("org1:proj1:m1")).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-        return new Dictionary<string, string>
-        {
-            ["STORYTELLER_ENDPOINT"] = endpoint,
-            ["STORYTELLER_API_KEY"] = $"2s.{machine}.not-a-real-secret",
-        };
-    }
-
     // Answers every request with the body until the listener stops.
     private static async Task ServeAsync(HttpListener listener, ConcurrentQueue<(string Path, string? Key, string? Authorization)> requests, string body, HttpStatusCode status = HttpStatusCode.OK)
     {
@@ -199,114 +182,24 @@ public sealed class ProgramProcessTests : IDisposable
         }
     }
 
-    // A port nothing listens on: bound, then released.
-    private static int ClosedPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
-    }
-
-    // The dotnet host that runs the tests, else the one on the PATH.
-    private static string DotnetHost()
-    {
-        var current = Environment.ProcessPath;
-
-        if (current is not null && Path.GetFileNameWithoutExtension(current).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-        {
-            return current;
-        }
-
-        return Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } hostPath ? hostPath : "dotnet";
-    }
-
     // sform as machine m1 of an API that refuses every request.
-    private async Task<ProcessResult> RunRefusedAsync(IReadOnlyList<string> args, HttpStatusCode status, string message, string errorCode)
+    private async Task<SformProcessResult> RunRefusedAsync(IReadOnlyList<string> args, HttpStatusCode status, string message, string errorCode)
     {
         using var api = new HttpListener();
-        var baseUrl = $"http://localhost:{ClosedPort()}/api";
+        var baseUrl = $"http://localhost:{SformProcess.ClosedPort()}/api";
         api.Prefixes.Add($"{baseUrl}/");
         api.Start();
         var server = ServeAsync(api, new ConcurrentQueue<(string Path, string? Key, string? Authorization)>(), $$"""{"Message":"{{message}}","ErrorCode":"{{errorCode}}"}""", status);
 
-        var result = await RunAsync(args, MachineVariables(baseUrl));
+        var result = await RunAsync(args, SformProcess.MachineVariables(baseUrl));
 
         api.Stop();
         await server;
         return result;
     }
 
-    private async Task<ProcessResult> RunAsync(IReadOnlyList<string> args, IReadOnlyDictionary<string, string>? variables = null)
+    private Task<SformProcessResult> RunAsync(IReadOnlyList<string> args, IReadOnlyDictionary<string, string>? variables = null)
     {
-        var startInfo = new ProcessStartInfo(DotnetHost())
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = Path.GetTempPath(),
-        };
-
-        startInfo.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "42.Platform.Cli.dll"));
-
-        foreach (var arg in args)
-        {
-            startInfo.ArgumentList.Add(arg);
-        }
-
-        // Nothing of the machine the tests run on: no sign-in, no state, no telemetry, no user secrets.
-        foreach (var name in startInfo.Environment.Keys.Where(IsInherited).ToList())
-        {
-            startInfo.Environment.Remove(name);
-        }
-
-        startInfo.Environment["SFORM_HOME"] = _home;
-        startInfo.Environment["DO_NOT_TRACK"] = "1";
-        startInfo.Environment["DOTNET_ENVIRONMENT"] = "Production";
-
-        foreach (var (name, value) in variables ?? new Dictionary<string, string>())
-        {
-            startInfo.Environment[name] = value;
-        }
-
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("sform did not start.");
-        process.StandardInput.Close();
-        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-        var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(Timeout);
-
-        try
-        {
-            await process.WaitForExitAsync(timeout.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-            throw;
-        }
-
-        return new ProcessResult(process.ExitCode, await output, await error);
-    }
-
-    private static bool IsInherited(string name)
-    {
-        return name.StartsWith("STORYTELLER_", StringComparison.OrdinalIgnoreCase)
-            || name.StartsWith("SFORM_", StringComparison.OrdinalIgnoreCase)
-            || name.Equals("BROWSER", StringComparison.OrdinalIgnoreCase)
-            || name.Equals("DOTNET_ENVIRONMENT", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private sealed record ProcessResult(int ExitCode, string Output, string Error)
-    {
-        public IReadOnlyList<string> Lines => Output.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
-
-        public override string ToString()
-        {
-            return $"exit {ExitCode}{Environment.NewLine}stdout:{Environment.NewLine}{Output}{Environment.NewLine}stderr:{Environment.NewLine}{Error}";
-        }
+        return SformProcess.RunAsync(_home, args, variables);
     }
 }
