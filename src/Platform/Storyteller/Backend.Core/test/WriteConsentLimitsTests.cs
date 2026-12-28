@@ -13,6 +13,7 @@ public class WriteConsentLimitsTests
         {
           "db": { "password": "@secret(db.password)", "host": "localhost" },
           "list": ["@secret(a)", "plain"],
+          "vault": "kv://prod-vault/api-key",
           "computed": { "$binding": "jsone", "$definition": { "$eval": "x > 1" }, "$context": { "x": "@secret(n)" } }
         }
         """;
@@ -35,6 +36,14 @@ public class WriteConsentLimitsTests
         { "a definition alone, for the envelope of an ancestor", """{ "inherited": { "$definition": { "$eval": "x" } } }""" },
         { "a context alone, for the envelope of an ancestor", """{ "inherited": { "$context": { "x": 1 } } }""" },
         { "no kind, for the envelope of an ancestor", """{ "inherited": { "$binding": null } }""" },
+        { "a reference to a secret of a vault", """{ "title": "kv://prod-vault/db-password" }""" },
+        { "a reference to a version, in a list", """{ "list": ["@secret(a)", " KV://prod-vault/db-password/0123456789abcdef0123456789abcdef "] }""" },
+        { "the URI of a secret of a vault", """{ "title": "https://prod-vault.vault.azure.net/secrets/db-password" }""" },
+        { "an App Configuration reference", """{ "title": "{\"uri\":\"https://prod-vault.vault.azure.net/secrets/db-password\"}" }""" },
+        { "another reference at the place of one", """{ "vault": "kv://prod-vault/other" }""" },
+        { "a stored reference at another place", """{ "title": "kv://prod-vault/api-key" }""" },
+        { "a stored patch, for the next write", """{ "$patch": [{ "op": "copy", "from": "/db/password", "path": "/title" }] }""" },
+        { "a stored removal, for the next write", """{ "$remove": ["$.db"] }""" },
         { "the context of an envelope that is none any more", """{ "computed": { "$context": { "x": "@secret(n)" } } }""" },
     };
 
@@ -46,6 +55,9 @@ public class WriteConsentLimitsTests
         { "without the bindings", """{ "db": { "password": "typed", "host": "localhost" } }""" },
         { "a public pair", """{ "title": "@public(db.host_2)", "other": "@(db.host, public)", "same": "@(db.host,public)" }""" },
         { "an at sign inside a text", """{ "mail": "a@b.cz" }""" },
+        { "a stored reference with changed values around it", """{ "vault": "kv://prod-vault/api-key", "list": [] }""" },
+        { "addresses and JSON that name no secret", """{ "a": "https://prod-vault.vault.azure.net/", "b": "https://example.com/docs/secrets/", "c": "{\"uri\":\"https://example.com\"}", "d": "see kv://prod-vault/x", "e": "{x}" }""" },
+        { "a directive below the root, which nothing runs", """{ "nested": { "$patch": [], "$remove": [] } }""" },
         { "an empty document", "{}" },
     };
 
@@ -67,6 +79,22 @@ public class WriteConsentLimitsTests
         using var scope = WriteConsentScope.Enter();
 
         Should.NotThrow(() => WriteConsentLimits.EnsureNoNewBinding(JToken.Parse(content), JToken.Parse(Stored)), why);
+    }
+
+    [Theory]
+    [InlineData("$patch")]
+    [InlineData("$remove")]
+    public void UnderAConsent_ADirectiveThatIsStoredAlready_MayStay(string directive)
+    {
+        using var scope = WriteConsentScope.Enter();
+        var stored = JObject.Parse($$"""{ "{{directive}}": ["$.a"], "a": 1 }""");
+        var changed = JObject.Parse($$"""{ "{{directive}}": ["$.a", "$.b"], "a": 1 }""");
+
+        Should.NotThrow(() => WriteConsentLimits.EnsureNoNewBinding(JObject.Parse($$"""{ "{{directive}}": ["$.a"], "a": 2 }"""), stored));
+        Should.NotThrow(() => WriteConsentLimits.EnsureNoNewBinding(JObject.Parse("""{ "a": 2 }"""), stored));
+        Should.Throw<AccessDeniedException>(() => WriteConsentLimits.EnsureNoNewBinding(changed, stored)).Message.ShouldContain($"'{directive}'");
+        Should.Throw<AccessDeniedException>(() => WriteConsentLimits.EnsureNoNewBinding(stored, stored: null))
+            .ErrorCode.ShouldBe(ErrorCodes.WriteConsentNotEnough);
     }
 
     [Fact]
@@ -118,6 +146,40 @@ public class WriteConsentLimitsTests
             .ErrorCode.ShouldBe(ErrorCodes.WriteConsentNotEnough);
         Should.Throw<AccessDeniedException>(() => WriteConsentLimits.EnsurePlainValue("db.host", "{}", KeyValueContentTypes.SecretReference))
             .ErrorCode.ShouldBe(ErrorCodes.WriteConsentNotEnough);
+    }
+
+    // The application that reads the value judges its text; the content type is what the app says about it.
+    [Theory]
+    [InlineData("kv://prod-vault/db-password", null)]
+    [InlineData("  Kv://prod-vault/db-password", "text/plain")]
+    [InlineData("https://prod-vault.vault.azure.net/secrets/db-password", null)]
+    [InlineData("HTTPS://prod-vault.vault.azure.net:443/Secrets/db-password?x=1", "application/json")]
+    [InlineData("{ \"note\": 1, \"\\u0075ri\": \" https://prod-vault.vault.azure.net/secrets/db-password \" }", "application/json")]
+    public void UnderAConsent_AReferenceIsKnownByItsText_WhateverItsContentType(string value, string? contentType)
+    {
+        SecretReferences.LooksLikeReference(value).ShouldBeTrue();
+        Should.NotThrow(() => WriteConsentLimits.EnsurePlainValue("db.host", value, contentType));
+
+        using var scope = WriteConsentScope.Enter();
+
+        Should.Throw<AccessDeniedException>(() => WriteConsentLimits.EnsurePlainValue("db.host", value, contentType))
+            .Message.ShouldContain("refers to a secret");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("localhost")]
+    [InlineData("https://prod-vault.vault.azure.net/")]
+    [InlineData("https://example.com/docs/secrets/intro")]
+    [InlineData("see https://prod-vault.vault.azure.net/secrets/db-password")]
+    [InlineData("{\"uri\":\"https://example.com\"}")]
+    [InlineData("{\"uri\":1}")]
+    [InlineData("{not json}")]
+    [InlineData("[]")]
+    public void OtherTexts_DoNotLookLikeAReference(string? value)
+    {
+        SecretReferences.LooksLikeReference(value).ShouldBeFalse();
     }
 
     [Fact]

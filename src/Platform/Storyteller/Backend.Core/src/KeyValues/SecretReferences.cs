@@ -14,6 +14,23 @@ public static partial class SecretReferences
         return KeyValueContentTypes.IsReference(contentType);
     }
 
+    // Whether an application may take a text for a reference, whatever its content type says: the configuration provider's
+    // SecretReference judges only the text of a resolved value. Wider than its check and than Ensure on purpose (any casing,
+    // a port, a query), because it decides what a client app may not write (WriteConsentLimits).
+    public static bool LooksLikeReference(string? value)
+    {
+        var text = value?.Trim();
+
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        return text.StartsWith(Shorthand, StringComparison.OrdinalIgnoreCase)
+            || SecretUriPattern().IsMatch(text)
+            || (text is ['{', .., '}'] && HasSecretUri(text));
+    }
+
     // The secret URI of a valid reference value, or an InvalidInputException.
     public static Uri Ensure(string value, string contentType)
     {
@@ -64,6 +81,24 @@ public static partial class SecretReferences
         return result;
     }
 
+    // An App Configuration reference: a JSON object with a 'uri'.
+    private static bool HasSecretUri(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.EnumerateObject().Any(property =>
+                    property.Name.Equals("uri", StringComparison.OrdinalIgnoreCase)
+                    && property.Value.ValueKind == JsonValueKind.String
+                    && SecretUriPattern().IsMatch(property.Value.GetString()!.Trim()));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     private static InvalidInputException Invalid(string reason)
     {
         return new InvalidInputException($"The secret reference is not valid: {reason}.", ErrorCodes.InvalidSecretReference);
@@ -74,4 +109,7 @@ public static partial class SecretReferences
 
     [GeneratedRegex("^/secrets/[A-Za-z0-9-]{1,127}(/[0-9a-fA-F]{32})?/?$", RegexOptions.CultureInvariant)]
     private static partial Regex SecretPathPattern();
+
+    [GeneratedRegex("^https://[^/?#]+/secrets/[^/?#]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SecretUriPattern();
 }

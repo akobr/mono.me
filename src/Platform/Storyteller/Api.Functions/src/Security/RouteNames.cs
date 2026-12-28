@@ -56,11 +56,12 @@ public static class RouteNames
             && !value.Any(character => character is '.' or '/' or '\\' or '?' or '#' || char.IsWhiteSpace(character) || char.IsControl(character));
     }
 
-    public static void Ensure(string parameter, string? value)
+    // The source is where the message says the name comes from: the route, or a body that names its target.
+    public static void Ensure(string parameter, string? value, string source = "route")
     {
         if (!IsValid(parameter, value))
         {
-            throw new InvalidInputException(Describe(parameter, value), ErrorCodes.InvalidName);
+            throw new InvalidInputException(Describe(parameter, value, source), ErrorCodes.InvalidName);
         }
     }
 
@@ -69,18 +70,18 @@ public static class RouteNames
         Ensure(Organization, organization);
     }
 
-    public static void EnsureOrganizationAndProject(string? organization, string? project)
+    public static void EnsureOrganizationAndProject(string? organization, string? project, string source = "route")
     {
-        Ensure(Organization, organization);
-        Ensure(Project, project);
+        Ensure(Organization, organization, source);
+        Ensure(Project, project, source);
     }
 
-    private static string Describe(string parameter, string? value)
+    private static string Describe(string parameter, string? value, string source)
     {
         var shown = value is null ? "nothing" : $"'{(value.Length > 70 ? $"{value[..70]}…" : value)}'";
         return parameter is View or ViewTo
-            ? $"The route names the view {shown}, which is not a view name: use 1 to {MaxViewLength} characters without a dot, a slash, a backslash, '?', '#', white space or control characters."
-            : $"The route names the {parameter} {shown}, which is not a valid {parameter} name: use 2 to 63 lower-case letters, digits or hyphens, starting with a letter or a digit.";
+            ? $"The {source} names the view {shown}, which is not a view name: use 1 to {MaxViewLength} characters without a dot, a slash, a backslash, '?', '#', white space or control characters."
+            : $"The {source} names the {parameter} {shown}, which is not a valid {parameter} name: use 2 to 63 lower-case letters, digits or hyphens, starting with a letter or a digit.";
     }
 
     private static FrozenDictionary<string, string[]> Read()
