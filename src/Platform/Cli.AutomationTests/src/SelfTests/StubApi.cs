@@ -112,7 +112,8 @@ internal sealed class StubApi : IAsyncDisposable
             Requests.Enqueue(request with { Status = response.Status });
 
             var payload = Encoding.UTF8.GetBytes(response.Body);
-            var head = $"HTTP/1.1 {response.Status} {(response.Status < 400 ? "OK" : "Error")}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {payload.Length}\r\nConnection: close\r\n\r\n";
+            var headerLines = string.Concat(response.Headers.Select(header => $"{header.Key}: {header.Value}\r\n"));
+            var head = $"HTTP/1.1 {response.Status} {(response.Status < 400 ? "OK" : "Error")}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {payload.Length}\r\n{headerLines}Connection: close\r\n\r\n";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(head), stop.Token);
             await stream.WriteAsync(payload, stop.Token);
             await stream.FlushAsync(stop.Token);
