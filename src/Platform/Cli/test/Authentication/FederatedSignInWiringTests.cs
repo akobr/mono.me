@@ -5,6 +5,7 @@ using System.IO.Abstractions.TestingHelpers;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Cli.Authentication;
 using _42.Platform.Cli.Commands;
@@ -110,6 +111,29 @@ public class FederatedSignInWiringTests : IDisposable
         ]);
     }
 
+    // A machine without a keyring keeps no sign-in. The call still goes out, so what the API answers, or that nothing does,
+    // is what sform reports; sform account names the keyring.
+    [Fact]
+    public async Task ACallWithoutAKeyring_GoesOutWithoutAToken()
+    {
+        UseAUserWhoseSignInFails(AuthenticationFailureReason.Storage);
+        _http.Respond(HttpStatusCode.OK, AnnotationsAnswer);
+
+        await CallAsync();
+
+        _http.Requests.ShouldHaveSingleItem().Authorization.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ACallWithAWrongSignIn_IsNotSent()
+    {
+        UseAUserWhoseSignInFails(AuthenticationFailureReason.Configuration);
+
+        (await Should.ThrowAsync<AuthenticationException>(CallAsync)).Reason.ShouldBe(AuthenticationFailureReason.Configuration);
+
+        _http.Requests.ShouldBeEmpty();
+    }
+
     // Startup registers the service with its public constructor: the settings and the file system, no HTTP client of
     // its own, as the SDK credential makes the token requests.
     [Fact]
@@ -149,7 +173,14 @@ public class FederatedSignInWiringTests : IDisposable
         });
     }
 
-    private void Build(Dictionary<string, string> environment)
+    private void UseAUserWhoseSignInFails(AuthenticationFailureReason reason)
+    {
+        var authentication = new Mock<IAuthenticationService>();
+        authentication.Setup(service => service.GetAccessTokenAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new AuthenticationException(reason, "No sign-in."));
+        Build(new() { [StorytellerVariables.ENDPOINT] = ApiUrl }, authentication.Object);
+    }
+
+    private void Build(Dictionary<string, string> environment, IAuthenticationService? authentication = null)
     {
         var services = new ServiceCollection();
 
@@ -170,6 +201,13 @@ public class FederatedSignInWiringTests : IDisposable
         services.AddSingleton(Mock.Of<IAuthenticationConfigurationResolver>());
         services.AddSingleton<IAuthenticationService, AuthenticationServiceSelector>();
         services.AddSingleton<ICommandContext, CommandContext>();
+
+        if (authentication is not null)
+        {
+            services.Replace(ServiceDescriptor.Singleton(authentication));
+            services.Configure<GeneralOptions>(options => options.BaseUrl = ApiUrl);
+        }
+
         Startup.ConfigureStorytellerSdk(services);
         services.PostConfigureAll<HttpClientFactoryOptions>(options => options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _http));
 

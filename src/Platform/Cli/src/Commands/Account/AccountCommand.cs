@@ -279,7 +279,7 @@ public class AccountCommand : BaseCommand
     {
         return exception.Reason switch
         {
-            AuthenticationFailureReason.Configuration => ExitCodes.ERROR_WRONG_INPUT,
+            AuthenticationFailureReason.Configuration or AuthenticationFailureReason.Storage => ExitCodes.ERROR_WRONG_INPUT,
             AuthenticationFailureReason.ServiceError => ExitCodes.ERROR_SERVICE_FAILURE,
             _ => ExitCodes.WARNING_UNAUTHORIZED_ACCESS,
         };
@@ -362,8 +362,8 @@ public class AccountCommand : BaseCommand
             case AuthenticationFailureReason.Denied:
                 Console.WriteImportant("The sign-in was declined.");
                 return ExitCodes.WARNING_UNAUTHORIZED_ACCESS;
-            case AuthenticationFailureReason.Configuration:
-                // e.g. -o with an organization the user is not a member of: nothing was stored.
+            case AuthenticationFailureReason.Configuration or AuthenticationFailureReason.Storage:
+                // e.g. -o with an organization the user is not a member of, or no keyring: nothing was stored.
                 Console.WriteImportant(exception.Message);
                 return ExitCodes.ERROR_WRONG_INPUT;
             default:

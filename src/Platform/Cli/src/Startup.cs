@@ -222,9 +222,10 @@ namespace _42.Platform.Cli
                             var authentication = provider.GetRequiredService<IAuthenticationService>();
                             return authentication.GetAccessTokenAsync().GetAwaiter().GetResult() ?? string.Empty;
                         }
-                        catch (Exception exception) when (exception is not AuthenticationException)
+                        catch (Exception exception) when (exception is not AuthenticationException { Reason: not AuthenticationFailureReason.Storage })
                         {
-                            // A sign-in that cannot work is reported; anything else ends as a 401 from the API.
+                            // A sign-in that cannot work is reported; anything else ends as a 401 from the API, also on a
+                            // machine that keeps no sign-in: sform account says why.
                             return string.Empty;
                         }
                     },

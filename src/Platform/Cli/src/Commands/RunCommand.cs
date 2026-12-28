@@ -147,14 +147,6 @@ public class RunCommand : BaseContextCommand
     private async Task<int> ReadVariablesAsync(ProcessStartInfo command)
     {
         var (resolved, secretsWithheld) = await ConfigurationReads.ReadAsync(_configurationApi, Context, AnnotationKey, isResolved: true);
-
-        if (secretsWithheld is not null)
-        {
-            var hint = ConfigurationReads.WithheldHint(secretsWithheld);
-            Console.WriteErrorLine($"The API withheld the secrets of the configuration ({secretsWithheld}): the values of secret bindings are their expressions.{(hint is null ? string.Empty : " " + hint)}");
-            return ExitCodes.ERROR_WRONG_INPUT;
-        }
-
         var content = ConfigurationReads.ToToken(resolved.Content);
         IReadOnlyList<EnvironmentVariable> variables;
 
@@ -180,7 +172,7 @@ public class RunCommand : BaseContextCommand
             return ExitCodes.ERROR_WRONG_INPUT;
         }
 
-        var exitCode = await CheckBindingsAsync(resolved);
+        var exitCode = await CheckBindingsAsync(resolved, secretsWithheld);
 
         if (exitCode != ExitCodes.SUCCESS)
         {
@@ -208,12 +200,13 @@ public class RunCommand : BaseContextCommand
 
     // A caller without the right to secrets gets the expressions of the bindings, and no header says so; the same goes for
     // a pair that does not exist. Only the effective document tells such an expression from a value with an @. Without an
-    // @ in any value one read is enough.
-    private async Task<int> CheckBindingsAsync(ConfigurationModel resolved)
+    // @ in any value one read is enough. The header that the API withheld the secrets is about the caller, whatever the
+    // configuration holds, so the effective document also tells whether it has any.
+    private async Task<int> CheckBindingsAsync(ConfigurationModel resolved, string? secretsWithheld)
     {
         var values = ConfigurationMasks.ReadValues(ConfigurationReads.ToToken(resolved.Content));
 
-        if (!values.Any(value => value.Kind == DocumentValueKind.String && value.Value.Contains('@', StringComparison.Ordinal)))
+        if (secretsWithheld is null && !values.Any(value => value.Kind == DocumentValueKind.String && value.Value.Contains('@', StringComparison.Ordinal)))
         {
             return ExitCodes.SUCCESS;
         }
@@ -226,7 +219,15 @@ public class RunCommand : BaseContextCommand
             return ExitCodes.ERROR_SERVICE_FAILURE;
         }
 
-        var unresolved = ConfigurationMasks.FindUnresolved(values, ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(ConfigurationReads.ToToken(effective.Content))));
+        var effectiveValues = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(ConfigurationReads.ToToken(effective.Content)));
+        var unresolved = ConfigurationMasks.FindUnresolved(values, effectiveValues);
+
+        if (secretsWithheld is not null && (unresolved.Count > 0 || ConfigurationMasks.HasObjectBindingWithExpression(effectiveValues)))
+        {
+            var hint = ConfigurationReads.WithheldHint(secretsWithheld);
+            Console.WriteErrorLine($"The API withheld the secrets of the configuration ({secretsWithheld}): the values of secret bindings are their expressions.{(hint is null ? string.Empty : " " + hint)}");
+            return ExitCodes.ERROR_WRONG_INPUT;
+        }
 
         if (unresolved.Count == 0)
         {

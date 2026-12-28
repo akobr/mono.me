@@ -107,7 +107,7 @@ public sealed class ProtectedTokenStore : ITokenStore
                 : "it needs libsecret (libsecret-1-0 on Debian and Ubuntu) and an unlocked keyring, such as gnome-keyring";
 
             throw new AuthenticationException(
-                AuthenticationFailureReason.Configuration,
+                AuthenticationFailureReason.Storage,
                 $"sform cannot keep a sign-in on this machine: {needed}. To do without, set {SformVariables.HOME} to a folder of your own and {SformVariables.TOKEN_STORE}={SformVariables.TOKEN_STORE_FILE}; the sign-in is then a plain file there, which only you may read.",
                 exception);
         }
