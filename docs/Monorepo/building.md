@@ -13,7 +13,7 @@ mrepo build --run                 # start the project
 
 The operations always run in the order clean, restore, build, test, pack and run, and the first one that fails stops the rest. All options are in the [list of commands](mrepo-cli.md#build).
 
-> In the root, `mrepo build` ends with the error `MSB1009`, unless you have a script for it. Build the whole repository with `dotnet build src`.
+> In the root, `mrepo build` does not work without a script for it: it ends with the error `MSB1009`, or with exit code 3 when the feature `build-traversal` is off. Build the whole repository with `dotnet build src`. It needs the file `src/Directory.Build.proj`, which `mrepo new repository` creates.
 
 ## What runs
 
@@ -40,11 +40,19 @@ A profile is another way to do the same operation, for example a set of projects
 mrepo build --test --profile nightly
 ```
 
-The tool then looks for the script `test-nightly`, and for the files `Directory.Test.nightly.proj` and `Directory.Build.nightly.proj`. The ones without the profile are not used. Check the name of the profile: when nothing is found for a build, the tool offers to create `Directory.Build.proj`, and `y` **replaces** the one you already have.
+The tool then looks for the script `test-nightly`, and for the files `Directory.Test.nightly.proj` and `Directory.Build.nightly.proj`. The ones without the profile are not used.
+
+In a second traversal file in the same folder, write the pattern `**\*.csproj` instead of `**\*.*?proj`. Otherwise the two files list each other, and every build ends with the error `MSB4006`. `dotnet build` then needs the name of the file too, such as `dotnet build src/Shop/Directory.Build.proj`.
+
+Check the name of the profile: when nothing is found for a build, the tool offers to create `Directory.Build.proj`, and `y` **replaces** the one you already have.
 
 ## Run a project
 
-`mrepo build --run` starts the current project. In a workstead or in the root it starts the project from the property [`startupProject`](mrepo-json.md#custom-properties). A script `run` replaces it.
+`mrepo build --run` starts the current project. In a workstead or in the root it starts the project from the property [`startupProject`](mrepo-json.md#custom-properties), and ends with exit code 3 when there is none.
+
+When the project has a script `run`, its own or one from above, this script runs instead, in the folder of the project.
+
+> The script `run` that `mrepo new repository` writes to `mrepo.json` does not work: `Couldn't find a project to run`. Change `dotnet run src` to `dotnet run --project src`, or delete the line.
 
 ## Scripts
 
@@ -53,7 +61,7 @@ Define a script in [mrepo.json](mrepo-json.md), for the whole repository or for 
 ```json
 {
   "repo": {
-    "scripts": { "outdated": "dotnet list src package --outdated" }
+    "scripts": { "changes": "git log --oneline -10 -- ." }
   },
   "items": [
     { "path": "src/Shop/Web", "scripts": { "build": "npm run build", "start": "npm run dev" } }
@@ -72,7 +80,7 @@ mrepo run deploy -Target test
 - A script is available in its item and everywhere below it. The nearest definition of a name wins.
 - It always runs in the folder of the current item, also when it is defined above it.
 - Everything after the name is added to the end of the script. An argument with a space needs two pairs of quotes: `"'two words'"`.
-- `mrepo run` does not know the scripts of `types`, they are only for `mrepo build`.
+- `mrepo run` does not know the scripts of `types`. Only `mrepo build` and the [events](triggers.md#an-event) in CI/CD use them.
 
 ### Shell
 

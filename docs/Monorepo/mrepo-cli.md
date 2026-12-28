@@ -31,9 +31,11 @@ dotnet tool install 42.Monorepo.Cli --global --prerelease
 
 ## How the commands work
 
-- **The current folder decides.** In `src/Shop/Api` a command works with the project `Api`, in `src/Shop` with the workstead, and in the root with the whole repository. See [structure](structure.md#how-the-tool-sees-the-folders).
-- **The commands ask** for everything that is missing. They need a terminal for it, so in CI/CD use only `build`, `run` and `trigger …`, which do not ask when the item has its scripts or traversal files.
-- **There are short names**, written in the headings below: `mrepo b -t` is `mrepo build --test`.
+- **The current folder decides.** The commands work with the current item: the project, the workstead or the repository of your folder. In `src/Shop/Api` a command works with the project `Api`, in `src/Shop` with the workstead, and in the root with the whole repository. See [structure](structure.md#how-the-tool-sees-the-folders).
+- **The commands ask** for everything that is missing.
+- **Most commands need a terminal**, also the ones that do not ask. When the output goes to a file or a pipe, such as `mrepo list > list.txt`, they crash on Windows and lose most of the text on Linux.
+- **In CI/CD use only `build`, `run` and `trigger …`.** `build` asks too, when the item has no [script](building.md#scripts) and no [`Directory.Build.proj`](building.md#traversal-files), so prepare one of them first.
+- **Some commands have a short name**, written below their heading: `mrepo b -t` is `mrepo build --test`.
 - `mrepo --help` lists the commands, `mrepo <command> --help` shows the options, and `mrepo --version` the version of the tool.
 - `mrepo new`, `mrepo show`, `mrepo update` and `mrepo fix` work without the second word too. `new` picks what makes sense in the current folder: a repository, a workstead or a project. The others ask.
 
@@ -81,8 +83,8 @@ Creates the folder `src/Shop` with a [`Directory.Build.proj`](building.md#traver
 | It asks | When |
 | -- | -- |
 | for the name | it is not in the command |
-| for an own [`Directory.Packages.props`](dependency-management.md#versions-for-a-part-of-the-repository) | the feature `packages` is on |
-| for an own [`version.json`](versioning.md), the first version, and if it is hierarchical | the feature `git-version` is on |
+| if you want a separate [`Directory.Packages.props`](dependency-management.md#versions-for-a-part-of-the-repository) | the feature `packages` is on |
+| if you want a separate [`version.json`](versioning.md), then for the first version, and if it is hierarchical | the feature `git-version` is on |
 
 In the name, everything except letters, digits, `_` and `.` is replaced by `_`.
 
@@ -98,7 +100,7 @@ Creates a .NET library in `Api/src` and a test project in `Api/test`, in the cur
 | -- | -- |
 | for the name | it is not in the command |
 | for the test framework, or `none` | a feature `tests-…` is on |
-| for an own version, and which one | the feature `git-version` is on |
+| if the project has its own version, and which one | the feature `git-version` is on |
 
 The names, the namespace and the .NET version can be changed in [mrepo.json](mrepo-json.md#custom-properties). Next steps are in [unit testing](good-habits.md#unit-testing).
 
@@ -123,7 +125,7 @@ Short name `b`. Works with the current item, see [building](building.md) for wha
 | `-l`, `--profile <name>` | Use the scripts and files of a [profile](building.md#profiles) |
 | `--path <path>` | Another item than the current one, as a path from the root. A wrong path is ignored and the current item is built |
 
-More options can be combined. They always run in the order of this table. There is no way to pass other options to `dotnet`, use a script for that.
+You can combine several options. They always run in the order of this table. There is no way to pass other options to `dotnet`, use a script for that.
 
 ### `run`
 
@@ -135,7 +137,7 @@ Short name `x`. Runs a [script](building.md#scripts) with arguments. Without a n
 
 ## Packages
 
-See [dependency management](dependency-management.md) for how these commands are used, and for their traps.
+See [dependency management](dependency-management.md) for how these commands are used, and what to look out for.
 
 ### `new package` and `update package`
 
@@ -188,7 +190,9 @@ Shows the version from `version.json`, and the calculated versions of the packag
 mrepo new version 1.0.0
 ```
 
-Creates `version.json` for the current item, which can then be [released on its own](releasing.md#what-is-released). It asks for the version, when it is not in the command, and if the version is [hierarchical](versioning.md#synchronized-version-for-all-projects-under-a-workstead).
+Creates `version.json` for the current item, which can then be [released on its own](releasing.md#what-is-released). It needs a `version.json` in the root: when there is none, [write that one by hand](versioning.md#global-version-settings-for-entire-mono-repository) first.
+
+The command asks if you want a separate version file, for the version when it is not in the command, and if the version is [hierarchical](versioning.md#synchronized-version-for-all-projects-under-a-workstead).
 
 ### `update version`
 
@@ -196,7 +200,7 @@ Creates `version.json` for the current item, which can then be [released on its 
 mrepo update version 2.0.0-beta.1
 ```
 
-Short name `u version`. Changes the version in the `version.json` that applies to the current item. Without a version it offers the next one, from the commits since the last change of the file.
+Short name `u version`. Changes the version in the `version.json` that applies to the current item. Without a version it offers the next one, from the commits since the last change of the file. It always asks before it changes the file.
 
 A release does not need it, `mrepo release` changes the file itself. It also [does not look at the version in the file](releasing.md#how-the-version-is-calculated).
 
@@ -206,7 +210,7 @@ Short name `r`. Prepares the release of the current item: the version, the relea
 
 ### `release tag`
 
-Creates the git tag for the newest release commit, after it is merged. It is a required step, and it does not push the tag.
+Creates the git tag for the last release commit, [right after it is merged](releasing.md#3-tag-the-release). It is a required step, and it does not push the tag.
 
 ## CI/CD
 
@@ -245,11 +249,11 @@ Runs the script of one event of the plan.
 | -- | -- |
 | `0` | Done |
 | `1` | The tool crashed |
-| `2` | Wrong input: an unknown script, a package without a version, a mistake in `mrepo.json` |
+| `2` | Wrong input: an unknown script, a package that is not on nuget.org, a mistake in `mrepo.json` |
 | `3` | Wrong place: outside of a mono-repository, a branch that cannot be released, nothing to build |
-| `40` | You ended the command by an answer |
+| `40` | You ended the command by an answer, or `mrepo release` has found no changes |
 | `42` | Nothing to do, for example the release already has its tag |
-| `-1` | The command or an option is not known. It is `255` on Linux and macOS |
+| `-1` | The command or an option is not known, or the value of an option is missing or wrong. It is `255` on Linux and macOS |
 
 `build`, `run` and `trigger run` end with the exit code of the script when it fails, which can be any number.
 
@@ -260,11 +264,22 @@ After a crash, `Total mayhem, the tool is broken!`, the reason is on the last li
 The newest version on NuGet is `1.2.0-g946c3335e0` from March 2024. This documentation describes the code in the `main` branch. The published version differs in this:
 
 - It needs the .NET 8 runtime, and creates projects for .NET 8 and test projects for .NET 6. Change `TargetFramework` in the test project before you reference the tested one.
+- **`build` and `run` work only on Windows.** On Linux and macOS they crash, because the tool starts the program `powershell`.
 - There are no `trigger` commands.
-- `new version` and `update version` ignore the version in the command, and ask for it.
-- `new project` does not offer TUnit.
-- `repo/shell` in `mrepo.json` is ignored, all scripts run in PowerShell.
-- `release` writes a version with two parts to `version.json`, such as `0.1` for `0.1.1`. Type the version with three parts with `change version`, when you want to keep them.
+- `new project` does not offer TUnit, and `dotnetVersion` in `mrepo.json` is ignored.
+
+Versions and releases:
+
+- `new version 1.0.0` ignores the version in the command and writes `0.1-alpha` without a question. Run `mrepo new version`, then it asks for the version.
+- `update version 2.0.0` ignores the version in the command too, but it asks for it. In the root it does not count the commits, and offers the current version.
+- `release` writes a version with two parts to `version.json`, such as `0.1` for `0.1.1`, and then the packages do not have the version of the tag. Type the version with three parts with `change version` in every release. When the file already has two parts, correct it by hand and commit it before the release.
+
+Scripts and errors:
+
+- A script does not stop at a failure. It ends with `0` when its last command succeeds, also when an earlier one failed, and with `1` when the last program fails. In a script with several commands, write `if ($LASTEXITCODE) { exit 1 }` after each program.
+- `repo/shell` in `mrepo.json` does not work: with `bash`, `pwsh` or `cmd` no script runs. Leave it out.
+- After a crash the reason is only in the log file.
+- A mistake in `mrepo.json` ends with exit code `1`, without the place of the mistake. An item defined twice is not reported.
 
 To use the newest code, build the tool from the repository:
 
@@ -272,3 +287,5 @@ To use the newest code, build the tool from the repository:
 git clone https://github.com/akobr/mono.me.git
 dotnet run --project mono.me/src/Monorepo/Cli/src -- --version
 ```
+
+It prints a version such as `1.1.36`. The number is lower than the published `1.2.0`, but the code is newer.

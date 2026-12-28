@@ -22,12 +22,14 @@ The new test project is empty. Add a reference to the tested project first, in t
 dotnet add test reference src
 ```
 
-**TUnit** needs two changes, because `dotnet test` of the .NET 10 SDK runs it only with the Microsoft.Testing.Platform. Both count for the whole repository, so xUnit 2 and NUnit projects from the tool do not run with them.
+**TUnit** needs one more setting, because `dotnet test` of the .NET 10 SDK runs it only with the Microsoft.Testing.Platform. Select this runner in `global.json`:
 
-1. Select the runner in `global.json`: `"test": { "runner": "Microsoft.Testing.Platform" }`.
-2. Change the script `test` of the type `dotnet-project` in [mrepo.json](mrepo-json.md#types) to `dotnet test --project test`.
+```json
+"test": { "runner": "Microsoft.Testing.Platform" }
+```
 
-Then `mrepo build --test` works in a project. It does not work in a workstead, because this runner does not know `Directory.Build.proj` files. Run more test projects at once with a solution: `dotnet test --solution <file>`.
+- It counts for the whole repository, so the xUnit 2 and NUnit projects from the tool do not run with it.
+- `mrepo build --test` then works in a project, but not in a workstead, because this runner does not know `Directory.Build.proj` files. Run several test projects at once with a solution: `dotnet test --solution <file>`.
 
 ## Configuration for toolset
 
@@ -73,7 +75,9 @@ If you need to implement any custom steps during the build or somehow affect the
 
 > These files are used in the monorepo to force the versioning, centralized package system and code analyzers.
 
-The root `Directory.Build.props` knows two roots:
+The file from `mrepo new repository` has the property `RepoRoot`, the root of the repository. The rest of this section is about this repository, mono.me. Skip it when you do not use mono.me as a git submodule.
+
+The root `Directory.Build.props` of mono.me knows two roots:
 
 - `RepoRoot` is the root of the repository that builds the project. The relative project paths, the `.artifacts` output and the docs `package-readme.md` come from it.
 - `MonoMeRoot` is always the folder of the root `Directory.Build.props` itself. The shared build files come from it: `stylecop.json`, `src/.stylecop/GlobalStylecopSuppressions.cs`, the package icon `.asset/42logo-128.png`, and `LICENSE` and `THIRD-PARTY-NOTICES.md`, which every package carries next to the `PackageLicenseExpression` (MIT) and the `Authors` of the same file. A repository that imports the props for code of another owner or under another license overrides all four. `PackageLicenseExpression` and `Authors` go after the import, because the props set them without a condition and would replace an earlier value. `PackLicenseTextPath` and `PackThirdPartyNoticesPath` name the two files and may go before or after it. The props also give the 2S Platform's projects (`src/Platform/` and `src/Libraries/Platform/Storyteller/`) their `Company` and `Copyright`, but only while `RepoRoot` is `MonoMeRoot`, so the projects of an importing repository keep their own.
@@ -103,8 +107,8 @@ The pattern finds every project below the file, so a new project is in the machi
 - `mrepo build` uses these files, when the feature `build-traversal` is on, see [building](building.md). `mrepo new workstead` creates the file.
 - Without `mrepo` it is the same: `dotnet build src` builds everything, `dotnet build src/Shop` one workstead.
 - The version of the SDK is in `global.json`, under `msbuild-sdks`.
-- To leave a project out, remove it from the list: `<ProjectReference Remove="Legacy/**" />`.
-- A different set of projects for one operation or purpose is a file with another name, such as `Directory.Test.proj` or `Directory.Build.nightly.proj`, see [building](building.md#profiles).
+- To leave a project out, remove it below the `Include` line, and in every file above it as well, because the file in `src` finds all projects too: `<ProjectReference Remove="Legacy/**" />` in `src/Shop/Directory.Build.proj` and `<ProjectReference Remove="Shop/Legacy/**" />` in `src/Directory.Build.proj`.
+- A different set of projects for one operation or purpose is a file with another name, such as `Directory.Test.proj` or `Directory.Build.nightly.proj`. It needs another pattern, see [profiles](building.md#profiles).
 
 ## Details belong into the configuration
 

@@ -41,7 +41,10 @@ Put a specific `Directory.Packages.props` in the structure and set the inheritan
     <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Packages.props', '$(MSBuildThisFileDirectory)..\'))" />
 
     <ItemGroup>
-        <!-- ...package versions -->
+        <!-- a new package -->
+        <PackageVersion Include="Polly" Version="8.5.0" />
+        <!-- another version of a package from the root -->
+        <PackageVersion Update="Serilog" Version="3.1.1" />
     </ItemGroup>
 </Project>
 ```

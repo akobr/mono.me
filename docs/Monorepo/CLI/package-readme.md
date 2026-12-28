@@ -18,7 +18,7 @@ To see all available commands:
 mrepo
 ```
 
-The full list of available commands, all options are [in the documentation](https://github.com/akobr/mono.me/blob/main/docs/Monorepo/mrepo-cli.md):
+These are all commands. Their options are [in the documentation](https://github.com/akobr/mono.me/blob/main/docs/Monorepo/mrepo-cli.md).
 
 - exploring
   - `info`: show the current item, its version, packages and references

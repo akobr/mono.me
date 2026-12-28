@@ -2,6 +2,8 @@
 
 The expected list and the order of new features.
 
+The versions here are steps of the plan, not versions of the published package. Items with a link are done in the `main` branch.
+
 ## Version 1.1
 
 - [trigger system for CI/CD builds](https://github.com/akobr/mono.me/blob/main/docs/Monorepo/triggers.md) realized as git changes (traceable and transparent)

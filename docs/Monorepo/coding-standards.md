@@ -82,4 +82,6 @@ Warnings that nobody has to fix only pile up. When the repository is clean, let 
 dotnet build src -p:TreatWarningsAsErrors=true
 ```
 
+To try it on your computer, add `--no-incremental`. Otherwise the projects that are already built are not checked again, and the build succeeds in spite of their warnings.
+
 For an existing codebase, start with the rules as suggestions and raise them one by one.
