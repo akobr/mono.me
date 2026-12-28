@@ -1,0 +1,21 @@
+{
+  // ORG-PRJ-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Project_Create_OpensSettings": [
+    {
+      "$name": "described-project",
+      "project": "<prj>",
+      "description": "<description>"
+    }
+  ],
+
+  // ORG-PRJ-02. The project that exists already is the target's, so the test takes it from there.
+  "Project_CreateInvalid_ShowsFieldErrors": [
+    {
+      "$name": "malformed-reserved-and-long",
+      "project": "<prj>",
+      "malformedName": "Bad_Name",
+      "reservedName": "settings",
+      "descriptionLength": 501
+    }
+  ]
+}

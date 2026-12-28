@@ -10,18 +10,31 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Projects;
 [Area(Area.Projects)]
 public sealed partial class ProjectTests : PlatformTest
 {
+    // The model of Project_Create_OpensSettings (JsonModels).
+    public static IEnumerable<TestDataRow<NewProjectModel>> NewProjects()
+        => JsonModels.Read<NewProjectModel>(typeof(ProjectTests), nameof(Project_Create_OpensSettings));
+
+    // The model of Project_CreateInvalid_ShowsFieldErrors (JsonModels).
+    public static IEnumerable<TestDataRow<InvalidProjectModel>> InvalidProjects()
+        => JsonModels.Read<InvalidProjectModel>(typeof(ProjectTests), nameof(Project_CreateInvalid_ShowsFieldErrors));
+
     // ORG-PRJ-01: New project opens its annotations and its Settings show the description.
     // Only an Owner of the organization may create a project. A new project with a description, in the target's
     // organization, opens its annotations; its Settings, reached through the navigation, show the description. On a
-    // deployed target the project is deleted and purged when the test ends.
+    // deployed target the project is deleted and purged when the test ends. The project and its description come from
+    // the JSON model (ProjectTests.json).
     [Test]
+    [MethodDataSource(nameof(NewProjects))]
     [Elementary]
     [TestCase(5)]
     [UserRole(Role.Owner)]
-    public async Task Project_Create_OpensSettings()
+    public async Task Project_Create_OpensSettings(NewProjectModel declared)
     {
-        var project = PlatformData.ProjectKey();
-        var description = PlatformData.Description(200);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("prj", PlatformData.ProjectKey());
+        Placeholders.Set("description", PlatformData.Description(200));
+        var (project, description) = Fill(declared);
         var created = Routes with { Project = project, View = AppRoutes.DefaultView };
 
         var overview = new OrganizationOverview(App, Routes);
@@ -49,13 +62,17 @@ public sealed partial class ProjectTests : PlatformTest
     // The client shows the first error of each field under it, after each submit: the empty name, a name against the
     // pattern, a reserved project name and a description over 500 characters. The target's own project passes the
     // client, and the API refuses it as a conflict, shown under Project without a toast. Cancel stays on the overview
-    // and creates nothing.
+    // and creates nothing. The names and the length of the description come from the JSON model (ProjectTests.json).
     [Test]
+    [MethodDataSource(nameof(InvalidProjects))]
     [TestCase(26)]
     [UserRole(Role.Owner)]
-    public async Task Project_CreateInvalid_ShowsFieldErrors()
+    public async Task Project_CreateInvalid_ShowsFieldErrors(InvalidProjectModel declared)
     {
-        var project = PlatformData.ProjectKey();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("prj", PlatformData.ProjectKey());
+        var model = Fill(declared);
 
         var overview = new OrganizationOverview(App, Routes);
 
@@ -70,18 +87,18 @@ public sealed partial class ProjectTests : PlatformTest
         await Expect(overview.NewProjectDialog).ToBeVisibleAsync();
 
         await Step(3, "Fill \"Project\" with \"Bad_Name\" and click \"Create project\"");
-        await overview.ProjectName.FillAsync("Bad_Name");
+        await overview.ProjectName.FillAsync(model.MalformedName);
         await overview.CreateProjectButton.ClickAsync();
         await Expect(overview.ProjectName).ToHaveAccessibleDescriptionAsync(NameRules.PatternMessage);
 
         await Step(4, "Fill \"Project\" with \"settings\" and click \"Create project\"");
-        await overview.ProjectName.FillAsync("settings");
+        await overview.ProjectName.FillAsync(model.ReservedName);
         await overview.CreateProjectButton.ClickAsync();
         await Expect(overview.ProjectName).ToHaveAccessibleDescriptionAsync("This project name is reserved.");
 
         await Step(5, "Fill a new project and a description of 501 characters; click \"Create project\"");
-        await overview.ProjectName.FillAsync(project);
-        await overview.ProjectDescription.FillAsync(PlatformData.Text(501));
+        await overview.ProjectName.FillAsync(model.Project);
+        await overview.ProjectDescription.FillAsync(PlatformData.Text(model.DescriptionLength));
         await overview.CreateProjectButton.ClickAsync();
         await Expect(overview.ProjectDescription).ToHaveAccessibleDescriptionAsync("At most 500 characters.");
         await Expect(overview.NewProjectMessage("This project name is reserved.")).ToHaveCountAsync(0);
@@ -102,7 +119,7 @@ public sealed partial class ProjectTests : PlatformTest
         await overview.NewProjectCancelButton.ClickAsync();
         await Expect(overview.NewProjectDialog).ToBeHiddenAsync();
         await App.ExpectAtAsync(Routes.OrganizationOverview);
-        await Expect(overview.ProjectLink(project)).ToHaveCountAsync(0);
+        await Expect(overview.ProjectLink(model.Project)).ToHaveCountAsync(0);
     }
 
     // ORG-PRJ-03: A project member without an organization role cannot create projects.
@@ -112,6 +129,7 @@ public sealed partial class ProjectTests : PlatformTest
     // on a deployed target this needs an organization that another identity owns.
     [Test]
     [TestCase(28)]
+    [NoInputModel("It only opens Organizations and an organization's overview as a member of one project, and looks at them.")]
     [UserRole(Role.Reader)]
     [MockOnly("a project role without an organization role, which the default dataset gives Ada in northwind/portal")]
     public async Task Project_CreateWithoutOrganizationRole_IsDisabled()

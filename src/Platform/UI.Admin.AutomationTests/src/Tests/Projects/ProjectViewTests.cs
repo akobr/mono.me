@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Tests.Projects;
@@ -11,20 +12,37 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Projects;
 [Area(Area.Projects)]
 public sealed partial class ProjectViewTests : PlatformTest
 {
+    // The model of Views_Create_LinksCompareAndOpensView (JsonModels).
+    public static IEnumerable<TestDataRow<DescribedViewModel>> NewViews()
+        => JsonModels.Read<DescribedViewModel>(typeof(ProjectViewTests), nameof(Views_Create_LinksCompareAndOpensView));
+
+    // The model of Views_RegisterDefault_EditsDescription (JsonModels).
+    public static IEnumerable<TestDataRow<DescribedViewModel>> RegisteredViews()
+        => JsonModels.Read<DescribedViewModel>(typeof(ProjectViewTests), nameof(Views_RegisterDefault_EditsDescription));
+
+    // The model of Views_CreateInvalid_ShowsNameErrors (JsonModels).
+    public static IEnumerable<TestDataRow<InvalidViewModel>> InvalidViews()
+        => JsonModels.Read<InvalidViewModel>(typeof(ProjectViewTests), nameof(Views_CreateInvalid_ShowsNameErrors));
+
     // ORG-VEW-01: New view creates a view that Compare links to and the list opens.
     // In a new project the default view is the only one, so its Compare is disabled and its tooltip says there is
     // nothing to compare with. New view creates a registered view with its description; the default row's tooltip then
     // says the other views are compared with it, the new view's Compare links to Compare views of the default view
     // with ?to=<view> (opening it belongs to Modeling, MOD-CMP-01), and the view's link opens its empty annotations.
+    // The view and its description come from the JSON model (ProjectViewTests.json).
     [Test]
+    [MethodDataSource(nameof(NewViews))]
     [TestCase(31)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Views_Create_LinksCompareAndOpensView()
+    public async Task Views_Create_LinksCompareAndOpensView(DescribedViewModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
         var project = await CreateDisposableProjectAsync();
-        var view = PlatformData.ViewName();
-        var description = PlatformData.Description(120);
+        Placeholders.Set("v", PlatformData.ViewName());
+        Placeholders.Set("description", PlatformData.Description(120));
+        var (view, description) = Fill(declared);
 
         var views = new ViewsPage(App, project);
 
@@ -87,16 +105,20 @@ public sealed partial class ProjectViewTests : PlatformTest
     // ORG-VEW-02: Register the discovered default view and edit its description.
     // A new project's default view is not registered (on the mock and on the real API), so it is listed as
     // "discovered" with Register. Register makes it a registered view with Edit; Edit saves a description, which stays
-    // after a reload, and saving an empty description removes it again.
+    // after a reload, and saving an empty description removes it again. The view and its description come from the JSON
+    // model (ProjectViewTests.json).
     [Test]
+    [MethodDataSource(nameof(RegisteredViews))]
     [TestCase(34)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Views_RegisterDefault_EditsDescription()
+    public async Task Views_RegisterDefault_EditsDescription(DescribedViewModel declared)
     {
-        const string view = AppRoutes.DefaultView;
+        ArgumentNullException.ThrowIfNull(declared);
+
         var project = await CreateDisposableProjectAsync();
-        var description = PlatformData.Description(120);
+        Placeholders.Set("description", PlatformData.Description(120));
+        var (view, description) = Fill(declared);
 
         var views = new ViewsPage(App, project);
 
@@ -145,12 +167,16 @@ public sealed partial class ProjectViewTests : PlatformTest
     // ORG-VEW-03: New view validates the name and rejects an existing view.
     // The client shows the first error under Name after each submit: the empty name, a name against the pattern and a
     // reserved view name. "default" passes the client, and the API refuses it as an existing view, shown under Name
-    // without a toast. Nothing is created, so the target project lists the same views after Cancel.
+    // without a toast. Nothing is created, so the target project lists the same views after Cancel. The names come from
+    // the JSON model (ProjectViewTests.json).
     [Test]
+    [MethodDataSource(nameof(InvalidViews))]
     [TestCase(36)]
     [UserRole(Role.Admin)]
-    public async Task Views_CreateInvalid_ShowsNameErrors()
+    public async Task Views_CreateInvalid_ShowsNameErrors(InvalidViewModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var views = new ViewsPage(App, Routes);
 
         await Step(1, "Open the Views page and note the listed views");
@@ -166,19 +192,19 @@ public sealed partial class ProjectViewTests : PlatformTest
         await Expect(views.NewViewName).ToHaveAccessibleDescriptionAsync("Enter a view name.");
 
         await Step(3, "Fill \"Name\" with \"Bad Name\" and click \"Create view\"");
-        await views.NewViewName.FillAsync("Bad Name");
+        await views.NewViewName.FillAsync(model.MalformedName);
         await views.CreateViewButton.ClickAsync();
         await Expect(views.NewViewName).ToHaveAccessibleDescriptionAsync(NameRules.PatternMessage);
 
         await Step(4, "Fill \"Name\" with \"members\" and click \"Create view\"");
-        await views.NewViewName.FillAsync("members");
+        await views.NewViewName.FillAsync(model.ReservedName);
         await views.CreateViewButton.ClickAsync();
         await Expect(views.NewViewName).ToHaveAccessibleDescriptionAsync("This view name is reserved.");
 
         await Step(5, "Fill \"Name\" with \"default\" and click \"Create view\"");
 
         // The default view always exists: the API answers 409 ViewExists.
-        await views.NewViewName.FillAsync(AppRoutes.DefaultView);
+        await views.NewViewName.FillAsync(model.ExistingName);
         await views.CreateViewButton.ClickAsync();
         await Expect(views.NewViewName).ToHaveAccessibleDescriptionAsync("A view with this name already exists.");
         await Expect(App.Notifications.GetByText(ViewCreatedToast())).ToHaveCountAsync(0);
@@ -197,6 +223,7 @@ public sealed partial class ProjectViewTests : PlatformTest
     // default view with ?to=<view>) and no New view, Register or Edit, and a view's link still opens its annotations.
     [Test]
     [TestCase(37)]
+    [NoInputModel("It only opens Views as a Reader, looks at the rows and follows the link of the default view.")]
     [UserRole(Role.Reader)]
     public async Task Views_Reader_ListsWithoutManagingActions()
     {
@@ -234,6 +261,7 @@ public sealed partial class ProjectViewTests : PlatformTest
     // tooltip follows whether another view is listed (the mock lists only default).
     [Test]
     [TestCase(38)]
+    [NoInputModel("It only opens Views as a Contributor and looks at the rows and their Compare links.")]
     [UserRole(Role.Contributor)]
     public async Task Views_Contributor_ComparesWithoutManaging()
     {

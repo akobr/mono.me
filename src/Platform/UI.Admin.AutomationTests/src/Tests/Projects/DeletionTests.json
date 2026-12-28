@@ -1,0 +1,52 @@
+{
+  // ORG-DEL-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The case calls the project <project>, which
+  // is the name of the target's own project here; a project that a test creates is <disposable-project>.
+  "Deletion_ProjectFromDangerZone_UndoRestoresIt": [
+    {
+      "$name": "empty-project",
+      "project": "<disposable-project>"
+    }
+  ],
+
+  // ORG-DEL-02
+  "Deletion_ProjectRestoredFromRecentlyDeleted_ReopensIt": [
+    {
+      "$name": "empty-project",
+      "project": "<disposable-project>"
+    }
+  ],
+
+  // ORG-DEL-03
+  "Deletion_DeleteNow_PurgesTheProject": [
+    {
+      "$name": "empty-project",
+      "project": "<disposable-project>"
+    }
+  ],
+
+  // ORG-DEL-04. <org> and <prj> are <o> and <p> of the case.
+  "Deletion_Organization_RestoredOnOrganizations": [
+    {
+      "$name": "organization-with-one-project",
+      "organization": "<org>",
+      "project": "<prj>"
+    }
+  ],
+
+  // ORG-DEL-05. The case calls the view <view>, the name of the target's own view here, so it is <v>.
+  "Deletion_View_ShowDeletedRestoresIt": [
+    {
+      "$name": "empty-view",
+      "project": "<disposable-project>",
+      "view": "<v>"
+    }
+  ],
+
+  // ORG-DEL-06
+  "Deletion_DeepLinkToDeletedProject_RestoreReopensIt": [
+    {
+      "$name": "empty-project",
+      "project": "<disposable-project>"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  // ORG-VEW-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Views_Create_LinksCompareAndOpensView": [
+    {
+      "$name": "described-view",
+      "view": "<v>",
+      "description": "<description>"
+    }
+  ],
+
+  // ORG-VEW-02. The default view of a new project, which nobody registered yet.
+  "Views_RegisterDefault_EditsDescription": [
+    {
+      "$name": "described-default-view",
+      "view": "default",
+      "description": "<description>"
+    }
+  ],
+
+  // ORG-VEW-03
+  "Views_CreateInvalid_ShowsNameErrors": [
+    {
+      "$name": "malformed-reserved-and-existing",
+      "malformedName": "Bad Name",
+      "reservedName": "members",
+      "existingName": "default"
+    }
+  ]
+}
