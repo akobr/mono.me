@@ -11,6 +11,8 @@ namespace _42.Monorepo.Cli.Triggers.Output;
 /// </summary>
 internal static class TriggerPlanWriter
 {
+    public const string NOTHING_STARTS = "No event starts.";
+
     // A summary of a job has at most 1 MB, and nobody reads a list of 500 files.
     private const int MAXIMUM_ROWS = 50;
     private const int MAXIMUM_REASONS = 5;
@@ -22,62 +24,65 @@ internal static class TriggerPlanWriter
     /// <param name="withReasons">Whether to list the affected items with their chains of reasons, and the changed files.</param>
     public static IEnumerable<string> CreateText(TriggerPlan plan, bool withReasons)
     {
-        return CreateLines().Select(LogText.CreateLine);
+        return CreateDetails(plan, withReasons)
+            .Prepend(DescribeRange(plan))
+            .Prepend(DescribeContext(plan))
+            .Select(LogText.CreateLine);
+    }
 
-        IEnumerable<string> CreateLines()
+    /// <summary>
+    /// Creates the lines of a plan without the ones that say what it is a plan of. They are not made safe for a log yet.
+    /// </summary>
+    public static IEnumerable<string> CreateDetails(TriggerPlan plan, bool withReasons)
+    {
+        if (plan.UnknownRange is not null)
         {
-            yield return DescribeContext(plan);
-            yield return DescribeRange(plan);
+            yield return DescribeUnknownRange(plan.UnknownRange);
+        }
 
-            if (plan.UnknownRange is not null)
+        foreach (var (stage, events) in GetStages(plan))
+        {
+            yield return string.Empty;
+            yield return $"Stage {stage}";
+
+            foreach (var planned in events)
             {
-                yield return $"Every item counts as affected, because {plan.UnknownRange}.";
+                yield return $"  {planned.Event} {planned.Item}";
+                yield return $"    script '{planned.Script}' on {planned.Runner}{DescribeEnvironment(planned)}";
+                yield return $"    {planned.Reason}";
             }
+        }
 
-            foreach (var (stage, events) in GetStages(plan))
+        if (!GetStages(plan).Any())
+        {
+            yield return string.Empty;
+            yield return NOTHING_STARTS;
+        }
+
+        var skipped = plan.Skipped.Where(skipped => withReasons || skipped.IsAffected).ToList();
+
+        if (skipped.Count > 0)
+        {
+            yield return string.Empty;
+            yield return "Skipped";
+
+            foreach (var entry in skipped)
             {
-                yield return string.Empty;
-                yield return $"Stage {stage}";
-
-                foreach (var planned in events)
-                {
-                    yield return $"  {planned.Event} {planned.Item}";
-                    yield return $"    script '{planned.Script}' on {planned.Runner}{DescribeEnvironment(planned)}";
-                    yield return $"    {planned.Reason}";
-                }
+                yield return $"  {entry.Event} {entry.Item}: {entry.Reason}";
             }
+        }
 
-            if (!GetStages(plan).Any())
-            {
-                yield return string.Empty;
-                yield return "No event starts.";
-            }
-
-            var skipped = plan.Skipped.Where(skipped => withReasons || skipped.IsAffected).ToList();
-
-            if (skipped.Count > 0)
-            {
-                yield return string.Empty;
-                yield return "Skipped";
-
-                foreach (var entry in skipped)
-                {
-                    yield return $"  {entry.Event} {entry.Item}: {entry.Reason}";
-                }
-            }
-
-            if (withReasons)
-            {
-                foreach (var line in CreateReasons(plan))
-                {
-                    yield return line;
-                }
-            }
-
-            foreach (var line in CreateList("Notes", plan.Notes).Concat(CreateList("Problems", plan.Problems)))
+        if (withReasons)
+        {
+            foreach (var line in CreateReasons(plan))
             {
                 yield return line;
             }
+        }
+
+        foreach (var line in CreateList("Notes", plan.Notes).Concat(CreateList("Problems", plan.Problems)))
+        {
+            yield return line;
         }
     }
 
@@ -115,7 +120,7 @@ internal static class TriggerPlanWriter
         }
         else
         {
-            AppendLine("No event starts.");
+            AppendLine(NOTHING_STARTS);
             AppendLine();
         }
 
@@ -207,6 +212,11 @@ internal static class TriggerPlanWriter
 
             AppendLine();
         }
+    }
+
+    public static string DescribeUnknownRange(string reason)
+    {
+        return $"Every item counts as affected, because {reason}.";
     }
 
     private static IEnumerable<string> CreateReasons(TriggerPlan plan)

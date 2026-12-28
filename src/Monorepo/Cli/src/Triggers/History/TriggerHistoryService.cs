@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using _42.Monorepo.Cli.Operations;
+using _42.Monorepo.Cli.Triggers.Dependencies;
+using _42.Monorepo.Cli.Triggers.Planning;
+using _42.Monorepo.Cli.Triggers.Ranges;
+using _42.Monorepo.Cli.Triggers.Snapshots;
+using LibGit2Sharp;
+
+namespace _42.Monorepo.Cli.Triggers.History;
+
+public sealed class TriggerHistoryService(
+    IGitRepositoryService repositoryService,
+    IChangeDetector changeDetector,
+    IEnumerable<IDependencyProvider> dependencyProviders)
+    : ITriggerHistoryService
+{
+    public TriggerHistory Replay(HistoryRequest request)
+    {
+        try
+        {
+            using var repository = repositoryService.DiscoverRepository();
+
+            try
+            {
+                return Replay(repository, request);
+            }
+            catch (LibGit2SharpException exception) when (IsPartialClone(repository))
+            {
+                throw new TriggerException($"The git repository cannot be read: {exception.Message} It is a partial clone, which does not have the files of old commits. Get them with 'git fetch --refetch --no-filter'.");
+            }
+        }
+        catch (LibGit2SharpException exception)
+        {
+            throw new TriggerException($"The git repository cannot be read: {exception.Message}");
+        }
+    }
+
+    private static TriggerContext CreateContext(IRepository repository, HistoryRequest request, HistorySelection selection, List<string> notes)
+    {
+        // Every step has its own range.
+        var range = new CommitRange(selection.From?.Tip.Sha, selection.To.Tip.Sha);
+
+        if (request.Kind is TriggerKind.Push)
+        {
+            return new TriggerContext(TriggerKind.Push, range) { Branch = request.Branch ?? GetDefaultBranch("--branch") };
+        }
+
+        var target = request.Target ?? GetDefaultBranch("--target");
+        var source = request.Source ?? FindSource();
+
+        // The commits of the target itself came from pull requests, but nobody knows from which branches.
+        if (source is null || (request.Source is null && source == target))
+        {
+            source = null;
+            notes.Add("The source branch is not known, so an event with a condition on it does not start. Name it with --source <name>.");
+        }
+
+        return new TriggerContext(TriggerKind.PullRequest, range) { Source = source, Target = target };
+
+        // To no branch, nothing would start, and the history would look quiet.
+        string GetDefaultBranch(string option)
+        {
+            return repository.FindDefaultBranch()?.Name
+                ?? throw new TriggerException($"The default branch is unknown: there is no origin/HEAD, main or master. Name the branch: {option} <name>.");
+        }
+
+        string? FindSource()
+        {
+            if (selection.To.Name != "HEAD")
+            {
+                return repository.FindBranchName(selection.To.Name);
+            }
+
+            return repository.Info.IsHeadDetached ? null : repository.Head.FriendlyName;
+        }
+    }
+
+    private static (ChangeSet Changes, IReadOnlyList<string> Notes) RemoveKnownCommits(ChangeSet changes, HistorySelection selection)
+    {
+        var commits = changes.Commits.Where(commit => selection.Commits.Contains(commit.Id)).ToList();
+        var known = changes.Commits.Count - commits.Count;
+
+        if (known < 1)
+        {
+            return (changes, []);
+        }
+
+        // The branch was updated: its merge commit brings in what is already on the other side, and nothing starts for it again.
+        var files = commits.SelectMany(commit => commit.Files).ToHashSet(StringComparer.Ordinal);
+
+        return (
+            new ChangeSet(changes.Files.Where(files.Contains).ToList(), commits),
+            [$"It merges {known} {(known == 1 ? "commit" : "commits")} that '{selection.From?.Name}' already has. What they changed does not count here."]);
+    }
+
+    private static HistoryCommit CreateCommit(IRepository repository, RangeCommit rangeCommit)
+    {
+        var commit = repository.Lookup<Commit>(rangeCommit.Id);
+        return new HistoryCommit(commit.Sha, rangeCommit.Subject, commit.Author.Name, commit.Author.When, commit.Committer.When) { Type = rangeCommit.Type };
+    }
+
+    private static IEnumerable<string> FindUnknownNames(HistoryFilter filter, IReadOnlyList<HistoryStep> steps)
+    {
+        var planned = steps.Where(step => step.Plan is not null).ToList();
+
+        if (planned.Count < 1)
+        {
+            yield break;
+        }
+
+        if (filter.Item is not null && !planned.Any(step => step.AllItems.Any(filter.Contains)))
+        {
+            yield return $"No commit of the range has the item '{filter.Item}'.";
+        }
+
+        if (filter.Event is not null
+            && !planned.Any(step => step.Started.Any(started => started.Planned.Event == filter.Event)
+                || step.Plan!.Skipped.Any(skipped => skipped.Event == filter.Event)))
+        {
+            yield return $"No commit of the range declares the event '{filter.Event}'.";
+        }
+    }
+
+    // Such a clone gets the missing objects from its remote when git needs them. This tool works without a network.
+    private static bool IsPartialClone(IRepository repository)
+    {
+        return repository.Config.Any(entry => entry.Key.StartsWith("remote.", StringComparison.OrdinalIgnoreCase)
+            && entry.Key.EndsWith(".promisor", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private TriggerHistory Replay(IRepository repository, HistoryRequest request)
+    {
+        var selection = HistorySelection.Create(repository, request);
+        var notes = new List<string>(selection.Notes);
+        var context = CreateContext(repository, request, selection, notes);
+        var steps = selection.Steps.Select(range => CreateStep(repository, context with { Range = range }, selection)).ToList();
+        notes.AddRange(FindUnknownNames(request.Filter, steps));
+
+        return new TriggerHistory
+        {
+            Context = PlanContext.Create(context),
+            AsOne = request.AsOne,
+            From = selection.From?.Tip.Sha,
+            To = selection.To.Tip.Sha,
+            Filter = request.Filter,
+            Notes = notes,
+            Replayed = steps.Count,
+            Unplanned = steps.Count(step => step.Plan is null),
+            Steps = steps.Where(request.Filter.Matches).ToList(),
+        };
+    }
+
+    private HistoryStep CreateStep(IRepository repository, TriggerContext context, HistorySelection selection)
+    {
+        var range = context.Range;
+        var (changes, notes) = RemoveKnownCommits(changeDetector.Detect(repository, range), selection);
+        var snapshot = new GitCommitSnapshot(repository.Lookup<Commit>(range.Head));
+
+        var step = new HistoryStep(range.Base, range.Head)
+        {
+            Commits = changes.Commits.Select(commit => CreateCommit(repository, commit)).ToList(),
+            ChangedFiles = range.Base is null ? snapshot.Files : changes.Files,
+            Notes = notes,
+        };
+
+        try
+        {
+            var input = TriggerPlannerInput.Create(context, changes, snapshot, dependencyProviders);
+            var plan = TriggerPlanner.CreatePlan(input);
+
+            return step with
+            {
+                Plan = plan,
+                Started = plan.Stages
+                    .OrderBy(stage => stage.Key, StringComparer.Ordinal)
+                    .SelectMany(stage => stage.Value)
+                    .Select(planned => new StartedEvent(planned, input.Coverages[planned.Event].Find(planned.Item)!.CoveredItems))
+                    .ToList(),
+                AllItems = input.Items.All.Select(item => item.Path).ToList(),
+            };
+        }
+        catch (TriggerException exception)
+        {
+            // An old commit without mrepo.json, or with one that is not valid (any more), is a part of the history too.
+            return step with { Errors = exception.Messages };
+        }
+    }
+}

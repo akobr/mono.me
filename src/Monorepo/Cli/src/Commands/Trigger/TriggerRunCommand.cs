@@ -12,7 +12,7 @@ using McMaster.Extensions.CommandLineUtils;
 namespace _42.Monorepo.Cli.Commands.Trigger;
 
 [Command(CommandNames.RUN, Description = "Run the script of one event of the plan.")]
-public class TriggerRunCommand : BaseTriggerCommand
+public class TriggerRunCommand : BasePlanCommand
 {
     private readonly IScriptingService _scripting;
 

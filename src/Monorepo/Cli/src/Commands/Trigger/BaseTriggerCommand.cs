@@ -19,23 +19,13 @@ public abstract class BaseTriggerCommand : BaseCommand
     protected BaseTriggerCommand(
         IExtendedConsole console,
         ICommandContext context,
-        ITriggerPlanService planService,
         IProcessEnvironment processEnvironment,
         IFileSystem fileSystem)
         : base(console, context)
     {
-        PlanService = planService;
         ProcessEnvironment = processEnvironment;
         FileSystem = fileSystem;
     }
-
-    [Option("-b|--base", CommandOptionType.SingleValue, Description = "The commit, branch or tag to compare with; only for a local run. The default is the default branch.")]
-    public string? BaseRevision { get; set; }
-
-    [Option("-c|--context", CommandOptionType.SingleValue, Description = "Where the range of commits comes from. The default is auto: GitHub in a job of GitHub Actions, else local.")]
-    public TriggerContextSource ContextSource { get; set; }
-
-    protected ITriggerPlanService PlanService { get; }
 
     protected IProcessEnvironment ProcessEnvironment { get; }
 
@@ -82,15 +72,31 @@ public abstract class BaseTriggerCommand : BaseCommand
         Console.Console.Out.WriteLine(LogText.CreateAnnotation(level, message));
     }
 
-    protected string ReadFile(string path)
+    /// <summary>
+    /// Writes a file and creates its folder; without a path nothing.
+    /// </summary>
+    protected void WriteFile(string? path, string content)
     {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
         try
         {
-            return FileSystem.File.ReadAllText(path);
+            var fullPath = FileSystem.Path.GetFullPath(path);
+
+            // The root of a drive has none.
+            if (FileSystem.Path.GetDirectoryName(fullPath) is { Length: > 0 } folder)
+            {
+                FileSystem.Directory.CreateDirectory(folder);
+            }
+
+            FileSystem.File.WriteAllText(fullPath, content);
         }
         catch (System.Exception exception) when (exception is IOException or System.UnauthorizedAccessException)
         {
-            throw new TriggerException($"'{path}' cannot be read: {exception.Message}");
+            throw new TriggerException($"'{path}' cannot be written: {exception.Message}");
         }
     }
 }

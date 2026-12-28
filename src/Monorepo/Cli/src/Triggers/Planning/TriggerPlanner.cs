@@ -134,13 +134,7 @@ internal sealed class TriggerPlanner
 
         return new TriggerPlan
         {
-            Context = new PlanContext(_input.Context.Kind)
-            {
-                Source = _input.Context.Source,
-                Target = _input.Context.Target,
-                Branch = _input.Context.Branch,
-                Local = _input.Context.IsLocal,
-            },
+            Context = PlanContext.Create(_input.Context),
             Base = _input.Context.Range.Base,
             Head = _input.Context.Range.Head,
             UnknownRange = _input.Changes.UnknownReason,

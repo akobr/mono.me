@@ -31,7 +31,7 @@ public sealed class LocalContextProvider : ITriggerContextProvider
 
         var (baseName, baseCommit) = GetBase(repository, baseRevision, defaultBranch);
 
-        var comparedWith = baseRevision ?? (repository.HasRemoteBranch(baseName) ? $"origin/{baseName}" : baseName);
+        var comparedWith = baseRevision ?? repository.GetDisplayName(baseName);
         var range = repository.FindRange((comparedWith, baseCommit), head, notes)
             ?? throw new TriggerException($"HEAD and '{comparedWith}' have no commit in common.");
 
@@ -58,34 +58,7 @@ public sealed class LocalContextProvider : ITriggerContextProvider
             ?? throw new TriggerException($"'{baseRevision}' is no commit of this repository.");
 
         // 'origin/feat/a' as the base is a pull request to 'feat/a'. A plain commit says nothing about the target.
-        return (FindBranchName(repository, baseRevision) ?? defaultBranch?.Name ?? baseRevision, commit);
-    }
-
-    private static string? FindBranchName(IRepository repository, string revision)
-    {
-        const string localPrefix = "refs/heads/";
-        const string remotePrefix = "refs/remotes/";
-
-        if (FindReference(localPrefix) is { } localBranch)
-        {
-            return localBranch;
-        }
-
-        return FindReference(remotePrefix) is { } remoteBranch
-            && repository.Network.Remotes.FirstOrDefault(remote => remoteBranch.StartsWith($"{remote.Name}/", StringComparison.Ordinal)) is { } remote
-            && remoteBranch != $"{remote.Name}/HEAD"
-                ? remoteBranch[(remote.Name.Length + 1)..]
-                : null;
-
-        // A branch has several names: 'refs/heads/main', 'heads/main' and 'main'.
-        string? FindReference(string prefix)
-        {
-            // Asking for a name that cannot be one, such as 'main~1', throws.
-            return new[] { revision, $"refs/{revision}", prefix + revision }
-                .Where(name => name.StartsWith(prefix, StringComparison.Ordinal) && Reference.IsValidName(name) && repository.Refs[name] is not null)
-                .Select(name => name[prefix.Length..])
-                .FirstOrDefault();
-        }
+        return (repository.FindBranchName(baseRevision) ?? defaultBranch?.Name ?? baseRevision, commit);
     }
 
     private static List<string> GetNotes(IRepository repository)

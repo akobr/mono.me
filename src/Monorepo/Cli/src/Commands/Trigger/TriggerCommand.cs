@@ -5,7 +5,7 @@ using McMaster.Extensions.CommandLineUtils;
 namespace _42.Monorepo.Cli.Commands.Trigger;
 
 [Command(CommandNames.TRIGGER, Description = "Decide by the commits which builds to run.")]
-[Subcommand(typeof(TriggerPlanCommand), typeof(TriggerRunCommand))]
+[Subcommand(typeof(TriggerPlanCommand), typeof(TriggerRunCommand), typeof(TriggerHistoryCommand))]
 public class TriggerCommand(CommandLineApplication application) : IAsyncCommand
 {
     public Task<int> OnExecuteAsync()
