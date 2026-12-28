@@ -374,9 +374,9 @@ builder.Services.Configure<EventRegistryOptions>(static registry => registry.Reg
     }));
 ```
 
-- **Only the `Executor` decides which crumb runs.** The `CrumbKey` names it in the log, and tells the crumbs of a queue or a volume apart. So both need the key of the same crumb.
+- **Only the `Executor` decides which crumb runs.** The `CrumbKey` names it in the log, is part of the [event id](#what-a-row-has) of a time event in the journal, and tells the crumbs of a queue or a volume apart. So both need the key of the same crumb.
 - **The `Executor` of a message has to wait for its crumb**, with `ExecuteCrumbAsync`, because the message counts as done when the delegate ends. The one of a time or a volume event should only start the crumb.
-- **`IsSingleAndSynchronized` is optional, and `false` without a value.** The model does not take it from the crumb. Only the volume events use it: with `true` they start the crumb for changed blobs too, see [Volumes](#volumes).
+- **`IsSingleAndSynchronized` is optional, and `false` without a value.** The model does not take it from the crumb, so set it as the crumb has it. Only the volume events use it: with `true` they start the crumb for changed blobs too, see [Volumes](#volumes).
 
 ### Time events
 
