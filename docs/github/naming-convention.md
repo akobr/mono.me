@@ -52,6 +52,7 @@ project uses the project's path, a workflow that spans a whole area uses the are
 | `Platform.UI.Admin.AutomationTests-checks.yml` | the checks of the admin UI automation tests that need no target, the tests of the automation libraries, and the masking of the automation workflows' results |
 | `Platform.UI.Admin.Recordings.yml` | the recordings of the admin UI automation tests, published to their cases |
 | `Platform.UI.Admin.Recordings-check.yml` | the warning about the recordings that a pull request makes old |
+| `Platform.Cli-release.yml` | the release of `sform` without .NET: the standalone builds and the npm package |
 | `Platform.Cli.UnitTests.yml` | the CLI unit tests and the automation self checks |
 | `Platform.Cli.AutomationTests.yml` | the CLI automation tests |
 | `Platform.Cli.Recordings.yml` | the terminal recordings of the CLI automation tests, published to their cases |
@@ -89,6 +90,7 @@ project uses the project's path, a workflow that spans a whole area uses the are
 | `prod.42.Platform` | `Platform.UI.Admin`, `Platform.Storyteller.Mcp`, `Platform.Storyteller.Api.Functions` (deploy) | the deployment identity and its approval; the API key of the API's smoke machine (`STORYTELLER_SMOKE_API_KEY`) |
 | `prod.42.Platform.Exhibition` | `Platform.Exhibition` (deploy) | the playground's own deployment identity and its approval, the addresses of its services and the Static Web App's token; created by the [exhibition's runbook](../Platform/Deployment/runbook-exhibition.md) (step 9), not before |
 | `prod.42.Docs.2s.42for.net` / `stage.42.Docs.2s.42for.net` | `Docs.2s.42for.net` | the Static Web App's token, production and the PR previews |
+| `prod.42.Platform.Cli` | `Platform.Cli-release` (job `publish-npm`) | the secret `NPM_TOKEN`, which may publish in the scope `@42for.net`; created before the first release ([its steps](../../src/Platform/Cli/standalone/README.md#release)), not before |
 | `prod.42.Platform.Storyteller.Sdk` | `Platform.Storyteller.Sdk-release` (publish jobs) | the variable `NUGET_USER` (nuget.org trusted publishing, no key), the secret `NPM_TOKEN` |
 | `prod.42.Platform.UI.Admin.AutomationTests` | `Platform.UI.Admin.AutomationTests` against a deployed target | the target's variables, the pool's passwords, BrowserStack and Testiny keys |
 | `mock.42.Platform.UI.Admin.AutomationTests` | `Platform.UI.Admin.Recordings`; `Platform.UI.Admin.AutomationTests` with `use_mock_ui` and `report_testiny` | a Testiny key that may write, its project and test plan ids, the Claude key of the QA reviews |

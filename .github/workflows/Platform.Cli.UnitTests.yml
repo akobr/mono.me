@@ -37,9 +37,14 @@ on:
       - 'Directory.Packages.props'
       - '.github/workflows/Platform.Cli.UnitTests.yml'
 
+  # The tests of a release (Platform.Cli-release.yml); path filters do not apply to a call.
+  workflow_call:
+
+# Under workflow_call the context is the caller's, so a push to main never cancels the tests of a release; only a newer
+# push to a pull request cancels a run.
 concurrency:
-  group: cli-checks-${{ github.ref }}
-  cancel-in-progress: true
+  group: cli-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
