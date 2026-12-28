@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.IO.Abstractions;
@@ -14,6 +16,7 @@ using _42.Platform.Cli.ErrorReporting;
 using _42.Platform.Cli.Output;
 using _42.Platform.Cli.Output.Exceptions;
 using _42.Platform.Cli.Services;
+using _42.Platform.Cli.Services.Processes;
 using _42.Platform.Cli.Services.Projects;
 using _42.Platform.Cli.Telemetry;
 using _42.Platform.Storyteller.Sdk;
@@ -59,6 +62,9 @@ public class Program
     // Built outside the container for the same reason.
     private static ICommandTelemetry _telemetry = NoCommandTelemetry.Instance;
 
+    // Has the command that sform run prepared, once the host has ended.
+    private static ICommandLauncher? _launcher;
+
     public static IHost Host => _host ?? throw new InvalidOperationException("The host app is not initialized.");
 
     public static async Task<int> Main(string[] args)
@@ -82,6 +88,12 @@ public class Program
 
         System.Console.CancelKeyPress += OnCancelKeyPress;
         var exitCode = await RunAsync(args);
+
+        if (CurrentRun is { Command: RunCommand.PATH, Information: null })
+        {
+            return await EndRunCommandAsync(exitCode);
+        }
+
         await _telemetry.SendAsync(CurrentRun, exitCode);
         return exitCode;
     }
@@ -301,6 +313,27 @@ public class Program
         }
     }
 
+    // sform run: its standard output belongs to the command it starts, so what RunAsync says about a failure goes to the
+    // error output. The command of a run that did not parse is in its exception.
+    internal static async Task<int> KeepOutputOfRunCommandAsync(Func<Task<int>> run, CommandRun currentRun)
+    {
+        try
+        {
+            return await run();
+        }
+        catch (Exception exception)
+        {
+            var command = exception is CommandParsingException { Command: { } parsed } ? CommandPath.Of(parsed) : currentRun.Command;
+
+            if (command == RunCommand.PATH)
+            {
+                System.Console.SetOut(System.Console.Error);
+            }
+
+            throw;
+        }
+    }
+
     // --builtin, which the root gives every command (an inherited option).
     internal static bool IsBuiltInRequested(CommandLineApplication command)
     {
@@ -368,7 +401,51 @@ public class Program
 
     private static Task<int> RunAsync(string[] args)
     {
-        return RunAsync(() => Host.RunCommandLineApplicationAsync(), args);
+        return RunAsync(() => KeepOutputOfRunCommandAsync(() => Host.RunCommandLineApplicationAsync(), CurrentRun), args);
+    }
+
+    // The end of sform run: the start of the command it prepared, now that the host has ended and takes no Ctrl+C any
+    // more, or the line that says that there was none, as the command may use the same exit codes.
+    private static async Task<int> EndRunCommandAsync(int exitCode)
+    {
+        // The host answers 0 to Ctrl+C, while the command that it cancelled may still go on.
+        if (CurrentRun.Cancelled)
+        {
+            exitCode = ExitCodes.WARNING_ABORTED;
+        }
+        else if (exitCode == ExitCodes.SUCCESS && _launcher?.Pending is { } command)
+        {
+            try
+            {
+                return await RunChildAsync(command);
+            }
+            catch (Win32Exception exception)
+            {
+                // The message of the system alone: the one of Process.Start repeats the folder.
+                CurrentRun.Exception = exception;
+                exitCode = ExitCodes.ERROR_WRONG_INPUT;
+                WriteError($"'{command.FileName}' could not be started: {new Win32Exception(exception.NativeErrorCode).Message}");
+            }
+        }
+
+        WriteError("Nothing was started.");
+        await _telemetry.SendAsync(CurrentRun, exitCode);
+        return exitCode;
+    }
+
+    // The usage event goes out while the command runs, with the outcome of sform: neither the exit code of the command
+    // nor its time is sent.
+    private static async Task<int> RunChildAsync(ProcessStartInfo command)
+    {
+        using var child = ChildProcess.Start(command);
+
+        // Its answer to Ctrl+C would end sform before the command.
+        System.Console.CancelKeyPress -= OnCancelKeyPress;
+
+        var telemetry = _telemetry.SendAsync(CurrentRun, ExitCodes.SUCCESS);
+        var exitCode = await child.WaitAsync();
+        await telemetry;
+        return exitCode;
     }
 
     private static bool InitializeHost(string[] args)
@@ -380,6 +457,7 @@ public class Program
             _loggingOptions = Host.Services.GetService<IOptions<LoggingOptions>>()?.Value;
             _machineSignIn = Host.Services.GetService<MachineSignInSettings>();
             _baseUrl = Host.Services.GetService<IOptions<GeneralOptions>>()?.Value.BaseUrl;
+            _launcher = Host.Services.GetService<ICommandLauncher>();
             var environment = Host.Services.GetRequiredService<IHostEnvironment>();
             _telemetry = CommandTelemetry.Create(
                 Host.Services.GetService<IOptions<TelemetryOptions>>()?.Value,

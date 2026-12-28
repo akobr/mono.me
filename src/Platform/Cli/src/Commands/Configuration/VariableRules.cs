@@ -1,0 +1,67 @@
+using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using _42.Platform.Storyteller.ConfigurationFormats;
+
+namespace _42.Platform.Cli.Commands.Configuration;
+
+// What sform never gives to a program as a variable, whether story config export writes it to GITHUB_ENV
+// (GitHubEnvironmentFile, which adds the names of the runner) or run starts a command with it.
+// Names that decide what a program loads, how a tool runs, or where sform itself sends a sign-in: the names come from the
+// authors of the configuration, who must not choose what runs on the machine of its reader. No list of such names is
+// complete (MSBuild reads every variable).
+internal static class VariableRules
+{
+    // NAME=value, the limit of Windows, below the 128 KiB of Linux.
+    public const int MaxVariableLength = 32_767;
+
+    private static readonly FrozenSet<string> Names = new[]
+    {
+        "NODE_OPTIONS", "PATH", "HOME", "SHELL", "BASH_ENV", "CDPATH", "IFS", "PS4", "PROMPT_COMMAND", "SHELLOPTS",
+        "BASHOPTS", "GLOBIGNORE", "CLASSPATH", "CC", "CXX", "MAKEFLAGS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS",
+        "JDK_JAVA_OPTIONS", "JAVA_OPTS", "MAVEN_OPTS", "GRADLE_OPTS", "SBT_OPTS", "PYTHONPATH", "PYTHONSTARTUP",
+        "PYTHONHOME", "PERL5OPT", "PERL5LIB", "PERLLIB", "RUBYOPT", "RUBYLIB", "NODE_PATH", "NODE_EXTRA_CA_CERTS",
+        "NODE_TLS_REJECT_UNAUTHORIZED", "LUA_INIT", "RUSTC_WRAPPER", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+        "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "GOFLAGS", "GOPROXY", "GONOSUMDB",
+        "GOSUMDB", "GOINSECURE", "RESTORESOURCES", "KUBECONFIG", "PATHEXT", "COMSPEC", "PSMODULEPATH",
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] Prefixes =
+    [
+        "LD_", "DYLD_", "BASH_FUNC_", "DOTNET_", "COREHOST_", "CORECLR_", "COMPLUS_", "MSBUILD", "NUGET_", "NPM_CONFIG_",
+        "YARN_", "PIP_", "CARGO_", "DOCKER_", "GIT_", "STORYTELLER_", "SFORM_",
+    ];
+
+    // The names compare without regard to case, prefix included.
+    public static bool IsReserved(string name)
+    {
+        return Names.Contains(name)
+            || Prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    }
+
+    // The values no variable can hold, one message per reason, by names and paths only.
+    public static IEnumerable<string> FindInvalidValues(IReadOnlyList<EnvironmentVariable> variables)
+    {
+        var nul = variables.Where(variable => variable.Value.Contains('\0', StringComparison.Ordinal)).ToList();
+
+        if (nul.Count > 0)
+        {
+            yield return $"These values contain U+0000, which a variable cannot hold: {Describe(nul)}.";
+        }
+
+        var tooLong = variables.Where(variable => variable.Name.Length + 1 + variable.Value.Length > MaxVariableLength).ToList();
+
+        if (tooLong.Count > 0)
+        {
+            yield return $"These variables are longer than {MaxVariableLength.ToString("N0", CultureInfo.InvariantCulture)} characters as NAME=value, the limit of Windows: {Describe(tooLong)}.";
+        }
+    }
+
+    // NAME ($.path), never a value.
+    public static string Describe(IEnumerable<EnvironmentVariable> variables)
+    {
+        return string.Join(", ", variables.Select(variable => variable.ToString()));
+    }
+}

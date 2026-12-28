@@ -13,6 +13,7 @@ namespace _42.Platform.Cli.Commands;
     typeof(AccountCommand),
     typeof(ProjectCommand),
     typeof(StorytellerListCommand),
+    typeof(RunCommand),
     typeof(SupervisorCommand),
     typeof(SchedulerCommand),
     typeof(AssistCommand))]

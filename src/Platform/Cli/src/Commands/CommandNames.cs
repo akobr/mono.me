@@ -90,6 +90,8 @@ public static class CommandNames
     public const string ENABLE = "enable";
     public const string DISABLE = "disable";
 
+    public const string RUN = "run";
+
     public const string ASSIST = "assist";
     public const string ASSISTANCE = "assistance";
     public const string KEY = "key";

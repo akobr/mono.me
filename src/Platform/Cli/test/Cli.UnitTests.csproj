@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\src\Cli.csproj" />
+    <ProjectReference Include="..\testprobe\Cli.TestProbe.csproj" />
   </ItemGroup>
 
 </Project>

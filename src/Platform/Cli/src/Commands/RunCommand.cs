@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Net;
+using System.Threading.Tasks;
+using _42.CLI.Toolkit.Output;
+using _42.Platform.Cli.Commands.Configuration;
+using _42.Platform.Cli.Output;
+using _42.Platform.Cli.Services.Processes;
+using _42.Platform.Storyteller.ConfigurationFormats;
+using _42.Platform.Storyteller.Sdk;
+using McMaster.Extensions.CommandLineUtils;
+using ConfigurationModel = _42.Platform.Storyteller.Sdk.Configuration;
+
+namespace _42.Platform.Cli.Commands;
+
+// sform run <key> -- <command>: starts the command with the resolved configuration as environment variables. Nothing is
+// written to a file, and no message holds a value: they name variables and paths, on the error output, as the standard
+// output belongs to the command. This class only prepares the start; Program starts the command after the host has ended,
+// and returns its exit code.
+[Command(
+    CommandNames.RUN,
+    Description = "Run an app with its variables (for contributors with secrets).",
+    ExtendedHelpText = HelpDetail,
+    AllowArgumentSeparator = true,
+    UnrecognizedArgumentHandling = UnrecognizedArgumentHandling.StopParsingAndCollect,
+    ResponseFileHandling = ResponseFileHandling.Disabled)]
+public class RunCommand : BaseContextCommand
+{
+    // What CommandPath makes of it, for Program.
+    internal const string PATH = CommandNames.SFORM + " " + CommandNames.RUN;
+
+    // After the options of 'sform run --help', as it is: the empty first line separates it from them, and no line is
+    // longer than 79 characters.
+    internal const string HelpDetail = """
+
+        Reads the resolved configuration of the key, and starts the command with its
+        values as environment variables.
+
+        Examples:
+          sform run exe.shop.web.production -- npm run dev
+          sform run exe.shop.web.production --prefix APP_ -- python main.py
+          sform run exe.shop.web.production -- sh -c 'echo "$LOG__LEVEL"'
+
+        The variables have the names of the env format: db.host becomes DB__HOST. The
+        values live in the environment of the command only; sform writes them to no
+        file and to no output. A variable that is set already keeps its value, unless
+        --override is given.
+
+        sform ends with the exit code of the command. When it starts nothing, it says
+        why on the error output: it never starts a command without its secrets.
+
+        A user needs the ContributorWithSecrets role on the project. A machine needs
+        no role but the scopes Configuration.Read and Secrets.Read, in a project that
+        gives secrets to machines of its kind.
+        """;
+
+    private const string Example = "for example: sform run exe.shop.web.production -- npm run dev";
+
+    private readonly CommandLineApplication _application;
+    private readonly IConfigurationsApiClient _configurationApi;
+    private readonly ICommandLauncher _launcher;
+
+    public RunCommand(
+        IExtendedConsole console,
+        ICommandContext context,
+        CommandLineApplication application,
+        IConfigurationsApiClient configurationApi,
+        ICommandLauncher launcher)
+        : base(console, context)
+    {
+        _application = application;
+        _configurationApi = configurationApi;
+        _launcher = launcher;
+    }
+
+    [Argument(0, Description = "An annotation key to start the command with the resolved configuration of.")]
+    public string AnnotationKey { get; set; } = string.Empty;
+
+    [Option("--prefix", CommandOptionType.SingleValue, Description = "Prepend this prefix to every variable name, for example APP_ (an ASCII letter, then ASCII letters, digits and '_').")]
+    public string? Prefix { get; set; }
+
+    [Option("--override", CommandOptionType.NoValue, Description = "Let the configuration replace a variable that is set already.")]
+    public bool IsOverrideRequested { get; set; }
+
+    // The command and its arguments: everything after --, or from the first token that is no option of sform run, as
+    // PowerShell drops the first -- in front of a script (npm installs sform.ps1).
+    public string[] RemainingArguments { get; set; } = [];
+
+    protected override async Task<int> ExecuteAsync()
+    {
+        using var encoding = Console.UseUtf8Output();
+
+        if (Prepare() is not { } command)
+        {
+            return ExitCodes.ERROR_WRONG_INPUT;
+        }
+
+        try
+        {
+            return await ReadVariablesAsync(command);
+        }
+        catch (ApiException exception) when (exception.StatusCode is not ((int)HttpStatusCode.Unauthorized or (int)HttpStatusCode.Forbidden))
+        {
+            return ConfigurationReads.WriteReadFailure(Console, isPlainOutput: true, AnnotationKey, exception);
+        }
+    }
+
+    // Every check before the first call, so that a wrong command line writes its message and nothing else.
+    private ProcessStartInfo? Prepare()
+    {
+        // An option that sform run does not have, or one of the command without -- in front of it.
+        if (RemainingArguments.FirstOrDefault() is { } first && first.StartsWith('-'))
+        {
+            throw new UnrecognizedCommandParsingException(_application, [], $"Unrecognized option '{first}'; the options of the command follow it, {Example}");
+        }
+
+        if (!Platform.Storyteller.AnnotationKey.TryParse(AnnotationKey, out var key))
+        {
+            return Invalid("Please specify a valid annotation key; 'sform assist key' explains them.");
+        }
+
+        AnnotationKey = key;
+
+        if (Prefix is not null && !ConfigurationReads.IsValidPrefix(Prefix))
+        {
+            return Invalid("--prefix must start with an ASCII letter and hold only ASCII letters, digits and '_', for example APP_.");
+        }
+
+        if (RemainingArguments.Length == 0 || string.IsNullOrWhiteSpace(RemainingArguments[0]))
+        {
+            return Invalid($"Please specify the command to start after --, {Example}");
+        }
+
+        return _launcher.TryPrepare(RemainingArguments[0], RemainingArguments[1..], out var command, out var problem)
+            ? command
+            : Invalid(problem);
+    }
+
+    private ProcessStartInfo? Invalid(string message)
+    {
+        Console.WriteErrorLine(message);
+        return null;
+    }
+
+    private async Task<int> ReadVariablesAsync(ProcessStartInfo command)
+    {
+        var (resolved, secretsWithheld) = await ConfigurationReads.ReadAsync(_configurationApi, Context, AnnotationKey, isResolved: true);
+
+        if (secretsWithheld is not null)
+        {
+            var hint = ConfigurationReads.WithheldHint(secretsWithheld);
+            Console.WriteErrorLine($"The API withheld the secrets of the configuration ({secretsWithheld}): the values of secret bindings are their expressions.{(hint is null ? string.Empty : " " + hint)}");
+            return ExitCodes.ERROR_WRONG_INPUT;
+        }
+
+        var content = ConfigurationReads.ToToken(resolved.Content);
+        IReadOnlyList<EnvironmentVariable> variables;
+
+        try
+        {
+            variables = ConfigurationFormatter.ToEnvironmentVariables(content, Prefix);
+        }
+        catch (InvalidDocumentException exception)
+        {
+            ConfigurationReads.WriteInvalidDocument(Console, "as environment variables", exception);
+            return ExitCodes.ERROR_WRONG_INPUT;
+        }
+
+        var refusals = FindRefusals(variables);
+
+        if (refusals.Count > 0)
+        {
+            foreach (var refusal in refusals)
+            {
+                Console.WriteErrorLine(refusal);
+            }
+
+            return ExitCodes.ERROR_WRONG_INPUT;
+        }
+
+        var exitCode = await CheckBindingsAsync(resolved);
+
+        if (exitCode != ExitCodes.SUCCESS)
+        {
+            return exitCode;
+        }
+
+        SetVariables(command.Environment, variables);
+        _launcher.Launch(command);
+        return ExitCodes.SUCCESS;
+    }
+
+    private static List<string> FindRefusals(IReadOnlyList<EnvironmentVariable> variables)
+    {
+        var refusals = new List<string>();
+        var reserved = variables.Where(variable => VariableRules.IsReserved(variable.Name)).ToList();
+
+        if (reserved.Count > 0)
+        {
+            refusals.Add($"These names would change how programs start or what they load, and are never set: {VariableRules.Describe(reserved)}. --prefix gives the variables other names.");
+        }
+
+        refusals.AddRange(VariableRules.FindInvalidValues(variables));
+        return refusals;
+    }
+
+    // A caller without the right to secrets gets the expressions of the bindings, and no header says so: a string that
+    // starts with @ and is the same in the effective document was not resolved. Without such a string one read is enough.
+    private async Task<int> CheckBindingsAsync(ConfigurationModel resolved)
+    {
+        var values = ConfigurationMasks.ReadValues(ConfigurationReads.ToToken(resolved.Content));
+
+        if (!values.Any(value => value.Kind == DocumentValueKind.String && value.Value.StartsWith('@')))
+        {
+            return ExitCodes.SUCCESS;
+        }
+
+        var effective = await ConfigurationReads.ReadEffectiveAsync(_configurationApi, Context, AnnotationKey);
+
+        if (effective.Version != resolved.Version || !string.Equals(effective.Hash, resolved.Hash, StringComparison.Ordinal))
+        {
+            Console.WriteErrorLine("The configuration changed while sform read it; run the command again.");
+            return ExitCodes.ERROR_SERVICE_FAILURE;
+        }
+
+        var unresolved = ConfigurationMasks.FindUnresolved(values, ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(ConfigurationReads.ToToken(effective.Content))));
+
+        if (unresolved.Count == 0)
+        {
+            return ExitCodes.SUCCESS;
+        }
+
+        Console.WriteErrorLine($"These values are binding expressions that were not resolved: {ConfigurationReads.Paths(unresolved)}. A user needs the ContributorWithSecrets role on the project, and a machine the scope Secrets.Read.");
+        return ExitCodes.ERROR_WRONG_INPUT;
+    }
+
+    // The environment compares its names as the system does: without case on Windows, exactly elsewhere.
+    private void SetVariables(IDictionary<string, string?> environment, IReadOnlyList<EnvironmentVariable> variables)
+    {
+        var kept = new List<EnvironmentVariable>();
+
+        foreach (var variable in variables)
+        {
+            if (!IsOverrideRequested && environment.TryGetValue(variable.Name, out var existing))
+            {
+                if (!string.Equals(existing, variable.Value, StringComparison.Ordinal))
+                {
+                    kept.Add(variable);
+                }
+
+                continue;
+            }
+
+            environment[variable.Name] = variable.Value;
+        }
+
+        if (variables.Count == 0)
+        {
+            Console.WriteErrorLine($"The configuration for '{AnnotationKey}' has no values; the command starts without variables of it.");
+        }
+
+        if (kept.Count > 0)
+        {
+            Console.WriteErrorLine($"Set already, and kept instead of the configuration (--override replaces them): {VariableRules.Describe(kept)}.");
+        }
+    }
+}
