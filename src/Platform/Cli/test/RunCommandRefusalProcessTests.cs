@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
@@ -82,15 +83,51 @@ public sealed class RunCommandRefusalProcessTests : RunCommandProcessTestBase
     }
 
     // McMaster writes its hint to the standard output while it parses.
-    [Fact]
-    public async Task AnOptionWithoutItsValue_StartsNothing()
+    [Theory]
+    [InlineData("--prefix")]
+    [InlineData("--prefix", "A_", "--prefix", "B_", "--", "x")]
+    [InlineData("--override=x", "--", "x")]
+    public async Task AnOptionWithAWrongValue_StartsNothing(params string[] args)
     {
-        var result = await RunAsync(["run", Key, "--prefix"]);
+        var result = await RunAsync(["run", Key, .. args]);
 
-        result.ExitCode.ShouldBe(OperatingSystem.IsWindows() ? ExitCodes.ERROR_INPUT_PARSING : 255, result.ToString());
-        result.Output.Trim().ShouldBe("Specify --help for a list of available options and commands.");
-        result.Error.ShouldStartWith("Missing value for option 'prefix'");
-        result.Error.TrimEnd().ShouldEndWith("Nothing was started.");
+        ShouldHaveStartedNothing(result, OperatingSystem.IsWindows() ? ExitCodes.ERROR_INPUT_PARSING : 255);
+        result.Error.ShouldContain("Specify --help for a list of available options and commands.");
+    }
+
+    // Before there is a host, and so before the command line is parsed.
+    [Fact]
+    public async Task AHomeThatSformCannotUse_StartsNothing()
+    {
+        var result = await RunAsync(["run", Key, "--", Probe], new Dictionary<string, string> { ["SFORM_HOME"] = "relative" });
+
+        ShouldHaveStartedNothing(result, ExitCodes.ERROR_WRONG_INPUT);
+        result.Error.ShouldStartWith("! SFORM_HOME must be an absolute path");
+    }
+
+    // Ctrl+C while sform reads the configuration: the host answers it with 0, and the prepared command must not start.
+    [Fact]
+    public async Task AnInterruptBeforeTheStart_StartsNothing()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows has no such signals.");
+        }
+
+        Resolve(new JsonObject { ["password"] = Secret });
+        var asked = Api.Hold(ResolvedPath);
+
+        var result = await RunAsync(
+            ["run", Key, "--", Probe],
+            onStarted: async (process, cancellationToken) =>
+            {
+                await asked.WaitAsync(cancellationToken);
+                await SformProcess.SendSignalAsync(process, "INT", cancellationToken);
+                await Task.Delay(500, cancellationToken);
+                Api.Release();
+            });
+
+        ShouldHaveStartedNothing(result, ExitCodes.WARNING_ABORTED);
     }
 
     private void ShouldHaveStartedNothing(SformProcessResult result, int exitCode)

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading;
 using System.Threading.Tasks;
 using Shouldly;
 
@@ -59,7 +60,7 @@ public abstract class RunCommandProcessTestBase : IDisposable
         IReadOnlyList<string> args,
         IReadOnlyDictionary<string, string>? variables = null,
         string? input = null,
-        Func<Process, Task>? onStarted = null)
+        Func<Process, CancellationToken, Task>? onStarted = null)
     {
         var all = SformProcess.MachineVariables(Api.BaseUrl);
 

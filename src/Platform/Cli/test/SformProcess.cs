@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -18,13 +19,13 @@ internal static class SformProcess
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(90);
 
-    // Runs sform to its end; onStarted gets the process, for a test that sends it a signal.
+    // Runs sform to its end; onStarted gets the process, for a test that sends it a signal, and the token of the timeout.
     public static async Task<SformProcessResult> RunAsync(
         string home,
         IReadOnlyList<string> args,
         IReadOnlyDictionary<string, string>? variables = null,
         string? input = null,
-        Func<Process, Task>? onStarted = null)
+        Func<Process, CancellationToken, Task>? onStarted = null)
     {
         var startInfo = new ProcessStartInfo(DotnetHost())
         {
@@ -75,7 +76,7 @@ internal static class SformProcess
 
         try
         {
-            await (onStarted?.Invoke(process) ?? Task.CompletedTask);
+            await (onStarted?.Invoke(process, timeout.Token) ?? Task.CompletedTask);
             await process.WaitForExitAsync(timeout.Token);
         }
         catch (OperationCanceledException)
@@ -85,6 +86,13 @@ internal static class SformProcess
         }
 
         return new SformProcessResult(process.ExitCode, await output, await error);
+    }
+
+    // As a supervisor or a terminal without one of its own sends it: to sform alone. Not on Windows.
+    public static async Task SendSignalAsync(Process process, string signal, CancellationToken cancellationToken)
+    {
+        using var kill = Process.Start("kill", ["-" + signal, process.Id.ToString(CultureInfo.InvariantCulture)]);
+        await kill.WaitForExitAsync(cancellationToken);
     }
 
     // The API key of machine m1 of org1.proj1, which signs in without a call.

@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using _42.Platform.Cli.Telemetry;
 using Shouldly;
 using Xunit;
 
@@ -96,15 +97,14 @@ public sealed class RunCommandProcessTests : RunCommandProcessTestBase
 
         var result = await RunAsync(
             ["run", Key, "--", Probe, "--wait", ready],
-            onStarted: async process =>
+            onStarted: async (process, cancellationToken) =>
             {
                 while (!File.Exists(ready) && !process.HasExited)
                 {
-                    await Task.Delay(50, TestContext.Current.CancellationToken);
+                    await Task.Delay(50, cancellationToken);
                 }
 
-                using var kill = Process.Start("kill", ["-" + signal, process.Id.ToString()]);
-                await kill.WaitForExitAsync(TestContext.Current.CancellationToken);
+                await SformProcess.SendSignalAsync(process, signal, cancellationToken);
             });
 
         result.ExitCode.ShouldBe(7, result.ToString());
@@ -124,6 +124,32 @@ public sealed class RunCommandProcessTests : RunCommandProcessTestBase
         Printed(result)["arguments"]!.AsArray().Count.ShouldBe(2);
     }
 
+    // The command may be sform itself, or an app that reads its configuration with an SDK.
+    [Fact]
+    public async Task TheCredentialsOfSform_StayInTheEnvironment()
+    {
+        Resolve(new JsonObject { ["a"] = "1" });
+
+        var result = await RunAsync(["run", Key, "--", Probe, "--env", "STORYTELLER_ENDPOINT", "--env", "STORYTELLER_API_KEY"]);
+
+        result.ExitCode.ShouldBe(0, result.ToString());
+        Variables(Printed(result)).ShouldBe(SformProcess.MachineVariables(Api.BaseUrl).ToDictionary(variable => variable.Key, variable => (string?)variable.Value));
+    }
+
+    // The usage event is about sform: the exit code of the command is not in it.
+    [Fact]
+    public async Task TheUsageEvent_HasNothingOfTheCommand()
+    {
+        var run = new CommandRun();
+        var telemetry = new RecordedTelemetry();
+        var command = new ProcessStartInfo(Probe, ["--exit", "7"]) { RedirectStandardOutput = true };
+
+        var exitCode = await Program.RunChildAsync(command, run, telemetry);
+
+        exitCode.ShouldBe(7);
+        telemetry.Sent.ShouldBe([(run, ExitCodes.SUCCESS)]);
+    }
+
     [Fact]
     public async Task TheHelp_GoesToTheOutput()
     {
@@ -132,5 +158,18 @@ public sealed class RunCommandProcessTests : RunCommandProcessTestBase
         result.ExitCode.ShouldBe(ExitCodes.SUCCESS, result.ToString());
         result.Output.ShouldContain("Usage: sform run");
         result.Error.ShouldBeEmpty();
+    }
+
+    private sealed class RecordedTelemetry : ICommandTelemetry
+    {
+        public string? InstallationId => null;
+
+        public List<(CommandRun Run, int ExitCode)> Sent { get; } = [];
+
+        public Task SendAsync(CommandRun run, int exitCode)
+        {
+            Sent.Add((run, exitCode));
+            return Task.CompletedTask;
+        }
     }
 }

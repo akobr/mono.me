@@ -126,6 +126,7 @@ public abstract partial class CliTest
         }
     }
 
+    // The refusal is on the standard error for sform run, whose output is that of its command.
     // again: called right before the second run, so the refused one is not observed (RunObserver.OnlyLastAsync).
     private async Task<SformResult> RenewExpiredSessionAsync(IReadOnlyList<string> arguments, SformRunOptions options, SformResult result, Action again)
     {
@@ -133,7 +134,7 @@ public abstract partial class CliTest
             || !options.RenewExpiredSession
             || options.Machine is not null
             || options.Home is not { Kind: SformHomeKind.User } userHome
-            || !result.PlainStdOut.Contains(GeneralRefusal, StringComparison.Ordinal))
+            || !(result.PlainStdOut + result.PlainStdErr).Contains(GeneralRefusal, StringComparison.Ordinal))
         {
             return result;
         }
