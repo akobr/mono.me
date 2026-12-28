@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Binding;
 using _42.Platform.Storyteller.Configuring;
 using _42.Platform.Storyteller.Entities;
@@ -139,6 +140,7 @@ public class CosmosKeyValueService : IKeyValueService
         ArgumentNullException.ThrowIfNull(caller);
         key = KeyValueRules.EnsureKey(key);
         KeyValueRules.EnsureContentType(write.ContentType);
+        WriteConsentLimits.EnsurePlainValue(key, write.Value, write.ContentType);
         var place = GetPlace(organization, project, view);
         var normalizedKey = KeyValueRules.Normalize(key);
         var policy = await _policies.GetAsync(organization, project);

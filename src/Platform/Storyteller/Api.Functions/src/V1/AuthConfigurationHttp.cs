@@ -27,7 +27,7 @@ public class AuthConfigurationHttp
 
     [Function(nameof(GetAuthConfiguration))]
     [MachineAllowed]
-    [OpenApiOperation(Definitions.RouteIds.Access.GetAuthConfiguration, Definitions.Tags.Access, Description = "Anonymous. Tells clients which identity provider signs users in and with which public settings, whether the user token exchange is enabled, and the step-up of users (whether secrets, role changes and machine credentials need a recent sign-in, and its max age in seconds).")]
+    [OpenApiOperation(Definitions.RouteIds.Access.GetAuthConfiguration, Definitions.Tags.Access, Description = "Anonymous. Tells clients which identity provider signs users in and with which public settings, whether the user token exchange is enabled and a person can let a client app write (a write consent), and the step-up of users (whether secrets, role changes and machine credentials need a recent sign-in, and its max age in seconds).")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(AuthConfiguration), Description = "The user identity provider of this deployment.")]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
     public IActionResult GetAuthConfiguration(
@@ -40,7 +40,11 @@ public class AuthConfigurationHttp
     // Only public identifiers. The WorkOS management key and other secrets stay out, and so do the actors of the exchange.
     internal static AuthConfiguration Describe(UserAuthenticationOptions options, TokenExchangeOptions? tokenExchangeOptions = null, StepUpOptions? stepUpOptions = null)
     {
-        var tokenExchange = new TokenExchangeConfiguration { Enabled = tokenExchangeOptions?.Enabled == true };
+        var tokenExchange = new TokenExchangeConfiguration
+        {
+            Enabled = tokenExchangeOptions?.Enabled == true,
+            WriteConsents = tokenExchangeOptions is { Enabled: true } && tokenExchangeOptions.Actors.Any(OffersWriteConsents),
+        };
         var stepUpSettings = stepUpOptions ?? new StepUpOptions();
         var stepUp = new StepUpConfiguration
         {
@@ -90,5 +94,13 @@ public class AuthConfigurationHttp
             TokenExchange = tokenExchange,
             StepUp = stepUp,
         };
+    }
+
+    // ReadOnly wins over ReadOnlyWithoutConsent, so a consent would do nothing next to it.
+    private static bool OffersWriteConsents(TokenExchangeActorOptions actor)
+    {
+        var restrictions = actor.GetRestrictions(null);
+        return restrictions.Contains(ActorRestrictions.ReadOnlyWithoutConsent, StringComparer.Ordinal)
+            && !restrictions.Contains(ActorRestrictions.ReadOnly, StringComparer.Ordinal);
     }
 }

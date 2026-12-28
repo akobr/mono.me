@@ -49,6 +49,13 @@ public static class Definitions
                 public const string Agreements = "v1/access/agreements";
                 public const string AccountAgreements = $"{Account}/agreements";
 
+                // The write consents of the caller for client apps. A code never stands in a route: codes stay out of
+                // logs, and the host would mix v1/access/account/write-consents/{code} up with the routes of a view.
+                public const string AccountWriteConsents = $"{Account}/write-consents";
+                public const string AccountWriteConsent = $"{Account}/write-consents/{{{Parameters.Id}}}";
+                public const string WriteConsentLookup = "v1/access/write-consents/lookup";
+                public const string WriteConsentApprove = "v1/access/write-consents/approve";
+
                 public const string AccessPoints = "v1/access/points";
                 public const string AccessPoint = $"v1/access/points/{{{Parameters.Key}}}";
                 public const string OrganizationType = $"v1/access/points/{{{Parameters.Key}}}/type";
@@ -344,6 +351,12 @@ public static class Definitions
 
             public const string GetAgreements = nameof(GetAgreements);
             public const string AcceptAgreements = nameof(AcceptAgreements);
+
+            public const string RequestWriteConsent = nameof(RequestWriteConsent);
+            public const string GetWriteConsents = nameof(GetWriteConsents);
+            public const string RevokeWriteConsent = nameof(RevokeWriteConsent);
+            public const string FindWriteConsentRequest = nameof(FindWriteConsentRequest);
+            public const string ApproveWriteConsent = nameof(ApproveWriteConsent);
 
             public const string GetAccessPoints = nameof(GetAccessPoints);
             public const string GetAccessPoint = nameof(GetAccessPoint);
@@ -673,10 +686,14 @@ public static class Definitions
 
         // The last sentence of the 403 of every user operation that is not a GET and not in ReadOnlyOperations
         // (ForbiddenResponseDocumentFilter): the restriction ReadOnly refuses it before any role check.
-        public const string ForbiddenActorReadOnly = "Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly.";
+        public const string ForbiddenActorReadOnly = "Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly, or WriteConsentNotEnough where the person can allow it other changes.";
+
+        // The same sentence for a write the person can allow to a client app (WriteConsentOperations).
+        public const string ForbiddenActorNeedsConsent = "Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).";
 
         // The last sentence of the 403 of the operations no actor may call (ActorRefusedOperations): the delete, restore
-        // and purge of an organization, a project or a view. It takes the place of ForbiddenActorReadOnly there.
+        // and purge of an organization, a project or a view, and the write consents. It takes the place of
+        // ForbiddenActorReadOnly there.
         public const string ForbiddenActorRefused = "Through any actor (a client app that acts for the person, such as an AI assistant), the operation is refused with 403 and ErrorCode ActorRestricted, whatever the client app may do otherwise.";
 
         // The 403 of the routes machines call: a machine needs the scopes of the operation, stored on it and carried by
@@ -717,6 +734,9 @@ public static class Definitions
         public const string SetKeyValuePolicy = "Changes the policy; a missing member keeps its value. SecretDeliveryKinds limits secret values, their reads and writes, to machines with a certificate (Certificate), to federated machines (Federated) or to both; empty gives them to every machine with the scope. RequireMtlsForSecretDelivery is for older clients: alone, true keeps the machines that were chosen or chooses Certificate, and false chooses none. Enabling Hsm creates the project's HSM key, Byok needs a verified customer key, Hyok an enabled recipient. Disabling a level that keys still carry fails with 409 ProtectionInUse. Administrator only.";
         public const string ResponseConfigurationNotFound = "The configuration doesn't exist, or the annotation is deleted (ErrorCode AnnotationDeleted).";
         public const string ResponseConcurrentChange = "The annotations changed concurrently three times in a row (Conflict); try again.";
+
+        // The 409 of the writes that can create a deleted key anew (WriteConsentLimits.EnsureNotRecreated).
+        public const string ResponseConcurrentChangeOrDeleted = ResponseConcurrentChange + " Or a client app that writes by a consent of the person would create a deleted annotation anew, and what can still be restored would be lost (AnnotationDeleted); restore it first.";
         public const string ResponsePreconditionFailed = "A JSON Patch test operation did not match the stored document (ErrorCode PatchTestFailed). Reload and retry.";
         public const string ResponseAnnotationPreconditionFailed = "A condition of the write does not hold (ErrorCode AnnotationPreconditionFailed): If-Match names another version, or the annotation does not exist or is deleted; If-None-Match: * and the annotation exists. Read it again and retry.";
         public const string ResponseAnnotationPatchPreconditionFailed = "If-Match names another version of the annotation (ErrorCode AnnotationPreconditionFailed), or a JSON Patch test operation did not match (ErrorCode PatchTestFailed). Read it again and retry.";

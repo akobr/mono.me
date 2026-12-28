@@ -6,6 +6,7 @@ using System.Net;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Annotating;
 using _42.Platform.Storyteller.Binding;
 using _42.Platform.Storyteller.Entities;
@@ -1230,6 +1231,7 @@ public partial class CosmosConfigurationService : IConfigurationService
         AuditActor actor,
         ulong? restoredFrom = null)
     {
+        WriteConsentLimits.EnsureNoNewBinding(content, stored: null);
         var annotationKey = key.Annotation.ToString();
         var partitionKeyValue = key.GetPartitionKey();
         var configuration = new ConfigurationEntity
@@ -1265,6 +1267,7 @@ public partial class CosmosConfigurationService : IConfigurationService
         AuditActor actor,
         ulong? restoredFrom = null)
     {
+        WriteConsentLimits.EnsureNoNewBinding(newContent, existing.Content);
         var annotationKey = key.Annotation.ToString();
         var partitionKeyValue = key.GetPartitionKey();
         var partitionKey = key.GetCosmosPartitionKey();

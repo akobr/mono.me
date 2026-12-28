@@ -123,6 +123,32 @@ public class TokenExchangeActorNoticeTests
         ]);
     }
 
+    // ReadOnly next to ReadOnlyWithoutConsent wins, so an operator who only added the new value learns that it does nothing.
+    [Fact]
+    public async Task StartAsync_ReadOnlyNextToReadOnlyWithoutConsent_Warns()
+    {
+        TokenExchangeOptions With(params string[] untrusted) => new()
+        {
+            Enabled = true,
+            Actors =
+            [
+                new TokenExchangeActorOptions
+                {
+                    Id = "mcp",
+                    SubjectAudiences = ["https://mcp.example/mcp"],
+                    UntrustedClientRestrictions = untrusted,
+                },
+            ],
+        };
+
+        var both = await StartAsync(With(ActorRestrictions.ReadOnly, ActorRestrictions.ReadOnlyWithoutConsent));
+        var alone = await StartAsync(With(ActorRestrictions.ReadOnlyWithoutConsent));
+
+        both.Entries.Where(entry => entry.Level == LogLevel.Warning).ShouldHaveSingleItem().Message
+            .ShouldBe("The actor mcp of Auth:TokenExchange:Actors names ReadOnly and ReadOnlyWithoutConsent: ReadOnly wins, so no write consent of a person has an effect.");
+        alone.Entries.ShouldNotContain(entry => entry.Level == LogLevel.Warning);
+    }
+
     // AllowSecrets takes NoSecretReveal from the actor's own policy: without AllowedClientIds, only the restrictions of
     // the untrusted clients can keep the person's secrets from a client nobody vetted.
     [Fact]

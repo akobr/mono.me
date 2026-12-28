@@ -13,7 +13,13 @@ public static class ActorRestrictions
     // reads, and usage metering. It says nothing about secrets, which NoSecretReveal governs.
     public const string ReadOnly = "ReadOnly";
 
-    public static IReadOnlyList<string> All { get; } = [NoSecretReveal, ReadOnly];
+    // As ReadOnly, except for the writes the person allowed: a write consent (IWriteConsentService) lets one client app
+    // change the content of one project for the person until it ends (WriteConsentOperations of the API). ReadOnly wins when
+    // both are there, so it is how an operator turns every consent off. It needs NoSecretReveal next to it
+    // (TokenExchangeOptionsValidator).
+    public const string ReadOnlyWithoutConsent = "ReadOnlyWithoutConsent";
+
+    public static IReadOnlyList<string> All { get; } = [NoSecretReveal, ReadOnly, ReadOnlyWithoutConsent];
 
     // Ordinal and exact, as settings and tokens carry them.
     public static bool IsKnown(string? restriction)

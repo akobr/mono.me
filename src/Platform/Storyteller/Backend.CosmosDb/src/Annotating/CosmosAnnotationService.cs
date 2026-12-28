@@ -5,6 +5,7 @@ using System.Net;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Binding;
 using _42.Platform.Storyteller.Configuring;
 using _42.Platform.Storyteller.Entities;
@@ -432,6 +433,13 @@ public partial class CosmosAnnotationService : IAnnotationService
             throw new ConflictException($"The annotation '{key}' already exists.");
         }
 
+        WriteConsentLimits.EnsureNoNewBinding(target, stored: null);
+
+        if (loaded.FirstOrDefault(node => node.State == AnnotationItemState.Deleted) is { } deleted)
+        {
+            WriteConsentLimits.EnsureNotRecreated(deleted.Key.Annotation);
+        }
+
         // a missing key may still have an audit (it continues); a deleted one also has a configuration to retire
         await Task.WhenAll(loaded
             .Where(node => node.State != AnnotationItemState.Active)
@@ -619,6 +627,7 @@ public partial class CosmosAnnotationService : IAnnotationService
             return new AnnotationWriteResult(before, node.ETag);
         }
 
+        WriteConsentLimits.EnsureNoNewBinding(after, before);
         var now = _timeProvider.GetUtcNow();
         var stored = node.Entity!;
         var entity = AnnotationRelations.CopyFrom(ToStoredEntity(after, store.Repository.Organization), stored) with

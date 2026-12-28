@@ -15,7 +15,8 @@ namespace _42.Platform.Storyteller.Api.OpenApi.Filters;
 /// <para>
 /// The 403 of every such operation that is not a <c>GET</c> and not in <c>ReadOnlyOperations</c>,
 /// declared or added here, ends with the refusal of the restriction <c>ReadOnly</c>
-/// (<c>ErrorCode</c> <c>ActorReadOnly</c>), except for the operations no actor may call
+/// (<c>ErrorCode</c> <c>ActorReadOnly</c>), and of the writes a person can allow to a client app
+/// (<c>WriteConsentOperations</c>) also with <c>WriteConsentRequired</c>, except for the operations no actor may call
 /// (<c>ActorRefusedOperations</c>), whose 403 ends with their refusal (<c>ErrorCode</c> <c>ActorRestricted</c>).
 /// </para>
 /// </summary>
@@ -64,7 +65,9 @@ public class ForbiddenResponseDocumentFilter : IDocumentFilter
             }
             else if (IsRefusedUnderReadOnly(method, operation))
             {
-                Append(forbidden, Definitions.Descriptions.ForbiddenActorReadOnly);
+                Append(forbidden, CanBeAllowedByConsent(operation)
+                    ? Definitions.Descriptions.ForbiddenActorNeedsConsent
+                    : Definitions.Descriptions.ForbiddenActorReadOnly);
             }
         }
     }
@@ -81,6 +84,12 @@ public class ForbiddenResponseDocumentFilter : IDocumentFilter
     {
         return method is not (OperationType.Get or OperationType.Head or OperationType.Options)
             && (operation.OperationId is null || !ReadOnlyOperations.All.Contains(operation.OperationId));
+    }
+
+    // As ActorRestrictionMiddleware decides; the operation ids of WriteConsentOperations are their function names.
+    private static bool CanBeAllowedByConsent(OpenApiOperation operation)
+    {
+        return operation.OperationId is not null && WriteConsentOperations.All.Contains(operation.OperationId);
     }
 
     // As ActorRestrictionMiddleware and the handlers decide; the operation ids of ActorRefusedOperations are their

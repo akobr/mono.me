@@ -40,6 +40,7 @@ public sealed class TokenExchangeOptionsValidator : IValidateOptions<TokenExchan
         {
             var userOptions = _userOptions.Value;
             ValidateActors(options.Actors, userOptions, failures);
+            ValidateWriteConsents(options, userOptions, failures);
             ValidateAdditionalIssuers(options.AdditionalIssuers, userOptions, failures);
         }
 
@@ -302,6 +303,53 @@ public sealed class TokenExchangeOptionsValidator : IValidateOptions<TokenExchan
         if (actor.AllowSecrets && actor.Restrictions.Contains(ActorRestrictions.NoSecretReveal, StringComparer.Ordinal))
         {
             failures.Add($"{path}:AllowSecrets is true while {path}:Restrictions names {ActorRestrictions.NoSecretReveal}; set one of them.");
+        }
+
+        // A client app a person lets write is one nobody vetted, so it never reads secrets too. The sets as they apply:
+        // NoSecretReveal is there by default and only AllowSecrets takes it away.
+        if (actor.Restrictions.Contains(ActorRestrictions.ReadOnlyWithoutConsent, StringComparer.Ordinal)
+            && !actor.GetRestrictions().Contains(ActorRestrictions.NoSecretReveal, StringComparer.Ordinal))
+        {
+            failures.Add($"{path}:Restrictions names {ActorRestrictions.ReadOnlyWithoutConsent}, which needs {ActorRestrictions.NoSecretReveal}: turn {path}:AllowSecrets off.");
+        }
+
+        if (actor.UntrustedClientRestrictions.Contains(ActorRestrictions.ReadOnlyWithoutConsent, StringComparer.Ordinal)
+            && !actor.GetRestrictions(null).Contains(ActorRestrictions.NoSecretReveal, StringComparer.Ordinal))
+        {
+            failures.Add($"{path}:UntrustedClientRestrictions names {ActorRestrictions.ReadOnlyWithoutConsent}, which needs {ActorRestrictions.NoSecretReveal} next to it.");
+        }
+    }
+
+    // A person allows an app in the admin UI, which signs in with AuthKit only: with another provider nobody could give a
+    // consent. And they allow it in a direct call, so the app's own token must never pass as one. Every app a person signs
+    // in to gets a token of the AuthKit domain; where the API takes its bearer tokens from the same issuer, only the
+    // audience keeps them apart, and an app could approve its own consent. Until the API checks the client of a direct token
+    // (424-313), the domain must be an issuer of its own, one of AdditionalIssuers, which the exchange accepts and the API's
+    // routes never do (ValidateAdditionalIssuers refuses Auth:AuthKit:Issuer there). Development has one issuer.
+    private void ValidateWriteConsents(TokenExchangeOptions options, UserAuthenticationOptions userOptions, List<string> failures)
+    {
+        if (!options.Actors.Any(actor => actor.GetRestrictions(null).Contains(ActorRestrictions.ReadOnlyWithoutConsent, StringComparer.Ordinal)))
+        {
+            return;
+        }
+
+        if (userOptions.Provider != IdentityProviderKind.AuthKit)
+        {
+            failures.Add($"{Section}:Actors names {ActorRestrictions.ReadOnlyWithoutConsent}, which needs Auth:Provider AuthKit: a person gives a write consent in the admin UI, and it signs in with AuthKit only. Use {ActorRestrictions.ReadOnly}.");
+            return;
+        }
+
+        if (_environment.IsDevelopment())
+        {
+            return;
+        }
+
+        var domain = TrimSlash(userOptions.AuthKit.AuthKitDomain);
+
+        if (string.IsNullOrWhiteSpace(domain)
+            || !options.AdditionalIssuers.Any(issuer => string.Equals(TrimSlash(issuer.Issuer), domain, StringComparison.OrdinalIgnoreCase)))
+        {
+            failures.Add($"{Section}:Actors names {ActorRestrictions.ReadOnlyWithoutConsent}, but Auth:AuthKit:AuthKitDomain, which signs the tokens of the client apps, is none of {Section}:AdditionalIssuers, so an app's token could pass as a direct call and approve its own write consent. Use {ActorRestrictions.ReadOnly}, or keep the AuthKit domain apart from Auth:AuthKit:Issuer and list it there.");
         }
     }
 
