@@ -33,10 +33,16 @@ The tool explains each decision and asks. For the first try, confirm everything:
 
 Two generated files need a small correction before you go on.
 
-**`mrepo.json`**: add `chore` to the harmless types. Otherwise the commits `chore: …` are unknown changes in your releases.
+**`mrepo.json`** needs two changes. Add `chore` to the harmless types, otherwise the commits `chore: …` are unknown changes in your releases:
 
 ```json
-"harmless": [ "chore", "style", "test", "build", "ci", "docs" ]
+"harmless": [ "chore", "style", "test", …
+```
+
+Leave the rest of the line as it is. Then correct the script `run`, otherwise `mrepo build --run` cannot start a project:
+
+```json
+"run": "dotnet run --project src",
 ```
 
 **`Directory.Packages.props`**: add the version of `FluentAssertions`, because every new test project uses it. The version `7.2.2` is the last one with a free license for all uses. The command needs a git repository, so create it first:
@@ -61,7 +67,7 @@ mrepo new workstead Shop
 | Do you want to setup new `Directory.Packages.props` | `n` | The one in the root is enough |
 | Do you want to prepare new version file | `y` | Only an item with a `version.json` can be released on its own |
 | What is the initial version | `0.1.0` | With three parts, the packages have the same version as the release |
-| Should the version be hierarchical | `y` | Each project counts only its own commits, see [versioning](versioning.md#synchronized-version-for-all-projects-under-a-workstead) |
+| Should the version be hierarchical | `y` | It matters only for a version with two parts, such as `0.1`: then each project counts only its own commits, see [versioning](versioning.md#synchronized-version-for-all-projects-under-a-workstead) |
 
 The next command works in the workstead, so go there first:
 
@@ -96,7 +102,7 @@ mrepo build
 
 The command builds the folder you are in: here the whole workstead, in `Api` only the project. `mrepo build -t` runs the tests and `mrepo build -p` creates the packages. The whole repository is built from the root with `dotnet build src`.
 
-Look around with `mrepo list --tree` and `mrepo info`.
+Look around with `mrepo list --tree` and `mrepo info`. They show the version `0.1.0-alpha` until the new `version.json` is committed in the next step. Then it is `0.1.0`.
 
 ## 5. Commit it
 
@@ -153,6 +159,8 @@ mrepo release
 
 This time the tool does not ask for the version. It found the tag `Shop/v.0.1.0` and one fix after it, so it offers `0.1.1`. Finish it as before: `release it!`, merge, `mrepo release tag`.
 
+> The published version `1.2.0` offers `0.1 (0.1.1)` here. Pick `change version` and type `0.1.1` before `release it!`. Otherwise the package is built as `0.1.0` again.
+
 ## Where to go next
 
 - [Release process](releasing.md): pull requests, merge methods, names, and what to do when something goes wrong
@@ -162,7 +170,7 @@ This time the tool does not ask for the version. It found the tag `Shop/v.0.1.0`
 
 ## Add mrepo to an existing repository
 
-The tool needs only two things: a git repository, and the file `mrepo.json` in its root. Every other part is optional.
+The tool starts to work with two things: a git repository, and the file `mrepo.json` in its root.
 
 ```json
 {
@@ -177,10 +185,27 @@ The tool needs only two things: a git repository, and the file `mrepo.json` in i
       "patch": [ "fix", "perf", "refactor" ],
       "harmless": [ "style", "test", "build", "ci", "docs", "chore" ]
     }
+  },
+  "types": {
+    "dotnet-project": {
+      "scripts": {
+        "build": "dotnet build src",
+        "test": "dotnet test test",
+        "pack": "dotnet pack src"
+      }
+    }
   }
 }
 ```
 
 - Leave out the [features](mrepo-json.md#features) that the repository does not have.
 - The projects have to be in `src`, each in a folder of its workstead, see [structure](structure.md).
-- When a version is already published, mark it with a tag before the first release, so that the tool counts from it: `git tag Shop/v.1.4.2 <commit>`.
+- The scripts in `types` are for `mrepo build` in a project. To build a whole workstead, add the feature `build-traversal` and a `Directory.Build.proj`, see [building](building.md#traversal-files).
+
+To release from this repository, it needs three more things:
+
+1. **`version.json` in the root.** Write it by hand, for example `{ "version": "1.0.0" }`, see [versioning](versioning.md#global-version-settings-for-entire-mono-repository). The tool cannot create this one.
+2. **`version.json` in each workstead that is released on its own.** Run `mrepo new version` in its folder and type the version, such as `1.4.2`.
+3. **A tag for what is already published**, so that the tool counts from it: `git tag Shop/v.1.4.2 <commit>`.
+
+Commit the files, and `mrepo release` in `src/Shop` offers `1.4.3` for the next fix. The packages get the same version when the projects use `42.Monorepo.GitVersioning`, see [install manually](versioning.md#install-manually).

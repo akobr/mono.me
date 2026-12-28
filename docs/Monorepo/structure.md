@@ -9,7 +9,7 @@
   - docs
   - src
 
-The concept of a mono-repository structure is using **worksteads and projects**. Where workstead is a grouping concept of multiple projects or other worksteads. You can imagine a workstead as a business project which contains all necessary coding projects (libraries, packages, and applications) inside.
+The code is organized in **worksteads and projects**. A workstead is a folder that groups projects which belong together, and it can contain other worksteads. You can imagine a workstead as a business project which contains all necessary coding projects (libraries, packages, and applications) inside.
 
 The most important folder of a repository is `src` which contains all code, all worksteads and projects. It is recommended to use *"siblings folders to source"*, a folder with mirrored structure as `src` and its content is related to worksteads and projects, but not the code itself. Simplest example is `docs` folder with Markdown documentation for the projects and their release notes. The second example could be `.azuredevops/pipelines` to carry all CI/CD pipelines for all deliverables.
 

@@ -2,6 +2,8 @@
 
 A release gives a version to a part of the mono-repository and writes down what has changed since the previous one. `mrepo` reads the git history, offers the next version, writes the release notes and prepares the commit. You decide, merge and push.
 
+The part is called an **item**: the whole repository, a workstead (a folder directly in `src`, such as `src/Shop`) or a project in it (`src/Shop/Api`). See [structure](structure.md#how-the-tool-sees-the-folders).
+
 ## The whole flow
 
 ```bash
@@ -19,6 +21,8 @@ git pull
 mrepo release tag                     # 3. tag the release commit
 git push origin Shop/v.1.1.0          # 4. push the tag
 ```
+
+`mrepo release` runs in the folder of the item. All `git` commands with a path in this guide run in the root of the repository.
 
 `mrepo` never pushes anything, and it does not build or publish packages. [Triggers](triggers.md#releases) can do that for you when the release commit gets to `main`.
 
@@ -38,7 +42,7 @@ A release has two marks in the git history, and **it needs both**.
 
 ## Before the first release
 
-- **The folder has a `version.json`.** An item is released on its own only when it has one, see [what is released](#what-is-released). `mrepo new version` creates it.
+- **The folder has a `version.json`.** An item is released on its own only when it has one, see [what is released](#what-is-released). `mrepo new version` creates it, but only below another one. The first one, in the root, comes from `mrepo new repository`, or you [write it by hand](versioning.md#global-version-settings-for-entire-mono-repository).
 - **`mrepo.json` has a `release` section.** It says from which branches you release and which commits change which part of the version, see [mrepo.json](mrepo-json.md#release). A repository created by `mrepo new repository` has it.
 - **The commits follow the [conventional commits](commit-messages.md).** The version and the notes are made only from them.
 - **The clone is complete.** The tool crashes in a shallow clone, and it needs the tags. Repair it with `git fetch --unshallow --tags`.
@@ -59,8 +63,8 @@ The current folder decides:
 
 - **Only an item with its own `version.json` can be released.** For any other item the tool offers the nearest one above it: `It can be released as part of src/Shop`.
 - **The items below are released with it**, except the ones with a `version.json` of their own. The preview lists them under `Released projects`.
-- **The changes are all commits in the folder of the item**, for the root all commits in `src`. That includes the changes of the items below which have their own version. They are not released with the item, but they are in its notes and they count for its version.
-- One run releases one item. For more items, finish the first release with its tag, then start the second one.
+- **The changes are all commits in the folder of the item**, for the root all commits in `src`. A change in an item below counts too, also when that item has its own `version.json`. The change is then in the notes and in the version of the upper item, but the lower item itself is not released.
+- One run releases one item. To release several items, finish the first release with its tag, then start the next one.
 
 ## 1. Prepare the release
 
@@ -110,18 +114,20 @@ The tool shows what it wants to do. Nothing is changed yet.
 
 After `release it!` comes one more question: `Should I automatically prepare a commit and a new branch`. With **yes** the tool
 
-1. writes the version into `version.json`, when the text in the file differs,
+1. writes the version into `version.json`, when the text in the file differs; comments in the file get lost,
 2. writes the release notes,
 3. creates the branch, such as `release/Shop/v.1.1.0`, and switches to it,
 4. commits these files as `release: release of Shop/v.1.1.0`.
 
 With **no** it only writes the files, see [a release without the automatic commit](#a-release-without-the-automatic-commit).
 
-You can still edit the notes before the merge. Amend the commit, so that there is still only one:
+You can still edit the notes before the merge. Amend the commit, so that there is still only one. In the root of the repository:
 
 ```bash
 git commit --amend --no-edit docs/Shop/release-notes/1.1.0.md
 ```
+
+When the branch is already pushed, push it again with `git push --force-with-lease`. Git suggests `git pull` instead, but that would add a second release commit.
 
 ### The first release
 
@@ -129,7 +135,7 @@ Without an earlier release there is nothing to count from, so the tool asks `Wha
 
 ### How the version is calculated
 
-The tool takes the version of the last tag and the most important change since then:
+The tool takes the tag with the highest version, from any branch, and the most important change since then:
 
 | The most important change | Next version after `1.0.3` | Default commits |
 | -- | -- | -- |
@@ -141,14 +147,28 @@ The tool takes the version of the last tag and the most important change since t
 - The types are configured in [mrepo.json](mrepo-json.md#release). The commits themselves are described in [commit messages](commit-messages.md).
 - **[Unknown changes](commit-messages.md#unknown-changes) do not count.** These are the commits without a type, and the ones with a type that `mrepo.json` does not list. Look at them with `show unknown changes`, and use `change version` when one of them is important.
 - There is no special rule for `0.x` versions: a breaking change after `0.9.0` offers `1.0.0`. Use `change version` if you do not want that.
-- The tool counts from the last tag, not from `version.json`. When you have already set a higher version in the file, for example `2.0.0-beta.1` for the next milestone, pick `change version` and type it.
+- The tool counts from the tag, not from `version.json`. When you have already set a higher version in the file, for example `2.0.0-beta.1` for the next milestone, pick `change version` and type it.
 - How two and three parts of a version behave is described in [versioning](versioning.md#version-with-two-or-three-parts).
+
+### Prerelease versions
+
+To release a beta, pick `change version` and type it, such as `2.0.0-beta.1`. **The tool never offers the next beta or the final version.** After `2.0.0-beta.1` it offers `2.0.1-beta.1` for a fix, `2.1.0` for a feature and `3.0.0` for a breaking change. Pick `change version` every time, and type `2.0.0-beta.2` or `2.0.0`.
+
+When nothing has changed since the last beta, the tool ends with `No changes has been detected`. Make a commit in the folder of the item first:
+
+```bash
+mrepo update version 2.0.0            # answer y
+git commit -am "chore: set the final version 2.0.0"
+mrepo release                         # answer y, and type 2.0.0
+```
+
+The notes of `2.0.0` have only the changes since the last beta. Copy the changes of the betas into them by hand.
 
 ### The version of the packages
 
 With **three parts** in `version.json`, such as `1.1.0`, the built packages have the same version as the tag. With **two parts**, such as `1.1`, the patch number comes from the number of commits and it is not the one in the tag: a package built from the release commit `Shop/v.1.1.0` can be `1.1.1`. Use three parts for everything you publish and want to find by its tag.
 
-Build the packages from a branch or a tag that matches `publicReleaseRefSpec` in `version.json`, otherwise the version gets a suffix with the commit, such as `1.1.0-gc6227ac43f`.
+Build the packages from a branch that matches `publicReleaseRefSpec` in `version.json`, otherwise the version gets a suffix with the commit, such as `1.1.0-gc6227ac43f`. A tag that matches works only in a CI/CD build that was started by the tag. When you check out a tag on your computer, the suffix is always there.
 
 ## 2. Merge the release commit
 
@@ -177,7 +197,9 @@ mrepo release tag
   Now, you can execute: git push origin Shop/v.1.1.0
 ```
 
-The command takes the newest release commit from the last 200 commits of the branch. The current folder does not matter. When the release commit is not the last commit of the branch, it asks:
+**Run it right after the merge, and check the version in the message.** The command looks for the release commit in the last 200 commits. When another pull request was merged with a merge commit in the meantime, it can find an older release and say `There is nothing to tag`. Then [create the tag by hand](#a-release-has-no-tag).
+
+The current folder does not matter. When the release commit is not the last commit of the branch, it asks:
 
 ```text
   The release commit is not on the HEAD.
@@ -221,7 +243,7 @@ The notes are a markdown file in the `docs` folder of the item, one file per ver
 
 ## A release without the automatic commit
 
-Answer `n` to the question about the commit when you want to add something to the release, or when your branches are named differently. The tool writes `version.json` and the notes and leaves them uncommitted. The rest is yours, and **the message of the commit has to be exactly in this form**:
+Answer `n` to the question about the commit when you want to add something to the release, or when your branches are named differently. The tool writes `version.json` and the notes and leaves them uncommitted. The rest is yours, and **the message of the commit has to be exactly in this form**. In the root of the repository:
 
 ```bash
 git switch -c release/Shop/v.1.1.0
@@ -249,16 +271,21 @@ git tag Shop/v.1.1.0 2ffd052
 git push origin Shop/v.1.1.0
 ```
 
-Do it this way also when two releases wait for their tags, because `mrepo release tag` sees only the newest one.
+Do it this way also when two releases wait for their tags, because `mrepo release tag` sees only one of them.
 
 ### The release branch already exists
 
-The tool ends with `NameConflictException`. The files are already written, but there is no commit. It happens when you prepare the same release for the second time. Remove the old attempt and start again:
+The tool ends with `NameConflictException`. The files are already written, but there is no commit. It happens when you prepare the same release for the second time. Remove the old attempt in the root of the repository, then start again in the folder of the item:
 
 ```bash
+cd ../..                                        # from src/Shop to the root
+git switch main
 git restore src/Shop/version.json
 git clean -f docs/Shop/release-notes/1.1.0.md
 git branch -D release/Shop/v.1.1.0
+git push origin --delete release/Shop/v.1.1.0   # only when the old branch was pushed
+
+cd src/Shop
 mrepo release
 ```
 
@@ -266,15 +293,17 @@ mrepo release
 
 | Message | Reason | What to do |
 | -- | -- | -- |
-| `The current branch is not releasable` | The branch does not match `release.branches` in `mrepo.json` | Switch to `main`. `mrepo release` lets you continue anyway, `mrepo release tag` does not |
+| `There is nothing releasable on current position of the mono-repository.` | There is no `version.json`, neither in the item nor above it | See [before the first release](#before-the-first-release) |
+| `Current branch is not marked as releasable` from `mrepo release`, or `The current branch is not releasable` from `mrepo release tag` | The branch does not match `release.branches` in `mrepo.json` | Switch to `main`. `mrepo release` lets you continue anyway, `mrepo release tag` does not |
 | `Project … is not releasable by its own` | The item has no `version.json` | Continue with the offered item above it, or add the file with `mrepo new version` |
 | `No changes has been detected, the release is aborted` | No commit has changed the folder of the item since the last release. For the root only `src` counts | Check the folder you are in |
 | `There are no changes which should affect the version.` or `There are only unknown changes` | All changes are harmless or unknown | Answer `y` to release anyway, then type the version |
 | `There are already files in the staging area, please do the changes manually.` | Something was staged, so the tool has written the files without a commit | Commit them [by hand](#a-release-without-the-automatic-commit), or undo them, unstage your changes and start again |
-| `There is nothing to tag` | The newest release commit has its tag | Nothing. For an older release see [a release has no tag](#a-release-has-no-tag) |
+| `No release commit has been found.` | The last 200 commits have no message that starts with `release:`. The release is not merged yet, or the title of the pull request replaced the message | Merge it and run `git pull`, or tag the commit [by hand](#a-release-has-no-tag) |
+| `There is nothing to tag, the last release is already tagged as '…'` | The release commit that the tool has found has its tag. With merge commits it can be an older one | Nothing, when it is the release you mean. Otherwise tag the commit [by hand](#a-release-has-no-tag) |
 | `InvalidSpecificationException` or `ArgumentOutOfRangeException` from `mrepo release tag` | The message of the release commit was changed, for example to `release: release of v.1.1.0 (#12)` | Tag the commit [by hand](#a-release-has-no-tag), with the right name |
 
-A staged file that is new for git is not noticed: it becomes a part of the release commit. Check `git status` before you start.
+The tool notices only staged changes of existing files. A staged new or deleted file becomes a part of the release commit without a message. Check `git status` before you start.
 
 ### Take a release back
 
@@ -282,14 +311,19 @@ Before the merge, close the pull request and delete the branch. After the merge,
 
 ```bash
 git revert <release commit>
+git branch -D release/Shop/v.1.1.0          # when it is still there, the next release would crash
 git tag -d Shop/v.1.1.0
 git push origin --delete Shop/v.1.1.0
 ```
+
+- Everybody who already has the tag has to delete it too, with `git tag -d Shop/v.1.1.0`. Otherwise the tool still counts from it in their clone.
+- The next release offers the same version again, with all changes. The revert is in its notes as an unknown change, so remove that line by hand.
 
 `mrepo release tag` does not know about the revert. Do not run it until there is a newer release commit.
 
 ## Limits
 
 - **Old branches.** When a branch that started more than 100 commits before the last release is merged, the next release can list changes that have already been released, and offer a wrong version. Rebase old branches before the merge, and check the notes in the preview.
+- **Fixes of old versions.** In a branch such as `support/1.x` the tool counts from the highest version of all branches too. After `2.0.0` it offers `2.0.1` there. Pick `change version` and type `1.0.1`.
 - **Only tags.** Earlier releases are not read from the release commits, so a tag is always needed.
 - **No CI/CD.** `mrepo release` always asks. A release from a pipeline is planned, see the [road map](../42for.net/monorepo/road-map.md).
