@@ -1,0 +1,78 @@
+# Comparing two recordings: the findings of CodeRabbit and Grok
+
+Linear: [424-490](https://linear.app/424fun/issue/424-490/recording-player-compare-two-recordings-of-a-case-side-by-side-step-by).
+
+## Overview
+
+CodeRabbit and Grok reviewed pull request #291, which implements the [spec of 2026-12-26](../2026-12-26%20Comparing%20Two%20Recordings%20of%20a%20Case.md). Each finding was checked against the code. The valid ones are fixed, each fix of the code with a test or a shared vector. The others are listed with the reason. The findings of the earlier reviews are in [the review and its fixes](2026-12-27%20Comparing%20Two%20Recordings,%20the%20Review%20and%20Its%20Fixes.md).
+
+## What Was Done
+
+### 1. The comparison (the page and .NET)
+
+| Finding | Now |
+|---|---|
+| A generated name with a word (`<name>-created`) could give two older names one newer name (CodeRabbit and Grok) | The names stay one to one: the older name that had the newer one takes the one that is left. Where that one is the name of a placeholder or was already given, both stay as the lines voted. |
+| Texts that hold numbered names were the same when only the numbers differed (Grok) | The numbers of the names are compared. |
+| A placeholder counted as known although its value is a name of the target in the other recording (Grok) | The target's names of both recordings are left out. |
+| A list of one value and the value alone were not told when the raw texts differed for another reason, such as the address | They are told. |
+| .NET and the page treated the Greek sigma at the end of a word differently, which the review of phase 5 named as known | Both small sigmas are one letter in both. |
+| Steps borrowed from the other recording could run back in time next to a moved event | A moved event places no step. |
+| Two placeholders with one value could take each other's partner | The same name is paired first. |
+
+### 2. The loading
+
+| Finding | Now |
+|---|---|
+| Two runs whose timelines tell no test counted as one case | Missing ids match nothing. |
+| The variant came from the name of the set only | It comes from the models when they tell it. |
+| Dropped files were ordered by their names | They are ordered by the time at which their tests started. |
+| Reading a dropped folder had no bound | It stops after 5,000 files. |
+| The helper listed sets without any file that the page knows | A set needs one. |
+| A search or a case of its list did not end a link that was still looked up | It does, so the link opens nothing over the choice. |
+| A placeholder without a value in `input.json` ended in a null reference (.NET) | `input.json holds a placeholder without a value.` |
+| A commit in capitals was another commit (Grok) | The case of its letters does not count. |
+
+`recording.key` and `recording.name`, which CodeRabbit found wrong for sets in folders, were read by nothing and are gone.
+
+### 3. The videos and the pictures
+
+| Finding | Now |
+|---|---|
+| Recurring pictures were compared again each time | Equal pictures share one group. A step of 60 s in which two pictures alternate took 2.5 s and takes 75 ms, one of 150 s took 18.7 s and takes 156 ms. The page did not answer in that time. |
+| A block group of WebM was read in one order only (CodeRabbit and Grok) | Its parts are read in either order, a block without its head is an error, and a length in an unknown form counts as missing. |
+| A decoder that failed while the page waited for it left the wait open (Grok) | Its error ends the wait, and the page goes on by seeking. |
+| A video whose header tells no length could not be sought through | The length that was read from its frames is used. |
+| A video went back to a step that moved only after a while | It goes there at once. |
+| The clock needed the times of the newer recording | It works when only the older one has them. |
+| Another file of the same name and size kept the readings of the first | The readings belong to the file itself. |
+
+### 4. The documentation
+
+- The guide and the readme said that the panel lists only complete sets. It lists all, with what a set does not have.
+- The command of the conformance suite runs in a subshell, so the next command starts in the right folder.
+
+### 5. What was already fixed
+
+The argument of the Pester tests' reader on Linux, which both reviews name, was fixed in `8b817ce65` before.
+
+### 6. What was not changed
+
+| Finding | Why |
+|---|---|
+| CodeRabbit: lists that a page cut (`AreCutLists`) should count as cut only when the recorder cut something | The rule is about lists that the *product* cuts at its page size. Without it, one of the 895 real pairs (case 177, step 5) says "Changed" for other generated names. The lines are shown either way. |
+| Grok, important 5: an error while the pictures are read is not handled | `pictures.read` handles its errors and tells them, and so does the loading of the videos. |
+| Grok, important 4, in part: `seeked` does not fire for a seek that does not move | By the HTML standard it always fires. The rest of the finding was valid. |
+| Grok, nit 2: the link of a new case names no older recording, and a changed case without `changes` says "0 changes" | The page then chooses the older recording, which is tested. The diff writes `changes` for every changed case. |
+| Grok, nit 4: sets are filtered by the day of their name | The times of the timelines decide what is older, and the day comes from the same run. |
+| Grok, nit 5: the canvas keeps the size of the first frame | A recording has one size from its first frame to its last. |
+| Grok, nit 6: the `visibilitychange` listener is never removed | The page has one player for as long as it is open, as the finding says itself. |
+| Grok, nit 7: a link has seven characters of the commit | So have the names of the sets, by which the link finds them. |
+
+### 7. Checked with
+
+- Node's test runner: 349 tests. The browser suite: 87 tests. The Runtime tests: 1,029. The new tests fail with the code before the fixes.
+- 895 pairs of real recordings, before and after: no result changed, and no recording differs from itself.
+- 4,000 new generated pairs, a second generator for the edges, and 1,872 real pairs through both implementations: they agree, except for the pair in which one side has neither a timeline nor observed steps, as before.
+- The checks of the admin UI's tests (`Checks`, `Narration`) and the coverage checks of the CLI's.
+- Not checked: Firefox and Safari, and a real publishing by `Record-Tests.ps1`.

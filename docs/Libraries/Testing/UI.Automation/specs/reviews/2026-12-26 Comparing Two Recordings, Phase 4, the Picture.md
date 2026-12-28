@@ -4,7 +4,7 @@ Linear: [424-490](https://linear.app/424fun/issue/424-490/recording-player-compa
 
 ## Overview
 
-This review covers section 4 of the [spec of 2026-12-26](../2026-12-26%20Comparing%20Two%20Recordings%20of%20a%20Case.md): the comparison also reads the pictures of both videos. It shows the end of each step from both with the share that differs, and marks what differs while they play. Commit `8eedcd72c`.
+This review covers section 4 of the [spec of 2026-12-26](../2026-12-26%20Comparing%20Two%20Recordings%20of%20a%20Case.md): the comparison also reads the pictures of both videos. It shows the end of each step from both with the share that differs, and marks what differs while they play. Commit `661857d6e`.
 
 ## What Was Done
 

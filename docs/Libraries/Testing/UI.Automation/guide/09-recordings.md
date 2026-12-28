@@ -407,7 +407,7 @@ npm run player -- --store blob:<container URL> [--prefix <prefix>]    # an Azure
 - An option that the helper never got. Some versions of npm in PowerShell take the `--` away and pass on only the option's value, so the helper stops: `An argument belongs to no option. …`. Quote the separator: `npm run player '--' --project <id>`.
 - A folder that is not there. The path is relative to the directory the command runs in, and `npm run player` keeps it: `The folder of --store, <path>, is not there.`
 - A source in another form: `--store takes folder:<path> or blob:<container URL>.` A container URL takes no query, so a SAS is never on a command line.
-- A set without its video in a store. The panel lists only the complete sets, so it does not offer it.
+- A set without its video, in a store or on a case. The panel lists it with `no video` after the number of its files, and it opens with its steps alone. A link that names no set opens the newest one with a video and steps.
 - A comparison against the wrong recording. The page takes the newest older one of another commit and another pull request, and says what speaks against it when there is none. Choose another in the select of that side.
 - A step with "no settled picture". Its page still moved when the next step began, or it ended white, so its picture is not compared. Its texts are.
 - Two recordings without their models, from before 2026-12-20. Their steps, transcripts and pictures are compared, and the page says that the output is not.
