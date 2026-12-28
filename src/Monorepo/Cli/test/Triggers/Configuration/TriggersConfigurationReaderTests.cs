@@ -200,9 +200,21 @@ public class TriggersConfigurationReaderTests
     [Theory]
     [InlineData("""{ "items": null, "types": null, "repo": 1, "release": null }""")]
     [InlineData("""{ "items": [1, null, { "name": "no path" }], "types": { "t": {} } }""")]
-    [InlineData("""{ "items": [{ "path": "src/A", "type": null }], "repo": { "shell": null, "scripts": null }, "custom": { "a": 1, "a": 2 } }""")]
+    [InlineData("""{ "items": [{ "path": "src/A", "type": null }], "repo": { "shell": null, "scripts": null }, "custom": { "a": 1 } }""")]
     public void Read_ToleratesTheRestOfTheFile(string json)
     {
         TriggersConfigurationReader.Read(json).Events.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("""{ "release": { "branches": ["main"], "branches": ["release"] } }""", "cannot be loaded: A duplicate key 'release:branches:0' was found.")]
+    [InlineData("""{ "custom": { "a": 1, "A": 2 } }""", "cannot be loaded: A duplicate key 'custom:A' was found.")]
+    [InlineData("""{ "custom": { "a": "\ud800" } }""", "is no valid JSON: ")]
+    [InlineData("""{ "items": [{ "path": "\ud800" }] }""", "is no valid JSON: ")]
+    public void Read_RefusesWhatTheToolCannotLoad(string json, string expected)
+    {
+        var exception = Should.Throw<TriggerException>(() => TriggersConfigurationReader.Read(json));
+
+        exception.Messages.Single().ShouldStartWith($"mrepo.json {expected}");
     }
 }

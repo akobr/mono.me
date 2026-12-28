@@ -408,7 +408,7 @@ Every commit is planned as `mrepo trigger plan` does it, with the `mrepo.json` a
 |---|---|
 | `<from>..<to>` | The commits that `<to>` has and `<from>` has not; a missing side is `HEAD`. Without a range: what the default branch does not have. When it is checked out and has nothing new, its last 50 commits |
 | `--as push` | Every commit is a push to the default branch, or to `--branch <name>`. This is the default |
-| `--as pull-request` | Every commit is a pull request to the default branch, or to `--target <name>`. `--source <name>` is its branch; the default is the branch that the range ends with |
+| `--as pull-request` | Every commit is a pull request to the default branch, or to `--target <name>`. `--source <name>` is its branch; the default is the branch that the range ends with. When that is no branch, the source is unknown, and no event with a condition on it starts |
 | `--as-one` | The whole range is one push or one pull request |
 | `-i\|--item <path>` | Only the commits that affected this item, or something in it |
 | `-e\|--event <name>` | Only the commits that started this event. With `--item`: for this item |
@@ -416,9 +416,10 @@ Every commit is planned as `mrepo trigger plan` does it, with the `mrepo.json` a
 | `-j\|--json <file>` | Write the history as [JSON](#the-json-of-a-history) |
 | `--html <file>` | Write the history as a page |
 
-- A **merged branch is one step**, because it came to its target in one push. When a branch merges the default branch into itself, the commits of the default branch do not count again.
+- A **merged branch is one step**, because it came to its target in one push.
+- What `<from>` already has does not count. So take `<target>..<branch>` for a branch that merged its target into itself, and the commits of the target are left out.
 - To see one commit, write `<commit>~1..<commit>`.
-- To see what a pull request started, write `<target>..<branch> --as pull-request --as-one`.
+- To see what an open pull request starts, write `<target>..<branch> --as pull-request --as-one`. After the merge the target has these commits, and the range is empty. For a merge commit, `<merge>~1..<merge>^2 --as pull-request --as-one --source <branch>` shows them again.
 
 The **page** is one file that you can send to somebody or attach to a run. It loads nothing. It has the commits as a timeline, what each one started and why, and a map of all items with a mark on the affected ones. Filter it, go from commit to commit with `←` and `→`, or let it play.
 
@@ -441,7 +442,7 @@ The clone needs all of the history. A shallow one is refused: `git fetch --unsha
 | `schema` | The version of this format: `1`. New members can come without a new version |
 | `tool` | The version of `mrepo` that wrote the file |
 | `notice` | That this is what should have started, not what really ran |
-| `context` | `kind` (`push` or `pullRequest`) with `branch`, or with `source` and `target`; `local` is always `false` |
+| `context` | `kind` (`push` or `pullRequest`) with `branch`, or with `target` and `source`, which is missing when it is unknown; `local` is always `false` |
 | `asOne` | Whether the range is one step |
 | `range` | The commits `from` and `to`; `from` is missing when the range starts with the first commit of the repository |
 | `filter` | `item` and `event`, each only when it was used |
@@ -454,7 +455,7 @@ A step has:
 | Member | Meaning |
 |---|---|
 | `base`, `head` | The commits that are compared; `base` is missing when there is nothing to compare with |
-| `commits` | The commits of the step, the newest first: `id`, `subject`, `author`, `written`, `committed`, and `type` when the commit is a conventional one |
+| `commits` | The commits of the step, the newest first, or only the last one without a `base`: `id`, `subject`, `author`, `written`, `committed`, and `type` when the commit is a conventional one |
 | `changedFiles` | The changed files; without a `base`, all files of the commit |
 | `notes` | What to know about this step |
 | `plan` | The same as the file of `mrepo trigger plan --json`, with a `schema` of its own; missing when the commit cannot be planned |
