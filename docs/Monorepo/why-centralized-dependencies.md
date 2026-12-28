@@ -6,8 +6,8 @@ If no centralized dependency system is in place, the dependencies need to be man
 
 - challenging to update a version of a dependency; needs to be done for each project separately
 - to keep the same version of a dependency in all projects is complex, and it is easy to forget some
-  - build in tools of IDEs are having issues to work with large solutions
-- has global knowledge of all used dependencies is difficult
+  - built-in tools of IDEs have issues with large solutions
+- it is difficult to know all used dependencies
 - it's easy to smuggle in an inconvenient dependency
 
 ## Advantages of centralized system
@@ -18,7 +18,7 @@ If no centralized dependency system is in place, the dependencies need to be man
 
 ## A couple of possible solutions
 
-- **Central package version management**: A baked-in solution into .NET Core SDK (from 3.1.300), using Directory.Packages.props file, but still a preview feature. https://bit.ly/3RhzYb9
+- **Central package version management**: A baked-in solution into .NET Core SDK (from 3.1.300), using Directory.Packages.props file. https://bit.ly/3RhzYb9
 - **External MsBuild SDK** *[deprecated]*: A custom MsBuild SDK built by NuGet team, named Microsoft.Build.CentralPackageVersions. https://bit.ly/3GMloRG
 - **Directory.Build.props** *[MsBuild 15+]*: Use of hierarchical Directory.Build.props and the possibility to update version of package reference by MsBuild 15 and newer.
 - **Paket package manager**: An alternative package manager for NuGet and .NET projects, which has some great features. Currently not yet supported by my tooling. https://bit.ly/3oHTJLp
@@ -29,7 +29,7 @@ My mono-repo uses an out-of-box solution of central package version management, 
 
 ## Edge cases
 
-If some workstead or project still need a custom dependency versions you can introduce a specific ` Directory.Packages.props` file for it. Use inheritance or explicit reference to connect it into the rest of monorepo.
+If some workstead or project still needs custom versions of dependencies, you can introduce a specific `Directory.Packages.props` file for it. Use inheritance or explicit reference to connect it into the rest of monorepo.
 
 ### Inheritance in package versions
 
