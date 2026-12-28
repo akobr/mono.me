@@ -6,6 +6,52 @@ A simple CLI interface for developers, dev ops engineers, and your infrastructur
 
 Every command has a help: `sform <command> --help` (or `-h`, `-?`) shows what it does, its options and its commands. When a command or an option needs more than the Reader role to read or the Contributor role to change the data of a view, or when it manages access (access points, machines, trusted issuers, shared certificates, the key/value policy), the first sentence of its description ends with a note, such as "(for contributors)" or "(for administrators)". The note names the lowest role, and a higher role may run it too: an Owner runs what is for administrators. A group has a note only when every command below it needs the same role, so `sform account machine` has none. Where the role depends on the values or the data, such as the scopes of a machine or a secret key, the help gives the rule: in the option, as `--scope` of `sform account machine create` and "(secret rights needed)" of `sform story kv get --reveal` do, or after the options, as for `sform account machine delete` and `sform account points create`. A machine has no role. Where it matters, the help of the command also says after the options what a machine needs or that it cannot, as for `sform story export` and `sform story kv audit`.
 
+## Install
+
+`sform` comes in three ways, all with the same commands. Only the dotnet tool needs .NET.
+
+::: warning Not published yet
+The npm package and the builds on GitHub come with the first public release of `sform`. Until then, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows; that way needs the .NET SDK.
+:::
+
+**With npm**, on a machine with Node 18 or newer. The package belongs to your project, so the whole team runs the same version. npm downloads the build for your system.
+
+``` bash
+npm install --save-dev @42for.net/sform
+npx sform account
+```
+
+In the `scripts` of `package.json` you write `sform` without `npx`.
+
+**As one program**, without Node or .NET. Download the archive for your system from the [releases on GitHub](https://github.com/akobr/mono.me/releases) and unpack it into a folder on your `PATH`. Keep `app.config.json` next to `sform`: it holds the address of the platform.
+
+| System | x64 | arm64 |
+|---|---|---|
+| Windows | `sform-<version>-win-x64.zip` | `sform-<version>-win-arm64.zip` |
+| Linux (glibc) | `sform-<version>-linux-x64.tar.gz` | `sform-<version>-linux-arm64.tar.gz` |
+| macOS | `sform-<version>-osx-x64.tar.gz` | `sform-<version>-osx-arm64.tar.gz` |
+
+Each release has a `SHA256SUMS` file. Download it into the same folder and check the archive before you unpack it:
+
+``` bash
+sha256sum -c --ignore-missing SHA256SUMS        # Linux
+shasum -a 256 -c --ignore-missing SHA256SUMS    # macOS
+```
+
+``` powershell
+(Get-FileHash sform-<version>-win-x64.zip).Hash    # compare it with the line of SHA256SUMS, in any case
+```
+
+The programs are not signed yet. Windows may show "Windows protected your PC" for a file from a browser: **More info**, then **Run anyway**. macOS blocks a file from a browser until you remove its mark: `xattr -d com.apple.quarantine sform`. An archive you download with `curl`, and the npm package, have no such mark.
+
+**As a dotnet tool**, with the .NET 10 SDK:
+
+``` bash
+dotnet tool install 42.Platform.Cli --global --prerelease
+```
+
+**What Linux needs.** The builds without .NET run on systems with glibc, such as Ubuntu 22.04 and Debian 12 or newer, and not on Alpine. For HTTPS they need OpenSSL and `ca-certificates`, which slim container images leave out: `apt-get install openssl ca-certificates`. Without OpenSSL, `sform` ends with "No usable version of libssl was found". To keep your session, `sform` needs `libsecret` and a keyring. Without them it says so and ends with exit code `2`; keep the session in a file instead, see [Where sform keeps its files](#where-sform-keeps-its-files). A machine that signs in with [variables](#sign-in-from-a-pipeline) needs no keyring.
+
 ## Sign in
 
 Sign in with your account. The tool prints an address and a code, and waits while you confirm them in a browser. `-b` or `--browser` opens the address for you, without a shell:
@@ -68,7 +114,7 @@ On the hosted 2S Platform (`general.baseUrl` is `https://api.2s.42for.net/api`),
 
 These help links fit the hosted platform. `general.showHelpLinks` in `app.config.json`, next to `general.baseUrl` in the folder of the installed tool, turns them off with `false`: then `sform account` and `sform account register` print neither the next steps nor the onboarding of the admin UI, its QR code or the address of this documentation, and an account that is not registered gets only the sentence that says so. `SFORM_general__showHelpLinks=false` does the same for a run, or for every run when it is in your profile. The QR code of the sign-in page is no help link: `SFORM_QR_CODE` turns it off.
 
-**A recent sign-in.** Where the platform turns it on (by default a deployment that signs in with AuthKit; not with Entra ID or Keycloak, and not a local Debug build of the API), reading or writing secret values, changing roles and members, inviting people, and creating or resetting machines need a sign-in of the last 10 minutes, unless the platform sets another window. A refresh keeps the time of your sign-in, so a session older than that gets "This needs a recent sign-in: a sign-in counts for 10 minutes.", the error code `StepUpRequired` and a hint, and ends with exit code `44`. A resolved configuration is the exception: it is still read, with the secret bindings as their expressions, and `sform` warns about it (exit code `0`; `story config export` stops with `2`, see [Read a configuration](#read-a-configuration)). `sform account logout` clears only the session of `sform`, and a code you approve in a browser that is still signed in may not count as a new sign-in. So:
+**A recent sign-in.** Where the platform turns it on (by default a deployment that signs in with AuthKit; not with Entra ID or Keycloak, and not a local Debug build of the API), reading or writing secret values, changing roles and members, inviting people, and creating or resetting machines need a sign-in of the last 10 minutes, unless the platform sets another window. A refresh keeps the time of your sign-in, so a session older than that gets "This needs a recent sign-in: a sign-in counts for 10 minutes.", the error code `StepUpRequired` and a hint, and ends with exit code `44`. A resolved configuration is the exception: it is still read, with the secret bindings as their expressions, and `sform` warns about it (exit code `0`; `story config export` and `sform run` stop with `2`, see [Read a configuration](#read-a-configuration)). `sform account logout` clears only the session of `sform`, and a code you approve in a browser that is still signed in may not count as a new sign-in. So:
 
 1. Sign out in the browser first (**Sign out** in the admin UI ends the browser's session).
 2. Run `sform account logout`, then `sform account`, and approve the new code; in a private window if you did not sign out in the browser.
@@ -179,7 +225,7 @@ A machine can do what its scopes allow, and it gets them when it is created. **R
 | `annotation-write` | `Annotation.Write` | `AnnotationWrite` | Runtime | `sform story set` and `edit` |
 | `configuration-read` | `Configuration.Read` | `ConfigurationRead` | Runtime | the reads of `sform story config`, `schema`, `template` and `kv`; `sform project settings`, as `annotation-read` also allows |
 | `configuration-write` | `Configuration.Write` | `ConfigurationWrite` | Runtime | the writes of `sform story config` and `kv`; with `schema-write` or `template-write`, those of `schema` and `template` |
-| `secrets-read` | `Secrets.Read` | `SecretsRead` | Runtime | the values of secrets: `sform story kv get --reveal`, `sform story config <key> --resolved`, `sform story config export <key>`, `sform story kv export --include-secrets` |
+| `secrets-read` | `Secrets.Read` | `SecretsRead` | Runtime | the values of secrets: `sform story kv get --reveal`, `sform story config <key> --resolved`, `sform story config export <key>`, `sform run <key>`, `sform story kv export --include-secrets` |
 | `secrets-write` | `Secrets.Write` | `SecretsWrite` | Runtime | `sform story kv set` of a secret, and `sform story kv protect` |
 | `configuration-transfer` | `Configuration.Transfer` | `ConfigurationTransfer` | Management | `sform story export` and `import`, `sform story kv export` and `import`; an import of a view also needs `schema-write`, `template-write` and `annotation-manage` for those kinds |
 | `schema-write` | `Schema.Write` | `SchemaWrite` | Management | the writes (`restore` too) and deletes of `sform story schema`, and `sform story import` of schemas |
@@ -239,7 +285,7 @@ sform story config exe.northwind.invoicing.production -r -f yaml -e values.yaml
 sform story config exe.northwind.invoicing.production --version 3 -f properties --content-only
 ```
 
-A resolved configuration holds secret values only for a caller with the right to read secrets: a user with the `ContributorWithSecrets` role, or a machine with `Secrets.Read`, unless the project gives its secrets only to other kinds of machines. When the API withholds the secrets (`X-2S-Secrets-Withheld`), the values of secret bindings are their expressions, and `sform` warns about it with what helps for the reason: a federated machine for `federation-required`, a machine with a certificate, a federated one when the project's setting names both, or a change of that setting, for `mtls-required` (see **Which machines get secrets** under [Export to GitHub Actions](#export-to-github-actions)), a sign-in of your own for `actor-restricted`, and a new sign-in for `step-up-required` (see [Sign in](#sign-in)). A machine without `Secrets.Read` gets the expressions without that header: when a resolved value starts with `@`, `sform` also reads the effective configuration, and warns about every value that is still the expression the effective configuration has at the same path. Warnings and errors name paths, never a value. To hand a resolved configuration to a CI job with masks, use `sform story config export`, see [Export to GitHub Actions](#export-to-github-actions).
+A resolved configuration holds secret values only for a caller with the right to read secrets: a user with the `ContributorWithSecrets` role, or a machine with `Secrets.Read`, unless the project gives its secrets only to other kinds of machines. When the API withholds the secrets (`X-2S-Secrets-Withheld`), the values of secret bindings are their expressions, and `sform` warns about it with what helps for the reason: a federated machine for `federation-required`, a machine with a certificate, a federated one when the project's setting names both, or a change of that setting, for `mtls-required` (see **Which machines get secrets** under [Export to GitHub Actions](#export-to-github-actions)), a sign-in of your own for `actor-restricted`, and a new sign-in for `step-up-required` (see [Sign in](#sign-in)). A machine without `Secrets.Read` gets the expressions without that header: when a resolved value starts with `@`, `sform` also reads the effective configuration, and warns about every value that is still the expression the effective configuration has at the same path. Warnings and errors name paths, never a value. To hand a resolved configuration to a CI job with masks, use `sform story config export`, see [Export to GitHub Actions](#export-to-github-actions). To start a program with it, without a file, use `sform run`, see [Start an app with its configuration](#start-an-app-with-its-configuration).
 
 | Exit code | When |
 |---|---|
@@ -304,7 +350,7 @@ In one run, with one resolved and one effective read, `sform`:
 **Names.** The names come from the configuration, so whoever edits the configuration could steer the later steps: `PATH`, `NODE_OPTIONS`, `LD_PRELOAD` or `RESTORESOURCES` change which tools run and where they get packages. `--github-env` therefore needs `--prefix`, for example `APP_`, or `--allow-unprefixed` for a job where the people who edit the configuration may steer the job anyway. Either way, names that the runner reserves or that change how later steps or their tools run are refused, compared without regard to case and with the prefix. No such list is complete (MSBuild reads every variable as a property), which is why the prefix is required.
 
 ::: details The refused names
-`NODE_OPTIONS`, `PATH`, `HOME`, `SHELL`, `ENV`, `BASH_ENV`, `CDPATH`, `IFS`, `PS4`, `PROMPT_COMMAND`, `SHELLOPTS`, `BASHOPTS`, `GLOBIGNORE`, `CLASSPATH`, `CC`, `CXX`, `MAKEFLAGS`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, `JDK_JAVA_OPTIONS`, `JAVA_OPTS`, `MAVEN_OPTS`, `GRADLE_OPTS`, `SBT_OPTS`, `PYTHONPATH`, `PYTHONSTARTUP`, `PYTHONHOME`, `PERL5OPT`, `PERL5LIB`, `PERLLIB`, `RUBYOPT`, `RUBYLIB`, `NODE_PATH`, `NODE_EXTRA_CA_CERTS`, `NODE_TLS_REJECT_UNAUTHORIZED`, `LUA_INIT`, `RUSTC_WRAPPER`, `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `GOFLAGS`, `GOPROXY`, `GONOSUMDB`, `GOSUMDB`, `GOINSECURE`, `RESTORESOURCES`, `KUBECONFIG`, `PATHEXT`, `COMSPEC` and `PSMODULEPATH`, and every name that starts with `GITHUB_`, `RUNNER_`, `ACTIONS_`, `INPUT_`, `STATE_`, `LD_`, `DYLD_`, `BASH_FUNC_`, `DOTNET_`, `COREHOST_`, `CORECLR_`, `COMPLUS_`, `MSBUILD`, `NUGET_`, `NPM_CONFIG_`, `YARN_`, `PIP_`, `CARGO_`, `DOCKER_`, `GIT_` or `STORYTELLER_`.
+`NODE_OPTIONS`, `PATH`, `HOME`, `SHELL`, `ENV`, `BASH_ENV`, `CDPATH`, `IFS`, `PS4`, `PROMPT_COMMAND`, `SHELLOPTS`, `BASHOPTS`, `GLOBIGNORE`, `CLASSPATH`, `CC`, `CXX`, `MAKEFLAGS`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, `JDK_JAVA_OPTIONS`, `JAVA_OPTS`, `MAVEN_OPTS`, `GRADLE_OPTS`, `SBT_OPTS`, `PYTHONPATH`, `PYTHONSTARTUP`, `PYTHONHOME`, `PERL5OPT`, `PERL5LIB`, `PERLLIB`, `RUBYOPT`, `RUBYLIB`, `NODE_PATH`, `NODE_EXTRA_CA_CERTS`, `NODE_TLS_REJECT_UNAUTHORIZED`, `LUA_INIT`, `RUSTC_WRAPPER`, `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `GOFLAGS`, `GOPROXY`, `GONOSUMDB`, `GOSUMDB`, `GOINSECURE`, `RESTORESOURCES`, `KUBECONFIG`, `PATHEXT`, `COMSPEC` and `PSMODULEPATH`, and every name that starts with `GITHUB_`, `RUNNER_`, `ACTIONS_`, `INPUT_`, `STATE_`, `LD_`, `DYLD_`, `BASH_FUNC_`, `DOTNET_`, `COREHOST_`, `CORECLR_`, `COMPLUS_`, `MSBUILD`, `NUGET_`, `NPM_CONFIG_`, `YARN_`, `PIP_`, `CARGO_`, `DOCKER_`, `GIT_`, `STORYTELLER_` or `SFORM_`.
 :::
 
 `sform` also refuses a value with the character U+0000, a variable longer than 32,767 characters as `NAME=value` (the limit of Windows), and variables of more than 512 KiB together.
@@ -359,6 +405,64 @@ The certificate expires after the certificate lifetime of the project, or after 
 - run: sform story config export exe.northwind.invoicing.production -e "$RUNNER_TEMP/billing.env"
 - run: docker compose --env-file "$RUNNER_TEMP/billing.env" up --detach
 ```
+
+## Start an app with its configuration
+
+`sform run <key> -- <command>` starts a program with the resolved configuration of the key as environment variables. No file is written, and no value is printed. The program can be anything that reads variables: Node, Python, Go, PHP, a script. The [guide for Node and Python](../platform/documentation/node-python.md) shows it step by step.
+
+``` bash
+sform run exe.northwind.invoicing.production -- npm run dev
+sform run exe.northwind.invoicing.production --prefix APP_ -- python main.py
+```
+
+``` text
+sform run <key> [--prefix <PREFIX>] [--override] [-p <organization>.<project>] [-v <view>] -- <command> [arguments]
+```
+
+| Option | Meaning |
+|---|---|
+| `--prefix <PREFIX>` | A prefix before every variable name, for example `APP_` (an ASCII letter, then ASCII letters, digits and `_`) |
+| `--override` | Let the configuration replace a variable that is set already |
+| `-p`, `-v` | The project and the view, as for every command |
+
+The options of `sform` stand before `--`, and everything after it belongs to the command. PowerShell drops the first `--` for programs that npm installs, and the command starts all the same: the first word that is no option of `sform run` begins it. An option that `sform run` does not know, in that place, is an error.
+
+**Names.** The variables have the names of the `env` format, as in [Read a configuration](#read-a-configuration): `db.host` becomes `DB__HOST`, and `db.hosts[0]` becomes `DB__HOSTS__0`. Values are the plain text, without quotes. A name with a `-` or a `.` in it reaches your program too, but a shell such as `sh` cannot read it, and some drop it.
+
+**A variable that is set already keeps its value.** So `PORT=4000 sform run … -- npm run dev` works as you expect. `sform` names each variable whose value differs; `--override` lets the configuration win.
+
+**It starts everything or nothing.** `sform` starts no program with a part of its configuration. It says why on standard error, ends with "Nothing was started." and the exit code, when:
+
+- the platform withholds the secrets: the message says why and what helps, for example a [recent sign-in](#sign-in);
+- a binding was not resolved, which is what a caller without the right to secrets gets. A user needs the `ContributorWithSecrets` role, a machine the scopes `Configuration.Read` and `Secrets.Read`. Unlike `config export`, no option turns this off;
+- a variable would change how programs start or what they load, such as `PATH`, `NODE_OPTIONS` or `LD_PRELOAD`: the people who edit a configuration should not choose what runs on your machine. These are [the refused names](#export-to-github-actions) of `--github-env`, except the ones that only GitHub's runner reads (`GITHUB_`, `RUNNER_`, `ACTIONS_`, `INPUT_`, `STATE_` and `ENV`). `--prefix` gives them other names;
+- a value contains the character U+0000, or is longer than 32,767 characters as `NAME=value`, the limit of Windows.
+
+A configuration without values starts the program, and `sform` says that it was empty.
+
+**Output and input.** Standard input, output and error belong to the program. Every message of `sform` goes to standard error, with names and paths and never a value, so `sform run … -- node report.js > report.json` gets the report alone.
+
+**Stopping.** Ctrl+C reaches your program, and `sform` waits for it to end. On Linux and macOS `sform` also passes on `SIGTERM`, `SIGHUP` and `SIGQUIT`, as a container or a service manager sends them.
+
+| Exit code | When |
+|---|---|
+| The code of the program | The program was started. On Linux and macOS it is 128 plus the number of the signal that ended it |
+| `2` | Nothing was started: an invalid key or prefix, no command, a program that is not on the `PATH` or cannot be started, a configuration that does not exist, a binding that cannot be evaluated, or one of the refusals above |
+| `3` | Nothing was started: the service failed or could not be reached, or the configuration changed while `sform` read it. A retry may help |
+| `40` | Nothing was started: you pressed Ctrl+C before the program ran |
+| `44` | Nothing was started: the sign-in failed, or the API refused the read (`401`, `403`) |
+| `-1` | Nothing was started: the command line does not parse. Shells on Linux and macOS show `255` |
+| `1` | Nothing was started: a crash of `sform` |
+
+Your program may use the same codes. "Nothing was started." on standard error tells them apart.
+
+::: tip Good to know
+- `sform` reads the configuration once, at the start. Restart the program to get a change.
+- The program gets the whole environment of `sform`, a machine's `STORYTELLER_*` credentials included.
+- "No file" is about `sform`. The program, or what it starts, can still print its variables or write them down, and other programs of your user can read the environment of a running one.
+- To use a variable on the command line, start a shell: `sh -c 'echo "$LOG__LEVEL"'`, or `cmd /c "echo %LOG__LEVEL%"` on Windows. Without it, your own shell fills in the variable before `sform` starts.
+- On Windows, `npm`, `npx` and other `.cmd` files work as they are.
+:::
 
 ## Write a configuration
 
@@ -670,7 +774,7 @@ Any other command that reaches a deleted organization, project or view ends with
 | `sform project settings edit` | the edit and the confirmation of the changes; it also stops when only the output is redirected | export the settings with `sform project settings -e <file>`, which prints their version, change the file, and save it with `sform project settings set -i <file> --replace --expected-version <that version>` | `43` |
 | `sform account register`, `sform account points create`, `sform assist` and `assist key` | names and choices without options | run them in a terminal | `43` |
 
-A missing value ends with `2`, as when it is missing on the command line; a confirmation, or a command that needs a terminal, with `43`. A command still checks what comes before its question and ends with that code: `sform account register` of a registered user says so and ends with `0`, `account points delete` and `story views delete` print the preview first (a target that does not exist ends with `2`), `account points purge` of a target that is not deleted ends with `2` and of a purged one with `42`, `story kv import` with nothing to change and `story config patch -i` with an empty patch end with `42`, and an unknown key or a missing file with `2`; `story kv import` shows its plan before it stops. The edit commands, and `story config patch` without `-i`, stop before the editor opens, so no edit is lost to a question nobody can answer. An edit command without a configured editor (and without `$VISUAL` or `$EDITOR`) stops with `43` too and names `sform account settings editor` to set one. `-e` of a `get` command rewrites an existing file without asking. Standard input is read only where an option asks for it (`--stdin`, `--password-stdin`).
+A missing value ends with `2`, as when it is missing on the command line; a confirmation, or a command that needs a terminal, with `43`. A command still checks what comes before its question and ends with that code: `sform account register` of a registered user says so and ends with `0`, `account points delete` and `story views delete` print the preview first (a target that does not exist ends with `2`), `account points purge` of a target that is not deleted ends with `2` and of a purged one with `42`, `story kv import` with nothing to change and `story config patch -i` with an empty patch end with `42`, and an unknown key or a missing file with `2`; `story kv import` shows its plan before it stops. The edit commands, and `story config patch` without `-i`, stop before the editor opens, so no edit is lost to a question nobody can answer. An edit command without a configured editor (and without `$VISUAL` or `$EDITOR`) stops with `43` too and names `sform account settings editor` to set one. `-e` of a `get` command rewrites an existing file without asking. Standard input is read only where an option asks for it (`--stdin`, `--password-stdin`); `sform run` leaves it to the program it starts.
 
 Without any console at all, as when a program redirects standard input, output and error, `sform` writes its output as plain text: lines of at most `COLUMNS` characters (250 when it is not set), without trailing spaces.
 
@@ -687,8 +791,9 @@ These commands write their payload to standard output as it is, in UTF-8, withou
 | `sform story kv get <key> --value-only` | The value, and a line end | Nothing |
 | `sform story schema type\|annotation\|descendant diff … --format unified` | The unified diff: `@@ -a,b +c,d @@` hunks of lines that start with `+`, `-` or a space, with LF line ends; nothing for a diff without changes | "No changes detected." |
 | `sform project settings -f json` without `-e` | The settings as the API answers them, see [Project settings](#project-settings) | A refused or failed read, except a `401` |
+| `sform run <key> -- <command>` | What the command writes, see [Start an app with its configuration](#start-an-app-with-its-configuration) | Every message of `sform`, also of a failed run, and what the command writes there |
 
-Only the payload of a successful run is alone on standard output. A run that is refused or fails writes its message to standard output, as every other command does, and ends with a non-zero exit code (see [Exit codes](#exit-codes)): an unknown key or format, a refusal of the API, a value that cannot be decrypted. `config --content-only` is the exception: it writes its own messages to standard error, and only parsing errors, sign-in failures, refusals of the API (`401`, `403`) and crashes to standard output. `project settings -f json` also writes a refused or failed read to standard error, except a `401`. `kv get --value-only` of a pair without a value, such as a secret without `--reveal`, prints "The value is a secret; add --reveal." or "The pair has no value." and ends with `44`. So a script checks the exit code before it uses what it captured:
+Only the payload of a successful run is alone on standard output. A run that is refused or fails writes its message to standard output, as every other command does, and ends with a non-zero exit code (see [Exit codes](#exit-codes)): an unknown key or format, a refusal of the API, a value that cannot be decrypted. `config --content-only` is the exception: it writes its own messages to standard error, and only parsing errors, sign-in failures, refusals of the API (`401`, `403`) and crashes to standard output. `project settings -f json` also writes a refused or failed read to standard error, except a `401`, and `sform run` writes nothing of its own to standard output. `kv get --value-only` of a pair without a value, such as a secret without `--reveal`, prints "The value is a secret; add --reveal." or "The pair has no value." and ends with `44`. So a script checks the exit code before it uses what it captured:
 
 ``` bash
 set -e
@@ -709,7 +814,7 @@ A program that runs `sform account` and confirms the code itself, such as an aut
 
 ## Exit codes
 
-Every command ends with one of these codes. A refusal or a failure of the API is never a crash: `sform` prints the server's message and, when the response has one, its error code (`Error code: AccessDenied`), and ends with the code of the status. A refusal without a message of the server prints "You are not authorized to execute the command or you don't have access to requested resources.", any other status without one "The request failed with N Status.". `story export` and `story import` print the message of a refused start or download without the error code.
+Every command ends with one of these codes. `sform run` is the exception: once it started your program, it ends with the code of the program (see [Start an app with its configuration](#start-an-app-with-its-configuration)). A refusal or a failure of the API is never a crash: `sform` prints the server's message and, when the response has one, its error code (`Error code: AccessDenied`), and ends with the code of the status. A refusal without a message of the server prints "You are not authorized to execute the command or you don't have access to requested resources.", any other status without one "The request failed with N Status.". `story export` and `story import` print the message of a refused start or download without the error code.
 
 A feature that you can't use here has one of two codes, and `sform` adds a line on what helps, whatever the command. An import that is refused as a whole (`ImportInvalid`) names each such key with its reason:
 
@@ -734,11 +839,11 @@ A feature that you can't use here has one of two codes, and `sform` adds a line 
 | File | Default location |
 |---|---|
 | `sform.settings.json` (the editor, the default project and the output switches, see [Settings](#settings)), the session (`authkit.cache`, or `msal.cache` for Entra ID) `telemetry.json` and `client-configuration.cache.json` (the settings that `sform` takes from the platform, see [Settings of the platform](#settings-of-the-platform)) | your `.42for.net` folder: `%LOCALAPPDATA%\.42for.net` on Windows, `~/.42for.net` elsewhere |
-| `auth.discovery.json` (the sign-in settings of the server), `project-settings.cache.json` (the project settings that the console output last read, see [The cache](#the-cache)), `logs/`, and the `access.default.json` and `editor.config.json` of earlier versions, which are still read | next to `sform` itself, the folder of the tool |
+| `auth.discovery.json` (the sign-in settings of the server), `project-settings.cache.json` (the project settings that the console output last read, see [The cache](#the-cache)), `logs/`, and the `access.default.json` and `editor.config.json` of earlier versions, which are still read | next to `sform` itself, the folder of the tool; for the npm package and the builds without .NET your `.42for.net` folder, as above |
 
 The log in `logs/` (`cli<date>.log`, one file a day) is for you and the support. It keeps the address of every request `sform` sends, with the names of the organization, project, view and key in its path (.NET hides the query), and a line for every failure `sform` reports (see [Error reports](#error-reports)): what happened, the command and the names of its options, the project and the view given with `-p` and `-v`, and the failure with its stack. The values of the other arguments and options, the secrets of the `STORYTELLER_*` variables, and whatever has the shape of a token, a key or a password never go into those lines: a value becomes `***`, a secret found by its shape `[Filtered]`. A failure a command handles itself, such as a key it refuses before any call, prints its message and leaves no line.
 
-`SFORM_HOME` moves every one of them into one folder, so that two sessions, two default projects or two users can live side by side, each in its own folder. It must be an absolute path: a relative one, or a path to a file, stops every command with exit code `2` before anything is read or written. A folder that does not exist yet is created by the first command that writes to it. `app.config.json` stays next to `sform`.
+`SFORM_HOME` moves every one of them into one folder, so that two sessions, two default projects or two users can live side by side, each in its own folder. It must be an absolute path: a relative one, or a path to a file, stops every command with exit code `2` before anything is read or written. A folder that does not exist yet is created by the first command that writes to it. `app.config.json` stays next to `sform`, whichever way you installed it.
 
 ``` bash
 export SFORM_HOME="$HOME/.sform/staging"
@@ -772,7 +877,7 @@ A build of `sform` from source (Debug) runs as `Development` and reads the user 
 
 ## Telemetry
 
-`sform` sends anonymous usage data to PostHog in the EU cloud: which commands run, how they end and how long they take. It sends one event per run, after the command has finished. The output and the exit code stay the same, the run waits for the event about two seconds at most, and an event that cannot be sent is dropped.
+`sform` sends anonymous usage data to PostHog in the EU cloud: which commands run, how they end and how long they take. It sends one event per run, after the command has finished; for `sform run` when your program starts, with the time until then. The output and the exit code stay the same, the run waits for the event about two seconds at most, and an event that cannot be sent is dropped.
 
 | Sent | Example |
 |---|---|
@@ -785,7 +890,7 @@ A build of `sform` from source (Debug) runs as `Development` and reads the user 
 | Whether the run is in a CI pipeline, and whether it signed in as a machine | `true`, `false` |
 | A random installation id | `3f1c2a9e5b7d4c119e0a2d4f6b8c1a07` |
 
-Never sent: arguments, option values, error messages, names of organizations, projects, views or keys, addresses, file paths, your name or e-mail, the name of the machine, and tokens. The events create no person profile, and PostHog does not look up a location for them.
+Never sent: arguments, option values, the program that `sform run` starts and its exit code, error messages, names of organizations, projects, views or keys, addresses, file paths, your name or e-mail, the name of the machine, and tokens. The events create no person profile, and PostHog does not look up a location for them.
 
 The installation id is a random number, not derived from the machine or your account. It is kept in `telemetry.json`, next to the stored session: in `%LOCALAPPDATA%\.42for.net` on Windows and in `~/.42for.net` elsewhere, so it survives tool updates, or in `SFORM_HOME` when it is set. On the first run `sform` creates it and prints a notice to standard error. When `sform` reports a failure to Sentry, the report carries the same id (see [Error reports](#error-reports)).
 

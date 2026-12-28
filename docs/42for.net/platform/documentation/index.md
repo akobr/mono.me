@@ -88,7 +88,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  e["A web app or Node script"] --> E["TypeScript SDK"]
+  e["A tool or web app that talks to the API"] --> E["TypeScript SDK"]
+  h["An app in Node, Python or anything else"] --> H["sform run"]
   f["A CI pipeline"] --> F["sform + GitHub Action"]
   g["A chat with your AI assistant"] --> G["MCP server"]
 ```
@@ -108,7 +109,8 @@ Everything we serve, at a glance. You usually install **one** of the first four 
 | `42.Platform.Storyteller.`<br>`Abstractions.Annotations` | NuGet, comes along | Keys and models: `AnnotationKey`, `FullKey`, `AnnotationType` | [C# SDK](csharp-sdk#the-packages-that-come-along) |
 | `42.Platform.Storyteller.`<br>`KeyValues.ClientEncryption` | NuGet, comes along | Encrypt a secret on your side, so not even the platform can read it | [C# SDK](csharp-sdk#secrets-the-platform-cannot-read) |
 | `@42for.net/2splatform.sdk` | npm | The whole API for TypeScript, with Vue Query, Zod and MSW mocks | [TypeScript SDK](typescript-sdk) |
-| `42.Platform.Cli` (`sform`) | NuGet, a dotnet tool | The platform's command line, for you and for your pipelines | [sform & CI](cli) |
+| `42.Platform.Cli` (`sform`) | NuGet, a dotnet tool; [without .NET](/cli/sform#install) from npm or GitHub | The platform's command line, for you and for your pipelines | [sform & CI](cli) |
+| `sform run` | comes with `sform` | Your app in any language starts with its configuration in the environment | [Node & Python](node-python) |
 | The GitHub Action | `uses:` in a workflow | A resolved configuration in the environment of a GitHub Actions job | [sform & CI](cli#the-github-action) |
 | The MCP server | an address of your deployment | Your AI assistant browses the catalog as you, and edits it where the deployment allows | [AI assistants](mcp) |
 
@@ -124,5 +126,6 @@ Every .NET package targets .NET 10. The packages are released together, so keep 
 
 - **New here?** The [quick start](quick-start) walks through everything once.
 - **Just want configuration?** The [configuration provider](configuration) is two lines of code.
+- **Not a .NET person?** [Node & Python](node-python) needs no line of code at all.
 - **Lost?** The [cheat sheet](cheat-sheet) has every variable, every type code and the answers to "why does it say 403".
 - **Updating the packages?** The [release notes](release-notes) name what behaves differently, and how to go back.

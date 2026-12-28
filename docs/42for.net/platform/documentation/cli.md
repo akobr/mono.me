@@ -16,9 +16,9 @@ sform account                   # sign in through your browser, or scan the QR c
 sform account set -p house.main # the default project (and -v for a view)
 ```
 
-`--prerelease` gets the newest version; our prereleases are safe to use. Every command has `--help`, and the help says which role a command needs.
+`--prerelease` gets the newest version; our prereleases are safe to use. No .NET on the machine? There is an [npm package and a single program](/cli/sform#install) too. Every command has `--help`, and the help says which role a command needs.
 
-## Ten commands to start with
+## Eleven commands to start with
 
 | You want to | Run |
 | --- | --- |
@@ -27,13 +27,14 @@ sform account set -p house.main # the default project (and -v for a view)
 | Read an annotation | `sform story get sbt.northwind` |
 | Read a configuration, merged | `sform story config exe.northwind.invoicing.production` |
 | …resolved, as a `.env` | `sform story config exe.northwind.invoicing.production -r -f env --content-only` |
+| Start an app with its configuration, no file involved | `sform run exe.northwind.invoicing.production -- npm run dev` |
 | See which document set each value | `sform story config composition exe.northwind.invoicing.production` |
 | Write a configuration | `sform story config set sbt.northwind -x "invoicing.currency=NOK"` |
 | Undo a change | `sform story config restore sbt.northwind --version 2` |
 | Take a view home as a git repository | `sform story export -f git -x` |
 | Create a machine for a service | `sform account machine create -a exe.northwind.invoicing.production` |
 
-The full tour, with every option and exit code, is on the [sform page](/cli/sform).
+`sform run` works for any language; the [Node & Python](node-python) page shows how. The full tour, with every option and exit code, is on the [sform page](/cli/sform).
 
 ## Machines for pipelines
 
@@ -82,4 +83,4 @@ The whole story, including [secrets](/cli/github-action#secrets-need-more-than-a
 | `42` | Nothing to do: no changes |
 | `44` | Not authorized: the sign-in failed, or the API said `401` or `403` |
 
-Scripts can tell "fix it" (`2`, `44`) from "retry it" (`3`) without parsing a word of output.
+`sform run` ends with the code of the app it started, and says "Nothing was started." when there was none. Scripts can tell "fix it" (`2`, `44`) from "retry it" (`3`) without parsing a word of output.

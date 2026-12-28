@@ -117,6 +117,7 @@ export default defineConfig({
               { text: 'C# SDK', link: '/platform/documentation/csharp-sdk' },
               { text: 'TypeScript SDK', link: '/platform/documentation/typescript-sdk' },
               { text: 'sform & CI', link: '/platform/documentation/cli' },
+              { text: 'Node & Python', link: '/platform/documentation/node-python' },
               { text: 'AI assistants (MCP)', link: '/platform/documentation/mcp' },
               { text: 'Cheat sheet', link: '/platform/documentation/cheat-sheet' },
               { text: 'Release notes (.NET)', link: '/platform/documentation/release-notes' },

@@ -16,6 +16,10 @@ pageClass: dev-guide
 - **Mocks for free.** Every operation has an MSW handler with Faker data, so your tests run without a platform.
 - **Same rules as .NET.** Flattening, formats and client-side encryption match the .NET packages byte for byte (except numbers JavaScript can't hold exactly, such as integers beyond 2^53).
 
+::: tip Just want your app's configuration?
+Then you need no SDK: [`sform run`](node-python) starts your Node app with its configuration in `process.env`.
+:::
+
 ## Install
 
 ```bash
