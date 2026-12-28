@@ -8,7 +8,7 @@ The scripts that build `sform` for a machine without .NET: one executable per sy
 | Linux x64, arm64 (glibc) | `sform-<version>-linux-x64.tar.gz`, `-linux-arm64.tar.gz` | `@42for.net/sform-linux-x64`, `-linux-arm64` |
 | macOS x64, arm64 | `sform-<version>-osx-x64.tar.gz`, `-osx-arm64.tar.gz` | `@42for.net/sform-darwin-x64`, `-darwin-arm64` |
 
-An archive holds `sform`, `app.config.json`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, and in `dotnet/` the license and the notices of the .NET runtime inside the executable. The executable is the CLI project published with `-p:SformStandalone=true` (`../src/Cli.csproj`): self-contained, one file, compiled ahead of time for a quick start, not trimmed.
+An archive holds `sform`, `app.config.json`, `LICENSE`, and the notices of what is inside the executable: `THIRD-PARTY-NOTICES.md` of the code in this repository, `THIRD-PARTY-PACKAGES.txt` of the NuGet packages (`src/notices.mjs` writes it, and stops the build at a license that nobody has read yet), and in `dotnet/` those of the .NET runtime. The executable is the CLI project published with `-p:SformStandalone=true` (`../src/Cli.csproj`): self-contained, one file, compiled ahead of time for a quick start, not trimmed.
 
 It differs from the dotnet tool in two things:
 
@@ -44,6 +44,6 @@ Before the first release, the owner of the repository:
 3. Creates a granular access token on npm that may write packages of the scope `@42for.net`, and stores it as the secret `NPM_TOKEN` of that environment.
 4. Runs the workflow without `publish`, then with it.
 
-A run that failed half-way can run again: a package that npm has already is skipped.
+When a release fails half-way, run its failed jobs again, within the 90 days that GitHub keeps its artifact: they publish the files that the run has built, and skip the packages that npm has already. A new run would build other files, so it stops at a version that npm has.
 
 The executables are not signed: Windows shows SmartScreen's warning for a downloaded file, and macOS keeps one from a browser in quarantine. Signing needs a certificate for Windows and an Apple Developer account, which the project does not have.

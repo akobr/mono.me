@@ -57,6 +57,7 @@ The packages that NuGet and npm restore are not held in the repository. Each com
 - **QuikGraph** and **QuikGraph.Serialization** (MS-PL) and **LibGit2Sharp** (MIT) with its native libgit2 (GPL-2.0 with the linking exception; the code it bundles, such as zlib, PCRE2, llhttp and the winhttp definitions under the LGPL-2.1, keeps its own notices in `libgit2.license.txt`) are used by `src/Monorepo/Repo.Generator`.
 - **axe-core** and **@axe-core/playwright** (MPL-2.0) run in the admin UI's end-to-end tests; **lightningcss** (MPL-2.0) is a build-time tool of Tailwind CSS and Vite.
 - The admin UI bundles the **Fontsource** packages of Inter and JetBrains Mono (OFL-1.1).
+- The builds of `sform` that need no .NET (`src/Platform/Cli/standalone`) hold their NuGet packages (MIT, Apache-2.0 and BSD-3-Clause) and the .NET runtime (MIT). Each archive and npm package brings their notices: `THIRD-PARTY-PACKAGES.txt`, which the build writes, and the folder `dotnet`.
 - **NBuilder** 6.1.0 is listed in `Directory.Packages.props`, but no project references it. Its package metadata still points to the LGPL; its repository has been MIT since 2016.
 
 ## License texts

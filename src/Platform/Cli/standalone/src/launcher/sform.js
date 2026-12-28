@@ -5,6 +5,7 @@
 // ends. It has the streams and the terminal of this process.
 const { spawn } = require('node:child_process');
 const { constants } = require('node:os');
+const { isatty } = require('node:tty');
 const { optionalDependencies } = require('./package.json');
 
 const name = `@42for.net/sform-${process.platform}-${process.arch}`;
@@ -12,7 +13,8 @@ const child = spawn(findExecutable(), process.argv.slice(2), { stdio: 'inherit' 
 
 // Ctrl+C and Ctrl+\ reach every process of a terminal, sform too, so this one only outlives them. A signal from
 // elsewhere, and SIGTERM and SIGHUP, which a supervisor sends to this process alone, go on to sform.
-const isInTerminal = process.stdin.isTTY || process.stdout.isTTY || process.stderr.isTTY;
+// Asked by number: process.stdin and the others open the streams, which makes the pipes that sform shares non-blocking.
+const isInTerminal = isatty(0) || isatty(1) || isatty(2);
 const signals = process.platform === 'win32' ? ['SIGINT', 'SIGBREAK'] : ['SIGINT', 'SIGQUIT', 'SIGTERM', 'SIGHUP'];
 
 for (const signal of signals) {
