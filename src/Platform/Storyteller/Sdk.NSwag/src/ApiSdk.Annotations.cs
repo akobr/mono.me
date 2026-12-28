@@ -41,7 +41,7 @@ public partial class AnnotationsApiClient
     private const string UnauthorizedMessage = "Authentication issues: missing or invalid credentials, a user token without User.Impersonation, or a machine the project does not know or whose credential kind it does not enable.";
     private const string ServerErrorMessage = "Unexpected error occurred on the service.";
     private const string ConflictMessage = "The annotations changed concurrently three times in a row (Conflict); try again.";
-    private const string ForbiddenWriteMessage = "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Annotation.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly.";
+    private const string ForbiddenWriteMessage = "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Annotation.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).";
 
     // The messages of the documented failures of each operation, as the generated methods throw them.
     private static readonly IReadOnlyDictionary<int, string> GetMessages = new Dictionary<int, string>
@@ -56,7 +56,7 @@ public partial class AnnotationsApiClient
     {
         [400] = "The request is not well formed.",
         [403] = ForbiddenWriteMessage,
-        [409] = ConflictMessage,
+        [409] = ConflictMessage + " Or a client app that writes by a consent of the person would create a deleted annotation anew, and what can still be restored would be lost (AnnotationDeleted); restore it first.",
         [412] = "A condition of the write does not hold (ErrorCode AnnotationPreconditionFailed): If-Match names another version, or the annotation does not exist or is deleted; If-None-Match: * and the annotation exists. Read it again and retry.",
         [500] = ServerErrorMessage,
     };
