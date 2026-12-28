@@ -26,7 +26,7 @@ public sealed record PlanSubscription(
     // FormatException says what is wrong, and the last known plan decides.
     public static PlanSubscription Parse(JsonElement content, DateTimeOffset? modifiedAt)
     {
-        if (!PlanJson.TryGet(content, MemberName, out var subscription))
+        if (!PlanJson.TryGet(content, MemberName, path: null, out var subscription))
         {
             return None with { ModifiedAt = modifiedAt };
         }
@@ -39,7 +39,7 @@ public sealed record PlanSubscription(
         var addOns = new Dictionary<string, DateTimeOffset?>(StringComparer.Ordinal);
         var problems = new List<string>();
 
-        if (PlanJson.TryGet(subscription, nameof(AddOns), out var entries))
+        if (PlanJson.TryGet(subscription, nameof(AddOns), MemberName, out var entries))
         {
             if (entries.ValueKind != JsonValueKind.Object)
             {
@@ -57,13 +57,13 @@ public sealed record PlanSubscription(
 
                 var expiresAt = PlanJson.GetTime(entry.Value, nameof(ExpiresAt), path);
 
-                if (PlatformFeatures.FindDecidedByPlan(entry.Name) is { } known)
-                {
-                    addOns[known] = expiresAt;
-                }
-                else
+                if (PlatformFeatures.FindDecidedByPlan(entry.Name) is not { } known)
                 {
                     problems.Add($"{path} is no feature that a plan decides, so it is ignored.");
+                }
+                else if (!addOns.TryAdd(known, expiresAt))
+                {
+                    throw PlanJson.GivenTwice($"{MemberName}.{nameof(AddOns)}.{known}");
                 }
             }
         }
