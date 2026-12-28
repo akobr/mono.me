@@ -2,7 +2,7 @@
 
 ## Overview
 
-`sform run <key> -- <command>` starts a program with the resolved configuration of a key as its environment variables, writes no value to a file or the output, and ends with the exit code of the program. `sform` can be built without .NET for Windows, Linux and macOS on x64 and arm64, as archives with checksums and as the npm package `@42for.net/sform`, and a workflow releases them. The documentation got a guide for Node and Python. The plan is [2026-12-28 Use sform without .NET](../2026-12-28%20Use%20sform%20without%20.NET.md) (Linear 424-336). All its phases were delivered on the branch `feat/424-336`, one commit each, followed by the fixes of three reviews (see 8).
+`sform run <key> -- <command>` starts a program with the resolved configuration of a key as its environment variables, writes no value to a file or the output, and ends with the exit code of the program. `sform` can be built without .NET for Windows, Linux and macOS on x64 and arm64, as archives with checksums and as the npm package `@42for.net/sform`, and a workflow releases them. The documentation got a guide for Node and Python. The plan is [2026-12-28 Use sform without .NET](../2026-12-28%20Use%20sform%20without%20.NET.md) (Linear 424-336). All its phases were delivered on the branch `feat/424-336`, one commit each, followed by the fixes of four reviews (see 8).
 
 Nothing is published yet: the first release waits for 424-330 and for the owner's steps in `src/Platform/Cli/standalone/README.md`.
 
@@ -15,10 +15,10 @@ As planned, in `Commands/RunCommand.cs` and `Services/Processes/`. What differs 
 - The list of refused names is in `Commands/Configuration/VariableRules.cs`, not `ReservedVariables.cs`, as it also checks the values (U+0000, 32,767 characters). `SFORM_*` is new in it, so `config export --github-env` refuses such names too: they would send a later `sform` elsewhere.
 - The prepared command is in `ICommandLauncher.Pending`, not in a singleton `PendingCommand`: the launcher finds the program, prepares the start and keeps it. `Program` starts it once the host has ended (`EndRunCommandAsync`, `RunChildAsync`).
 - `Program` decides by the arguments alone (`IsRunCommand`) whether the run is one of `sform run`, and gives its standard output away before anything can write to it: McMaster writes a hint to it while it parses.
-- The unresolved values are found from a string that contains an `@`, not only one that starts with it, and also below an object binding (`$binding` `jsone` or `jlogic`): its result has other paths than the binding, so each string of the result is searched for the expressions of its `$context`, and compared with those that its `$definition` writes (`ConfigurationMasks.FindUnresolved`). An expression that `@config` copied from another value counts as well. `config export` shares this. `config get` keeps its rule that only a value that starts with `@` makes it read the effective document, so it does not warn of an expression inside a longer text.
+- The unresolved values are found from a string that contains an `@`, not only one that starts with it, and also below an object binding (`$binding` `jsone` or `jlogic`): its result has other paths than the binding, so each string of the result is searched for the expressions of its `$context`, and compared with those that its `$definition` writes (`ConfigurationMasks.FindUnresolved`). An expression that `@config` copied from another value counts as well; the search follows the path of each call, as a mail address or an npm scope may look like the expression of any other value. `config export` shares this. `config get` keeps its rule that only a value that starts with `@` makes it read the effective document, so it does not warn of an expression inside a longer text.
 - Withheld secrets stop a start only when the configuration has any. The API names the reason by the caller's rights (`X-2S-Secrets-Withheld`), also for a configuration without a secret, and a developer would have to sign in every 10 minutes for plain values. So `sform run` reads the effective document then, and starts when it finds nothing that a secret could be missing from. Below an object binding that gets an expression it cannot know, and refuses.
 - The message about them names each reason, a pair that does not exist, a secret that the caller may not read and a copy by `@config`, because the API answers them alike.
-- The search has limits, as the API does not say which bindings it left: without the header, a part from the middle of an expression that an object binding took apart looks like any text, and so does an expression that one object binding writes for another one to put into a longer text.
+- The search has limits, as the API does not say which bindings it left: without the header, a part of an expression that an object binding cut out (`split(key, '.')[0]`) looks like any text, and so does an expression that one object binding writes for another one to put into a longer text. The other way round, an object binding that gets the pair `@acme` cannot make a text with `@acme` in it, such as a mail address at `acme.com`: `sform run` refuses it.
 
 ### 2. Fixes a machine without .NET needs
 
@@ -46,8 +46,8 @@ As planned, in `Platform.Cli-release.yml`. A package that npm has already is ski
 
 | Suite | Result on 2026-12-28 |
 |---|---|
-| CLI unit and process tests, Windows | 3,129 passed, 3 skipped (signals) |
-| CLI unit and process tests, Linux container without `libsecret` | 3,129 passed, 3 skipped (batch files) |
+| CLI unit and process tests, Windows | 3,146 passed, 3 skipped (signals) |
+| CLI unit and process tests, Linux container without `libsecret` | 3,146 passed, 3 skipped (batch files) |
 | CLI process tests, Linux container with `libsecret` and no keyring | 33 passed, 1 skipped |
 | Scripts and launcher (`npm test`), Windows and Linux | passed |
 | Smoke test of the build and of the installed npm package | `win-x64` (the build), `linux-x64` (both, with and without OpenSSL) passed |
@@ -67,7 +67,7 @@ As planned. Two more pages changed: `cli/github-action.md` (the refused names) a
 
 ### 8. The reviews
 
-Three reviews with several agents each, whose findings a second agent tried to refute, went over the branch.
+Four reviews with several agents each, whose findings a second agent tried to refute, went over the branch.
 
 The first one led to these fixes:
 
@@ -87,10 +87,17 @@ The second one went over those fixes and found that some of them refused too muc
 
 The third one looked at the last fixes of the second and at the fix for OpenSSL below:
 
-- `sform run` started an app with the expression that `@config` copied from a bound value, and, without the header of the API, with one that an object binding had shortened or put in upper case.
+- `sform run` started an app with the expression that `@config` copied from a bound value, and, without the header of the API, with one that an object binding had put in upper case.
 - Withheld secrets still stopped a configuration without any whose `$definition` writes an `@` as text; what a `$definition` writes counts now only where another engine gets it.
 - Without OpenSSL, `config export`, `kv reencrypt`, `kv get --private-key` and `kv set` of a `hyok` value ended the process, or said only that something failed.
 - The check for OpenSSL first looked for the library itself, and missed it for the .NET of Nix, which has the path compiled in: every command over https would have been refused there.
+
+The fourth one looked at the fixes of the third with the real binding engine:
+
+- The search for copies compared with every expression of the document, so a configuration with the pair `@acme` was refused for the address `noreply@acme.com` or the text `@[\\@acme]`. It follows the calls of `@config` now, which also finds copies in a `$definition` and in a section that is put into a text as JSON.
+  The new search was then compared with the binding engine on 120,000 random configurations, by an experiment that is not in the repository. It missed only the limits of 1 and sections that an object binding escapes or changes as JSON text, and refused too much only where a value holds the text of an expression of the same object binding.
+- With withheld secrets a start was possible when a `$definition` writes an object binding of its own (`$$binding`).
+- `kv get --private-key` asked for OpenSSL also for a pair that needs no decryption.
 
 The pull request's own checks found three more. Without a keyring every call of the API stopped with the new message, where it went out without a token before (2). `ProgramProcessTests.AnUnreachableApi_IsAServiceFailure` failed for it on the runner, which has no keyring, and passed on the machine this was written on. The code was fixed, not the test. And the npm package failed in `node:24-bookworm-slim`, which has no OpenSSL (2): the smoke test had passed there, as it sets `DO_NOT_TRACK`, and now has a check without it. The third was in the tests: on Linux the stand-in API of the process tests listened on its port once more while it closed, which a parallel test could have taken.
 
