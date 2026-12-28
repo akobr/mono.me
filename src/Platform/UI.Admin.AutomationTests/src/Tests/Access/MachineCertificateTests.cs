@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Tests.Access;
@@ -19,22 +21,38 @@ public sealed partial class MachineCertificateTests : PlatformTest
     // The shared certificates a test issued (by their labels), revoked in CleanUpAsync while valid.
     private readonly List<(AppRoutes Routes, string Label)> issuedCertificates = [];
 
+    // The model of Certificates_CertificateMachine_DownloadsPfx (JsonModels).
+    public static IEnumerable<TestDataRow<MachineModel>> CertificateMachines()
+        => JsonModels.Read<MachineModel>(typeof(MachineCertificateTests), nameof(Certificates_CertificateMachine_DownloadsPfx));
+
+    // The model of Certificates_SharedCertificateMachine_ResetsApiKeyOnly (JsonModels).
+    public static IEnumerable<TestDataRow<MachineModel>> SharedCertificateMachines()
+        => JsonModels.Read<MachineModel>(typeof(MachineCertificateTests), nameof(Certificates_SharedCertificateMachine_ResetsApiKeyOnly));
+
+    // The model of Certificates_IssueSharedCertificate_DownloadsAndRevokes (JsonModels).
+    public static IEnumerable<TestDataRow<SharedCertificateModel>> SharedCertificates()
+        => JsonModels.Read<SharedCertificateModel>(typeof(MachineCertificateTests), nameof(Certificates_IssueSharedCertificate_DownloadsAndRevokes));
+
     // ACC-CRT-01: A Certificate machine shows its certificate once and downloads it.
     // With Certificate enabled in the machine policy, New machine preselects the policy's certificate lifetime; Create
     // shows the .pfx and its password once (no API key), the download is <id>.pfx, and the machine lists its
-    // certificate with the days left, Delete but no Reset, and its lifetime and expiry on the detail.
+    // certificate with the days left, Delete but no Reset, and its lifetime and expiry on the detail. The credential kind
+    // comes from the JSON model (MachineCertificateTests.json).
     [Test]
+    [MethodDataSource(nameof(CertificateMachines))]
     [TestCase(182)]
     [UserRole(Role.Owner)]
     [DisposableProject]
     [CertificateKinds]
-    public async Task Certificates_CertificateMachine_DownloadsPfx()
+    public async Task Certificates_CertificateMachine_DownloadsPfx(MachineModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var project = await CreateDisposableProjectAsync();
         await Step(1, "Enable \"Certificate\" in the project's Settings and click \"Save machine policy\"");
         var settings = new ProjectSettingsPage(App, project);
         await settings.OpenAsync();
-        await settings.EnableCredentialKindAsync("Certificate");
+        await settings.EnableCredentialKindAsync(model.CredentialKind);
         await Expect(settings.CertificateLifetime).ToBeVisibleAsync();
         await settings.SaveMachinePolicyAsync();
         var lifetime = await settings.CertificateLifetime.InputValueAsync();
@@ -43,7 +61,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
         var machines = new MachinesPage(App, project);
         await machines.OpenAsync();
         var create = await machines.OpenCreateDialogAsync();
-        await create.PickCredentialKindAsync("Certificate");
+        await create.PickCredentialKindAsync(model.CredentialKind);
         await Expect(create.CertificateLifetime).ToHaveValueAsync(lifetime);
         await Expect(create.CredentialKindHelp).ToHaveTextAsync("A client certificate per machine (mTLS).");
 
@@ -78,23 +96,27 @@ public sealed partial class MachineCertificateTests : PlatformTest
     // ACC-CRT-02: A CertificateAndApiKey machine uses a shared certificate, and its reset issues only a new API key.
     // With CertificateAndApiKey enabled, "Use a shared certificate of the project" hides the lifetime: the machine gets
     // an API key and no certificate, lists as "shared", and its Reset shows a new API key while the certificate stays
-    // valid; the detail names the shared certificate.
+    // valid; the detail names the shared certificate. The credential kind comes from the JSON model
+    // (MachineCertificateTests.json).
     [Test]
+    [MethodDataSource(nameof(SharedCertificateMachines))]
     [TestCase(183)]
     [UserRole(Role.Owner)]
     [DisposableProject]
     [CertificateKinds]
-    public async Task Certificates_SharedCertificateMachine_ResetsApiKeyOnly()
+    public async Task Certificates_SharedCertificateMachine_ResetsApiKeyOnly(MachineModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var project = await CreateDisposableProjectAsync();
         await Step(1, "Enable \"CertificateAndApiKey\" in the project's Settings and click \"Save machine policy\"");
-        await new ProjectSettingsPage(App, project).SaveMachinePolicyWithKindAsync("CertificateAndApiKey");
+        await new ProjectSettingsPage(App, project).SaveMachinePolicyWithKindAsync(model.CredentialKind);
 
         await Step(2, "Open Machines, click \"New machine\" and pick \"CertificateAndApiKey\"");
         var machines = new MachinesPage(App, project);
         await machines.OpenAsync();
         var create = await machines.OpenCreateDialogAsync();
-        await create.PickCredentialKindAsync("CertificateAndApiKey");
+        await create.PickCredentialKindAsync(model.CredentialKind);
         await Expect(create.CertificateLifetime).ToBeVisibleAsync();
         await Expect(create.UseSharedCertificate).Not.ToBeCheckedAsync();
         await Expect(create.Root.GetByText("A certificate is issued for this machine.", new() { Exact = true })).ToBeVisibleAsync();
@@ -135,16 +157,23 @@ public sealed partial class MachineCertificateTests : PlatformTest
     // ACC-CRT-03: Issue a shared certificate, download it and revoke it with its thumbprint prefix.
     // A new project's shared certificates are disabled until the policy enables CertificateAndApiKey; then a certificate
     // issued for 30 days shows its thumbprint and password once and downloads as <label>.pfx, lists as expiring in 29 or
-    // 30 days, and Revoke, enabled once the first 8 thumbprint characters are typed, leaves it Revoked.
+    // 30 days, and Revoke, enabled once the first 8 thumbprint characters are typed, leaves it Revoked. The credential
+    // kind, the label and the lifetime come from the JSON model (MachineCertificateTests.json).
     [Test]
+    [MethodDataSource(nameof(SharedCertificates))]
     [TestCase(184)]
     [UserRole(Role.Owner)]
     [DisposableProject]
     [CertificateKinds]
-    public async Task Certificates_IssueSharedCertificate_DownloadsAndRevokes()
+    public async Task Certificates_IssueSharedCertificate_DownloadsAndRevokes(SharedCertificateModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
         var project = await CreateDisposableProjectAsync();
-        var label = PlatformData.SharedCertificateLabel();
+        Placeholders.Set("label", PlatformData.SharedCertificateLabel());
+        var model = Fill(declared);
+        var label = model.Label;
+        var lifetime = model.LifetimeDays.ToString(CultureInfo.InvariantCulture);
 
         await Step(1, "Open the project's Machines");
         var machines = new MachinesPage(App, project);
@@ -156,7 +185,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await Expect(certificates.IssueButton).ToBeDisabledAsync();
 
         await Step(2, "Enable \"CertificateAndApiKey\" in the project's Settings and click \"Save machine policy\"");
-        await new ProjectSettingsPage(App, project).SaveMachinePolicyWithKindAsync("CertificateAndApiKey");
+        await new ProjectSettingsPage(App, project).SaveMachinePolicyWithKindAsync(model.CredentialKind);
 
         await Step(3, "Open Machines again and click \"Issue certificate\"");
         await machines.OpenAsync();
@@ -170,8 +199,8 @@ public sealed partial class MachineCertificateTests : PlatformTest
 
         await Step(4, "Type the label, set \"Lifetime (days)\" to 30 and click \"Issue\"");
         await issue.Label.FillAsync(label);
-        await issue.Lifetime.FillAsync("30");
-        await Expect(issue.Lifetime).ToHaveValueAsync("30");
+        await issue.Lifetime.FillAsync(lifetime);
+        await Expect(issue.Lifetime).ToHaveValueAsync(lifetime);
         issuedCertificates.Add((project, label));
         var secret = await issue.IssueAsync();
         var thumbprint = await secret.IdAsync();
@@ -188,7 +217,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await secret.AcknowledgeAsync();
         await Expect(certificates.CertificateRow(label)).ToBeVisibleAsync();
         await Expect(certificates.CertificateCell(label, "Thumbprint")).ToHaveTextAsync($"{thumbprint[..16]}…");
-        await Expect(certificates.CertificateCell(label, "Status")).ToHaveTextAsync(ExpiresIn29Or30Days());
+        await Expect(certificates.CertificateCell(label, "Status")).ToHaveTextAsync(ExpiresIn(model.LifetimeDays));
         await Expect(certificates.RevokeButton(label)).ToBeVisibleAsync();
 
         await Step(7, "Click \"Revoke\"");
@@ -230,6 +259,12 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await base.CleanUpAsync();
     }
 
+    // The status of a certificate of the days, issued just now: the days left are floored.
+    private static Regex ExpiresIn(int days)
+    {
+        return new Regex($@"^\s*Expires in ({days - 1}|{days}) d\s*$");
+    }
+
     // The thumbprint's first 12 characters and an ellipsis (the whole one is in the title).
     [GeneratedRegex(@"^\s*\S{12}…\s*$")]
     private static partial Regex ThumbprintStart();
@@ -237,8 +272,4 @@ public sealed partial class MachineCertificateTests : PlatformTest
     // The days left of a machine certificate: "<n> d".
     [GeneratedRegex(@"^\s*\d+ d\s*$")]
     private static partial Regex DaysLeft();
-
-    // A certificate of 30 days, issued just now: the days left are floored.
-    [GeneratedRegex(@"^\s*Expires in (29|30) d\s*$")]
-    private static partial Regex ExpiresIn29Or30Days();
 }

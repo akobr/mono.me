@@ -16,12 +16,25 @@ public sealed partial class MemberTests : PlatformTest
     // user may join as a Reader.
     private static readonly AppRoutes Exhibition = AppRoutes.Parse("exhibition/exhibition");
 
+    // The model of Members_OnlyOwner_CannotBeDemotedOrRemoved (JsonModels).
+    public static IEnumerable<TestDataRow<DisposableProjectModel>> OwnedProjects()
+        => JsonModels.Read<DisposableProjectModel>(typeof(MemberTests), nameof(Members_OnlyOwner_CannotBeDemotedOrRemoved));
+
+    // The model of Members_ChangeRoleAndRemove_UpdatesTable (JsonModels).
+    public static IEnumerable<TestDataRow<MemberChangesModel>> MemberChanges()
+        => JsonModels.Read<MemberChangesModel>(typeof(MemberTests), nameof(Members_ChangeRoleAndRemove_UpdatesTable));
+
+    // The model of Members_OnlyOwner_CannotLeave (JsonModels).
+    public static IEnumerable<TestDataRow<DisposableProjectModel>> KeptProjects()
+        => JsonModels.Read<DisposableProjectModel>(typeof(MemberTests), nameof(Members_OnlyOwner_CannotLeave));
+
     // ACC-MEM-01: The project Members page lists the members, locks the own role and highlights a member.
     // As an Administrator or Owner, the project's Members page has its sections, Roles and Invite; the own row ("you")
     // has the own account id and a locked role select; the legend describes the five roles; ?highlight=<account id>
     // marks exactly the own row.
     [Test]
     [TestCase(50)]
+    [NoInputModel("It only opens the project's Members page and looks at the own row and the roles legend.")]
     [UserRole(Role.Admin)]
     public async Task Members_ProjectPage_LocksOwnRoleAndHighlights()
     {
@@ -69,15 +82,22 @@ public sealed partial class MemberTests : PlatformTest
 
     // ACC-MEM-02: The only Owner of a new project can be neither demoted nor removed.
     // The creator of a new project is its only member and Owner: the last-Owner rule locks both the role select and
-    // Remove of the own row, and the project has no invitations.
+    // Remove of the own row, and the project has no invitations. The project's name comes from the JSON model
+    // (MemberTests.json).
     [Test]
+    [MethodDataSource(nameof(OwnedProjects))]
     [TestCase(52)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Members_OnlyOwner_CannotBeDemotedOrRemoved()
+    public async Task Members_OnlyOwner_CannotBeDemotedOrRemoved(DisposableProjectModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("disposable-project", PlatformData.ProjectKey());
+        var model = Fill(declared);
+
         await Step(1, "Create a new project on the organization's page");
-        var project = await CreateDisposableProjectAsync();
+        var project = await CreateDisposableProjectAsync(project: model.Project);
 
         await Step(2, "Open the project's Members page");
         var members = new MembersPage(App, project);
@@ -96,50 +116,54 @@ public sealed partial class MemberTests : PlatformTest
 
     // ACC-MEM-03: An Owner changes the role of a member and removes another member.
     // In the mock's acme/billing an Owner makes Grace Hopper an Administrator, which a reload keeps, and removes Alan
-    // Turing after cancelling the first confirmation.
+    // Turing after cancelling the first confirmation. The project, the members and the new role come from the JSON model
+    // (MemberTests.json).
     [Test]
+    [MethodDataSource(nameof(MemberChanges))]
     [TestCase(54)]
     [UserRole(Role.Owner)]
     [MockOnly("the seeded members Grace Hopper and Alan Turing of acme/billing")]
-    public async Task Members_ChangeRoleAndRemove_UpdatesTable()
+    public async Task Members_ChangeRoleAndRemove_UpdatesTable(MemberChangesModel model)
     {
-        var billing = AppRoutes.Parse("acme/billing");
+        ArgumentNullException.ThrowIfNull(model);
+
+        var billing = AppRoutes.Parse(model.Project);
         var members = new MembersPage(App, billing);
         await Step(1, "Open the Members page of acme/billing");
         await members.OpenAsync();
         var table = members.Members;
         await Expect(table.Rows).ToHaveTextAsync([new Regex("Ada Lovelace"), new Regex("Alan Turing"), new Regex("Grace Hopper")]);
-        await Expect(table.RoleSelect("Grace Hopper")).ToHaveTextAsync("Contributor");
-        await Expect(table.RoleSelect("Alan Turing")).ToHaveTextAsync("Reader");
+        await Expect(table.RoleSelect(model.Member)).ToHaveTextAsync("Contributor");
+        await Expect(table.RoleSelect(model.Removed)).ToHaveTextAsync("Reader");
 
         await Step(2, "Open \"Role of Grace Hopper\"");
-        await table.RoleSelect("Grace Hopper").ClickAsync();
+        await table.RoleSelect(model.Member).ClickAsync();
         await Expect(table.RoleOptions).ToHaveTextAsync(["Reader", "Contributor", "ContributorWithSecrets", "Administrator", "Owner"]);
         await Step(3, "Pick \"Administrator\"");
-        await table.RoleOption("Administrator").ClickAsync();
-        await Expect(App.Toast("Grace Hopper is now Administrator")).ToBeVisibleAsync();
-        await Expect(table.RoleSelect("Grace Hopper")).ToHaveTextAsync("Administrator");
+        await table.RoleOption(model.Role).ClickAsync();
+        await Expect(App.Toast($"{model.Member} is now {model.Role}")).ToBeVisibleAsync();
+        await Expect(table.RoleSelect(model.Member)).ToHaveTextAsync(model.Role);
 
         await Step(4, "Reload the page");
 
         // The same tab keeps its mock data; a new scenario would reset it.
         await members.OpenAsync();
-        await Expect(table.RoleSelect("Grace Hopper")).ToHaveTextAsync("Administrator");
+        await Expect(table.RoleSelect(model.Member)).ToHaveTextAsync(model.Role);
 
         await Step(5, "Click \"Remove Alan Turing\"");
-        var remove = table.RemoveDialog("Alan Turing");
-        await table.RemoveButton("Alan Turing").ClickAsync();
+        var remove = table.RemoveDialog(model.Removed);
+        await table.RemoveButton(model.Removed).ClickAsync();
         await remove.ExpectOpenAsync();
-        await Expect(remove.Root).ToHaveAccessibleDescriptionAsync("They lose their Reader role on acme.billing.");
+        await Expect(remove.Root).ToHaveAccessibleDescriptionAsync($"They lose their Reader role on {billing.Organization}.{billing.Project}.");
         await Step(6, "Click \"Cancel\"");
         await remove.CancelAsync();
-        await Expect(table.Row("Alan Turing")).ToHaveCountAsync(1);
+        await Expect(table.Row(model.Removed)).ToHaveCountAsync(1);
 
         await Step(7, "Click \"Remove Alan Turing\", then \"Remove\" in the dialog");
-        await table.RemoveButton("Alan Turing").ClickAsync();
+        await table.RemoveButton(model.Removed).ClickAsync();
         await remove.ConfirmAsync("Remove");
-        await Expect(App.Toast("Alan Turing removed")).ToBeVisibleAsync();
-        await Expect(table.Row("Alan Turing")).ToHaveCountAsync(0);
+        await Expect(App.Toast($"{model.Removed} removed")).ToBeVisibleAsync();
+        await Expect(table.Row(model.Removed)).ToHaveCountAsync(0);
     }
 
     // ACC-MEM-04: Below Administrator the Members page offers no Invite and no access.
@@ -147,6 +171,7 @@ public sealed partial class MemberTests : PlatformTest
     // access" with Retry, there is no Invite, and the roles legend still opens.
     [Test]
     [TestCase(55)]
+    [NoInputModel("It only opens the Members page as a Contributor and looks at its No access states and the roles legend.")]
     [UserRole(Role.Contributor)]
     public async Task Members_Contributor_ShowsNoAccess()
     {
@@ -179,6 +204,7 @@ public sealed partial class MemberTests : PlatformTest
     // membership for good on a deployed target.
     [Test]
     [TestCase(512)]
+    [NoInputModel("It only leaves the acting role's project from its Settings and opens the project again.")]
     [UserRole(Role.Contributor)]
     [MockOnly("leaving drops the pool user's membership of the project for good on a deployed target")]
     public async Task Members_ContributorLeavesProject_LosesAccess()
@@ -221,6 +247,7 @@ public sealed partial class MemberTests : PlatformTest
     // with a toast, without the exhibition's organization and with the offer of the exhibition back.
     [Test]
     [TestCase(513)]
+    [NoInputModel("It only joins the exhibition from Organizations and leaves it again from its Settings.")]
     [MockOnly("the exhibition of the mock, which the default scenario's user is no member of")]
     public async Task Members_VisitorLeavesExhibition_OffersItAgain()
     {
@@ -249,15 +276,22 @@ public sealed partial class MemberTests : PlatformTest
 
     // ACC-MEM-07: The only Owner of a project cannot leave it.
     // The creator of a new project is its only member and Owner: the footer of the Project card on its Settings has a
-    // disabled "Leave project" and says that another member must become an Owner first.
+    // disabled "Leave project" and says that another member must become an Owner first. The project's name comes from the
+    // JSON model (MemberTests.json).
     [Test]
+    [MethodDataSource(nameof(KeptProjects))]
     [TestCase(514)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Members_OnlyOwner_CannotLeave()
+    public async Task Members_OnlyOwner_CannotLeave(DisposableProjectModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("disposable-project", PlatformData.ProjectKey());
+        var model = Fill(declared);
+
         await Step(1, "Create a new project on the organization's page");
-        var project = await CreateDisposableProjectAsync();
+        var project = await CreateDisposableProjectAsync(project: model.Project);
 
         await Step(2, "Open the project's Settings");
         var settings = new ProjectSettingsPage(App, project);

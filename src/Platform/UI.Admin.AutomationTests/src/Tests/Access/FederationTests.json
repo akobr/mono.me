@@ -1,0 +1,57 @@
+{
+  // ACC-FED-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "TrustedIssuers_AddEditDelete_UpdatesList": [
+    {
+      "$name": "github-one-owner",
+      "issuer": { "name": "<name>", "repositoryOwnerId": "123456" },
+      "description": "<description>"
+    }
+  ],
+
+  // ACC-FED-02. <x> is X of the case, the issuer the project has already.
+  "TrustedIssuers_TemplatesAndValidation_GuideInput": [
+    {
+      "$name": "invalid-taken-and-http",
+      "existing": { "name": "<x>", "repositoryOwnerId": "123456" },
+      "invalidName": "Not valid",
+      "newName": "<new>",
+      "httpIssuer": "http://idp.example.com"
+    }
+  ],
+
+  // ACC-FED-03
+  "Federation_NoIssuerToFederatedMachine_ShowsSetup": [
+    {
+      "$name": "github-production-subject",
+      "credentialKind": "Federated",
+      "issuer": { "name": "<name>", "repositoryOwnerId": "123456" },
+      "subject": "repo:ui-tests/<repository>:environment:production"
+    }
+  ],
+
+  // ACC-FED-04
+  "Federation_EditRules_SavesAndValidates": [
+    {
+      "$name": "staging-subject-and-foreign-audience",
+      "issuer": { "name": "<name>", "repositoryOwnerId": "123456" },
+      "subject": "repo:ui-tests/<repository>:environment:production",
+      "changedSubject": "repo:ui-tests/<repository>:environment:staging",
+      "refusedRule": {
+        "audience": "sts.amazonaws.com",
+        "subject": "repo:ui-tests/<second-repository>:environment:production"
+      }
+    }
+  ],
+
+  // ACC-FED-05. The pasted JWKS is generated: one public RSA key of the size.
+  "TrustedIssuers_KeySources_RequireJwks": [
+    {
+      "$name": "http-uri-pasted-keys-https-uri",
+      "name": "<name>",
+      "issuer": "https://idp.example.com",
+      "httpJwksUri": "http://keys.example.com/jwks",
+      "keyBits": 2048,
+      "jwksUri": "https://keys.example.com/openid/v1/jwks"
+    }
+  ]
+}

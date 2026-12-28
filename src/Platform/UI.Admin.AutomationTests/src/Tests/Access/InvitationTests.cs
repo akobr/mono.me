@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
@@ -17,15 +18,37 @@ public sealed partial class InvitationTests : PlatformTest
     private readonly List<string> projectInvitations = [];
     private readonly List<string> organizationInvitations = [];
 
+    // The model of Invitations_InviteResendRevoke_EndsRevoked (JsonModels).
+    public static IEnumerable<TestDataRow<InvitationModel>> SingleInvitations()
+        => JsonModels.Read<InvitationModel>(typeof(InvitationTests), nameof(Invitations_InviteResendRevoke_EndsRevoked));
+
+    // The model of Invitations_TypedList_SendsOneRoleAndExpiry (JsonModels).
+    public static IEnumerable<TestDataRow<TypedInvitationsModel>> TypedInvitations()
+        => JsonModels.Read<TypedInvitationsModel>(typeof(InvitationTests), nameof(Invitations_TypedList_SendsOneRoleAndExpiry));
+
+    // The model of Invitations_PastedListToOrganization_SendsEach (JsonModels).
+    public static IEnumerable<TestDataRow<PastedInvitationsModel>> PastedInvitations()
+        => JsonModels.Read<PastedInvitationsModel>(typeof(InvitationTests), nameof(Invitations_PastedListToOrganization_SendsEach));
+
+    // The model of Invitations_InvalidAndPendingAddresses_AreRefused (JsonModels).
+    public static IEnumerable<TestDataRow<RefusedInvitationsModel>> RefusedInvitations()
+        => JsonModels.Read<RefusedInvitationsModel>(typeof(InvitationTests), nameof(Invitations_InvalidAndPendingAddresses_AreRefused));
+
     // ACC-INV-01: Invite one person, resend and copy the link, then revoke the invitation.
     // One typed address gets a Pending Reader invitation from the signed-in user; Resend keeps it pending, Copy link
-    // copies its landing link, a cancelled Revoke changes nothing, and Revoke leaves it Revoked without actions.
+    // copies its landing link, a cancelled Revoke changes nothing, and Revoke leaves it Revoked without actions. The address
+    // comes from the JSON model (InvitationTests.json).
     [Test]
+    [MethodDataSource(nameof(SingleInvitations))]
     [TestCase(77)]
     [UserRole(Role.Admin)]
-    public async Task Invitations_InviteResendRevoke_EndsRevoked()
+    public async Task Invitations_InviteResendRevoke_EndsRevoked(InvitationModel declared)
     {
-        var email = PlatformData.Email();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("email", PlatformData.Email());
+        var model = Fill(declared);
+        var email = model.Email;
         await InstallClipboardRecorderAsync();
 
         var members = new MembersPage(App, Routes);
@@ -93,13 +116,23 @@ public sealed partial class InvitationTests : PlatformTest
 
     // ACC-INV-02: Several typed addresses get one invitation each, with one role and expiry.
     // A typed space or comma commits the address before it (in lower case), and Send commits the rest; an Owner picks
-    // Contributor among the five roles and 14 days, and every address gets a Pending Contributor invitation with them.
+    // Contributor among the five roles and 14 days, and every address gets a Pending Contributor invitation with them. The
+    // addresses, the typed text, the role and the days come from the JSON model (InvitationTests.json).
     [Test]
+    [MethodDataSource(nameof(TypedInvitations))]
     [TestCase(79)]
     [UserRole(Role.Owner)]
-    public async Task Invitations_TypedList_SendsOneRoleAndExpiry()
+    public async Task Invitations_TypedList_SendsOneRoleAndExpiry(TypedInvitationsModel declared)
     {
-        string[] emails = [PlatformData.Email(), PlatformData.Email(), PlatformData.Email()];
+        ArgumentNullException.ThrowIfNull(declared);
+
+        var first = Placeholders.Set("a", PlatformData.Email());
+        Placeholders.Set("b", PlatformData.Email());
+        Placeholders.Set("c", PlatformData.Email());
+        Placeholders.Set("a-upper", first.ToUpperInvariant());
+        var model = Fill(declared);
+        var emails = model.Emails;
+        var days = model.ExpiresInDays.ToString(CultureInfo.InvariantCulture);
         await InstallRequestRecorderAsync();
 
         var members = new MembersPage(App, Routes);
@@ -109,25 +142,27 @@ public sealed partial class InvitationTests : PlatformTest
         await invite.OpenAsync();
 
         await Step(2, "Type three addresses key by key");
-        await invite.EmailsInput.PressSequentiallyAsync($"{emails[0].ToUpperInvariant()} {emails[1]},{emails[2]}");
-        await Expect(invite.Tags).ToHaveCountAsync(2);
+        await invite.EmailsInput.PressSequentiallyAsync(model.Typed);
+
+        // The last address has no separator behind it, so it is still text.
+        await Expect(invite.Tags).ToHaveCountAsync(emails.Length - 1);
         await Expect(invite.Tag(emails[0])).ToBeVisibleAsync();
         await Expect(invite.Tag(emails[1])).ToBeVisibleAsync();
-        await Expect(invite.EmailsInput).ToHaveValueAsync(emails[2]);
+        await Expect(invite.EmailsInput).ToHaveValueAsync(emails[^1]);
 
         await Step(3, "Open \"Role\"");
         await invite.RoleSelect.ClickAsync();
         await Expect(invite.RoleOptions).ToHaveTextAsync(["Reader", "Contributor", "ContributorWithSecrets", "Administrator", "Owner"]);
         await Step(4, "Pick \"Contributor\" and set \"Expires after (days)\" to 14");
-        await invite.SelectRoleAsync("Contributor");
-        await invite.ExpiresField.FillAsync("14");
-        await Expect(invite.ExpiresField).ToHaveValueAsync("14");
-        await Expect(invite.EmailsInput).ToHaveValueAsync(emails[2]);
+        await invite.SelectRoleAsync(model.Role);
+        await invite.ExpiresField.FillAsync(days);
+        await Expect(invite.ExpiresField).ToHaveValueAsync(days);
+        await Expect(invite.EmailsInput).ToHaveValueAsync(emails[^1]);
 
         await Step(5, "Click \"Send invitations\"");
         projectInvitations.AddRange(emails);
         await invite.SendAsync();
-        await Expect(App.Toast("3 invitations sent")).ToBeVisibleAsync();
+        await Expect(App.Toast(InviteDialog.SentToast(emails.Length))).ToBeVisibleAsync();
         await Expect(invite.Root).ToBeHiddenAsync();
 
         await Step(6, "Find the rows of the three addresses in the Invitations section");
@@ -136,7 +171,7 @@ public sealed partial class InvitationTests : PlatformTest
         {
             var row = invitations.Row(email);
             await Expect(row).ToHaveCountAsync(1);
-            await Expect(invitations.Cell(row, "Role")).ToHaveTextAsync("Contributor");
+            await Expect(invitations.Cell(row, "Role")).ToHaveTextAsync(model.Role);
             await Expect(invitations.Cell(row, "Status")).ToHaveTextAsync("Pending");
         }
 
@@ -147,19 +182,26 @@ public sealed partial class InvitationTests : PlatformTest
         await Assert.That(sent.Count).IsEqualTo(emails.Length);
         foreach (var request in sent)
         {
-            await Assert.That(request.Body ?? string.Empty).Matches(ContributorFor14Days());
+            await Assert.That(request.Body ?? string.Empty).Matches(SentWith(model.Role, model.ExpiresInDays));
         }
     }
 
     // ACC-INV-03: A list pasted from a mail client invites people to the organization.
     // On the organization's Members page an Owner of the organization pastes a list with display names, a quoted name
-    // with a comma and a repeated address: it becomes exactly the two bare addresses, each invited as Reader.
+    // with a comma and a repeated address: it becomes exactly the two bare addresses, each invited as Reader. The addresses
+    // and the pasted text come from the JSON model (InvitationTests.json).
     [Test]
+    [MethodDataSource(nameof(PastedInvitations))]
     [TestCase(80)]
     [UserRole(Role.Owner)]
-    public async Task Invitations_PastedListToOrganization_SendsEach()
+    public async Task Invitations_PastedListToOrganization_SendsEach(PastedInvitationsModel declared)
     {
-        var (first, second) = (PlatformData.Email(), PlatformData.Email());
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("a", PlatformData.Email());
+        Placeholders.Set("b", PlatformData.Email());
+        var model = Fill(declared);
+        var emails = model.Emails;
 
         var members = new OrganizationMembersPage(App, Routes);
         await Step(1, "Open the organization's Members page");
@@ -174,20 +216,20 @@ public sealed partial class InvitationTests : PlatformTest
         await Expect(invite.Root).ToHaveAccessibleDescriptionAsync($"To {Routes.Organization}. Everyone gets the same role and expiry.");
 
         await Step(3, "Paste a list of addresses with display names");
-        await invite.PasteAsync($"First One <{first}>, \"Last, First\" <{second}>;\n{first}");
-        await Expect(invite.Tags).ToHaveCountAsync(2);
-        await Expect(invite.Tag(first)).ToBeVisibleAsync();
-        await Expect(invite.Tag(second)).ToBeVisibleAsync();
+        await invite.PasteAsync(model.Pasted);
+        await Expect(invite.Tags).ToHaveCountAsync(emails.Length);
+        await Expect(invite.Tag(emails[0])).ToBeVisibleAsync();
+        await Expect(invite.Tag(emails[1])).ToBeVisibleAsync();
 
         await Step(4, "Click \"Send invitations\"");
-        organizationInvitations.AddRange([first, second]);
+        organizationInvitations.AddRange(emails);
         await invite.SendAsync();
-        await Expect(App.Toast("2 invitations sent")).ToBeVisibleAsync();
+        await Expect(App.Toast(InviteDialog.SentToast(emails.Length))).ToBeVisibleAsync();
         await Expect(invite.Root).ToBeHiddenAsync();
 
         await Step(5, "Find the rows of both addresses in the Invitations section");
         var invitations = members.Invitations;
-        foreach (var email in new[] { first, second })
+        foreach (var email in emails)
         {
             var row = invitations.Row(email);
             await Expect(row).ToHaveCountAsync(1);
@@ -198,13 +240,20 @@ public sealed partial class InvitationTests : PlatformTest
 
     // ACC-INV-04: Missing, invalid and already invited addresses are refused.
     // Send with nothing typed asks for an address, an invalid tag is struck through and disables Send, and reopening
-    // clears both; an address with a pending invitation is refused and stays as the only tag while the other is sent.
+    // clears both; an address with a pending invitation is refused and stays as the only tag while the other is sent. The
+    // three texts come from the JSON model (InvitationTests.json).
     [Test]
+    [MethodDataSource(nameof(RefusedInvitations))]
     [TestCase(82)]
     [UserRole(Role.Admin)]
-    public async Task Invitations_InvalidAndPendingAddresses_AreRefused()
+    public async Task Invitations_InvalidAndPendingAddresses_AreRefused(RefusedInvitationsModel declared)
     {
-        var (first, second) = (PlatformData.Email(), PlatformData.Email());
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("a", PlatformData.Email());
+        Placeholders.Set("b", PlatformData.Email());
+        var model = Fill(declared);
+        var (first, second) = (model.Pending, model.Other);
 
         var members = new MembersPage(App, Routes);
         await Step(1, "Open the Members page, click \"Invite\", then \"Send invitations\" with an empty field");
@@ -218,10 +267,10 @@ public sealed partial class InvitationTests : PlatformTest
         await Expect(invite.Root).ToBeVisibleAsync();
 
         await Step(2, "Type an invalid address");
-        await invite.EmailsInput.PressSequentiallyAsync("grace.example.com ");
-        await Expect(invite.Tag("grace.example.com")).ToBeVisibleAsync();
-        await Expect(invite.TagText("grace.example.com")).ToHaveCSSAsync("text-decoration-line", "line-through");
-        await Expect(invite.EmailsError).ToHaveTextAsync("Not an email: grace.example.com");
+        await invite.EmailsInput.PressSequentiallyAsync($"{model.Invalid} ");
+        await Expect(invite.Tag(model.Invalid)).ToBeVisibleAsync();
+        await Expect(invite.TagText(model.Invalid)).ToHaveCSSAsync("text-decoration-line", "line-through");
+        await Expect(invite.EmailsError).ToHaveTextAsync($"Not an email: {model.Invalid}");
         await Expect(invite.SendButton).ToBeDisabledAsync();
 
         await Step(3, "Click \"Cancel\", then \"Invite\" again");
@@ -258,7 +307,7 @@ public sealed partial class InvitationTests : PlatformTest
             await Expect(invitations.Cell(invitations.Row(email), "Status")).ToHaveTextAsync("Pending");
         }
 
-        await Expect(invitations.Row("grace.example.com")).ToHaveCountAsync(0);
+        await Expect(invitations.Row(model.Invalid)).ToHaveCountAsync(0);
     }
 
     // Revokes what the test left pending: invitations cannot be deleted, and a pending one would block an invitation of
@@ -288,6 +337,12 @@ public sealed partial class InvitationTests : PlatformTest
         await base.CleanUpAsync();
     }
 
+    // The body of an invitation's request with the role and the days until it expires, in any order.
+    private static Regex SentWith(string role, int days)
+    {
+        return new Regex($@"(?=.*""Role"":\s*""{Regex.Escape(role)}"")(?=.*""ExpiresInDays"":\s*{days}\b)", RegexOptions.Singleline);
+    }
+
     // Waits until the page copied something and checks that the last copied text matches.
     private async Task ExpectCopiedAsync(Regex expected)
     {
@@ -301,7 +356,4 @@ public sealed partial class InvitationTests : PlatformTest
     // POST …/access/points/<key>/invitations, the creation of one invitation.
     [GeneratedRegex(@"/access/points/[^/]+/invitations$")]
     private static partial Regex InvitationsEndpoint();
-
-    [GeneratedRegex(@"(?=.*""Role"":\s*""Contributor"")(?=.*""ExpiresInDays"":\s*14\b)", RegexOptions.Singleline)]
-    private static partial Regex ContributorFor14Days();
 }

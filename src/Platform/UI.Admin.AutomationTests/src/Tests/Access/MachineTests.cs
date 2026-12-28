@@ -1,6 +1,6 @@
-using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -22,15 +22,42 @@ public sealed class MachineTests : PlatformTest
     // The machines a test created (in the project of its routes), deleted in CleanUpAsync while listed.
     private readonly List<(AppRoutes Routes, string Id)> createdMachines = [];
 
+    // The model of Machines_CreateApiKey_ShowsCredentialsOnce (JsonModels).
+    public static IEnumerable<TestDataRow<MachineModel>> CreatedMachines()
+        => JsonModels.Read<MachineModel>(typeof(MachineTests), nameof(Machines_CreateApiKey_ShowsCredentialsOnce));
+
+    // The model of Machines_ResetApiKey_ShowsNewKey (JsonModels).
+    public static IEnumerable<TestDataRow<MachineModel>> ResetMachines()
+        => JsonModels.Read<MachineModel>(typeof(MachineTests), nameof(Machines_ResetApiKey_ShowsNewKey));
+
+    // The model of Machines_ManagementAndSecretsScopes_ShowOnDetail (JsonModels).
+    public static IEnumerable<TestDataRow<ElevatedMachineModel>> ElevatedMachines()
+        => JsonModels.Read<ElevatedMachineModel>(typeof(MachineTests), nameof(Machines_ManagementAndSecretsScopes_ShowOnDetail));
+
+    // The model of Machines_Contributor_GivesRuntimeScopesOnly (JsonModels).
+    public static IEnumerable<TestDataRow<PresetMachineModel>> ContributorMachines()
+        => JsonModels.Read<PresetMachineModel>(typeof(MachineTests), nameof(Machines_Contributor_GivesRuntimeScopesOnly));
+
+    // The model of Machines_Contributor_CannotResetElevatedMachines (JsonModels).
+    public static IEnumerable<TestDataRow<SeededMachinesModel>> SeededMachines()
+        => JsonModels.Read<SeededMachinesModel>(typeof(MachineTests), nameof(Machines_Contributor_CannotResetElevatedMachines));
+
+    // The model of Machines_AnnotationRestriction_ShowsKey (JsonModels).
+    public static IEnumerable<TestDataRow<RestrictedMachineModel>> RestrictedMachines()
+        => JsonModels.Read<RestrictedMachineModel>(typeof(MachineTests), nameof(Machines_AnnotationRestriction_ShowsKey));
+
     // ACC-MCH-01: Create an API key machine, store its one-time credentials and delete it.
     // New machine starts from Runtime reader; Create shows the id and the API key once, in a dialog that neither Escape
     // nor a click outside closes; Copy copies the key with the secret's toast, the snippets carry it, the row lists the
-    // machine, and Delete with the typed id removes it.
+    // machine, and Delete with the typed id removes it. The credential kind comes from the JSON model (MachineTests.json).
     [Test]
+    [MethodDataSource(nameof(CreatedMachines))]
     [TestCase(132)]
     [UserRole(Role.Editor)]
-    public async Task Machines_CreateApiKey_ShowsCredentialsOnce()
+    public async Task Machines_CreateApiKey_ShowsCredentialsOnce(MachineModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         await InstallClipboardRecorderAsync();
 
         var machines = new MachinesPage(App, Routes);
@@ -41,7 +68,7 @@ public sealed class MachineTests : PlatformTest
         await Expect(create.Scope("Configuration.Read")).ToBeCheckedAsync();
 
         await Step(2, "Pick \"ApiKey\" in \"Credential kind\" and click \"Create\"");
-        await create.PickCredentialKindAsync("ApiKey");
+        await create.PickCredentialKindAsync(model.CredentialKind);
         var secret = await create.CreateAsync();
         var id = await secret.IdAsync();
         createdMachines.Add((Routes, id));
@@ -89,15 +116,19 @@ public sealed class MachineTests : PlatformTest
 
     // ACC-MCH-02: Reset replaces the API key, and Delete needs the exact id.
     // Reset asks first and then shows a new API key once, without a certificate; Delete stays disabled until the
-    // typed text is exactly the id, Cancel keeps the machine, and the exact id deletes it.
+    // typed text is exactly the id, Cancel keeps the machine, and the exact id deletes it. The machine's credential kind
+    // comes from the JSON model (MachineTests.json).
     [Test]
+    [MethodDataSource(nameof(ResetMachines))]
     [TestCase(135)]
     [UserRole(Role.Editor)]
-    public async Task Machines_ResetApiKey_ShowsNewKey()
+    public async Task Machines_ResetApiKey_ShowsNewKey(MachineModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var machines = new MachinesPage(App, Routes);
         await machines.OpenAsync();
-        var (id, key) = await machines.CreateApiKeyMachineAsync(created => createdMachines.Add((Routes, created)));
+        var (id, key) = await machines.CreateMachineAsync(model.CredentialKind, created => createdMachines.Add((Routes, created)));
 
         await Step(1, "Click \"Reset\" in the machine's row");
         var reset = machines.ResetDialog(id);
@@ -143,6 +174,7 @@ public sealed class MachineTests : PlatformTest
     // starts from Runtime reader again. Creates nothing.
     [Test]
     [TestCase(139)]
+    [NoInputModel("It only clicks the presets and the scope checkboxes of New machine, which it cancels.")]
     [UserRole(Role.Admin)]
     public async Task Machines_Presets_ReplaceScopes()
     {
@@ -195,25 +227,33 @@ public sealed class MachineTests : PlatformTest
     // ACC-MCH-04: A machine with management and secrets scopes, and its detail panel.
     // Backup plus Secrets.Write (which brings Secrets.Read) gives runtime, secrets and management scopes; the detail
     // describes them, opens beside the list from 768 px (full screen on a phone) and closes back to the list; an unknown
-    // machine's detail shows Not found.
+    // machine's detail shows Not found. The preset, the added scope, the credential kind and the unknown id come from the
+    // JSON model (MachineTests.json).
     [Test]
+    [MethodDataSource(nameof(ElevatedMachines))]
     [TestCase(141)]
     [UserRole(Role.Admin)]
-    public async Task Machines_ManagementAndSecretsScopes_ShowOnDetail()
+    public async Task Machines_ManagementAndSecretsScopes_ShowOnDetail(ElevatedMachineModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        // A GUID: a deployed target may refuse another id with 400 instead of 404.
+        Placeholders.Set("unknown", Guid.NewGuid().ToString());
+        var model = Fill(declared);
+
         var machines = new MachinesPage(App, Routes);
         await machines.OpenAsync();
         await Step(1, "Click \"New machine\", then the preset \"Backup\"");
         var create = await machines.OpenCreateDialogAsync();
-        await create.Preset("Backup").ClickAsync();
+        await create.Preset(model.Preset).ClickAsync();
         await ExpectScopesAsync(create, "Annotation.Read", "Configuration.Read", "Configuration.Transfer");
 
         await Step(2, "Check \"Secrets.Write\"");
-        await create.Scope("Secrets.Write").CheckAsync();
+        await create.Scope(model.AddedScope).CheckAsync();
         await Expect(create.Scope("Secrets.Read")).ToBeCheckedAsync();
 
         await Step(3, "Click \"Create\", tick \"I have stored these credentials\" and click \"Done\"");
-        await create.PickCredentialKindAsync("ApiKey");
+        await create.PickCredentialKindAsync(model.CredentialKind);
         var secret = await create.CreateAsync();
         var id = await secret.IdAsync();
         createdMachines.Add((Routes, id));
@@ -253,9 +293,7 @@ public sealed class MachineTests : PlatformTest
         await Expect(machines.MachinesTable).ToBeVisibleAsync();
 
         await Step(8, "Open the detail of an unknown machine");
-
-        // A GUID: a deployed target may refuse another id with 400 instead of 404.
-        var unknown = machines.Detail(Guid.NewGuid().ToString());
+        var unknown = machines.Detail(model.UnknownId);
         await unknown.OpenAsync();
         await Expect(unknown.NotFound).ToBeVisibleAsync();
         await Expect(unknown.RetryButton).ToBeVisibleAsync();
@@ -263,12 +301,16 @@ public sealed class MachineTests : PlatformTest
 
     // ACC-MCH-05: A Contributor gives neither management nor secrets scopes.
     // A Contributor's Machines page has New machine but no Administrator sections; New machine disables the secrets and
-    // management scopes and the presets with them, and a CI writer machine is created with Reset and Delete.
+    // management scopes and the presets with them, and a CI writer machine is created with Reset and Delete. The
+    // machine's preset and credential kind come from the JSON model (MachineTests.json).
     [Test]
+    [MethodDataSource(nameof(ContributorMachines))]
     [TestCase(160)]
     [UserRole(Role.Contributor)]
-    public async Task Machines_Contributor_GivesRuntimeScopesOnly()
+    public async Task Machines_Contributor_GivesRuntimeScopesOnly(PresetMachineModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var machines = new MachinesPage(App, Routes);
         await Step(1, "Open the Machines page");
         await machines.OpenAsync();
@@ -301,8 +343,8 @@ public sealed class MachineTests : PlatformTest
         await Expect(create.Preset("CI writer")).ToBeEnabledAsync();
 
         await Step(5, "Create a \"CI writer\" machine and click \"Done\"");
-        await create.Preset("CI writer").ClickAsync();
-        await create.PickCredentialKindAsync("ApiKey");
+        await create.Preset(model.Preset).ClickAsync();
+        await create.PickCredentialKindAsync(model.CredentialKind);
         var secret = await create.CreateAsync();
         var id = await secret.IdAsync();
         createdMachines.Add((Routes, id));
@@ -315,31 +357,43 @@ public sealed class MachineTests : PlatformTest
     // ACC-MCH-06: A Contributor can neither reset nor delete machines with elevated scopes.
     // In the mock's acme/shipping, machines an Owner added with a management or a secrets scope have neither Reset nor
     // Delete for the Contributor, and the Federated one has Setup but no Edit rules; the runtime-only machine has both,
-    // and its Delete works.
+    // and its Delete works. The machines come from the JSON model (MachineTests.json).
     [Test]
+    [MethodDataSource(nameof(SeededMachines))]
     [TestCase(161)]
     [UserRole(Role.Contributor)]
     [MockOnly("machines with elevated scopes, added to acme/shipping through window.storytellerMock.addMachine as its Owner would")]
-    public async Task Machines_Contributor_CannotResetElevatedMachines()
+    public async Task Machines_Contributor_CannotResetElevatedMachines(SeededMachinesModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("runtime", PlatformData.MachineName());
+        Placeholders.Set("transfer", PlatformData.MachineName());
+        Placeholders.Set("secrets", PlatformData.MachineName());
+        Placeholders.Set("federated", PlatformData.MachineName());
+        Placeholders.Set("repository", PlatformData.Slug());
+        var model = Fill(declared);
+        var (runtime, transfer, secrets, federated) = (model.Runtime.Id, model.Transfer.Id, model.Secrets.Id, model.Federated.Id);
+
         var machines = new MachinesPage(App, Routes);
         await machines.OpenAsync();
 
-        var (runtime, transfer, secrets, federated) = (PlatformData.MachineName(), PlatformData.MachineName(), PlatformData.MachineName(), PlatformData.MachineName());
         var origin = new Uri(Page.Url).GetLeftPart(UriPartial.Authority);
-        await MockApi.AddMachineAsync(new { Id = runtime, ObjectId = runtime, Scopes = new[] { "AnnotationRead", "ConfigurationRead" }, CredentialKind = "ApiKey" });
-        await MockApi.AddMachineAsync(new { Id = transfer, ObjectId = transfer, Scopes = new[] { "AnnotationRead", "ConfigurationRead", "ConfigurationTransfer" }, CredentialKind = "ApiKey" });
-        await MockApi.AddMachineAsync(new { Id = secrets, ObjectId = secrets, Scopes = new[] { "ConfigurationRead", "SecretsRead" }, CredentialKind = "ApiKey" });
+        foreach (var machine in new[] { model.Runtime, model.Transfer, model.Secrets })
+        {
+            await MockApi.AddMachineAsync(new { machine.Id, ObjectId = machine.Id, machine.Scopes, machine.CredentialKind });
+        }
+
         await MockApi.AddMachineAsync(new
         {
             Id = federated,
             ObjectId = federated,
             AccessKey = string.Empty,
-            Scopes = new[] { "AnnotationRead", "ConfigurationRead", "ConfigurationTransfer" },
-            CredentialKind = "Federated",
+            model.Federated.Scopes,
+            model.Federated.CredentialKind,
             FederationRules = new[]
             {
-                new { Issuer = "github", Audience = $"{origin}/api/v1/{Routes.Organization}/{Routes.Project}/access/token", Subject = PlatformData.GitHubSubject() },
+                new { model.Federated.Issuer, Audience = $"{origin}/api/v1/{Routes.Organization}/{Routes.Project}/access/token", model.Federated.Subject },
             },
         });
         await Step(1, "Open the Machines page of acme/shipping");
@@ -371,15 +425,21 @@ public sealed class MachineTests : PlatformTest
 
     // ACC-MCH-07: A machine restricted to an annotation.
     // In a disposable project, a responsibility created with Bulk create in the default view is the only option of New
-    // machine's "Annotation key"; the machine created with it shows the key in its row and on its detail.
+    // machine's "Annotation key"; the machine created with it shows the key in its row and on its detail. The key and the
+    // credential kind come from the JSON model (MachineTests.json).
     [Test]
+    [MethodDataSource(nameof(RestrictedMachines))]
     [TestCase(162)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Machines_AnnotationRestriction_ShowsKey()
+    public async Task Machines_AnnotationRestriction_ShowsKey(RestrictedMachineModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
         var project = await CreateDisposableProjectAsync();
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var key = model.Annotation;
 
         await Step(1, "Bulk create the annotation in the project's default view");
         var bulk = await new AnnotationsPage(App, project).OpenBulkCreateAsync();
@@ -404,7 +464,7 @@ public sealed class MachineTests : PlatformTest
         // Typed text alone is not sent: the key counts once its option is picked.
         await create.AnnotationKeyOptions.ClickAsync();
         await Expect(create.AnnotationKey).ToHaveValueAsync(key);
-        await create.PickCredentialKindAsync("ApiKey");
+        await create.PickCredentialKindAsync(model.CredentialKind);
         var secret = await create.CreateAsync();
         var id = await secret.IdAsync();
         createdMachines.Add((project, id));
@@ -422,6 +482,7 @@ public sealed class MachineTests : PlatformTest
     // sections are not there.
     [Test]
     [TestCase(163)]
+    [NoInputModel("It only opens the Machines page as a Reader and looks at its No access state.")]
     [UserRole(Role.Reader)]
     public async Task Machines_Reader_ShowsNoAccess()
     {

@@ -27,8 +27,7 @@ public sealed class ScenarioModelsTests
         return [new TestDataRow<FixtureModel>(new FixtureModel(FixtureKind.One, 1))];
     }
 
-    // The model files of the assembly: AnnotationDetailTests.json, KeyValueImportExportTests.json, ModelingSchemaTests.json
-    // and every one added after them.
+    // Every model file of the assembly: <Class>.json of the test classes in Tests/.
     [Test]
     public async Task TheModelsOfTheAssembly_MatchTheirTests()
     {
@@ -36,6 +35,17 @@ public sealed class ScenarioModelsTests
 
         await Assert.That(problems).IsEmpty().Because(
             $"every model file of the admin UI suite belongs to a class, parses, names public [Test] methods with [MethodDataSource] that take their model as their only parameter, binds to it and labels no category of the suite, and every data source of TestDataRow<…> returns its rows:{Environment.NewLine}  {string.Join($"{Environment.NewLine}  ", problems)}");
+    }
+
+    // Every test of a case takes its data from its model, or says with [NoInputModel] what it does instead; the exceptions
+    // are listed in docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+    [Test]
+    public async Task EveryTestOfACase_HasAModelOrSaysWhyNot()
+    {
+        var tests = ScenarioModelsCheck.UnmodelledTests(typeof(ScenarioModelsTests).Assembly);
+
+        await Assert.That(tests).IsEmpty().Because(
+            $"every test of a case has an input model in <Class>.json, or [NoInputModel] with its reason:{Environment.NewLine}  {string.Join($"{Environment.NewLine}  ", tests)}");
     }
 
     // The fixture of the rules: a test with [MethodDataSource] that takes its model as its only parameter.

@@ -11,12 +11,17 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Access;
 [Area(Area.Access)]
 public sealed partial class SignInTests : PlatformTest
 {
+    // The model of SignIn_LoginPage_HandlesReturnPathAndErrors (JsonModels).
+    public static IEnumerable<TestDataRow<LoginAddressModel>> LoginAddresses()
+        => JsonModels.Read<LoginAddressModel>(typeof(SignInTests), nameof(SignIn_LoginPage_HandlesReturnPathAndErrors));
+
     // ACC-SGN-01: A signed-in user sees the organizations and the target project.
     // The context starts signed in (the cached sign-in of the pool user, or the mock's user): /orgs lists the default
     // organization with its default project.
     [Test]
     [Elementary]
     [TestCase(1)]
+    [NoInputModel("It only opens the Organizations page and looks at the card of the target's organization.")]
     public async Task SignIn_ShowsOrganizations()
     {
         var organizations = new OrganizationsPage(App, Routes);
@@ -36,6 +41,7 @@ public sealed partial class SignInTests : PlatformTest
     // view's annotations, as the same user.
     [Test]
     [TestCase(12)]
+    [NoInputModel("It only opens Annotations, signs out and signs in again as the same user.")]
     public async Task SignIn_SignOutAndContinue_ReturnsToLastProject()
     {
         var annotations = new AnnotationsPage(App, Routes);
@@ -79,6 +85,7 @@ public sealed partial class SignInTests : PlatformTest
     // sign-in passes /callback (on a deployed target after the AuthKit hosted page) and ends on Configurations.
     [Test]
     [TestCase(13)]
+    [NoInputModel("It only signs out, opens Configurations by its address and signs in again.")]
     public async Task SignIn_SignedOutDeepLink_ReturnsToThePage()
     {
         var organizations = new OrganizationsPage(App, Routes);
@@ -107,11 +114,15 @@ public sealed partial class SignInTests : PlatformTest
     // state.
     // Signed in, /login names the user and continues to a same-origin ?returnTo, but to '/' for a protocol-relative one,
     // also for one that only the URL parser makes protocol-relative ("/.//host"); an error of the query shows "Sign-in
-    // failed", also one that /callback passes on; /unsupported says the app is configured and opens it.
+    // failed", also one that /callback passes on; /unsupported says the app is configured and opens it. The foreign return
+    // paths and the errors come from the JSON model (SignInTests.json).
     [Test]
+    [MethodDataSource(nameof(LoginAddresses))]
     [TestCase(19)]
-    public async Task SignIn_LoginPage_HandlesReturnPathAndErrors()
+    public async Task SignIn_LoginPage_HandlesReturnPathAndErrors(LoginAddressModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var organizations = new OrganizationsPage(App, Routes);
         await Step(1, "Open the Organizations page and read the user's name");
         await organizations.OpenAsync();
@@ -134,24 +145,24 @@ public sealed partial class SignInTests : PlatformTest
         await Expect(new OrganizationOverview(App, Routes).Heading).ToBeVisibleAsync();
 
         await Step(4, "Open the login page with a protocol-relative return path");
-        await login.OpenAsync(Routes.Login(returnTo: "//evil.example/x"));
+        await login.OpenAsync(Routes.Login(returnTo: model.ForeignReturnTo));
         await Expect(login.Continue).ToHaveAttributeAsync("href", "/");
 
         await Step(5, "Open the login page with a return path that normalizes to a protocol-relative one");
         // The URL parser drops the dot segment, so "/.//evil.example" becomes "//evil.example" (424-420).
-        await login.OpenAsync(Routes.Login(returnTo: "/.//evil.example"));
+        await login.OpenAsync(Routes.Login(returnTo: model.DisguisedReturnTo));
         await Expect(login.Continue).ToHaveAttributeAsync("href", "/");
 
         await Step(6, "Open the login page with an error description");
-        await login.OpenAsync(Routes.Login(errorDescription: "Access denied by test"));
+        await login.OpenAsync(Routes.Login(errorDescription: model.ErrorDescription));
         await Expect(login.SignInErrorTitle).ToBeVisibleAsync();
-        await Expect(login.SignInError).ToHaveTextAsync("Access denied by test");
+        await Expect(login.SignInError).ToHaveTextAsync(model.ErrorDescription);
 
         await Step(7, "Open the callback with an error");
-        await App.GotoAsync(Routes.Callback(error: "access_denied"));
-        await Expect(Page).ToHaveURLAsync(new Regex(@"/login\?(?:[^#]*&)?error=access_denied(?:[&#]|$)"));
+        await App.GotoAsync(Routes.Callback(error: model.CallbackError));
+        await Expect(Page).ToHaveURLAsync(new Regex($@"/login\?(?:[^#]*&)?error={Regex.Escape(model.CallbackError)}(?:[&#]|$)"));
         await Expect(login.SignInErrorTitle).ToBeVisibleAsync();
-        await Expect(login.SignInError).ToHaveTextAsync("access_denied");
+        await Expect(login.SignInError).ToHaveTextAsync(model.CallbackError);
 
         await Step(8, "Open the unsupported page");
         var unsupported = new UnsupportedPage(App, Routes);
@@ -171,6 +182,7 @@ public sealed partial class SignInTests : PlatformTest
     // copies; the target project's membership names its kind and the user's role and opens the project.
     [Test]
     [TestCase(20)]
+    [NoInputModel("It only opens the Account page, copies the account id it shows and follows a membership.")]
     public async Task Account_Memberships_OpenTheProject()
     {
         await InstallClipboardRecorderAsync();

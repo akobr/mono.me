@@ -1,0 +1,28 @@
+{
+  // ACC-MEM-02 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Members_OnlyOwner_CannotBeDemotedOrRemoved": [
+    {
+      "$name": "new-project",
+      "project": "<disposable-project>"
+    }
+  ],
+
+  // ACC-MEM-03. The project and its members are the mock's.
+  "Members_ChangeRoleAndRemove_UpdatesTable": [
+    {
+      "$name": "one-promoted-one-removed",
+      "project": "acme/billing",
+      "member": "Grace Hopper",
+      "role": "Administrator",
+      "removed": "Alan Turing"
+    }
+  ],
+
+  // ACC-MEM-07
+  "Members_OnlyOwner_CannotLeave": [
+    {
+      "$name": "new-project",
+      "project": "<disposable-project>"
+    }
+  ]
+}

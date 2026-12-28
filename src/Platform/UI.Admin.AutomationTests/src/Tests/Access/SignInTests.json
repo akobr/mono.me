@@ -1,0 +1,94 @@
+{
+  // ACC-SGN-04 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The entries are those of the class's three files,
+  // SignInTests.cs, SignInTests.Onboarding.cs and SignInTests.Agreements.cs; <org> and <prj> are <org> and <project> of
+  // the cases.
+  "SignIn_LoginPage_HandlesReturnPathAndErrors": [
+    {
+      "$name": "foreign-return-paths",
+      "foreignReturnTo": "//evil.example/x",
+      "disguisedReturnTo": "/.//evil.example",
+      "errorDescription": "Access denied by test",
+      "callbackError": "access_denied"
+    }
+  ],
+
+  // ACC-SGN-06. The spaces around the description are data: the product drops them.
+  "Onboarding_NewUser_CreatesFirstOrganization": [
+    {
+      "$name": "spaced-description",
+      "signUpAs": "As a business",
+      "reservedOrganization": "invitations",
+      "organization": "<org>",
+      "project": "<prj>",
+      "description": "  <description>  "
+    }
+  ],
+
+  // ACC-SGN-09
+  "Onboarding_Steps_MoveBackAndForthAndKeepInput": [
+    {
+      "$name": "organization-name-only",
+      "organization": "<org>"
+    }
+  ],
+
+  // ACC-SGN-10. The subject is one of the catalog of the mock's exhibition.
+  "Onboarding_JoinExhibitionWithOrganization_OpensItAsReader": [
+    {
+      "$name": "business-northwind-subject",
+      "signUpAs": "As a business",
+      "organization": "<org>",
+      "project": "<prj>",
+      "subject": "sbt.northwind"
+    }
+  ],
+
+  // ACC-SGN-11
+  "Onboarding_JoinOnlyExhibition_CreatesOrganizationLater": [
+    {
+      "$name": "business",
+      "signUpAs": "As a business",
+      "organization": "<org>",
+      "project": "<prj>"
+    }
+  ],
+
+  // ACC-SGN-15
+  "Onboarding_WithoutSignUpAnswers_EndsNothing": [
+    {
+      "$name": "business",
+      "signUpAs": "As a business",
+      "organization": "<org>",
+      "project": "<prj>"
+    }
+  ],
+
+  // ACC-SGN-16
+  "Onboarding_PrivatePerson_AcceptsLicenseWithoutDataProcessing": [
+    {
+      "$name": "private-person",
+      "signUpAs": "As a private person",
+      "organization": "<org>",
+      "project": "<prj>"
+    }
+  ],
+
+  // ACC-SGN-14
+  "Agreements_NewVersions_AskedOnceAndListed": [
+    {
+      "$name": "both-versions-raised",
+      "customerLicense": "0.2",
+      "dataProcessing": "0.2"
+    }
+  ],
+
+  // ACC-SGN-17
+  "Account_PrivatePerson_SwitchesToBusiness": [
+    {
+      "$name": "private-person",
+      "signUpAs": "As a private person",
+      "organization": "<org>",
+      "project": "<prj>"
+    }
+  ]
+}

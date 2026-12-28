@@ -16,15 +16,27 @@ public sealed partial class MyInvitationTests : PlatformTest
     // pending self-invitation.
     private readonly HashSet<string> pendingSelfInvitations = new(StringComparer.OrdinalIgnoreCase);
 
+    // The model of MyInvitations_SelfInvitation_DeclineThenAccept (JsonModels).
+    public static IEnumerable<TestDataRow<SelfInvitationModel>> SelfInvitations()
+        => JsonModels.Read<SelfInvitationModel>(typeof(MyInvitationTests), nameof(MyInvitations_SelfInvitation_DeclineThenAccept));
+
+    // The model of MyInvitations_LandingSignedOut_ContinuesToSignIn (JsonModels).
+    public static IEnumerable<TestDataRow<InvitationLinkModel>> InvitationLinks()
+        => JsonModels.Read<InvitationLinkModel>(typeof(MyInvitationTests), nameof(MyInvitations_LandingSignedOut_ContinuesToSignIn));
+
     // ACC-MYI-01: A self-invitation is declined on Invitations, and a second one is accepted.
     // An Administrator or Owner invites the own e-mail to the project as Reader; the invitation landing of a signed-in
     // visitor opens /invitations, where Decline removes it (Declined on Members); a second one is accepted, opens the
-    // project, and the own role stays above Reader.
+    // project, and the own role stays above Reader. The id of the landing comes from the JSON model
+    // (MyInvitationTests.json).
     [Test]
+    [MethodDataSource(nameof(SelfInvitations))]
     [TestCase(104)]
     [UserRole(Role.Admin)]
-    public async Task MyInvitations_SelfInvitation_DeclineThenAccept()
+    public async Task MyInvitations_SelfInvitation_DeclineThenAccept(SelfInvitationModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var key = $"{Routes.Organization}.{Routes.Project}";
         var mine = new MyInvitationsPage(App, Routes);
         var members = new MembersPage(App, Routes);
@@ -69,7 +81,7 @@ public sealed partial class MyInvitationTests : PlatformTest
         await InviteAsReaderAsync(members, email);
 
         await Step(3, "Open the invitation's landing");
-        await App.GotoAsync(Routes.InvitationAccept(id: "x"));
+        await App.GotoAsync(Routes.InvitationAccept(id: model.LandingId));
         await App.ExpectAtAsync(Routes.MyInvitations);
         await mine.WaitForListAsync();
         var entry = mine.Entry(key);
@@ -114,6 +126,7 @@ public sealed partial class MyInvitationTests : PlatformTest
     // invitation accepts no agreements (424-279): the new account is asked once, over the project's page.
     [Test]
     [TestCase(106)]
+    [NoInputModel("It only accepts the one invitation that the mock's invited scenario holds.")]
     [MockOnly("the invited scenario, a user without an account who has a pending invitation")]
     public async Task MyInvitations_InvitedNewUser_JoinsProject()
     {
@@ -158,18 +171,22 @@ public sealed partial class MyInvitationTests : PlatformTest
     // ACC-MYI-03: The invitation landing asks a signed-out visitor to continue to the sign-in.
     // Signed out, the landing of an invitation e-mail explains itself and Continue starts the sign-in with the
     // invitation: the mock signs in through /callback to /invitations, a deployed target leaves for AuthKit (where the
-    // test ends signed out; the runtime signs the user in again for the next test).
+    // test ends signed out; the runtime signs the user in again for the next test). The id and the token of the link come
+    // from the JSON model (MyInvitationTests.json).
     [Test]
+    [MethodDataSource(nameof(InvitationLinks))]
     [TestCase(107)]
-    public async Task MyInvitations_LandingSignedOut_ContinuesToSignIn()
+    public async Task MyInvitations_LandingSignedOut_ContinuesToSignIn(InvitationLinkModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         await Step(1, "Open the Organizations page and sign out");
         await new OrganizationsPage(App, Routes).OpenAsync();
         await App.SignOutAsync();
 
         await Step(2, "Open the invitation's landing");
         var landing = new InvitationLandingPage(App, Routes);
-        await landing.OpenAsync(id: "inv_test", token: "tok_test");
+        await landing.OpenAsync(id: model.Id, token: model.Token);
         await Expect(landing.Intro).ToBeVisibleAsync();
         await Expect(landing.ContinueButton).ToBeVisibleAsync();
 
@@ -204,7 +221,7 @@ public sealed partial class MyInvitationTests : PlatformTest
         await base.CleanUpAsync();
     }
 
-    // Invites the e-mail with the dialog's default role, Reader.
+    // Invites the e-mail with the role the dialog starts with, Reader.
     private async Task InviteAsReaderAsync(MembersPage members, string email)
     {
         var invite = members.Invite;
