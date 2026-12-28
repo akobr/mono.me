@@ -20,8 +20,9 @@ namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 // The restriction ReadOnly (spec 424-302, 2.5): a person's token through a client app that may only read is refused
 // every method but GET, HEAD and OPTIONS with 403 ActorReadOnly, except the functions of ReadOnlyOperations; every other
 // caller passes unchanged. The functions no actor may call (ActorRefusedOperations, spec 424-390) are refused with
-// ActorRestricted, the code their handlers give every actor.
-public class ActorRestrictionMiddlewareTests
+// ActorRestricted, the code their handlers give every actor. The restriction ReadOnlyWithoutConsent, which a write consent
+// of the person lifts for one project, is in ActorRestrictionMiddlewareTests.WriteConsents.cs.
+public partial class ActorRestrictionMiddlewareTests
 {
     private static readonly string[] ReadMethods = ["GET", "HEAD", "OPTIONS"];
 
@@ -50,7 +51,7 @@ public class ActorRestrictionMiddlewareTests
         // A refused write leaves no audit record, so the warning is its trace.
         var entry = logger.Entries.ShouldHaveSingleItem();
         entry.Level.ShouldBe(LogLevel.Warning);
-        entry.Message.ShouldBe($"A request SetAnnotation {method} of the account {TestRequests.UserId} via {TestRequests.ActorId} (client {TestRequests.ClientId}) is refused: the client app may only read (ReadOnly)");
+        entry.Message.ShouldBe($"A request SetAnnotation {method} of the account {TestRequests.UserId} via {TestRequests.ActorId} (client {TestRequests.ClientId}) is refused with ActorReadOnly: the client app may only read (ReadOnly)");
         var values = entry.Values.ToDictionary(pair => pair.Key, pair => pair.Value);
         values["FunctionName"].ShouldBe(nameof(AnnotationsHttp.SetAnnotation));
         values["Method"].ShouldBe(method);
@@ -58,16 +59,20 @@ public class ActorRestrictionMiddlewareTests
         values["ClientId"].ShouldBe(TestRequests.ClientId);
     }
 
-    // Deleting, restoring and purging an organization, a project or a view: the same code for a ReadOnly actor as for any
-    // other actor, which the handlers refuse (EnsureNoActor), and the same warning.
+    // Deleting, restoring and purging an organization, a project or a view, and the write consents: the same code for a
+    // ReadOnly actor as for any other actor, which the handlers refuse (EnsureNoActor), and the same warning. The message
+    // says what needs the person's own sign-in.
     [Theory]
-    [InlineData(nameof(DeletionHttp.DeleteAccessPoint), "DELETE")]
-    [InlineData(nameof(DeletionHttp.RestoreAccessPoint), "POST")]
-    [InlineData(nameof(DeletionHttp.PurgeAccessPoint), "POST")]
-    [InlineData(nameof(ViewDeletionHttp.DeleteView), "DELETE")]
-    [InlineData(nameof(ViewDeletionHttp.RestoreView), "POST")]
-    [InlineData(nameof(ViewDeletionHttp.PurgeView), "POST")]
-    public async Task ReadOnlyDelegation_OnAFunctionNoActorMayCall_IsActorRestricted(string functionName, string method)
+    [InlineData(nameof(DeletionHttp.DeleteAccessPoint), "DELETE", ActorRefusedOperations.Message)]
+    [InlineData(nameof(DeletionHttp.RestoreAccessPoint), "POST", ActorRefusedOperations.Message)]
+    [InlineData(nameof(DeletionHttp.PurgeAccessPoint), "POST", ActorRefusedOperations.Message)]
+    [InlineData(nameof(ViewDeletionHttp.DeleteView), "DELETE", ActorRefusedOperations.Message)]
+    [InlineData(nameof(ViewDeletionHttp.RestoreView), "POST", ActorRefusedOperations.Message)]
+    [InlineData(nameof(ViewDeletionHttp.PurgeView), "POST", ActorRefusedOperations.Message)]
+    [InlineData(nameof(WriteConsentsHttp.RevokeWriteConsent), "DELETE", ActorRefusedOperations.WriteConsentMessage)]
+    [InlineData(nameof(WriteConsentsHttp.FindWriteConsentRequest), "POST", ActorRefusedOperations.WriteConsentMessage)]
+    [InlineData(nameof(WriteConsentsHttp.ApproveWriteConsent), "POST", ActorRefusedOperations.WriteConsentMessage)]
+    public async Task ReadOnlyDelegation_OnAFunctionNoActorMayCall_IsActorRestricted(string functionName, string method, string message)
     {
         var logger = new CapturingLogger<ActorRestrictionMiddleware>();
         var called = false;
@@ -80,7 +85,7 @@ public class ActorRestrictionMiddlewareTests
 
         var exception = await act.ShouldThrowAsync<AccessDeniedException>();
         exception.ErrorCode.ShouldBe(ErrorCodes.ActorRestricted);
-        exception.Message.ShouldBe(ActorRefusedOperations.Message);
+        exception.Message.ShouldBe(message);
         called.ShouldBeFalse();
         logger.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
     }
@@ -215,7 +220,8 @@ public class ActorRestrictionMiddlewareTests
     }
 
     // The functions no actor may call exist, take only methods that change (so ReadOnly refuses them as well) and are never
-    // in ReadOnlyOperations; their names are their operation ids, which the 403 of the document names them by.
+    // in ReadOnlyOperations; their names are their operation ids, which the 403 of the document names them by. The list of
+    // the write consents (GetWriteConsents) is a GET, which passes here, so its handler alone refuses an actor.
     [Fact]
     public void ActorRefusedOperations_AreExistingFunctionsThatChange()
     {
@@ -227,6 +233,9 @@ public class ActorRestrictionMiddlewareTests
                 nameof(ViewDeletionHttp.DeleteView),
                 nameof(ViewDeletionHttp.RestoreView),
                 nameof(ViewDeletionHttp.PurgeView),
+                nameof(WriteConsentsHttp.RevokeWriteConsent),
+                nameof(WriteConsentsHttp.FindWriteConsentRequest),
+                nameof(WriteConsentsHttp.ApproveWriteConsent),
             ],
             ignoreOrder: true);
 
@@ -246,6 +255,9 @@ public class ActorRestrictionMiddlewareTests
                 Definitions.RouteIds.Views.DeleteView,
                 Definitions.RouteIds.Views.RestoreView,
                 Definitions.RouteIds.Views.PurgeView,
+                Definitions.RouteIds.Access.RevokeWriteConsent,
+                Definitions.RouteIds.Access.FindWriteConsentRequest,
+                Definitions.RouteIds.Access.ApproveWriteConsent,
             ],
             ignoreOrder: true);
     }

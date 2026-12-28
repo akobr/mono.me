@@ -58,6 +58,11 @@ public class OpenApiExportTests
         Definitions.RouteIds.Access.GetDeletions,
         Definitions.RouteIds.Access.RestoreAccessPoint,
         Definitions.RouteIds.Access.PurgeAccessPoint,
+        Definitions.RouteIds.Access.RequestWriteConsent,
+        Definitions.RouteIds.Access.GetWriteConsents,
+        Definitions.RouteIds.Access.RevokeWriteConsent,
+        Definitions.RouteIds.Access.FindWriteConsentRequest,
+        Definitions.RouteIds.Access.ApproveWriteConsent,
         Definitions.RouteIds.Access.GetInvitations,
         Definitions.RouteIds.Access.CreateInvitation,
         Definitions.RouteIds.Access.ResendInvitation,
@@ -384,7 +389,7 @@ public class OpenApiExportTests
         // v1/auth/configuration tells clients whether the exchange is on.
         schemas.GetProperty("AuthConfiguration").GetProperty("properties").GetProperty("TokenExchange").GetProperty("$ref").GetString()
             .ShouldBe("#/components/schemas/TokenExchangeConfiguration");
-        PropertyNames(schemas, "TokenExchangeConfiguration").ShouldBe(["Enabled"]);
+        PropertyNames(schemas, "TokenExchangeConfiguration").ShouldBe(["Enabled", "WriteConsents"]);
     }
 
     // The build of the running API (424-395): anonymous under its own tag, so a deployment can check which commit runs.
@@ -895,7 +900,8 @@ public class OpenApiExportTests
     }
 
     // Spec 424-302, 2.5: the 403 of every user operation that is not a GET and not in ReadOnlyOperations ends with the
-    // refusal of ReadOnly (ActorReadOnly), once; no other operation names it, and the anonymous ones have no 403.
+    // refusal of ReadOnly (ActorReadOnly), once; no other operation names it, and the anonymous ones have no 403. The
+    // writes a person can allow to a client app (424-335) name the ask and WriteConsentRequired in the same sentence.
     [Fact]
     public async Task Document_UserOperationsThatChange_NameActorReadOnlyInTheir403()
     {
@@ -917,7 +923,9 @@ public class OpenApiExportTests
 
             var description = forbidden.GetProperty("description").GetString()!;
             var refused = id is not Definitions.RouteIds.Access.RenewMachineCertificate && IsRefusedUnderReadOnly(method, id);
-            description.EndsWith($" {Definitions.Descriptions.ForbiddenActorReadOnly}", StringComparison.Ordinal).ShouldBe(refused, $"{method} {id}");
+            var needsConsent = refused && WriteConsentOperations.All.Contains(id);
+            description.EndsWith($" {Definitions.Descriptions.ForbiddenActorReadOnly}", StringComparison.Ordinal).ShouldBe(refused && !needsConsent, $"{method} {id}");
+            description.EndsWith($" {Definitions.Descriptions.ForbiddenActorNeedsConsent}", StringComparison.Ordinal).ShouldBe(needsConsent, $"{method} {id}");
             description.Split(ErrorCodes.ActorReadOnly).Length.ShouldBe(refused ? 2 : 1, $"{method} {id}");
 
             // The operations no actor may call name ActorRestricted instead, once (spec 424-390, decision 10).
@@ -937,6 +945,7 @@ public class OpenApiExportTests
         named.ShouldNotContain(Definitions.RouteIds.Annotations.FindDeletedAnnotations);
         named.ShouldNotContain(Definitions.RouteIds.KeyValues.ExportKeyValues);
         ReadOnlyOperations.All.ShouldBeSubsetOf(operations.Where(operation => operation.Method == "post").Select(operation => operation.Id));
+        WriteConsentOperations.All.ShouldBeSubsetOf(named);
     }
 
     // The lifecycle of an organization, a project and a view (424-390): the routes, under the Access tag and the Annotations
@@ -1019,6 +1028,86 @@ public class OpenApiExportTests
         PropertyNames(schemas, "DeletionList").ShouldBe(["Items"]);
         PropertyNames(schemas, "AccessPointDeletion").ShouldContain("CanRestore");
         PropertyNames(schemas, "ViewDeletion").ShouldContain("WasRegistered");
+    }
+
+    // The write consents of a person (424-335): under the Access tag, for users only, without a machine credential. Only the
+    // approval asks for a recent sign-in. The members of the answers are required, so the generated types have them without
+    // "?", and WriteConsentStatus carries one of its two.
+    [Fact]
+    public async Task Document_WriteConsentOperations_ArePublished()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+        var expected = new (string Id, string Method, string Path, string? Schema, string[] Statuses)[]
+        {
+            (Definitions.RouteIds.Access.RequestWriteConsent, "post", "/v1/access/account/write-consents", "WriteConsentStatus", ["200", "400", "401", "403", "404", "409", "500"]),
+            (Definitions.RouteIds.Access.GetWriteConsents, "get", "/v1/access/account/write-consents", null, ["200", "401", "403", "500"]),
+            (Definitions.RouteIds.Access.RevokeWriteConsent, "delete", "/v1/access/account/write-consents/{id}", null, ["204", "401", "403", "404", "500"]),
+            (Definitions.RouteIds.Access.FindWriteConsentRequest, "post", "/v1/access/write-consents/lookup", "WriteConsentRequest", ["200", "400", "401", "403", "404", "500"]),
+            (Definitions.RouteIds.Access.ApproveWriteConsent, "post", "/v1/access/write-consents/approve", "WriteConsent", ["200", "400", "401", "403", "404", "500"]),
+        };
+
+        foreach (var (id, method, path, schema, statuses) in expected)
+        {
+            var (actualPath, actualMethod, operation) = PathOperation(document, id);
+            actualPath.ShouldBe(path, id);
+            actualMethod.ShouldBe(method, id);
+            operation.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()).ShouldBe([Definitions.Tags.Access], id);
+            operation.GetProperty("responses").EnumerateObject().Select(response => response.Name).ShouldBe(statuses, ignoreOrder: true, customMessage: id);
+            OperationAccess.StepUp.Contains(id).ShouldBe(id == Definitions.RouteIds.Access.ApproveWriteConsent, id);
+
+            if (schema is not null)
+            {
+                Reference(operation, "200").ShouldBe($"#/components/schemas/{schema}", id);
+            }
+
+            foreach (var status in statuses.Except(["200", "204", "401"]))
+            {
+                Reference(operation, status).ShouldBe("#/components/schemas/ErrorResponse", $"{id} {status}");
+            }
+        }
+
+        Operation(document, Definitions.RouteIds.Access.GetWriteConsents).GetProperty("responses").GetProperty("200").GetProperty("content")
+            .GetProperty(Definitions.ContentTypes.Json).GetProperty("schema").GetProperty("items").GetProperty("$ref").GetString().ShouldBe("#/components/schemas/WriteConsent");
+
+        foreach (var id in new[] { Definitions.RouteIds.Access.FindWriteConsentRequest, Definitions.RouteIds.Access.ApproveWriteConsent })
+        {
+            Operation(document, id).GetProperty("responses").GetProperty("404").GetProperty("description").GetString()!.ShouldContain($"({ErrorCodes.WriteConsentRequestNotFound})", Case.Sensitive, id);
+        }
+
+        // A consented write never creates a deleted annotation anew, so these three name the refusal.
+        foreach (var id in new[] { Definitions.RouteIds.Annotations.SetAnnotation, Definitions.RouteIds.Annotations.SetAnnotations, Definitions.RouteIds.Annotations.SetAnnotationsSimple })
+        {
+            foreach (var operation in Operations(document, id))
+            {
+                Reference(operation, "409").ShouldBe("#/components/schemas/ErrorResponse", id);
+                operation.GetProperty("responses").GetProperty("409").GetProperty("description").GetString()!.ShouldContain($"({ErrorCodes.AnnotationDeleted})", Case.Sensitive, id);
+            }
+        }
+
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        string[] request = ["Code", "Organization", "Project", "ActorId", "ClientId", "ExpiresAt"];
+        string[] consent = ["Id", "Organization", "Project", "ActorId", "ClientId", "GivenAt", "ExpiresAt"];
+        PropertyNames(schemas, "WriteConsentRequest").ShouldBe(request, ignoreOrder: true);
+        RequiredNames(schemas, "WriteConsentRequest").ShouldBe(request, ignoreOrder: true);
+        PropertyNames(schemas, "WriteConsent").ShouldBe(consent, ignoreOrder: true);
+        RequiredNames(schemas, "WriteConsent").ShouldBe(consent, ignoreOrder: true);
+        PropertyNames(schemas, "WriteConsentStatus").ShouldBe(["Consent", "Request"], ignoreOrder: true);
+        schemas.GetProperty("WriteConsentStatus").TryGetProperty("required", out _).ShouldBeFalse();
+    }
+
+    // A client reads the actions it can filter by in the document, because the parameter is a string there.
+    [Fact]
+    public async Task Document_TheActionOfTheAccessAudit_NamesEveryAction()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+
+        var description = Operation(document, Definitions.RouteIds.Access.GetAccessAudit).GetProperty("parameters").EnumerateArray()
+            .Single(parameter => parameter.GetProperty("name").GetString() == Definitions.Parameters.Action)
+            .GetProperty("description").GetString()!;
+
+        description.ShouldBe($"Only this action ({string.Join(", ", Enum.GetNames<AccessAuditAction>())}).");
     }
 
     // The description of a project (424-78): its update and the caller's projects, under the Access tag, for users, with
@@ -1384,6 +1473,9 @@ public class OpenApiExportTests
             (Definitions.RouteIds.Access.CreateAccount, Reference("AccountCreate"), false),
             (Definitions.RouteIds.Access.AcceptAgreements, Reference("AgreementAcceptanceRequest"), true),
             (Definitions.RouteIds.Access.JoinExhibition, Reference("AgreementAcceptanceRequest"), false),
+            (Definitions.RouteIds.Access.RequestWriteConsent, Reference("WriteConsentTarget"), true),
+            (Definitions.RouteIds.Access.FindWriteConsentRequest, Reference("WriteConsentLookup"), true),
+            (Definitions.RouteIds.Access.ApproveWriteConsent, Reference("WriteConsentApproval"), true),
             (Definitions.RouteIds.Access.CreateAccessPoint, Reference("AccessPointCreate"), false),
             (Definitions.RouteIds.Access.UpdateAccessPoint, Reference("AccessPointUpdate"), false),
             (Definitions.RouteIds.Access.SetOrganizationType, Reference("OrganizationTypeUpdate"), true),
@@ -1450,6 +1542,12 @@ public class OpenApiExportTests
         return $"{description} {Definitions.Descriptions.ForbiddenActorReadOnly}";
     }
 
+    // The 403 of a write a person can allow to a client app: the same refusal, with the write consent (424-335).
+    internal static string WithConsentRefusal(string description)
+    {
+        return $"{description} {Definitions.Descriptions.ForbiddenActorNeedsConsent}";
+    }
+
     // The 403 description of an operation, by its method as the document names it ("get", "post") and its operation id.
     internal static string ForbiddenOf(string description, string method, string operationId)
     {
@@ -1458,7 +1556,12 @@ public class OpenApiExportTests
             return $"{description} {Definitions.Descriptions.ForbiddenActorRefused}";
         }
 
-        return IsRefusedUnderReadOnly(method, operationId) ? WithReadOnlyRefusal(description) : description;
+        if (!IsRefusedUnderReadOnly(method, operationId))
+        {
+            return description;
+        }
+
+        return WriteConsentOperations.All.Contains(operationId) ? WithConsentRefusal(description) : WithReadOnlyRefusal(description);
     }
 
     // As ActorRestrictionMiddleware decides: every method but GET, HEAD and OPTIONS with ActorReadOnly, unless the operation

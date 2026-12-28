@@ -198,6 +198,15 @@ public static class TenantRoutes
         Other(nameof(ExhibitionHttp.GetExhibition), TenantGate.Caller),
         Other(nameof(ExhibitionHttp.JoinExhibition), TenantGate.Caller),
         Other(nameof(DeletionHttp.GetDeletions), TenantGate.Caller),
+
+        // The write consents of the caller. The ask names a project in its body, but a direct user and an actor that needs no
+        // consent have nothing to ask for (409), so none of the callers here gets to its role check; WriteConsentsHttpTests
+        // tests it, and that of the approval, whose project is the one of the caller's own request.
+        Other(nameof(WriteConsentsHttp.RequestWriteConsent), TenantGate.Caller),
+        Other(nameof(WriteConsentsHttp.GetWriteConsents), TenantGate.Caller),
+        Other(nameof(WriteConsentsHttp.RevokeWriteConsent), TenantGate.Caller),
+        Other(nameof(WriteConsentsHttp.FindWriteConsentRequest), TenantGate.Caller),
+        Other(nameof(WriteConsentsHttp.ApproveWriteConsent), TenantGate.Caller),
         Other(nameof(AccessHttp.GetCertificateAuthority), TenantGate.Anonymous),
         Other(nameof(AuthConfigurationHttp.GetAuthConfiguration), TenantGate.Anonymous),
         Other(nameof(TokenExchangeHttp.PostUserToken), TenantGate.Anonymous),

@@ -35,6 +35,8 @@ public partial class DeletedTargetGateTests
     private const string ServiceGated = "the service decides the role and then refuses a deleted target with TargetDeletedException (Phase 1); the handler answers its 404 (ServiceFunction_ThatRefusesADeletedTarget_AnswersItsNotFound)";
     private const string ServiceGatedMachine = "the service refuses a machine of a deleted target with 401 (Phase 1: CertificateRenewalOutcome.Refused, the federated token exchange)";
     private const string AccountRegistration = "an account registers once, and its creation refuses a deleted organization's name in the access service (Phase 1)";
+    private const string WriteConsentAsked = "the project of a write consent is in the body or behind the code; the handler asks the gate for it (WriteConsentsHttpTests.AskAndApproval_ForADeletedProject_AreNotFound)";
+    private const string WriteConsentOwned = "the caller's own write consents and requests: a revoke only takes access away, and a write under a consent passes the gate of its own route";
     private const string ViewLifecycle = "the lifecycle of a view: a deleted view is what it is about; its project's check answers for a deleted organization or project";
     private const string ViewService = "the view service refuses a deleted view with 409 ViewDeleted (spec 424-390, 6; ViewsHttpTests.CreateAndUpdate_OfADeletedView_AreConflict)";
 
@@ -65,6 +67,11 @@ public partial class DeletedTargetGateTests
         [nameof(ExhibitionHttp.JoinExhibition)] = CallerLevel,
         [nameof(AgreementsHttp.GetAgreements)] = DeploymentLevel,
         [nameof(AgreementsHttp.AcceptAgreements)] = CallerLevel,
+        [nameof(WriteConsentsHttp.RequestWriteConsent)] = WriteConsentAsked,
+        [nameof(WriteConsentsHttp.ApproveWriteConsent)] = WriteConsentAsked,
+        [nameof(WriteConsentsHttp.GetWriteConsents)] = WriteConsentOwned,
+        [nameof(WriteConsentsHttp.RevokeWriteConsent)] = WriteConsentOwned,
+        [nameof(WriteConsentsHttp.FindWriteConsentRequest)] = WriteConsentOwned,
         [nameof(AccessHttp.GetCertificateAuthority)] = Anonymous,
         [nameof(AuthConfigurationHttp.GetAuthConfiguration)] = Anonymous,
         [nameof(TokenExchangeHttp.PostUserToken)] = Anonymous,
