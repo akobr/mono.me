@@ -2,7 +2,7 @@
 
 The functional test cases of the `sform` CLI in Testiny project `2SC` (id 2), and the automated test of each in `src/Platform/Cli.AutomationTests/src/Tests/`. Every case has type Functional, status Ready for Test and automation Automated. Each Testiny folder is a folder of `Tests/`, and each sub-folder is a test class. There are two exceptions. A method whose variants are cases of several sub-folders: each variant's row stays in its sub-folder and names the method's class (the restore cases of [Schemas](#schemas), `SchemaRestoreTests`). And a sub-folder whose tests share a fixture has two classes, because a class that takes a fixture holds only the tests that read it: its cases that read the fixture get a heading of their own, `<sub-folder>: <name>`, with their class (the query cases of [Annotations](#annotations), `AnnotationQueryTests`, which read the shared view `annotation-queries`). They stay in their Testiny folder. The plan is [2026-11-08 CLI Automation Testing Project](specs/2026-11-08%20CLI%20Automation%20Testing%20Project.md) (Linear [424-215](https://linear.app/424fun/issue/424-215/create-cli-automation-testing-project-sform-against-a-real-backend)).
 
-The catalogue (phase 4) is aligned with the CLI of phase 1 ([review](../Cli/specs/reviews/2026-11-08%20Phase%201%20of%20CLI%20Automation%20Testing%20Project.md)): the messages and exit codes are those the code prints, after the fixes of the defects the catalogue found (see the rules). Every case exists in Testiny project `2SC`, and the **Testiny** column holds its id. The cases are in Testiny, in the case files of repository mode, or in both while a suite moves: the cases of [Schemas](#schemas) are in both, every other case is in Testiny only (see the case files below). The **Test** column names the case's test, in one of three forms:
+The catalogue (phase 4) is aligned with the CLI of phase 1 ([review](../Cli/specs/reviews/2026-11-08%20Phase%201%20of%20CLI%20Automation%20Testing%20Project.md)): the messages and exit codes are those the code prints, after the fixes of the defects the catalogue found (see the rules). Every case but those of Run ([Configurations](#configurations)) exists in Testiny project `2SC`, and the **Testiny** column holds its id. The cases are in Testiny, in the case files of repository mode, or in both while a suite moves: the cases of [Schemas](#schemas) are in both, those of Run (`ConfigRunTests`) in their case files only, and every other case is in Testiny only (see the case files below). The **Test** column names the case's test, in one of three forms:
 
 - `<Method>`: a method of the class of the sub-folder heading, linked to the case by `[TestCase(<id>)]`;
 - `<Method>(<variant>)`: a variant of a method of that class;
@@ -36,7 +36,7 @@ The cases of [Schemas](#schemas) have their files and their Testiny cases. The s
 
 Rules shared by every case:
 
-- A test starts with no default project: it passes `-p <org>.<project>` (and `-v` when it says so) to every context command whose steps do not give the target themselves. So `-p` of each context command is covered by the command's own cases and is not repeated in Covers; a machine case (mode M) is targeted by its variables instead. `--projectKey`, `-v` and `--view` of each context command are covered by the context case of its section (`MCH-CTX-01`, `CRT-SHC-06`, `ANN-CTX-01`, `ANN-CTX-02`, `CFG-CTX-01`, `TPL-TPL-09`, `SCH-CTX-01`, `KV-CTX-01`, `KV-CTX-02`, `VIW-CTX-01`, and `ACC-TLS-01` for `account ca`). The context cases in [Context and Errors](#context-and-errors) check the precedence of the options.
+- A test starts with no default project: it passes `-p <org>.<project>` (and `-v` when it says so) to every context command whose steps do not give the target themselves. So `-p` of each context command is covered by the command's own cases and is not repeated in Covers; a machine case (mode M) is targeted by its variables instead. `--projectKey`, `-v` and `--view` of each context command are covered by the context case of its section (`MCH-CTX-01`, `CRT-SHC-06`, `ANN-CTX-01`, `ANN-CTX-02`, `CFG-CTX-01`, `TPL-TPL-09`, `SCH-CTX-01`, `KV-CTX-01`, `KV-CTX-02`, `VIW-CTX-01`, `CFG-RUN-08` for `run`, and `ACC-TLS-01` for `account ca`). The context cases in [Context and Errors](#context-and-errors) check the precedence of the options.
 - In the context cases `<A>` is the default project (`account set -p <A>`), `<B>` the project the commands target, and `<view>` a view of `<B>` other than `default` (a view exists by its data).
 - `<reader project>` and `<contributor project>` are the projects of `Target:RoleProjects` for Reader and Contributor, where every pool user holds exactly that role. A case of another role runs its steps "as a Reader" or "as a Contributor" there, with `-p` of that project.
 - `<AuthKit organization id>` is the WorkOS organization id of `Target:AuthKitOrganizationId`. `account -o` takes that id, not the 2S organization of `-p <org>.<project>`. Without the setting, a test runs `account` without `-o` (a pool user in one organization needs none).
@@ -59,12 +59,12 @@ Cases per section:
 | [Shared Certificates](#shared-certificates) | `Tests/SharedCertificates` | 6 |
 | [Annotations](#annotations) | `Tests/Annotations` | 48 |
 | [Views](#views) | `Tests/Views` | 6 |
-| [Configurations](#configurations) | `Tests/Configurations` | 36 |
+| [Configurations](#configurations) | `Tests/Configurations` | 44 |
 | [Templates](#templates) | `Tests/Templates` | 10 |
 | [Schemas](#schemas) | `Tests/Schemas` | 24 |
 | [Key-Values](#key-values) | `Tests/KeyValues` | 54 |
 | [Context and Errors](#context-and-errors) | `Tests/General` | 10 |
-| **Total** | | **283** |
+| **Total** | | **291** |
 
 ## Sign-in
 
@@ -631,6 +631,21 @@ The views of a project, `story views` (`list`, `create`, `delete`, `restore`; [t
 - `CFG-GHA-04`: *Pre:* `GITHUB_ENV` set to a temp file; a binding to a missing key. *Steps:* `config export <rst> --github-env --prefix A_`; then `--allow-unresolved`. *Expect:* exit 2 naming the binding and `--allow-unresolved`, and nothing written; then the expression is exported as it is, with "Binding expressions that were not resolved, exported as they are: …" on stderr.
 - `CFG-GHA-05`: *Steps:* `config <rst> --github-env --env-prefix A_`; `config export <rst>`. *Expect:* the first ends with exit -1 and "Unrecognized option '--github-env'": `story config` only reads, the export is `config export`. The second, without `--github-env`, `--export` or `--mask`, ends with exit 2 before any call, with "Nothing to export: add --github-env, --export <file> or both, or --mask alone to print only the masks." on stderr and nothing on stdout.
 - `CFG-GHA-06`: *Pre:* in a generated view of the project (where no template adds values), a secret `<s>` and a configuration of `<rst>` with `{"db":{"host":"<v>","port":5432},"token":"@<s>"}`. *Steps:* `config export <rst> -e app.env`; `config export <rst> --export prefixed.env -f env --prefix APP_`; `config export <rst> -e app.flat --format flat`; `config export <rst> -e app.properties -f properties`; `config export <rst> -e app.yaml -f yaml`; `config export <rst> -e app.json -f json`. *Expect:* app.env has `DB__HOST=<v>`, `DB__PORT=5432` and `TOKEN=<secret value>` (env is the default); prefixed.env the same names with `APP_`; app.flat the flat JSON (`db:host`, `db:port` as a string, `token`), app.properties `db.host=<v>`, `db.port=5432` and `token=<secret value>`, app.yaml the YAML (the strings quoted, the number plain), and app.json the content JSON alone (no model), each with the secret resolved. Every run prints only `::add-mask::<secret value>` on stdout, and "Masked 1 value(s) (bound)." and "Wrote the configuration to `<file>`." on stderr.
+
+### Run (`ConfigRunTests`)
+
+`sform run <key> -- <command>` starts the command with the resolved configuration as environment variables. These cases have only their case files, no Testiny case; the preconditions and the steps are there. A refusal starts nothing: the standard output, which belongs to the command, is empty.
+
+| Reference | Testiny | Title | Priority | Role | Mode | Covers | Test |
+|---|---|---|---|---|---|---|---|
+| [CFG-RUN-01](cases/Configurations/ConfigRunTests/CFG-RUN-01.md) | | `run` starts the command with the resolved values, passes its input, output and exit code on, and writes no value to a file | High | Secrets | | `run`, `arg0` | `Run_StartsTheCommand_WithTheResolvedValues` |
+| [CFG-RUN-02](cases/Configurations/ConfigRunTests/CFG-RUN-02.md) | | `run --prefix` puts the prefix in front of every variable name, and refuses one that is no name | Medium | Secrets | | `--prefix` | `Run_Prefix_NamesTheVariables` |
+| [CFG-RUN-03](cases/Configurations/ConfigRunTests/CFG-RUN-03.md) | | A variable that is set already keeps its value, unless `run --override` is given | Medium | Secrets | | `--override` | `Run_VariableSetAlready_KeptUnlessOverride` |
+| [CFG-RUN-04](cases/Configurations/ConfigRunTests/CFG-RUN-04.md) | | A configuration with a reserved name or an unresolved binding starts nothing | Medium | Secrets | | `run`, `--prefix` | `Run_RefusedConfiguration_StartsNothing` |
+| [CFG-RUN-05](cases/Configurations/ConfigRunTests/CFG-RUN-05.md) | | A wrong command line of `run` starts nothing, and says why | Low | Reader | | `run`, `arg0` | `Run_WrongCommandLine_StartsNothing` |
+| [CFG-RUN-06](cases/Configurations/ConfigRunTests/CFG-RUN-06.md) | | `run` as a Contributor, who may not read secrets, starts nothing when the configuration has one | High | Owner | P | `run` | `Run_SecretAsContributor_Refused` |
+| [CFG-RUN-07](cases/Configurations/ConfigRunTests/CFG-RUN-07.md) | | A machine runs a command with its secrets, and starts nothing when the project gives it none | Medium | Owner | M, P | `run` | `Run_AsMachine_NeedsTheSecretsOfTheProject` |
+| [CFG-RUN-08](cases/Configurations/ConfigRunTests/CFG-RUN-08.md) | | `run` takes its project from `--projectKey` and its view from `-v` or `--view` | Medium | Owner | P | `--projectKey`, `-v`, `--view` | `Run_ContextOptions_TargetProjectAndView` |
 
 ### Context (`ConfigContextTests`)
 

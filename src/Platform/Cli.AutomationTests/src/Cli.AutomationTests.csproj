@@ -39,6 +39,10 @@
          command of the editor section of sform.settings.json. RecordEditorPath records the path of its 42.Platform.Cli.AutomationTests.Editor.dll
          as EditorPath (FakeEditor turns it into the apphost next to it). -->
     <ProjectReference Include="..\editor\Cli.AutomationTests.Editor.csproj" ReferenceOutputAssembly="false" Private="false" OutputItemType="EditorBuildOutput" />
+
+    <!-- The program that sform run starts in the tests, the one of the CLI's unit tests, built with the tests as a build
+         output only. RecordProbePath records the path of its 42.Platform.Cli.TestProbe.dll as ProbePath (TestProbe). -->
+    <ProjectReference Include="..\..\Cli\testprobe\Cli.TestProbe.csproj" ReferenceOutputAssembly="false" Private="false" OutputItemType="ProbeBuildOutput" />
   </ItemGroup>
 
   <ItemGroup>
@@ -78,6 +82,18 @@
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'@(_EditorBuildPath)' != ''">
         <_Parameter1>EditorPath</_Parameter1>
         <_Parameter2>@(_EditorBuildPath)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+  <!-- The path of the built probe, in the same way: [assembly: AssemblyMetadata("ProbePath", "<full path of
+       42.Platform.Cli.TestProbe.dll>")], which TestProbe reads. -->
+  <Target Name="RecordProbePath" AfterTargets="ResolveProjectReferences" BeforeTargets="GetAssemblyAttributes;CoreGenerateAssemblyInfo">
+    <ItemGroup>
+      <_ProbeBuildPath Include="@(ProbeBuildOutput->'%(FullPath)')" Condition="'%(Extension)' == '.dll'" />
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'@(_ProbeBuildPath)' != ''">
+        <_Parameter1>ProbePath</_Parameter1>
+        <_Parameter2>@(_ProbeBuildPath)</_Parameter2>
       </AssemblyAttribute>
     </ItemGroup>
   </Target>
