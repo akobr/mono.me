@@ -143,7 +143,7 @@ Not verified:
 
 - **Nothing ran against a real API or a deployment.** The switch in the running deployment was tested with a fake platform, and the runbook's steps were checked by reading.
 - The tests that need the classic Cosmos DB emulator didn't finish as a whole suite, because that emulator crashed under it. The pull request runs only the ones that need it.
-- Docker didn't answer on the machine of the implementation. So the integration tests of KeyValues.Azure.KeyVault only compile, and the changed automated tests of the admin UI (157, 179 and 186 in `2SP`) have no new recordings.
+- Docker didn't answer on the machine of the implementation. So the integration tests of KeyValues.Azure.KeyVault only compile. The changed automated tests of the admin UI (TC-157, TC-179 and TC-186 in `2SP`) were recorded later, on 2026-12-28 from `6f31dac`: all three passed and are published to their cases. Their QA reviews left three gaps in TC-157 and one in TC-186 (the table and the gaps are in the description of the pull request). The 19 tests that only use changed page objects are not recorded yet; the pipeline `Platform.UI.Admin.Recordings` records them after the merge.
 - No automated test of the two suites that run against a deployment covers the type, the plan and the switch to commercial yet.
 
 ## Rollout and follow-ups
