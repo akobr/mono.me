@@ -11,17 +11,28 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Graph;
 [Area(Area.Graph)]
 public sealed class GraphMemoryTests : PlatformTest
 {
+    // The model of GraphMemory_SidebarReturn_RestoresStateUntilReload (JsonModels).
+    public static IEnumerable<TestDataRow<GraphTreeModel>> RememberedTrees()
+        => JsonModels.Read<GraphTreeModel>(typeof(GraphMemoryTests), nameof(GraphMemory_SidebarReturn_RestoresStateUntilReload));
+
     // GRA-MEM-01: Coming back to Graph through the navigation restores its URL state and hidden types until a reload.
     // The plain Graph link from Annotations returns to the remembered URL (focus, layout) with the hidden type; the
     // same link on Graph itself starts over (no focus, Layered) but keeps the hidden type; a page load forgets the
     // memory. Between leaving and starting over the test moves only inside the app (App.NavigateAsync), because a page
-    // load (App.GotoAsync) clears the memory.
+    // load (App.GotoAsync) clears the memory. The execution comes from the JSON model (GraphMemoryTests.json).
     [Test]
+    [MethodDataSource(nameof(RememberedTrees))]
     [TestCase(138)]
     [UserRole(Role.Editor)]
-    public async Task GraphMemory_SidebarReturn_RestoresStateUntilReload()
+    public async Task GraphMemory_SidebarReturn_RestoresStateUntilReload(GraphTreeModel declared)
     {
-        var tree = await CreateGraphTreeAsync();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var tree = await CreateGraphTreeAsync(model.Execution);
 
         var graph = new GraphPage(App, Routes);
         var legend = graph.Legend;

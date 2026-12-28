@@ -12,18 +12,39 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Graph;
 [Area(Area.Graph)]
 public sealed class GraphOverviewTests : PlatformTest
 {
+    // The model of Graph_FocusOnCreatedTree_OpensNodeByKeyboard (JsonModels).
+    public static IEnumerable<TestDataRow<GraphTreeModel>> OverviewTrees()
+        => JsonModels.Read<GraphTreeModel>(typeof(GraphOverviewTests), nameof(Graph_FocusOnCreatedTree_OpensNodeByKeyboard));
+
+    // The model of Graph_ArrowKeys_MoveAlongLinksAndOpenNode (JsonModels).
+    public static IEnumerable<TestDataRow<GraphTreeModel>> KeyboardTrees()
+        => JsonModels.Read<GraphTreeModel>(typeof(GraphOverviewTests), nameof(Graph_ArrowKeys_MoveAlongLinksAndOpenNode));
+
+    // The model of Graph_PhoneLayout_CollapsesLegendAndCoversGraph (JsonModels).
+    public static IEnumerable<TestDataRow<GraphTreeModel>> PhoneTrees()
+        => JsonModels.Read<GraphTreeModel>(typeof(GraphOverviewTests), nameof(Graph_PhoneLayout_CollapsesLegendAndCoversGraph));
+
     // GRA-OVR-01: Graph focused on a created tree shows its neighbourhood and opens a node by keyboard.
     // The graph focused on the subject of a new tree draws its five annotations (the summary in the graph's name, the
     // badge, depth 2, Show everything) with a count of one per type of the tree in the legend; the first ArrowDown
-    // puts the keyboard cursor on the focus key, and Enter opens its detail beside the graph with the graph's query.
+    // puts the keyboard cursor on the focus key, and Enter opens its detail beside the graph with the graph's query. The
+    // execution comes from the JSON model (GraphOverviewTests.json).
     [Test]
+    [MethodDataSource(nameof(OverviewTrees))]
     [Elementary]
     [TestCase(16)]
     [UserRole(Role.Editor)]
-    public async Task Graph_FocusOnCreatedTree_OpensNodeByKeyboard()
+    public async Task Graph_FocusOnCreatedTree_OpensNodeByKeyboard(GraphTreeModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+
         await Step(1, "Bulk create an execution on Annotations and click \"Done\"");
-        var tree = await CreateGraphTreeAsync();
+        var tree = await CreateGraphTreeAsync(model.Execution);
 
         var graph = new GraphPage(App, Routes);
         await Step(2, "Open the graph focused on the subject");
@@ -55,14 +76,22 @@ public sealed class GraphOverviewTests : PlatformTest
     // With reduced motion the layered layout settles before its first frame, so its tiers stay put: ArrowDown moves
     // from the focused subject to a connected node one tier lower (its context or its usage) and then to the
     // execution, Enter opens the execution's detail with the graph's query, and Escape closes it again (the graph's
-    // own key handler on a desktop, the detail's window listener on a phone, where the detail covered the graph).
+    // own key handler on a desktop, the detail's window listener on a phone, where the detail covered the graph). The
+    // execution comes from the JSON model (GraphOverviewTests.json).
     [Test]
+    [MethodDataSource(nameof(KeyboardTrees))]
     [TestCase(56)]
     [UserRole(Role.Editor)]
-    public async Task Graph_ArrowKeys_MoveAlongLinksAndOpenNode()
+    public async Task Graph_ArrowKeys_MoveAlongLinksAndOpenNode(GraphTreeModel declared)
     {
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
         await Page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-        var tree = await CreateGraphTreeAsync();
+        var tree = await CreateGraphTreeAsync(model.Execution);
 
         var graph = new GraphPage(App, Routes);
         await Step(1, "Open the graph focused on the subject and focus the graph");
@@ -112,14 +141,21 @@ public sealed class GraphOverviewTests : PlatformTest
     // Below 640 px of graph width the legend is the button "Types", whose label counts the shown types while some are
     // hidden; below 720 px Fit, Reheat, Export PNG and Open as list show only their icons; the navbar has only the icon
     // button "New annotation"; and a node opened with the keyboard fills the screen with "Back to the list", which
-    // brings the graph back with its focus.
+    // brings the graph back with its focus. The execution comes from the JSON model (GraphOverviewTests.json).
     [Test]
+    [MethodDataSource(nameof(PhoneTrees))]
     [PhoneOnly]
     [TestCase(57)]
     [UserRole(Role.Editor)]
-    public async Task Graph_PhoneLayout_CollapsesLegendAndCoversGraph()
+    public async Task Graph_PhoneLayout_CollapsesLegendAndCoversGraph(GraphTreeModel declared)
     {
-        var tree = await CreateGraphTreeAsync();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var tree = await CreateGraphTreeAsync(model.Execution);
 
         var graph = new GraphPage(App, Routes);
         var legend = graph.Legend;

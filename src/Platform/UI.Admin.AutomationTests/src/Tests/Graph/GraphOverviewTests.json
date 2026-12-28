@@ -1,0 +1,26 @@
+{
+  // GRA-OVR-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated parts have the names of the cases:
+  // <s> the subject, <r> the responsibility, <c> the context.
+  "Graph_FocusOnCreatedTree_OpensNodeByKeyboard": [
+    {
+      "$name": "one-execution",
+      "execution": "exe.<s>.<r>.<c>"
+    }
+  ],
+
+  // GRA-OVR-02
+  "Graph_ArrowKeys_MoveAlongLinksAndOpenNode": [
+    {
+      "$name": "one-execution",
+      "execution": "exe.<s>.<r>.<c>"
+    }
+  ],
+
+  // GRA-OVR-03
+  "Graph_PhoneLayout_CollapsesLegendAndCoversGraph": [
+    {
+      "$name": "one-execution",
+      "execution": "exe.<s>.<r>.<c>"
+    }
+  ]
+}

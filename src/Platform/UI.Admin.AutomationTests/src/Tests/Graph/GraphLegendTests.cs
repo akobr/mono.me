@@ -11,17 +11,32 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Graph;
 [Area(Area.Graph)]
 public sealed class GraphLegendTests : PlatformTest
 {
+    // The model of GraphLegend_HideTypes_RemovesNodesUntilShownAgain (JsonModels).
+    public static IEnumerable<TestDataRow<GraphTreeModel>> HiddenTypeTrees()
+        => JsonModels.Read<GraphTreeModel>(typeof(GraphLegendTests), nameof(GraphLegend_HideTypes_RemovesNodesUntilShownAgain));
+
+    // The model of GraphLegend_EnterOnChip_TogglesTypeWithNodeOpen (JsonModels).
+    public static IEnumerable<TestDataRow<GraphTreeModel>> OpenNodeTrees()
+        => JsonModels.Read<GraphTreeModel>(typeof(GraphLegendTests), nameof(GraphLegend_EnterOnChip_TogglesTypeWithNodeOpen));
+
     // GRA-LEG-01: Hiding types removes their nodes, survives a catalog reload, and the legend brings them back.
     // A hidden type leaves the drawn set (the summary drops) but keeps its count in the legend, and stays hidden after
     // "Reload the catalog", because the page memory keeps it; with every type hidden the state "Every type is hidden"
     // shows below the legend without covering it, so a chip (the "Types" button on a phone) still takes the click that
-    // shows a type again, and "All types" shows them all.
+    // shows a type again, and "All types" shows them all. The execution comes from the JSON model (GraphLegendTests.json).
     [Test]
+    [MethodDataSource(nameof(HiddenTypeTrees))]
     [TestCase(58)]
     [UserRole(Role.Editor)]
-    public async Task GraphLegend_HideTypes_RemovesNodesUntilShownAgain()
+    public async Task GraphLegend_HideTypes_RemovesNodesUntilShownAgain(GraphTreeModel declared)
     {
-        var tree = await CreateGraphTreeAsync();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var tree = await CreateGraphTreeAsync(model.Execution);
 
         var graph = new GraphPage(App, Routes);
         var legend = graph.Legend;
@@ -78,14 +93,21 @@ public sealed class GraphLegendTests : PlatformTest
     // GRA-LEG-02: Enter on a focused legend chip toggles its type while a node is open.
     // With a node's detail open beside the graph, Enter on a focused chip presses the chip: it hides and shows its type
     // and the detail stays open. The graph opens its cursor's node on Enter only when the key reaches the graph itself
-    // (the 424-130 regression).
+    // (the 424-130 regression). The execution comes from the JSON model (GraphLegendTests.json).
     [Test]
+    [MethodDataSource(nameof(OpenNodeTrees))]
     [DesktopOnly]
     [TestCase(59)]
     [UserRole(Role.Editor)]
-    public async Task GraphLegend_EnterOnChip_TogglesTypeWithNodeOpen()
+    public async Task GraphLegend_EnterOnChip_TogglesTypeWithNodeOpen(GraphTreeModel declared)
     {
-        var tree = await CreateGraphTreeAsync();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var tree = await CreateGraphTreeAsync(model.Execution);
 
         var graph = new GraphPage(App, Routes);
         var detail = new GraphNodeDetail(App, Routes);

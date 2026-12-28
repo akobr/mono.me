@@ -12,17 +12,33 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Graph;
 [Area(Area.Graph)]
 public sealed class GraphFocusTests : PlatformTest
 {
+    // The model of GraphFocus_FocusAndDepth_ChangeNeighbourhood (JsonModels).
+    public static IEnumerable<TestDataRow<GraphTreeModel>> FocusedTrees()
+        => JsonModels.Read<GraphTreeModel>(typeof(GraphFocusTests), nameof(GraphFocus_FocusAndDepth_ChangeNeighbourhood));
+
+    // The model of GraphFocus_Filter_AddsMatchesAndKeepsWholeView (JsonModels).
+    public static IEnumerable<TestDataRow<GraphFilterModel>> FilteredTrees()
+        => JsonModels.Read<GraphFilterModel>(typeof(GraphFocusTests), nameof(GraphFocus_Filter_AddsMatchesAndKeepsWholeView));
+
     // GRA-FOC-01: Focus starts from the last opened annotation, the depth changes the neighbourhood and Show
     // everything leaves it.
     // The detail records every opened key; once it is closed, Focus starts from the last one (the context of a new
     // tree in a fresh browser) and draws its neighbourhood: 3 annotations at depth 1, 4 at depth 2 and 5 at depth 3.
-    // The depth replaces the URL, Focus and Show everything push it, so Back returns to the focus with its depth.
+    // The depth replaces the URL, Focus and Show everything push it, so Back returns to the focus with its depth. The
+    // execution comes from the JSON model (GraphFocusTests.json).
     [Test]
+    [MethodDataSource(nameof(FocusedTrees))]
     [TestCase(60)]
     [UserRole(Role.Editor)]
-    public async Task GraphFocus_FocusAndDepth_ChangeNeighbourhood()
+    public async Task GraphFocus_FocusAndDepth_ChangeNeighbourhood(GraphTreeModel declared)
     {
-        var tree = await CreateGraphTreeAsync();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var tree = await CreateGraphTreeAsync(model.Execution);
 
         var graph = new GraphPage(App, Routes);
         var detail = new GraphNodeDetail(App, Routes);
@@ -82,14 +98,22 @@ public sealed class GraphFocusTests : PlatformTest
     // GRA-FOC-02: The filter adds its matches to the focus and keeps every node of the whole view.
     // In focus mode the filter's matches join the neighbourhood (an unconnected responsibility makes it 6, "+ filter
     // matches", and the legend counts it); in the whole view the filter only dims the nodes that do not match, so the
-    // summary still counts every annotation of the view, the total of the filter's count.
+    // summary still counts every annotation of the view, the total of the filter's count. The execution, the responsibility
+    // and the filter come from the JSON model (GraphFocusTests.json).
     [Test]
+    [MethodDataSource(nameof(FilteredTrees))]
     [TestCase(62)]
     [UserRole(Role.Editor)]
-    public async Task GraphFocus_Filter_AddsMatchesAndKeepsWholeView()
+    public async Task GraphFocus_Filter_AddsMatchesAndKeepsWholeView(GraphFilterModel declared)
     {
-        var unconnected = PlatformData.AnnotationKey(PlatformData.Responsibility);
-        var tree = await CreateGraphTreeAsync("Created 6 annotations: 2 from the list and 4 missing ancestors.", unconnected);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r2", PlatformData.AnnotationPart());
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("c", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var tree = await CreateGraphTreeAsync(model.Execution, "Created 6 annotations: 2 from the list and 4 missing ancestors.", model.Unconnected);
 
         var graph = new GraphPage(App, Routes);
         await Step(1, "Open the graph focused on the subject");
@@ -100,7 +124,7 @@ public sealed class GraphFocusTests : PlatformTest
         await Step(2, "Press \"/\" and type the key filter");
 
         // "/" focuses the filter from the page body.
-        var query = $"key:{unconnected}";
+        var query = model.Filter;
         await Page.Keyboard.PressAsync("/");
         await Expect(graph.Filter).ToBeFocusedAsync();
         await Page.Keyboard.TypeAsync(query);

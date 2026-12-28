@@ -1,0 +1,27 @@
+{
+  // GRA-CRE-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated parts have the names of the cases:
+  // <s> the subject, <r> the responsibility, <c> the context.
+  "GraphCreate_NewInTopBar_OpensAnnotationInGraph": [
+    {
+      "$name": "one-subject",
+      "annotation": "sbt.<s>"
+    }
+  ],
+
+  // GRA-CRE-02
+  "GraphCreate_BulkCreateInEmptyProject_DrawsTree": [
+    {
+      "$name": "one-execution",
+      "description": "<description>",
+      "execution": "exe.<s>.<r>.<c>"
+    }
+  ],
+
+  // GRA-CRE-03
+  "GraphCreate_Reader_HasNoCreateActions": [
+    {
+      "$name": "unused-view",
+      "unusedView": "<unused>"
+    }
+  ]
+}

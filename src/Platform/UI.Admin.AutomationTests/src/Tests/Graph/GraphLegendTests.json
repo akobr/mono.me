@@ -1,0 +1,18 @@
+{
+  // GRA-LEG-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The generated parts have the names of the cases:
+  // <s> the subject, <r> the responsibility, <c> the context.
+  "GraphLegend_HideTypes_RemovesNodesUntilShownAgain": [
+    {
+      "$name": "one-execution",
+      "execution": "exe.<s>.<r>.<c>"
+    }
+  ],
+
+  // GRA-LEG-02
+  "GraphLegend_EnterOnChip_TogglesTypeWithNodeOpen": [
+    {
+      "$name": "one-execution",
+      "execution": "exe.<s>.<r>.<c>"
+    }
+  ]
+}
