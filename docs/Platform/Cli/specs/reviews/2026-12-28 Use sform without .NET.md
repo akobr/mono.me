@@ -1,0 +1,93 @@
+# Use sform without .NET: standalone builds, an npm package, and `sform run`
+
+## Overview
+
+`sform run <key> -- <command>` starts a program with the resolved configuration of a key as its environment variables, writes no value to a file or the output, and ends with the exit code of the program. `sform` can be built without .NET for Windows, Linux and macOS on x64 and arm64, as archives with checksums and as the npm package `@42for.net/sform`, and a workflow releases them. The documentation got a guide for Node and Python. The plan is [2026-12-28 Use sform without .NET](../2026-12-28%20Use%20sform%20without%20.NET.md) (Linear 424-336). All its phases were delivered on the branch `feat/424-336`, one commit each, followed by the fixes of two reviews (see 8).
+
+Nothing is published yet: the first release waits for 424-330 and for the owner's steps in `src/Platform/Cli/standalone/README.md`.
+
+## What Was Done
+
+### 1. `sform run`
+
+As planned, in `Commands/RunCommand.cs` and `Services/Processes/`. What differs from the plan:
+
+- The list of refused names is in `Commands/Configuration/VariableRules.cs`, not `ReservedVariables.cs`, as it also checks the values (U+0000, 32,767 characters). `SFORM_*` is new in it, so `config export --github-env` refuses such names too: they would send a later `sform` elsewhere.
+- The prepared command is in `ICommandLauncher.Pending`, not in a singleton `PendingCommand`: the launcher finds the program, prepares the start and keeps it. `Program` starts it once the host has ended (`EndRunCommandAsync`, `RunChildAsync`).
+- `Program` decides by the arguments alone (`IsRunCommand`) whether the run is one of `sform run`, and gives its standard output away before anything can write to it: McMaster writes a hint to it while it parses.
+- The unresolved values are found from a string that contains an `@`, not only one that starts with it, and also below an object binding (`$binding` `jsone` or `jlogic`): its result has other paths than the binding, so each string of the result is searched for the expressions of its `$context`, and compared with those that its `$definition` writes (`ConfigurationMasks.FindUnresolved`). `config export` shares this. `config get` keeps its rule that only a value that starts with `@` makes it read the effective document, so it does not warn of an expression inside a longer text.
+- Withheld secrets stop a start only when the configuration has any. The API names the reason by the caller's rights (`X-2S-Secrets-Withheld`), also for a configuration without a secret, and a developer would have to sign in every 10 minutes for plain values. So `sform run` reads the effective document then, and starts when it finds nothing that a secret could be missing from. Below an object binding that gets an expression it cannot know, and refuses.
+- The message about them names both reasons, a pair that does not exist and a secret that the caller may not read, because the API answers them alike.
+
+### 2. Fixes a machine without .NET needs
+
+As planned: `ProtectedTokenStore.Access` turns a missing `libsecret`, keyring or Keychain into a message with exit code `2` when a user signs in or asks for the account, where `sform` crashed; a call of the API goes out without a token there, as before. `CliPaths` keeps the state of a standalone build in the user's `.42for.net` folder, and `--version` prints the version of `sform` and of `2sInitDb` instead of the one of the Toolkit. In addition, a standalone build whose user has no home folder, as in a container that runs with the id of no user, asks for `SFORM_HOME`; it crashed before.
+
+A Linux without OpenSSL, such as the slim images of Node, is new too. .NET ends the process at the first use of cryptography there, and the usage event is such a use, so even `sform --version` ended with a core dump. `Services/OpenSsl.cs` looks for the library as .NET does: without it telemetry and error reports stay off, and a request over https, a sign-in or a certificate ends with a message that names the packages, and exit code `2`.
+
+### 3. The standalone build
+
+As planned, with three more scripts: `src/tools.mjs` (what the others share), `src/version.mjs` (the version, for the workflow) and `src/notices.mjs`. The last one writes `THIRD-PARTY-PACKAGES.txt`, which the plan missed: the executable holds 69 NuGet packages, and their licenses (MIT, Apache-2.0, BSD-3-Clause) ask for a notice next to it. The file names each package with its license and copyright, holds each license text once, and the files that the packages bring. A package under a license that the script does not know stops the build.
+
+`src/npm.mjs --partial` packs the builds at hand, for a trial on one machine.
+
+An executable is about 48 MB in its archive.
+
+### 4. The npm package
+
+As planned. The launcher asks `tty.isatty` for the terminal, not `process.stdin.isTTY`: that opens the stream, which makes the pipe that `sform` shares non-blocking, and a program that does not expect it loses output.
+
+### 5. The release workflow
+
+As planned, in `Platform.Cli-release.yml`. A package that npm has already is skipped only when it is the same file (its SHA-512), so the failed jobs of a run can run again, and a new run cannot mix two builds of one version. A pull request runs it when it changes the scripts or what the builds are made of. Its own check includes `actionlint`.
+
+### 6. Tests
+
+| Suite | Result on 2026-12-28 |
+|---|---|
+| CLI unit and process tests, Windows | 3,120 passed, 3 skipped (signals) |
+| CLI unit and process tests, Linux container without `libsecret` | 3,120 passed, 3 skipped (batch files) |
+| CLI process tests, Linux container with `libsecret` and no keyring | 33 passed, 1 skipped |
+| Scripts and launcher (`npm test`), Windows and Linux | passed |
+| Smoke test of the build and of the installed npm package | `win-x64` (the build), `linux-x64` (both, with and without OpenSSL) passed |
+| Self tests and coverage checks of the CLI automation tests | 153 passed |
+| Checks of the journeys, and of the admin UI's tests and the guide | 53 and 122 passed |
+
+The eight automation cases `CFG-RUN-01` to `CFG-RUN-08` are case files only, as planned; creating them in Testiny is the owner's step. They have **not** run against a platform: that needs the passwords of the CLI pool.
+
+Instead, the built `sform.exe` was tried by hand against the real API on a throwaway local platform (Cosmos DB emulator, Lowkey Vault, Azurite). `sform run exe.northwind.invoicing.production -- npm run dev` got the merged values with the right secret and passed the exit code on; a set variable, `--override`, `--prefix` and a command without `--` worked; a machine without `Secrets.Read`, a machine that the project gives no secrets, a wrong key, a refused name and a missing pair started nothing. The secret was in no file of the user's folders.
+
+The builds for arm64 and macOS cannot run on the machine this was written on. The workflow built and tried them on machines of their own on the pull request.
+
+### 7. Documentation
+
+As planned. Two more pages changed: `cli/github-action.md` (the refused names) and `platform/documentation/typescript-sdk.md`. The examples of the guide were run in containers with the Linux build, also as the first process of a container (`docker stop` reaches the app), with a read-only file system and as another user. Until the release, the pages say that the package is not there yet and how to build `sform` from the repository.
+
+### 8. The reviews
+
+Two reviews with several agents each, whose findings a second agent tried to refute, went over the branch.
+
+The first one led to these fixes:
+
+- `sform run` started an app whose object binding held the expression of an unresolved secret; the search in 1 is the answer to it.
+- A failed start left text on the standard output, where a caller expects only the output of the command.
+- The npm launcher made shared pipes non-blocking (4), and the archives had no notices of the packages in the executable (3).
+- A second run of the workflow could mix two builds of one version on npm (5), and a dry run could cancel a release that waits for its approval.
+- Nothing in the pipeline gave a Windows batch file its arguments, so the smoke test does it now, and `CFG-RUN-07` relied on a policy that the API refuses.
+- The documentation did not name everything that `sform run` refuses, nor how to install `sform` before its release.
+
+The second one went over those fixes and found that some of them refused too much:
+
+- Withheld secrets stopped a start also when the configuration has none, and an `@` that a `$definition` writes itself, as in a URL or an e-mail address, counted as an unresolved secret. So did a resolved value that starts with `@` below an object binding.
+- `sform RUN`, which McMaster takes as `run`, wrote its hint to the standard output.
+- A dry run could cancel the tests of a release through their shared concurrency group; a run started by hand has a group of its own now.
+- The documentation gave 90 days for a re-run of the failed jobs (GitHub allows 30), the wrong place of `app.config.json` for a dotnet tool, and the wrong reason for refusing names that differ only in case.
+
+The pull request's own checks found two more. Without a keyring every call of the API stopped with the new message, where it went out without a token before (2). `ProgramProcessTests.AnUnreachableApi_IsAServiceFailure` failed for it on the runner, which has no keyring, and passed on the machine this was written on. The code was fixed, not the test. And the npm package failed in `node:24-bookworm-slim`, which has no OpenSSL (2): the smoke test had passed there, as it sets `DO_NOT_TRACK`, and now has a check without it.
+
+### Left for later
+
+- The first release (424-330, the environment `prod.42.Platform.Cli` with its secret `NPM_TOKEN`).
+- The executables are not signed or notarized; the documentation says what Windows and macOS ask.
+- The message about a missing keyring is the one of AuthKit sessions. Entra ID on a Linux without a keyring was not tried; the file store (`SFORM_HOME` with `SFORM_TOKEN_STORE=file`) covers both.
+- The cases of `sform run` in Testiny, and their first run against a platform.
