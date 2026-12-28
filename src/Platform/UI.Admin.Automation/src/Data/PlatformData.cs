@@ -1,7 +1,6 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using _42.Testing.UI.Automation.Runtime.Data;
 using _42.Testing.UI.Automation.Runtime.Models;
@@ -23,7 +22,7 @@ namespace _42.Platform.UI.Admin.Automation.Data;
 // With the test's placeholders, the generators of names name what they return automatically, <kind-n> in the order of
 // the calls (PlaceholderMap.Next): org, prj, view, mach, the type code of a key (rst, unt, …), part (also the parts of
 // a key), kv, label, recipient and email. So the output model shows <rst-1> where the page showed the key, the same in
-// every run of the test's code. Naming draws nothing from the seed. Titles, texts and documents are not named.
+// every run of the test's code. Naming draws nothing from the seed. Titles and texts are not named.
 // Sections add their own generators in PlatformData.<Section>.cs.
 public sealed partial class PlatformData
 {
@@ -57,10 +56,6 @@ public sealed partial class PlatformData
         [Execution] = "src",
         [UnitOfExecution] = "srcu",
     };
-
-    // Indented, and without escaping what JSON allows as is ('+', '<', '\'', …): the text in an editor of the UI is the
-    // text of the document.
-    private static readonly JsonSerializerOptions DocumentOptions = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly string emailDomain;
     private readonly PlaceholderMap? placeholders;
@@ -233,33 +228,6 @@ public sealed partial class PlatformData
         }
 
         return body.Append(suffix).ToString();
-    }
-
-    // An own configuration of an annotation without a type schema: a probe with the run slug, a count and a flag.
-    public string ConfigurationDocument()
-    {
-        return JsonSerializer.Serialize(
-            new Dictionary<string, object>
-            {
-                ["probe"] = Slug(),
-                ["count"] = Data.Random.Number(1, 99),
-                ["enabled"] = Data.Random.Bool(),
-            },
-            DocumentOptions);
-    }
-
-    // A type template, the defaults every configuration of the type starts from.
-    public string TemplateDocument()
-    {
-        return JsonSerializer.Serialize(
-            new Dictionary<string, object>
-            {
-                ["enabled"] = true,
-                ["retries"] = Data.Random.Number(0, 5),
-                ["mode"] = Data.Word(),
-                ["owner"] = RunSlug,
-            },
-            DocumentOptions);
     }
 
     // A new RSA public key as PEM (SubjectPublicKeyInfo, "-----BEGIN PUBLIC KEY-----"), e.g. of a HYOK recipient, which

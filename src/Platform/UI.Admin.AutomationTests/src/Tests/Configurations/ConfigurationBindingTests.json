@@ -1,0 +1,44 @@
+{
+  // CFG-BND-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The url is a binding to the document's own base,
+  // whose host is the run's slug, at-<run>.
+  "Configurations_Resolved_RevealShowsEvaluatedBindings": [
+    {
+      "$name": "url-bound-to-its-base",
+      "annotation": "<key>",
+      "document": { "base": "https://at-<run>.example", "url": "@config(\"/base\")" }
+    }
+  ],
+
+  // CFG-BND-02. The mock refuses a @config of a missing path, a deployed server only one inside an interpolation.
+  "Configurations_Resolved_ShowsBindingError": [
+    {
+      "$name": "missing-path",
+      "annotation": "<key>",
+      "brokenOnMock": { "broken": "@config(\"/missing\")" },
+      "brokenOnServer": { "broken": "@[x @config(\"/missing\")]" },
+      "fixed": { "broken": "fixed" }
+    }
+  ],
+
+  // CFG-BND-03
+  "Configurations_JsonEditor_CompletesAndExplainsBindings": [
+    {
+      "$name": "endpoint-bound-to-count",
+      "annotation": "<key>",
+      "document": { "count": 1 },
+      "property": "endpoint",
+      "typed": "@con",
+      "filter": "config",
+      "noMatch": "zzzz-nomatch"
+    }
+  ],
+
+  // CFG-BND-04
+  "Configurations_FormBinding_UseAndConvertToValue": [
+    {
+      "$name": "one-text-field",
+      "annotation": "<key>",
+      "schema": { "type": "object", "properties": { "endpoint": { "type": "string", "title": "Endpoint" } } }
+    }
+  ]
+}

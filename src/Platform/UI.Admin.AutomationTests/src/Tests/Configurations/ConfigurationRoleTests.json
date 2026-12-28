@@ -1,0 +1,18 @@
+{
+  // CFG-ROL-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Configurations_Contributor_EditsWithoutSecrets": [
+    {
+      "$name": "text-number-and-flag",
+      "annotation": "<key>",
+      "document": { "probe": "<probe>", "count": 7, "enabled": true }
+    }
+  ],
+
+  // CFG-ROL-02. The test does not create the annotation: a Reader cannot.
+  "Configurations_Reader_HasNoCreateActions": [
+    {
+      "$name": "key-that-does-not-exist",
+      "annotation": "<key>"
+    }
+  ]
+}

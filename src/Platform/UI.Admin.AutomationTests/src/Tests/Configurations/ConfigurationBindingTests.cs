@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Platform.UI.Admin.Automation.Steps;
 using _42.Testing.UI.Automation;
@@ -15,27 +16,43 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Configurations;
 [Area(Area.Configurations)]
 public sealed partial class ConfigurationBindingTests : PlatformTest
 {
-    // The Effective tab shows the binding as written: a JSON string with escaped quotes.
-    private const string UnevaluatedUrl = "\"url\": \"@config(\\\"/base\\\")\"";
+    // The model of Configurations_Resolved_RevealShowsEvaluatedBindings (JsonModels).
+    public static IEnumerable<TestDataRow<ConfigurationModel>> EvaluatedBindings()
+        => JsonModels.Read<ConfigurationModel>(typeof(ConfigurationBindingTests), nameof(Configurations_Resolved_RevealShowsEvaluatedBindings));
 
-    private const string EndpointSchema = """
-        {"type":"object","properties":{"endpoint":{"type":"string","title":"Endpoint"}}}
-        """;
+    // The model of Configurations_Resolved_ShowsBindingError (JsonModels).
+    public static IEnumerable<TestDataRow<BindingErrorModel>> BindingErrors()
+        => JsonModels.Read<BindingErrorModel>(typeof(ConfigurationBindingTests), nameof(Configurations_Resolved_ShowsBindingError));
+
+    // The model of Configurations_JsonEditor_CompletesAndExplainsBindings (JsonModels).
+    public static IEnumerable<TestDataRow<BindingCompletionModel>> Completions()
+        => JsonModels.Read<BindingCompletionModel>(typeof(ConfigurationBindingTests), nameof(Configurations_JsonEditor_CompletesAndExplainsBindings));
+
+    // The model of Configurations_FormBinding_UseAndConvertToValue (JsonModels).
+    public static IEnumerable<TestDataRow<BindingFormModel>> FormBindings()
+        => JsonModels.Read<BindingFormModel>(typeof(ConfigurationBindingTests), nameof(Configurations_FormBinding_UseAndConvertToValue));
 
     // CFG-BND-01: Resolved is hidden until Reveal and shows the evaluated bindings.
     // A url bound to the document's own base: Resolved warns that it may contain secrets and covers the document (out
     // of the accessibility tree) until Reveal, which shows the url evaluated; Effective keeps the binding as written,
-    // and another visit of Resolved covers the document again.
+    // and another visit of Resolved covers the document again. The document comes from the JSON model
+    // (ConfigurationBindingTests.json).
     [Test]
+    [MethodDataSource(nameof(EvaluatedBindings))]
     [TestCase(214)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_Resolved_RevealShowsEvaluatedBindings()
+    public async Task Configurations_Resolved_RevealShowsEvaluatedBindings(ConfigurationModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
-        var origin = $"https://{PlatformData.RunSlug}.example";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var origin = model.Document["base"]!.GetValue<string>();
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, model.Annotation);
+
         var configuration = new ConfigurationDetail(App, Routes);
-        await configuration.OpenAsync(key);
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, $$"""{"base": "{{origin}}", "url": "@config(\"/base\")"}""");
+        await configuration.OpenAsync(model.Annotation);
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.OneLine(model.Document));
         await MovePointerOffBindingsAsync();
 
         await Step(1, "Click the tab \"Resolved\"");
@@ -51,7 +68,9 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
 
         await Step(3, "Click the tab \"Effective\"");
         await configuration.OpenTabAsync("Effective");
-        await Expect(configuration.EffectiveView.Document.Content).ToContainTextAsync(UnevaluatedUrl);
+
+        // The Effective tab shows the binding as written: a JSON string with escaped quotes.
+        await Expect(configuration.EffectiveView.Document.Content).ToContainTextAsync(ConfigurationText.Member(model.Document, "url"));
 
         await Step(4, "Click the tab \"Resolved\" again");
         await configuration.OpenTabAsync("Resolved");
@@ -63,19 +82,23 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
     // The server refuses a binding it cannot evaluate (422): Resolved shows the error with the server's message instead
     // of the document. The mock refuses a @config of a missing path; a deployed server resolves that to null and
     // refuses it only inside an interpolation, so the binding follows the target. Once the value is plain again (v3),
-    // Resolved offers Reveal.
+    // Resolved offers Reveal. The documents come from the JSON model (ConfigurationBindingTests.json).
     [Test]
+    [MethodDataSource(nameof(BindingErrors))]
     [TestCase(221)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_Resolved_ShowsBindingError()
+    public async Task Configurations_Resolved_ShowsBindingError(BindingErrorModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
-        var broken = Target.IsMock
-            ? """{"broken": "@config(\"/missing\")"}"""
-            : """{"broken": "@[x @config(\"/missing\")]"}""";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var broken = Target.IsMock ? model.BrokenOnMock : model.BrokenOnServer;
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, model.Annotation);
+
         var configuration = new ConfigurationDetail(App, Routes);
-        await configuration.OpenAsync(key);
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, broken);
+        await configuration.OpenAsync(model.Annotation);
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.OneLine(broken));
         await MovePointerOffBindingsAsync();
 
         await Step(1, "Click the tab \"Resolved\"");
@@ -91,8 +114,8 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
         await Expect(resolved.CoveredDocument).ToHaveCountAsync(0);
 
         await Step(3, "Replace the document on \"Edit\" and save");
-        await configuration.OpenEditTabAsync(key);
-        await configuration.SetDocumentAsync("""{"broken": "fixed"}""");
+        await configuration.OpenEditTabAsync(model.Annotation);
+        await configuration.SetDocumentAsync(ConfigurationText.OneLine(model.Fixed));
         await configuration.SaveAsync(3);
 
         await Step(4, "Click the tab \"Resolved\"");
@@ -105,35 +128,45 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
     // CFG-BND-03: The JSON editor completes @config paths, explains them on hover, and Bindings filters the reference.
     // "@con" in a string value offers config, whose argument lists the paths of the draft ({"count": 1} before the
     // partial text): picking /count writes the escaped binding. Hovering it explains the function; the toolbar's
-    // Bindings reference (not insertable, so without Use) filters to config's entry, or to nothing.
+    // Bindings reference (not insertable, so without Use) filters to config's entry, or to nothing. The document, the
+    // typed texts and the filters come from the JSON model (ConfigurationBindingTests.json).
     [Test]
+    [MethodDataSource(nameof(Completions))]
     [TestCase(224)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_JsonEditor_CompletesAndExplainsBindings()
+    public async Task Configurations_JsonEditor_CompletesAndExplainsBindings(BindingCompletionModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+
+        // The one path of the document, which the completion of the binding offers.
+        var path = $"/{model.Document.Single().Key}";
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, model.Annotation);
+
         var configuration = new ConfigurationDetail(App, Routes);
-        await configuration.OpenAsync(key);
+        await configuration.OpenAsync(model.Annotation);
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
 
         var editor = configuration.Document;
         await Step(1, "Insert a document, then start an \"endpoint\" value");
-        await configuration.SetDocumentAsync("""{"count": 1}""");
-        await editor.ReplaceAsync("{\n  \"endpoint\": \"");
+        await configuration.SetDocumentAsync(ConfigurationText.OneLine(model.Document));
+        await editor.ReplaceAsync($"{{\n  \"{model.Property}\": \"");
         await Expect(configuration.SaveButton).ToBeDisabledAsync();
 
         // Typed, not inserted: only key presses open the completion.
         await Step(2, "Type @con and pick the completion \"config\"");
-        await editor.TypeAsync("@con");
+        await editor.TypeAsync(model.Typed);
         await editor.BindingCompletionStartingWith("config").ClickAsync();
-        await Expect(editor.BindingCompletion("/count")).ToBeVisibleAsync();
+        await Expect(editor.BindingCompletion(path)).ToBeVisibleAsync();
 
         await Step(3, "Click \"/count\" and close the document");
-        await editor.BindingCompletion("/count").ClickAsync();
+        await editor.BindingCompletion(path).ClickAsync();
         await App.Page.Keyboard.PressAsync("End");
         await App.Page.Keyboard.InsertTextAsync("\"\n}");
-        await Expect(editor.Content).ToContainTextAsync("\"endpoint\": \"@config(\\\"/count\\\")\"");
+        await Expect(editor.Content).ToContainTextAsync($"\"{model.Property}\": \"@config(\\\"{path}\\\")\"");
 
         await Step(4, "Hover the binding");
         await editor.HoverBindingAsync("Function config");
@@ -144,13 +177,13 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
         await Step(5, "Click \"Bindings\" and filter by config");
         await configuration.BindingsButton.ClickAsync();
         await Expect(reference.Region).ToBeVisibleAsync();
-        await reference.FilterAsync("config");
+        await reference.FilterAsync(model.Filter);
         await Expect(reference.Entry("function-config")).ToBeVisibleAsync();
         await Expect(reference.UseButtons).ToHaveCountAsync(0);
 
         await Step(6, "Filter by zzzz-nomatch");
-        await reference.FilterAsync("zzzz-nomatch");
-        await Expect(reference.NothingMatches("zzzz-nomatch")).ToBeVisibleAsync();
+        await reference.FilterAsync(model.NoMatch);
+        await Expect(reference.NothingMatches(model.NoMatch)).ToBeVisibleAsync();
         await Expect(reference.Entry("function-config")).ToHaveCountAsync(0);
     }
 
@@ -158,18 +191,24 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
     // In Form mode (the annotation's schema has a plain string, so the binding passes the server's schema check) fx
     // makes the field a monospace binding "@"; the field's reference lists every section, and Use puts config's first
     // example in (the mock's and the server's differ, so only its start is checked). The binding saves as v2, JSON
-    // shows it, and Convert to value leaves the text without "@", one change.
+    // shows it, and Convert to value leaves the text without "@", one change. The schema comes from the JSON model
+    // (ConfigurationBindingTests.json).
     [Test]
+    [MethodDataSource(nameof(FormBindings))]
     [TestCase(227)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_FormBinding_UseAndConvertToValue()
+    public async Task Configurations_FormBinding_UseAndConvertToValue(BindingFormModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
-        await ConfigurationSteps.CreateAnnotationSchemaAsync(App, Routes, key, EndpointSchema);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, model.Annotation);
+        await ConfigurationSteps.CreateAnnotationSchemaAsync(App, Routes, model.Annotation, model.Schema.ToJsonString());
 
         var configuration = new ConfigurationDetail(App, Routes);
         await Step(1, "Open the configuration and click \"fx\" in \"Endpoint\"");
-        await configuration.OpenAsync(key);
+        await configuration.OpenAsync(model.Annotation);
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
         await Expect(configuration.FormMode).ToBeCheckedAsync();

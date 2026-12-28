@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Platform.UI.Admin.Automation.Steps;
 using _42.Testing.UI.Automation;
@@ -16,27 +17,50 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Configurations;
 [Area(Area.Configurations)]
 public sealed class ConfigurationInheritanceTests : PlatformTest
 {
+    // The model of Configurations_Effective_MergesParentConfiguration (JsonModels).
+    public static IEnumerable<TestDataRow<InheritedConfigurationModel>> Merges()
+        => JsonModels.Read<InheritedConfigurationModel>(typeof(ConfigurationInheritanceTests), nameof(Configurations_Effective_MergesParentConfiguration));
+
+    // The model of Configurations_Composition_ShowsStepOfEachLine (JsonModels).
+    public static IEnumerable<TestDataRow<ConfigurationCompositionModel>> Compositions()
+        => JsonModels.Read<ConfigurationCompositionModel>(typeof(ConfigurationInheritanceTests), nameof(Configurations_Composition_ShowsStepOfEachLine));
+
+    // The model of Configurations_BreadcrumbAndLineage_OpenParent (JsonModels).
+    public static IEnumerable<TestDataRow<ConfigurationFilterModel>> Lineages()
+        => JsonModels.Read<ConfigurationFilterModel>(typeof(ConfigurationInheritanceTests), nameof(Configurations_BreadcrumbAndLineage_OpenParent));
+
     // CFG-INH-01: A child's Effective merges the parent's configuration and keeps it after Delete own.
     // The responsibility stores shared and limit 1, the unit only limit 2: the unit's Edit tab holds its own content,
     // its Effective tab the merge, where the unit's limit wins. Once the unit's own configuration is deleted, Effective
-    // shows the responsibility's values alone.
+    // shows the responsibility's values alone. Both documents come from the JSON model
+    // (ConfigurationInheritanceTests.json).
     [Test]
+    [MethodDataSource(nameof(Merges))]
     [TestCase(187)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_Effective_MergesParentConfiguration()
+    public async Task Configurations_Effective_MergesParentConfiguration(InheritedConfigurationModel declared)
     {
-        var (unit, parent) = await ConfigurationSteps.CreateUnitAsync(App, Routes, PlatformData);
-        var shared = $"\"shared\": \"{PlatformData.RunSlug}\"";
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("u", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var unit = model.Unit.Annotation;
+        var parent = model.Responsibility.Annotation;
+        var shared = ConfigurationText.Member(model.Responsibility.Document, "shared");
+        var inheritedLimit = ConfigurationText.Member(model.Responsibility.Document, "limit");
+        var limit = ConfigurationText.Member(model.Unit.Document, "limit");
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, unit);
 
         var configuration = new ConfigurationDetail(App, Routes);
         await Step(1, "Open the responsibility's configuration, create and save its document");
         await configuration.OpenAsync(parent);
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ParentDocument());
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.OneLine(model.Responsibility.Document));
 
         await Step(2, "Open the unit's configuration, create and save its document");
         await configuration.OpenAsync(unit);
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"limit": 2}""");
-        await Expect(configuration.Editor).ToContainTextAsync("\"limit\": 2");
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.OneLine(model.Unit.Document));
+        await Expect(configuration.Editor).ToContainTextAsync(limit);
         await Expect(configuration.Editor).Not.ToContainTextAsync("\"shared\"");
 
         await Step(3, "Click the tab \"Effective\"");
@@ -44,8 +68,8 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         var effective = configuration.EffectiveView;
         await Expect(effective.MergeOrder).ToBeVisibleAsync();
         await Expect(effective.Document.Content).ToContainTextAsync(shared);
-        await Expect(effective.Document.Content).ToContainTextAsync("\"limit\": 2");
-        await Expect(effective.Document.Content).Not.ToContainTextAsync("\"limit\": 1");
+        await Expect(effective.Document.Content).ToContainTextAsync(limit);
+        await Expect(effective.Document.Content).Not.ToContainTextAsync(inheritedLimit);
 
         await Step(4, "Back on \"Edit\", delete the own configuration");
         await configuration.OpenEditTabAsync(unit);
@@ -65,27 +89,38 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         await new DiscardChangesDialog(App).DiscardIfShownAsync(effective.Document.Content);
         await App.ExpectAtAsync(Routes.ConfigurationTab(unit, "effective"));
         await Expect(effective.Document.Content).ToContainTextAsync(shared);
-        await Expect(effective.Document.Content).ToContainTextAsync("\"limit\": 1");
+        await Expect(effective.Document.Content).ToContainTextAsync(inheritedLimit);
     }
 
     // CFG-INH-02: Composition shows the step that set each line and links the parent.
     // The unit's composition lists the responsibility's configuration (a link) and the unit's own content as steps;
     // the gutter marks shared with the responsibility's step and limit with the unit's, the toggle of the
     // responsibility's step names its first line in the status, its link opens the parent's Edit tab with the filter,
-    // and Document drops the composition again.
+    // and Document drops the composition again. The documents and the filter come from the JSON model
+    // (ConfigurationInheritanceTests.json).
     [Test]
+    [MethodDataSource(nameof(Compositions))]
     [TestCase(192)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_Composition_ShowsStepOfEachLine()
+    public async Task Configurations_Composition_ShowsStepOfEachLine(ConfigurationCompositionModel declared)
     {
-        var (unit, parent) = await ConfigurationSteps.CreateUnitAsync(App, Routes, PlatformData);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("u", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var unit = model.Unit.Annotation;
+        var parent = model.Responsibility.Annotation;
+        var limit = ConfigurationText.Member(model.Unit.Document, "limit");
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, unit);
+
         var configuration = new ConfigurationDetail(App, Routes);
         await configuration.OpenAsync(parent);
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ParentDocument());
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.OneLine(model.Responsibility.Document));
         await configuration.OpenAsync(unit);
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"limit": 2}""");
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.OneLine(model.Unit.Document));
 
-        await App.GotoAsync(AppRoutes.WithQuery(Routes.ConfigurationTab(unit, "effective"), ("q", PlatformData.RunSlug)));
+        await App.GotoAsync(AppRoutes.WithQuery(Routes.ConfigurationTab(unit, "effective"), ("q", model.Filter)));
         var effective = configuration.EffectiveView;
         await Expect(effective.Document.Content).ToBeVisibleAsync();
 
@@ -98,8 +133,8 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         await Step(2, "Read the gutter markers of \"shared\" and \"limit\"");
         var parentStep = await effective.StepOrderAsync(parent);
         var unitStep = await effective.StepOrderAsync(unit);
-        await effective.ExpectLineMarkerAsync($"\"shared\": \"{PlatformData.RunSlug}\"", parentStep);
-        await effective.ExpectLineMarkerAsync("\"limit\": 2", unitStep);
+        await effective.ExpectLineMarkerAsync(ConfigurationText.Member(model.Responsibility.Document, "shared"), parentStep);
+        await effective.ExpectLineMarkerAsync(limit, unitStep);
 
         await Step(3, "Show the lines of the responsibility's step");
         var toggle = effective.StepToggle(parentStep);
@@ -110,7 +145,7 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         await Step(4, "Click the responsibility's link of the step");
         await effective.StepLink(parent).ClickAsync();
         await App.ExpectAtAsync(Routes.Configuration(parent));
-        await App.ExpectQueryAsync("q", PlatformData.RunSlug);
+        await App.ExpectQueryAsync("q", model.Filter);
         await App.ExpectQueryAsync("show", null);
 
         await Step(5, "Go back and click \"Document\"");
@@ -120,7 +155,7 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         await Expect(effective.StepsHeading).ToBeVisibleAsync();
         await effective.ShowDocumentAsync();
         await Expect(effective.CompositionGutter).ToHaveCountAsync(0);
-        await Expect(effective.Document.Content).ToContainTextAsync("\"limit\": 2");
+        await Expect(effective.Document.Content).ToContainTextAsync(limit);
     }
 
     // CFG-INH-03: The breadcrumb and Lineage open the parent's configuration, and Annotation opens the annotation.
@@ -128,18 +163,28 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
     // responsibility (level 1, a link) and the unit (level 2), and both open the responsibility's configuration with
     // the filter, where Lineage is disabled; Annotation opens the responsibility's annotation without the filter. The
     // type names are the built-in ones: a renamed type is a preference of the browser, and every test has a fresh one.
+    // The unit and the filter come from the JSON model (ConfigurationInheritanceTests.json).
     [Test]
+    [MethodDataSource(nameof(Lineages))]
     [TestCase(210)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_BreadcrumbAndLineage_OpenParent()
+    public async Task Configurations_BreadcrumbAndLineage_OpenParent(ConfigurationFilterModel declared)
     {
-        var (unit, parent) = await ConfigurationSteps.CreateUnitAsync(App, Routes, PlatformData);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("u", PlatformData.AnnotationPart());
+        var model = Fill(declared);
+        var unit = model.Annotation;
+        var parent = PlatformData.AncestorKey(unit, PlatformData.Responsibility);
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, unit);
+
         var parentName = parent.Split('.')[^1];
         var unitName = unit.Split('.')[^1];
 
         var configuration = new ConfigurationDetail(App, Routes);
         await Step(1, "Open the unit's configuration");
-        await configuration.OpenFilteredAsync(unit, PlatformData.RunSlug);
+        await configuration.OpenFilteredAsync(unit, model.Filter);
         await Expect(configuration.BreadcrumbLink($"Responsibility {parentName}")).ToBeVisibleAsync();
         await Expect(configuration.BreadcrumbCurrent).ToHaveTextAsync($"Unit {unitName}");
 
@@ -156,7 +201,7 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
 
         await Step(3, "Click the responsibility's link");
         await parentLink.ClickAsync();
-        await ExpectParentConfigurationAsync(configuration, parent);
+        await ExpectParentConfigurationAsync(configuration, parent, model.Filter);
         await Expect(configuration.LineageButton).ToBeDisabledAsync();
         await Expect(configuration.NoConfigurationHeading).ToBeVisibleAsync();
 
@@ -164,7 +209,7 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         await App.Page.GoBackAsync();
         await App.ExpectAtAsync(Routes.Configuration(unit));
         await configuration.BreadcrumbLink($"Responsibility {parentName}").ClickAsync();
-        await ExpectParentConfigurationAsync(configuration, parent);
+        await ExpectParentConfigurationAsync(configuration, parent, model.Filter);
 
         await Step(5, "Click \"Annotation\"");
         await configuration.AnnotationLink.ClickAsync();
@@ -175,17 +220,11 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         await Expect(annotation.Heading).ToHaveTextAsync(parentName);
     }
 
-    // The responsibility's document: a value only it sets and one the unit overrides.
-    private string ParentDocument()
-    {
-        return $$"""{"shared": "{{PlatformData.RunSlug}}", "limit": 1}""";
-    }
-
-    // The responsibility's Edit tab opened, with the run's filter.
-    private async Task ExpectParentConfigurationAsync(ConfigurationDetail configuration, string parent)
+    // The responsibility's Edit tab opened, with the filter.
+    private async Task ExpectParentConfigurationAsync(ConfigurationDetail configuration, string parent, string filter)
     {
         await App.ExpectAtAsync(Routes.Configuration(parent));
-        await App.ExpectQueryAsync("q", PlatformData.RunSlug);
+        await App.ExpectQueryAsync("q", filter);
         await Expect(configuration.Region(parent)).ToBeVisibleAsync();
     }
 }

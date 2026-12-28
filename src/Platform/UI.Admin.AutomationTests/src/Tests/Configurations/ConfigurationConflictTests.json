@@ -1,0 +1,34 @@
+{
+  // CFG-CON-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Configurations_ConcurrentChange_OverwriteSavesMine": [
+    {
+      "$name": "same-value-changed",
+      "annotation": "<key>",
+      "stored": { "count": 1 },
+      "mine": { "count": 2 },
+      "theirs": { "count": 7 }
+    }
+  ],
+
+  // CFG-CON-02
+  "Configurations_ConcurrentChange_ReloadTakesTheirs": [
+    {
+      "$name": "same-value-changed",
+      "annotation": "<key>",
+      "stored": { "count": 1 },
+      "mine": { "count": 2 },
+      "theirs": { "count": 7 }
+    }
+  ],
+
+  // CFG-CON-03
+  "Configurations_ConcurrentChangeElsewhere_MergesWithoutConflict": [
+    {
+      "$name": "another-value-added",
+      "annotation": "<key>",
+      "stored": { "count": 1 },
+      "mine": { "count": 2 },
+      "theirs": { "note": "theirs" }
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Platform.UI.Admin.Automation.Steps;
 using _42.Testing.UI.Automation;
@@ -13,23 +14,47 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Configurations;
 [Area(Area.Configurations)]
 public sealed partial class ConfigurationEditTests : PlatformTest
 {
+    // The model of Configurations_UnsavedChanges_AskBeforeLeaving (JsonModels).
+    public static IEnumerable<TestDataRow<UnsavedChangesModel>> UnsavedChanges()
+        => JsonModels.Read<UnsavedChangesModel>(typeof(ConfigurationEditTests), nameof(Configurations_UnsavedChanges_AskBeforeLeaving));
+
+    // The model of Configurations_SyntaxError_BlocksSaveAndFormatSwitch (JsonModels).
+    public static IEnumerable<TestDataRow<SyntaxErrorModel>> SyntaxErrors()
+        => JsonModels.Read<SyntaxErrorModel>(typeof(ConfigurationEditTests), nameof(Configurations_SyntaxError_BlocksSaveAndFormatSwitch));
+
+    // The model of Configurations_YamlMode_SavesAndKeepsFormat (JsonModels).
+    public static IEnumerable<TestDataRow<YamlEditModel>> YamlEdits()
+        => JsonModels.Read<YamlEditModel>(typeof(ConfigurationEditTests), nameof(Configurations_YamlMode_SavesAndKeepsFormat));
+
+    // The model of Configurations_Versions_CompareShowsDiff (JsonModels).
+    public static IEnumerable<TestDataRow<ConfigurationVersionsModel>> ComparedVersions()
+        => JsonModels.Read<ConfigurationVersionsModel>(typeof(ConfigurationEditTests), nameof(Configurations_Versions_CompareShowsDiff));
+
     // CFG-EDT-01: Unsaved changes ask before leaving, and Revert drops them.
     // A changed document marks the title with "● " and asks "Discard changes?" before another tab opens (Keep editing
     // stays with the draft); a format switch only changes the query, so it does not ask. Revert restores the saved
-    // document, and Discard on the Annotation link leaves to the annotation without the list's filter.
+    // document, and Discard on the Annotation link leaves to the annotation without the list's filter. The documents and
+    // the filter come from the JSON model (ConfigurationEditTests.json).
     [Test]
+    [MethodDataSource(nameof(UnsavedChanges))]
     [TestCase(83)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_UnsavedChanges_AskBeforeLeaving()
+    public async Task Configurations_UnsavedChanges_AskBeforeLeaving(UnsavedChangesModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var key = model.Annotation;
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, key);
+
         var configuration = new ConfigurationDetail(App, Routes);
-        await configuration.OpenFilteredAsync(key, $"key:{key}");
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"count": 1}""");
+        await configuration.OpenFilteredAsync(key, model.Filter);
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.OneLine(model.Stored));
 
         await Step(1, "Replace the editor text");
-        await configuration.Document.ReplaceAsync("""{"count": 2, "extra": true}""");
-        await Expect(configuration.Changes(2)).ToBeVisibleAsync();
+        await configuration.Document.ReplaceAsync(ConfigurationText.OneLine(model.Draft));
+        await Expect(configuration.Changes(model.Draft.Count)).ToBeVisibleAsync();
         await Expect(configuration.RevertButton).ToBeEnabledAsync();
         await Expect(configuration.SaveButton).ToBeEnabledAsync();
         await Expect(App.Page).ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
@@ -43,21 +68,21 @@ public sealed partial class ConfigurationEditTests : PlatformTest
 
         await Step(3, "Click \"Keep editing\"");
         await discard.KeepEditingAsync();
-        await Expect(configuration.Editor).ToContainTextAsync("\"extra\": true");
+        await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.Member(model.Draft, "extra"));
 
         await Step(4, "Click \"YAML\"");
         await configuration.YamlMode.ClickAsync();
         await App.ExpectQueryAsync("format", "yaml");
         await Expect(discard.Root).ToHaveCountAsync(0);
-        await Expect(configuration.Editor).ToContainTextAsync("extra: true");
-        await Expect(configuration.Changes(2)).ToBeVisibleAsync();
+        await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.YamlMember(model.Draft, "extra"));
+        await Expect(configuration.Changes(model.Draft.Count)).ToBeVisibleAsync();
 
         await Step(5, "Press Enter on \"Revert\"");
 
         // By the keyboard: the save's toast can still cover the footer's buttons at the bottom right, and a pointer on
         // a toast keeps it open.
         await configuration.RevertButton.PressAsync("Enter");
-        await Expect(configuration.Editor).ToContainTextAsync("count: 1");
+        await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.YamlMember(model.Stored, "count"));
         await Expect(configuration.Editor).Not.ToContainTextAsync("extra");
         await Expect(configuration.ChangeCounter).ToHaveCountAsync(0);
         await Expect(configuration.RevertButton).ToBeDisabledAsync();
@@ -65,7 +90,7 @@ public sealed partial class ConfigurationEditTests : PlatformTest
         await Expect(App.Page).Not.ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
 
         await Step(6, "Replace the text, click \"Annotation\", then \"Discard\"");
-        await configuration.Document.ReplaceAsync("count: 3");
+        await configuration.Document.ReplaceAsync(ConfigurationText.Yaml(model.Discarded));
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
         await configuration.AnnotationLink.ClickAsync();
         await discard.DiscardAsync();
@@ -77,20 +102,26 @@ public sealed partial class ConfigurationEditTests : PlatformTest
     // CFG-EDT-02: A syntax error disables Save and blocks the format switch.
     // A JSON syntax error shows "Line 1: Value expected" under the editor and keeps the format (a warning toast); an
     // empty text is an error too. A valid document with an integer beyond 2^53 is saved as it is, with a warning about
-    // the precision, and counts as a change again.
+    // the precision, and counts as a change again. Both texts come from the JSON model (ConfigurationEditTests.json).
     [Test]
+    [MethodDataSource(nameof(SyntaxErrors))]
     [TestCase(95)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_SyntaxError_BlocksSaveAndFormatSwitch()
+    public async Task Configurations_SyntaxError_BlocksSaveAndFormatSwitch(SyntaxErrorModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, model.Annotation);
+
         var configuration = new ConfigurationDetail(App, Routes);
-        await configuration.OpenAsync(key);
+        await configuration.OpenAsync(model.Annotation);
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
 
         await Step(1, "Click \"JSON\" and type an incomplete document");
-        await configuration.SetDocumentAsync("""{"count": }""");
+        await configuration.SetDocumentAsync(model.Incomplete);
         await Expect(configuration.ParseError).ToHaveTextAsync("Line 1: Value expected");
         await Expect(configuration.SaveButton).ToBeDisabledAsync();
 
@@ -106,7 +137,7 @@ public sealed partial class ConfigurationEditTests : PlatformTest
         await Expect(configuration.SaveButton).ToBeDisabledAsync();
 
         await Step(4, "Insert a document with a big number");
-        await configuration.Document.ReplaceAsync("""{"big": 12345678901234567890}""");
+        await configuration.Document.ReplaceAsync(model.BigNumber);
         await Expect(configuration.ParseError).ToHaveCountAsync(0);
         await Expect(configuration.UnsafeNumberWarning).ToBeVisibleAsync();
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
@@ -115,25 +146,33 @@ public sealed partial class ConfigurationEditTests : PlatformTest
 
     // CFG-EDT-03: YAML mode edits and saves the document, and the format stays in the URL.
     // The Edit tab's format lives in ?format=: YAML shows the saved document as YAML, a YAML edit saves as the next
-    // version, JSON shows the same values, and a page loaded with ?format=yaml opens in YAML.
+    // version, JSON shows the same values, and a page loaded with ?format=yaml opens in YAML. Both documents come from
+    // the JSON model (ConfigurationEditTests.json).
     [Test]
+    [MethodDataSource(nameof(YamlEdits))]
     [TestCase(109)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_YamlMode_SavesAndKeepsFormat()
+    public async Task Configurations_YamlMode_SavesAndKeepsFormat(YamlEditModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var key = model.Annotation;
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, key);
+
         var configuration = new ConfigurationDetail(App, Routes);
         await configuration.OpenAsync(key);
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"count": 1}""");
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.OneLine(model.Stored));
 
         await Step(1, "Click \"YAML\"");
         await configuration.YamlMode.ClickAsync();
         await App.ExpectQueryAsync("format", "yaml");
-        await Expect(configuration.Editor).ToContainTextAsync("count: 1");
+        await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.YamlMember(model.Stored, "count"));
 
         await Step(2, "Replace the text with two lines of YAML");
-        await configuration.Document.ReplaceAsync("count: 2\nlabel: from-yaml");
-        await Expect(configuration.Changes(2)).ToBeVisibleAsync();
+        await configuration.Document.ReplaceAsync(ConfigurationText.Yaml(model.Edited));
+        await Expect(configuration.Changes(model.Edited.Count)).ToBeVisibleAsync();
 
         await Step(3, "Press Ctrl/Cmd+S");
         await configuration.SaveAsync(3);
@@ -141,28 +180,35 @@ public sealed partial class ConfigurationEditTests : PlatformTest
         await Step(4, "Click \"JSON\"");
         await configuration.JsonMode.ClickAsync();
         await App.ExpectQueryAsync("format", "json");
-        await Expect(configuration.Editor).ToContainTextAsync("\"count\": 2");
-        await Expect(configuration.Editor).ToContainTextAsync("\"label\": \"from-yaml\"");
+        await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.Member(model.Edited, "count"));
+        await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.Member(model.Edited, "label"));
 
         await Step(5, "Load the configuration in YAML again");
         await App.GotoAsync(AppRoutes.WithQuery(Routes.Configuration(key), ("format", "yaml")));
         await Expect(configuration.YamlMode).ToBeCheckedAsync();
-        await Expect(configuration.Editor).ToContainTextAsync("count: 2");
+        await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.YamlMember(model.Edited, "count"));
     }
 
     // CFG-EDT-04: Versions lists every save and compares two versions.
     // Three versions (Create empty, two saves) are listed newest first, the newest "current"; Compare with previous
     // shows the diff of v2 and v3 (side by side with their labels from 1024 px), View shows one version, the pickers
-    // refuse the same version twice and compare two picked ones.
+    // refuse the same version twice and compare two picked ones. The saved documents come from the JSON model
+    // (ConfigurationEditTests.json).
     [Test]
+    [MethodDataSource(nameof(ComparedVersions))]
     [TestCase(123)]
     [UserRole(Role.Editor)]
-    public async Task Configurations_Versions_CompareShowsDiff()
+    public async Task Configurations_Versions_CompareShowsDiff(ConfigurationVersionsModel declared)
     {
-        var key = await ConfigurationSteps.CreateResponsibilityAsync(App, Routes, PlatformData);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        await ConfigurationSteps.BulkCreateAsync(App, Routes, model.Annotation);
+
         var configuration = new ConfigurationDetail(App, Routes);
-        await configuration.OpenAsync(key);
-        await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"count": 1}""", """{"count": 2}""");
+        await configuration.OpenAsync(model.Annotation);
+        await ConfigurationSteps.StoreVersionsAsync(App, configuration, ConfigurationText.OneLine(model.V2), ConfigurationText.OneLine(model.V3));
 
         await Step(1, "Click the tab \"Versions\"");
         await configuration.OpenTabAsync("Versions");

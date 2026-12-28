@@ -10,7 +10,7 @@
 | `src/Pages/` | The page objects: `App` (the shell), `AppRoutes`, a class per page and per part several pages share; each `partial`, a section's members in `<Type>.<Section>.cs`, all in this project |
 | `src/Data/` | `PlatformData`, the generated names (`at-<run id>-…`, each a placeholder of the output model), with a partial per section, and `GraphTree` |
 | `src/Support/` | What tests use besides the pages: `MockApi` and its responses (mock only), `StorytellerApi` (the API through the page's request context), `DisposableTargets` (the delete and the purge of a disposable project or organization through it), downloads, recorded requests, page scripts, `Eventually`, `UtcDates`, the files of key/value exports and view archives |
-| `src/Steps/ConfigurationSteps.cs` | The step class of configurations: `CreateResponsibilityAsync`, `CreateUnitAsync`, `BulkCreateAsync`, `CreateAnnotationSchemaAsync`, `StoreVersionsAsync` |
+| `src/Steps/ConfigurationSteps.cs` | The step class of configurations: `CreateResponsibilityAsync`, `BulkCreateAsync`, `CreateAnnotationSchemaAsync`, `StoreVersionsAsync` |
 
 A step class (every type in `src/Steps/`, and every type whose name ends in `Steps`) does what a user does and never narrates: the test calls `Step(n, "…")`, then the step class. The admin suite's `StepClassTests` (category `Checks`, no target) fails on a call of `Step` or `StepAsync` in one ([guide, chapter 12](../../../docs/Libraries/Testing/UI.Automation/guide/12-step-libraries-and-shared-fixtures.md)).
 
