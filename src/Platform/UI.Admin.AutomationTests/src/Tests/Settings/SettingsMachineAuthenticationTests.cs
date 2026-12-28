@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
@@ -12,41 +13,52 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Settings;
 [Area(Area.Settings)]
 public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
 {
+    // The only kind a new project enables.
+    private const string NewProjectKind = "ApiKey";
+
     // Every credential kind of the policy, by its API name, in the API's order.
     private static readonly string[] CredentialKinds = ["ApiKey", "Certificate", "CertificateAndApiKey", "ClientCredentials", "Federated"];
+
+    // The model of MachinePolicy_ChangeKindsAndLifetime_IsKept (JsonModels).
+    public static IEnumerable<TestDataRow<MachinePolicyModel>> MachinePolicies()
+        => JsonModels.Read<MachinePolicyModel>(typeof(SettingsMachineAuthenticationTests), nameof(MachinePolicy_ChangeKindsAndLifetime_IsKept));
 
     // SET-MAC-01: Administrator changes the credential kinds, the default kind and the certificate lifetime.
     // A new project allows ApiKey only. A certificate kind shows the lifetime (the deployment's default, 365 on the
     // mock), the default kind follows the enabled kinds, no kind at all is refused, and ApiKey with Certificate, the
     // default Certificate and 30 days are saved and kept after a reload. ClientCredentials only has to be off, which it is
-    // also where the deployment doesn't offer it.
+    // also where the deployment doesn't offer it. The saved policy comes from the JSON model
+    // (SettingsMachineAuthenticationTests.json).
     [Test]
+    [MethodDataSource(nameof(MachinePolicies))]
     [TestCase(157)]
     [UserRole(Role.Owner)]
     [DisposableProject]
     [CertificateKinds]
-    public async Task MachinePolicy_ChangeKindsAndLifetime_IsKept()
+    public async Task MachinePolicy_ChangeKindsAndLifetime_IsKept(MachinePolicyModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var project = await CreateDisposableProjectAsync();
         await Step(1, "Open the new project's Settings");
         var settings = new ProjectSettingsPage(App, project);
         await settings.OpenAsync();
         await Expect(settings.SaveMachinePolicyButton).ToBeVisibleAsync();
-        await ExpectEnabledKindsAsync(settings, "ApiKey");
-        await Expect(settings.DefaultCredentialKind).ToHaveTextAsync("ApiKey");
+        await ExpectEnabledKindsAsync(settings, NewProjectKind);
+        await Expect(settings.DefaultCredentialKind).ToHaveTextAsync(NewProjectKind);
         await Expect(settings.CertificateLifetime).ToHaveCountAsync(0);
 
         await Step(2, "Check \"Certificate\"");
-        await settings.EnableCredentialKindAsync("Certificate");
+        await settings.EnableCredentialKindAsync(model.DefaultKind);
         await Expect(settings.CertificateLifetime).ToBeVisibleAsync();
         await Expect(settings.CertificateLifetime).ToHaveValueAsync(Target.IsMock ? MockLifetime() : Days());
 
         await Step(3, "Uncheck \"ApiKey\"");
-        await settings.CredentialKind("ApiKey").UncheckAsync();
-        await Expect(settings.DefaultCredentialKind).ToHaveTextAsync("Certificate");
+        await settings.CredentialKind(NewProjectKind).UncheckAsync();
+        await Expect(settings.DefaultCredentialKind).ToHaveTextAsync(model.DefaultKind);
 
         await Step(4, "Uncheck \"Certificate\"");
-        await settings.CredentialKind("Certificate").UncheckAsync();
+        await settings.CredentialKind(model.DefaultKind).UncheckAsync();
         await Expect(settings.CredentialKindsError).ToBeVisibleAsync();
         await Expect(settings.SaveMachinePolicyButton).ToBeDisabledAsync();
         await Expect(settings.DefaultCredentialKind).ToBeDisabledAsync();
@@ -55,11 +67,14 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
         await Step(5, "Check \"ApiKey\" and \"Certificate\", pick \"Certificate\" as the default, set the lifetime to 30 and click \"Save machine policy\"");
 
         // Checking ApiKey first makes it the default again, so Certificate is picked afterwards.
-        await settings.EnableCredentialKindAsync("ApiKey");
-        await settings.EnableCredentialKindAsync("Certificate");
+        foreach (var kind in model.CredentialKinds)
+        {
+            await settings.EnableCredentialKindAsync(kind);
+        }
+
         await Expect(settings.CredentialKindsError).ToHaveCountAsync(0);
-        await settings.SelectDefaultCredentialKindAsync("Certificate");
-        await settings.SetCertificateLifetimeAsync(30);
+        await settings.SelectDefaultCredentialKindAsync(model.DefaultKind);
+        await settings.SetCertificateLifetimeAsync(model.CertificateLifetimeDays);
         await settings.SaveMachinePolicyAsync();
 
         await Step(6, "Reload Settings");
@@ -69,9 +84,9 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
             () => settings.ReloadAsync(),
             async () =>
             {
-                await ExpectEnabledKindsAsync(settings, "ApiKey", "Certificate");
-                await Expect(settings.DefaultCredentialKind).ToHaveTextAsync("Certificate");
-                await Expect(settings.CertificateLifetime).ToHaveValueAsync("30");
+                await ExpectEnabledKindsAsync(settings, model.CredentialKinds);
+                await Expect(settings.DefaultCredentialKind).ToHaveTextAsync(model.DefaultKind);
+                await Expect(settings.CertificateLifetime).ToHaveValueAsync(model.CertificateLifetimeDays.ToString(CultureInfo.InvariantCulture));
             });
     }
 
@@ -81,6 +96,7 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
     // certificate.
     [Test]
     [TestCase(158)]
+    [NoInputModel("It only downloads the CA certificate from Settings and reads the file.")]
     [CertificateKinds]
     public async Task CertificateAuthority_Download_SavesPem()
     {

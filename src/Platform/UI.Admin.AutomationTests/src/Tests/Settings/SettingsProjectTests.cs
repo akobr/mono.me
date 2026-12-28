@@ -16,6 +16,10 @@ public sealed partial class SettingsProjectTests : PlatformTest
     // The cards of the project settings, which only Administrators and Owners change.
     private static readonly string[] ProjectSettingsCards = ["Annotations", "Dates", "Annotation types"];
 
+    // The model of Settings_SaveDescription_ShowsOnOrganizationOverview (JsonModels).
+    public static IEnumerable<TestDataRow<DescriptionLengthsModel>> DescriptionLengths()
+        => JsonModels.Read<DescriptionLengthsModel>(typeof(SettingsProjectTests), nameof(Settings_SaveDescription_ShowsOnOrganizationOverview));
+
     // SET-PRJ-01: Settings page shows every section of the project for an Administrator.
     // Read-only: an Administrator or Owner of the target project sees the Project card with the access point, the role
     // and the number of members, every card and the four cards of the Secrets section, and the administrator controls:
@@ -25,6 +29,7 @@ public sealed partial class SettingsProjectTests : PlatformTest
     [Test]
     [Elementary]
     [TestCase(17)]
+    [NoInputModel("It only opens the project's Settings as an Administrator and looks at its sections and controls.")]
     [UserRole(Role.Admin)]
     public async Task Settings_OpenAsAdministrator_ShowsEverySection()
     {
@@ -72,13 +77,17 @@ public sealed partial class SettingsProjectTests : PlatformTest
     // SET-PRJ-02: Administrator changes the project description and it shows on the organization overview.
     // In a disposable project without a description: 501 characters are refused by the form, exactly 500 are saved and
     // kept after a reload, the organization overview's card shows the text and carries the whole of it in its title,
-    // and clearing the description saves an empty one.
+    // and clearing the description saves an empty one. The two lengths come from the JSON model
+    // (SettingsProjectTests.json).
     [Test]
+    [MethodDataSource(nameof(DescriptionLengths))]
     [TestCase(39)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task Settings_SaveDescription_ShowsOnOrganizationOverview()
+    public async Task Settings_SaveDescription_ShowsOnOrganizationOverview(DescriptionLengthsModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var project = await CreateDisposableProjectAsync();
         var settings = new ProjectSettingsPage(App, project);
         await Step(1, "Open the new project's Settings");
@@ -87,14 +96,14 @@ public sealed partial class SettingsProjectTests : PlatformTest
         await Expect(settings.SaveDescriptionButton).ToBeDisabledAsync();
 
         await Step(2, "Fill \"Description\" with 501 characters");
-        await settings.Description.FillAsync(PlatformData.Text(501));
+        await settings.Description.FillAsync(PlatformData.Text(model.Refused));
         await Expect(settings.DescriptionError).ToBeVisibleAsync();
         await Expect(settings.SaveDescriptionButton).ToBeDisabledAsync();
 
         await Step(3, "Fill a description of 500 characters and click \"Save description\"");
 
         // Ends with " (at-<runId>)".
-        var description = PlatformData.Text(500);
+        var description = PlatformData.Text(model.Saved);
         await settings.Description.FillAsync(description);
         await Expect(settings.DescriptionError).ToHaveCountAsync(0);
         await settings.SaveDescriptionButton.ClickAsync();
@@ -135,6 +144,7 @@ public sealed partial class SettingsProjectTests : PlatformTest
     // everyone.
     [Test]
     [TestCase(41)]
+    [NoInputModel("It only opens the project's Settings as a Reader and looks at the read-only cards.")]
     [UserRole(Role.Reader)]
     public async Task Settings_OpenAsReader_ShowsEverythingReadOnly()
     {
@@ -181,6 +191,7 @@ public sealed partial class SettingsProjectTests : PlatformTest
     // Machine authentication and the Secrets section without any administrator action.
     [Test]
     [TestCase(61)]
+    [NoInputModel("It only opens the project's Settings as a Contributor and looks at the read-only cards.")]
     [UserRole(Role.Contributor)]
     public async Task Settings_OpenAsContributor_ShowsProjectSettingsReadOnly()
     {
