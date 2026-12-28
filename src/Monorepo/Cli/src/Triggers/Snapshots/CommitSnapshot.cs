@@ -54,7 +54,8 @@ public abstract class CommitSnapshot : ICommitSnapshot
             : _pathsIgnoringCase.Value.GetValueOrDefault(path);
     }
 
-    public abstract string? ReadText(string path);
+    public abstract T? Read<T>(string path, Func<string, T> parse)
+        where T : class;
 
     private Dictionary<string, string> CreatePathsIgnoringCase()
     {

@@ -13,8 +13,9 @@ internal sealed class MemorySnapshot(IReadOnlyDictionary<string, string> files) 
         // no operation
     }
 
-    public override string? ReadText(string path)
+    public override T? Read<T>(string path, Func<string, T> parse)
+        where T : class
     {
-        return files.GetValueOrDefault(path);
+        return files.TryGetValue(path, out var text) ? parse(text) : null;
     }
 }

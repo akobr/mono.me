@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -83,29 +84,56 @@ public sealed partial class MsBuildDependencyProvider : IDependencyProvider
         foreach (var projectFile in source.Snapshot.Files.Where(RepositoryItems.IsProjectFile))
         {
             graph.AddProject(projectFile);
-            XDocument document;
 
-            try
+            // A submodule can have the name of a project file, and has no text.
+            var project = source.Snapshot.Read(projectFile, Parse) ?? Parse(string.Empty);
+
+            if (project.Error is not null)
             {
-                document = XDocument.Parse(source.Snapshot.ReadText(projectFile) ?? string.Empty);
-            }
-            catch (XmlException exception)
-            {
-                graph.AddNote($"{projectFile} cannot be read, so its dependencies are unknown: {exception.Message}");
+                graph.AddNote($"{projectFile} cannot be read, so its dependencies are unknown: {project.Error}");
                 continue;
             }
 
-            AddProjectReferences(projectFile, document, source.Snapshot, graph);
-            AddInputs(projectFile, document, source.Snapshot, graph);
+            AddProjectReferences(projectFile, project, source.Snapshot, graph);
+            AddInputs(projectFile, project, source.Snapshot, graph);
         }
     }
 
-    private static void AddProjectReferences(string projectFile, XDocument document, ICommitSnapshot snapshot, DependencyGraph graph)
+    private static ProjectFile Parse(string text)
     {
-        foreach (var include in document
-                     .Descendants()
-                     .Where(element => element.Name.LocalName == PROJECT_REFERENCE)
-                     .SelectMany(element => GetPaths(element, "Include")))
+        XDocument document;
+
+        try
+        {
+            document = XDocument.Parse(text);
+        }
+        catch (XmlException exception)
+        {
+            return new ProjectFile([], [], exception.Message);
+        }
+
+        var references = document
+            .Descendants()
+            .Where(element => element.Name.LocalName == PROJECT_REFERENCE)
+            .SelectMany(element => GetPaths(element, "Include"));
+
+        var includes = document
+            .Descendants()
+            .Where(element => element.Parent?.Name.LocalName == "ItemGroup" && element.Name.LocalName != PROJECT_REFERENCE)
+            .SelectMany(element => GetPaths(element, "Include").Select(include => new ProjectInput(include, FileItems.Contains(element.Name.LocalName))));
+
+        var imports = document
+            .Descendants()
+            .Where(element => element.Name.LocalName == "Import")
+            .SelectMany(element => GetPaths(element, "Project"))
+            .Select(include => new ProjectInput(include, true));
+
+        return new ProjectFile(references.ToList(), includes.Concat(imports).ToList(), null);
+    }
+
+    private static void AddProjectReferences(string projectFile, ProjectFile project, ICommitSnapshot snapshot, DependencyGraph graph)
+    {
+        foreach (var include in project.References)
         {
             if (Resolve(projectFile, include) is not { } path)
             {
@@ -138,22 +166,11 @@ public sealed partial class MsBuildDependencyProvider : IDependencyProvider
         }
     }
 
-    private static void AddInputs(string projectFile, XDocument document, ICommitSnapshot snapshot, DependencyGraph graph)
+    private static void AddInputs(string projectFile, ProjectFile project, ICommitSnapshot snapshot, DependencyGraph graph)
     {
         var projectFolder = RepositoryPath.GetFolder(projectFile);
 
-        var includes = document
-            .Descendants()
-            .Where(element => element.Parent?.Name.LocalName == "ItemGroup" && element.Name.LocalName != PROJECT_REFERENCE)
-            .SelectMany(element => GetPaths(element, "Include").Select(include => (Include: include, IsPath: FileItems.Contains(element.Name.LocalName))));
-
-        var imports = document
-            .Descendants()
-            .Where(element => element.Name.LocalName == "Import")
-            .SelectMany(element => GetPaths(element, "Project"))
-            .Select(include => (Include: include, IsPath: true));
-
-        foreach (var (include, isPath) in includes.Concat(imports))
+        foreach (var (include, isPath) in project.Inputs)
         {
             if (IsUnknownPath(include, isPath))
             {
@@ -250,4 +267,11 @@ public sealed partial class MsBuildDependencyProvider : IDependencyProvider
             .Replace("$(ProjectDir)", "./", StringComparison.OrdinalIgnoreCase)
             .Replace("$(MSBuildProjectDirectory)", ".", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// What a project file says, wherever it is.
+    /// </summary>
+    private sealed record ProjectFile(IReadOnlyList<string> References, IReadOnlyList<ProjectInput> Inputs, string? Error);
+
+    private sealed record ProjectInput(string Include, bool IsPath);
 }

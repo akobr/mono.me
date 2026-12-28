@@ -135,7 +135,8 @@ public sealed class TriggerHistoryService(
         var selection = HistorySelection.Create(repository, request);
         var notes = new List<string>(selection.Notes);
         var context = CreateContext(repository, request, selection, notes);
-        var steps = selection.Steps.Select(range => CreateStep(repository, context with { Range = range }, selection)).ToList();
+        var cache = new GitObjectCache(repository);
+        var steps = selection.Steps.Select(range => CreateStep(repository, context with { Range = range }, selection, cache)).ToList();
         notes.AddRange(FindUnknownNames(request.Filter, steps));
 
         return new TriggerHistory
@@ -152,11 +153,12 @@ public sealed class TriggerHistoryService(
         };
     }
 
-    private HistoryStep CreateStep(IRepository repository, TriggerContext context, HistorySelection selection)
+    private HistoryStep CreateStep(IRepository repository, TriggerContext context, HistorySelection selection, GitObjectCache cache)
     {
+        cache.StartCommit();
         var range = context.Range;
         var (changes, notes) = RemoveKnownCommits(changeDetector.Detect(repository, range), selection);
-        var snapshot = new GitCommitSnapshot(repository.Lookup<Commit>(range.Head));
+        var snapshot = new GitCommitSnapshot(repository.Lookup<Commit>(range.Head), cache);
 
         var step = new HistoryStep(range.Base, range.Head)
         {
