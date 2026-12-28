@@ -4,7 +4,7 @@ Linear: [424-490](https://linear.app/424fun/issue/424-490/recording-player-compa
 
 ## Overview
 
-This review covers section 3 of the [spec of 2026-12-26](../2026-12-26%20Comparing%20Two%20Recordings%20of%20a%20Case.md): the view that shows two recordings of a case next to each other, by one clock, with what changed in each step. Commit `42109e2b0`.
+This review covers section 3 of the [spec of 2026-12-26](../2026-12-26%20Comparing%20Two%20Recordings%20of%20a%20Case.md): the view that shows two recordings of a case next to each other, by one clock, with what changed in each step. Commit `6ce1a2fb3`.
 
 ## What Was Done
 

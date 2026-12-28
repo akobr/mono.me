@@ -4,7 +4,7 @@ Linear: [424-490](https://linear.app/424fun/issue/424-490/recording-player-compa
 
 ## Overview
 
-This review covers section 1 of the [spec of 2026-12-26](../2026-12-26%20Comparing%20Two%20Recordings%20of%20a%20Case.md): browser tests of the recording player, its page split into modules, links to recordings, downloads that several readers share, and a list that also names incomplete recordings. The page still shows one recording; phase 3 shows two. Commits `3a686fbda` (the browser tests, against the page as it was) and `46f3e08a7`.
+This review covers section 1 of the [spec of 2026-12-26](../2026-12-26%20Comparing%20Two%20Recordings%20of%20a%20Case.md): browser tests of the recording player, its page split into modules, links to recordings, downloads that several readers share, and a list that also names incomplete recordings. The page still shows one recording; phase 3 shows two. Commits `cac1fcf2c` (the browser tests, against the page as it was) and `027181114`.
 
 ## What Was Done
 

@@ -4,7 +4,7 @@ Linear: [424-490](https://linear.app/424fun/issue/424-490/recording-player-compa
 
 ## Overview
 
-This review covers section 2 of the [spec of 2026-12-26](../2026-12-26%20Comparing%20Two%20Recordings%20of%20a%20Case.md): the modules that compare two recordings, their rules as data, and the vectors that the page and the .NET library share. Nothing of the page changed. Commit `539125ffb`.
+This review covers section 2 of the [spec of 2026-12-26](../2026-12-26%20Comparing%20Two%20Recordings%20of%20a%20Case.md): the modules that compare two recordings, their rules as data, and the vectors that the page and the .NET library share. Nothing of the page changed. Commit `6db9f7a46`.
 
 ## What Was Done
 

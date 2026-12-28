@@ -4,7 +4,7 @@ Linear: [424-490](https://linear.app/424fun/issue/424-490/recording-player-compa
 
 ## Overview
 
-Two reviews, one after phase 4 and one after phase 5, and what was done about them (sections 1 to 6 and section 7). After phase 4 of the [spec of 2026-12-26](../2026-12-26%20Comparing%20Two%20Recordings%20of%20a%20Case.md) five reviewers read the comparison, each from one side, and a verifier for each tried to refute what they found. 55 findings held: 12 in the comparison itself, 5 in the loading, 12 in the page, 15 in the pictures and 11 where the spec was not met or not tested. All are fixed, in commit `290950b6b` for the page and the shared rules and in `4ef13d962` for the .NET side. Each fix has a test that fails without it, or a shared vector that both implementations run.
+Two reviews, one after phase 4 and one after phase 5, and what was done about them (sections 1 to 6 and section 7). After phase 4 of the [spec of 2026-12-26](../2026-12-26%20Comparing%20Two%20Recordings%20of%20a%20Case.md) five reviewers read the comparison, each from one side, and a verifier for each tried to refute what they found. 55 findings held: 12 in the comparison itself, 5 in the loading, 12 in the page, 15 in the pictures and 11 where the spec was not met or not tested. All are fixed, in commit `f451e8105` for the page and the shared rules and in `33be98a8c` for the .NET side. Each fix has a test that fails without it, or a shared vector that both implementations run.
 
 ## What Was Done
 
