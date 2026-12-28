@@ -49,6 +49,10 @@ A create without a named kind, in a project whose kinds are all turned off, answ
 - The tests that build their own services register a reader without deletions (`WithNoDeletions`), as `main`'s do.
 - The accessibility test of the features that a project can't use is split in two, because it came close to its 30 seconds under load.
 
+### 6. The recordings
+
+The rebase replaced the commit of the recordings, and `main` had changed the admin UI, so the changed tests TC-157, TC-179 and TC-186 of `2SP` were recorded again, from `7b34a60`. All three passed and are published to their cases, with the same gaps in their QA reviews as before. The 20 tests that only use changed code are recorded after the merge.
+
 ## Verification
 
 All passed on the rebased branch:
