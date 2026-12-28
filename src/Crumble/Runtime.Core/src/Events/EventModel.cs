@@ -8,7 +8,7 @@ public record EventModel<TEvent, TInput>
     /// <summary>Whether the crumb has <see cref="CrumbAttribute.IsSingleAndSynchronized"/>.</summary>
     public bool IsSingleAndSynchronized { get; init; }
 
-    public TEvent Event { get; init; }
+    public required TEvent Event { get; init; }
 
-    public Func<IServiceProvider, TInput, Task> Executor { get; init; }
+    public required Func<IServiceProvider, TInput, Task> Executor { get; init; }
 }

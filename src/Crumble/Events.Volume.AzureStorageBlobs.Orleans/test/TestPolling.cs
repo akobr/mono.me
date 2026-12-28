@@ -78,6 +78,9 @@ internal sealed class TestPolling
             CrumbKey = crumb,
             IsSingleAndSynchronized = synchronized,
             Event = new VolumeEventAttribute { VolumeKey = "documents", PathFilter = filter },
+
+            // Restart() replaces it with the one that keeps the starts
+            Executor = static (_, _) => Task.CompletedTask,
         };
     }
 

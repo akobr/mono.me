@@ -10,8 +10,8 @@ public class EventRegistryTests
     public void Events_of_the_same_types_stay_in_the_order_they_were_registered()
     {
         using var services = CreateServices(
-            static options => options.RegisterEvent(Model<TimeEventAttribute, DateTime>("first")),
-            static options => options.RegisterEvent(Model<TimeEventAttribute, DateTime>("second")));
+            static options => options.RegisterEvent(Model<TimeEventAttribute, DateTime>("first", new("0 * * * *"))),
+            static options => options.RegisterEvent(Model<TimeEventAttribute, DateTime>("second", new("0 * * * *"))));
 
         KeysOf<TimeEventAttribute, DateTime>(services).ShouldBe(["first", "second"]);
     }
@@ -21,9 +21,9 @@ public class EventRegistryTests
     {
         using var services = CreateServices(
             static options => options
-                .RegisterEvent(Model<MessageEventAttribute, MessageModel>("model"))
-                .RegisterEvent(Model<MessageEventAttribute, string>("text"))
-                .RegisterEvent(Model<VolumeEventAttribute, string>("path")));
+                .RegisterEvent(Model<MessageEventAttribute, MessageModel>("model", new()))
+                .RegisterEvent(Model<MessageEventAttribute, string>("text", new()))
+                .RegisterEvent(Model<VolumeEventAttribute, string>("path", new())));
 
         KeysOf<MessageEventAttribute, MessageModel>(services).ShouldBe(["model"]);
         KeysOf<MessageEventAttribute, string>(services).ShouldBe(["text"]);
@@ -35,9 +35,9 @@ public class EventRegistryTests
     [Fact]
     public void An_event_registered_at_run_time_joins_the_declared_ones()
     {
-        using var services = CreateServices(static options => options.RegisterEvent(Model<TimeEventAttribute, DateTime>("declared")));
+        using var services = CreateServices(static options => options.RegisterEvent(Model<TimeEventAttribute, DateTime>("declared", new("0 * * * *"))));
 
-        services.GetRequiredService<IEventRegistry>().RegisterEvent(Model<TimeEventAttribute, DateTime>("added"));
+        services.GetRequiredService<IEventRegistry>().RegisterEvent(Model<TimeEventAttribute, DateTime>("added", new("0 * * * *")));
 
         KeysOf<TimeEventAttribute, DateTime>(services).ShouldBe(["declared", "added"]);
     }
@@ -54,10 +54,15 @@ public class EventRegistryTests
         return services.BuildServiceProvider(validateScopes: true);
     }
 
-    private static EventModel<TEvent, TInput> Model<TEvent, TInput>(string crumbKey)
+    private static EventModel<TEvent, TInput> Model<TEvent, TInput>(string crumbKey, TEvent @event)
         where TEvent : EventAttribute
     {
-        return new() { CrumbKey = crumbKey };
+        return new()
+        {
+            CrumbKey = crumbKey,
+            Event = @event,
+            Executor = static (_, _) => Task.CompletedTask,
+        };
     }
 
     private static IEnumerable<string> KeysOf<TEvent, TInput>(IServiceProvider services)
