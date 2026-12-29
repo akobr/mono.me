@@ -10,6 +10,23 @@ namespace _42.Platform.UI.Admin.Automation.Support;
 // outcome means for them. Not on the mock, whose data is gone with its page.
 public static class DisposableTargets
 {
+    // Refuses a key that the run did not generate: the project of "<org>.<project>", or the organization, does not start
+    // with the run's slug ("at-<runId>", PlatformData.RunSlug) and a '-'. A test may take the names of its disposable
+    // targets from its JSON model, and a fixed name there could be a project that people use: its create fails, because the
+    // project exists, and the cleanup would delete and purge it.
+    public static void ThrowIfNotOfRun(string key, string runSlug)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(runSlug);
+
+        if (!key[(key.LastIndexOf('.') + 1)..].StartsWith($"{runSlug}-", StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"'{key}' is no project or organization of this run ({runSlug}-…), so the cleanup must not delete it. Generate the name with PlatformData.ProjectKey() or PlatformData.OrganizationKey(); a JSON model takes it as a placeholder that the test sets.",
+                nameof(key));
+        }
+    }
+
     // Deletes the target and asks for its purge; a refusal of the API that StorytellerApi throws (a 403, a 5xx, a second
     // 401) is thrown.
     public static async Task<DisposableTargetOutcome> DeleteAndPurgeAsync(StorytellerApi api, string key)

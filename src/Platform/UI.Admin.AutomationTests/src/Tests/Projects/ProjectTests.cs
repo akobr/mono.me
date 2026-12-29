@@ -43,8 +43,8 @@ public sealed partial class ProjectTests : PlatformTest
         await overview.OpenAsync();
 
         await Step(2, "Click \"New project\", fill \"Project\" and \"Description\", click \"Create project\"");
-        await overview.CreateProjectAsync(project, description);
         DeleteDisposableTargetAtCleanup($"{Routes.Organization}.{project}");
+        await overview.CreateProjectAsync(project, description);
         await Expect(App.Toast($"Project {project} created")).ToBeVisibleAsync();
 
         await Step(3, "Check the page the app opened");

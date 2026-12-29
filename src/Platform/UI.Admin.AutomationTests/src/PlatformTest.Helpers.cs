@@ -37,7 +37,8 @@ public abstract partial class PlatformTest
         var key = project ?? PlatformData.ProjectKey();
         if (User.HasRole(PlatformRoles.Owner))
         {
-            // before the create, so a project whose page fails to open goes too; a cleanup finds one never created gone
+            // before the create, so a project whose page fails to open goes too, and a key that is not of this run creates
+            // nothing; a cleanup finds one never created gone
             DeleteDisposableTargetAtCleanup($"{Target.Organization}.{key}");
         }
 

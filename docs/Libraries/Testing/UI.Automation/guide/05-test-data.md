@@ -227,7 +227,7 @@ The CLI suite's `recording` profile:
 public sealed class DisposableProjectAttribute() : CategoryAttribute(PlatformCategories.DisposableProject);
 ```
 
-The admin suite's helper registers the deletion of the project, gives the step its surface, the organization overview, and returns the routes of the new project. It generates the name itself, unless creating the project is a step of the test's case: then the name is in the test's input model ([10, Scenario models](10-scenario-models.md)) and the test passes it as `project`.
+The admin suite's helper registers the deletion of the project, gives the step its surface, the organization overview, and returns the routes of the new project. It generates the name itself, unless creating the project is a step of the test's case: then the name is in the test's input model ([10, Scenario models](10-scenario-models.md)) and the test passes it as `project`. The cleanup deletes only what the run generated: `DeleteDisposableTargetAtCleanup` refuses any other name, so a project that people use can't be deleted because its name stands in a model.
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTest.Helpers.cs#PlatformTest.CreateDisposableProjectAsync -->
 ```csharp
@@ -238,7 +238,8 @@ protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description
     var key = project ?? PlatformData.ProjectKey();
     if (User.HasRole(PlatformRoles.Owner))
     {
-        // before the create, so a project whose page fails to open goes too; a cleanup finds one never created gone
+        // before the create, so a project whose page fails to open goes too, and a key that is not of this run creates
+        // nothing; a cleanup finds one never created gone
         DeleteDisposableTargetAtCleanup($"{Target.Organization}.{key}");
     }
 
@@ -250,6 +251,7 @@ protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description
 **What goes wrong.**
 
 - A test without an Owner fails at once: `A disposable project needs an Owner of Target:Organization 'ui-tests', and Users:Pool:4 (u-…) is none; mark the test [UserRole(Role.Owner)].`
+- A fixed name in the model, such as `"project": "billing"`, or a placeholder that the test did not set. The helper throws before it creates anything, also on the mock: `'acme.billing' is no project or organization of this run (at-<runId>-…), so the cleanup must not delete it. …`. Generate the name and set the placeholder.
 - A delete and a purge need a sign-in within the API's step-up window (`Auth:StepUp:MaxAge`, 10 minutes by default). A cleanup later than that does not fail the test: it logs `the disposable target … is left to the maintenance purge (PurgeDisposableTargets)` (the CLI suite: `The maintenance purge removes it later`), and the project stays until a run with `Maintenance:Purge=true`. To create none, run without these tests: `--treenode-filter "/**[Category!=DisposableProject]"`.
 - The journeys delete no project themselves. Theirs carry the admin suite's names, so `PurgeDisposableTargets` removes them too.
 - In the CLI suite, `CreateDisposableProjectAsync` creates the project through `sform account points create` in a pseudo terminal, so a test of a disposable project there needs one.
