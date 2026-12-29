@@ -323,15 +323,15 @@ public class Program
         }
     }
 
-    // Whether the arguments are those of sform run, before anything has parsed them, and whether they ask for its help.
-    // --builtin is the one option of the root that may stand in front of a command.
+    // Whether the arguments are those of sform run, before anything has parsed them, and whether they ask for its help, not
+    // for that of the program it starts. --builtin is the one option of the root that may stand in front of a command.
     internal static bool IsRunCommand(IReadOnlyList<string> args, out bool isHelpRequested)
     {
-        var command = args.FirstOrDefault(argument => argument != "--" + OutputSwitches.BUILTIN_OPTION);
+        var arguments = args.SkipWhile(argument => argument == "--" + OutputSwitches.BUILTIN_OPTION).ToList();
 
         // The parser compares names without case.
-        var isRunCommand = string.Equals(command, CommandNames.RUN, StringComparison.OrdinalIgnoreCase);
-        isHelpRequested = isRunCommand && args.TakeWhile(argument => argument != "--").Any(argument => argument is "-?" or "-h" or "--help");
+        var isRunCommand = string.Equals(arguments.FirstOrDefault(), CommandNames.RUN, StringComparison.OrdinalIgnoreCase);
+        isHelpRequested = isRunCommand && IsHelpRequested(arguments.Skip(1));
         return isRunCommand;
     }
 
@@ -434,6 +434,33 @@ public class Program
         }
 
         return ExitCodes.ERROR_SERVICE_FAILURE;
+    }
+
+    // The program starts at -- or, as PowerShell drops the first one, at the second word, after the key. A word that follows
+    // an option may be its value, and counts as none.
+    private static bool IsHelpRequested(IEnumerable<string> arguments)
+    {
+        var words = 0;
+        var isAfterOption = false;
+
+        foreach (var argument in arguments)
+        {
+            if (argument is "-?" or "-h" or "--help")
+            {
+                return true;
+            }
+
+            var isOption = argument.StartsWith('-');
+
+            if (argument == "--" || (!isOption && !isAfterOption && ++words == 2))
+            {
+                return false;
+            }
+
+            isAfterOption = isOption;
+        }
+
+        return false;
     }
 
     private static Task<int> RunAsync(string[] args)

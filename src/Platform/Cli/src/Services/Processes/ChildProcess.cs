@@ -8,14 +8,17 @@ using System.Threading.Tasks;
 namespace _42.Platform.Cli.Services.Processes;
 
 // The process of sform run: it has the standard streams, the folder and the terminal of sform, and sform only waits for
-// it. A signal never ends sform before its child, whose exit code it returns.
+// it. A signal never ends sform before its child, whose exit code it returns; on Windows the child ends with an sform that
+// is ended from outside.
 internal sealed class ChildProcess : IDisposable
 {
     private readonly Process _process;
     private readonly List<PosixSignalRegistration> _signals = [];
     private readonly Lock _lock = new();
     private readonly List<int> _early = [];
+    private KillOnCloseJob? _job;
     private bool _isStarted;
+    private bool _isDisposed;
 
     private ChildProcess(Process process)
     {
@@ -33,6 +36,7 @@ internal sealed class ChildProcess : IDisposable
             // Before the start, so that no signal ends sform and leaves the child alone.
             child.HandleSignals();
             child._process.Start();
+            child._job = OperatingSystem.IsWindows() ? KillOnCloseJob.TryHold(child._process) : null;
             child.SendEarlySignals();
             return child;
         }
@@ -50,8 +54,20 @@ internal sealed class ChildProcess : IDisposable
         return _process.ExitCode;
     }
 
+    // Ends no process: what the child left running goes on, as without sform.
     public void Dispose()
     {
+        // A handler may still run when its registration is gone, and must not ask for a process that is gone too.
+        lock (_lock)
+        {
+            _isDisposed = true;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            _job?.Dispose();
+        }
+
         foreach (var signal in _signals)
         {
             signal.Dispose();
@@ -90,7 +106,7 @@ internal sealed class ChildProcess : IDisposable
                 {
                     _early.Add(number);
                 }
-                else if (isForwarded)
+                else if (isForwarded && !_isDisposed)
                 {
                     Send(number);
                 }

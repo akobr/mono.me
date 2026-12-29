@@ -11,7 +11,8 @@ namespace _42.Platform.Cli.Services.Processes;
 //   spaces are plain text between the quotes.
 // - A double quote is doubled, which leaves cmd.exe between quotes and which C programs read as one; the backslashes in
 //   front of it, and those at the end of the argument, are doubled for C programs.
-// - A % is followed by %cd:~,%, an expansion to nothing, so that it starts no name of a variable.
+// - A % is followed by %cd:~,%, an expansion to nothing, whatever a variable CD holds, so that it starts no
+//   name of a variable.
 // - A line break ends the command line for cmd.exe, whatever stands around it, so an argument with one is refused.
 internal static class BatchCommandLine
 {

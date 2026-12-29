@@ -33,7 +33,7 @@ As planned, with three more scripts: `src/tools.mjs` (what the others share), `s
 
 `src/npm.mjs --partial` packs the builds at hand, for a trial on one machine.
 
-An executable is about 48 MB in its archive.
+An executable is about 48 MB in its archive, and 119 MB on the disk. `EnableCompressionInSingleFile` would make it 54 MB on the disk, but not the download, which is compressed already (48.0 instead of 48.4 MB), and it starts a little later, so it stays off.
 
 ### 4. The npm package
 
@@ -47,7 +47,7 @@ As planned, in `Platform.Cli-release.yml`. A package that npm has already is ski
 
 | Suite | Result on 2026-12-28 |
 |---|---|
-| CLI unit and process tests, Windows | 3,168 passed, 7 skipped (signals, and names and execute bits of Unix) |
+| CLI unit and process tests, Windows | 3,168 passed, 7 skipped (signals, and names and execute bits of Unix); 3,256 passed, 7 skipped on 2026-12-30 |
 | CLI unit and process tests, Linux container without `libsecret` | 3,171 passed, 4 skipped (batch files, and the execute bits, which passed as a user other than root) |
 | CLI process tests, Linux container with `libsecret` and no keyring | 33 passed, 1 skipped |
 | Scripts and launcher (`npm test`), Windows and Linux | passed |
@@ -116,6 +116,24 @@ A fifth review with agents went over these fixes and found two gaps in them, bot
 The pull request's own checks found three more. Without a keyring every call of the API stopped with the new message, where it went out without a token before (2). `ProgramProcessTests.AnUnreachableApi_IsAServiceFailure` failed for it on the runner, which has no keyring, and passed on the machine this was written on. The code was fixed, not the test. And the npm package failed in `node:24-bookworm-slim`, which has no OpenSSL (2): the smoke test had passed there, as it sets `DO_NOT_TRACK`, and now has a check without it. The third was in the tests: on Linux the stand-in API of the process tests listened on its port once more while it closed, which a parallel test could have taken.
 
 On 2026-12-29 the branch took the changes of `main`, and CodeRabbit read it again: `ZDOTDIR` was missing among the refused names, although every zsh runs the `.zshenv` of that folder first, as bash runs the file of `BASH_ENV`; `story config export --github-env` refuses it now too. The page for Node and Python named only step 2 of the quick start, and the values come from step 3. And "Nothing was started." can come from a `sform run` that the app calls itself, which the two pages about the exit codes now say.
+
+Grok's review of the pull request read the commit `cb9b124`. Its points were checked against the code of 2026-12-29:
+
+| Point | Verdict |
+|---|---|
+| `AnUnreachableApi_IsAServiceFailure` fails without a keyring | fixed before the review was read, in the code (above) |
+| On Windows the app goes on when `sform` is ended by force | right, fixed: `Services/Processes/KillOnCloseJob.cs` holds the app in a job object that ends it with `sform`. When `sform` ends by itself, the limit is lifted first, so what the app leaves running goes on. Tried by hand with the npm package: with the launcher or with `sform` ended, no process is left. Linux and macOS have nothing like it that .NET could set, which the documentation says |
+| The list of refused names misses loaders | right, fixed: the variables of glibc, OpenSSL, Python, PHP, Ruby, Bun, Deno and the profiler of the .NET Framework. `BUNDLE_*` and `GEM_*` are single names, as a section `bundle` or `gem` of a configuration makes such names too. A test pins the list, and the documentation says that only `--prefix` is sure |
+| A dry run cancels the waiting tests of a release | fixed before the review was read |
+| The actions of the release have movable tags | right, fixed: all are pinned to their commits. npm takes a trusted publisher only for a package that exists, so the README says how to move to it after the first release |
+| A signal while `ChildProcess` is disposed | right, fixed |
+| `--help` of the app is taken for the one of `sform` when PowerShell has dropped the `--` | right, fixed for the check of `Program` |
+| `LibraryImport` instead of `DllImport` | not done: it needs unsafe code in the project, and the build is neither trimmed nor AOT |
+| The app's end waits for the telemetry | not changed: the wait starts with the app and lasts 2 seconds at most, so only an app that ends sooner can wait for it |
+| `HoldsExpression` takes an expression with a `-` after it as unresolved | not changed: what follows may be text that was put behind an expression, and refusing is the safe side |
+| The launcher without `optionalDependencies` when it runs from the source | not changed: `npm.mjs` always writes them, and the source is no way to run it |
+| `EnableCompressionInSingleFile` | measured, stays off (3) |
+| A variable `CD` in the configuration and the `%cd:~,%` of `BatchCommandLine` | tried with an empty value, a plain one and one with `%`, `"` and `&`: the arguments arrive as they are; the comment says so |
 
 ### Left for later
 

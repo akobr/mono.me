@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Cli.Telemetry;
 using Shouldly;
@@ -109,6 +111,66 @@ public sealed class RunCommandProcessTests : RunCommandProcessTestBase
 
         result.ExitCode.ShouldBe(7, result.ToString());
         result.Lines[1].ShouldBe(received);
+    }
+
+    // A stop button ends sform alone, and Windows tells no child of it.
+    [Fact]
+    public async Task OnWindows_TheCommandEnds_WhenSformIsKilled()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Linux and macOS have no job objects; SIGTERM goes on to the command there.");
+        }
+
+        Resolve(new JsonObject { ["a"] = "1" });
+        Directory.CreateDirectory(Home);
+        var ready = Path.Combine(Home, "ready");
+
+        // The run is over when nothing has its output any more, so when the command has ended too.
+        var result = await RunAsync(
+            ["run", Key, "--", Probe, "--wait", ready],
+            onStarted: async (process, cancellationToken) =>
+            {
+                while (!File.Exists(ready) && !process.HasExited)
+                {
+                    await Task.Delay(50, cancellationToken);
+                }
+
+                process.Kill();
+            });
+
+        // The one line it prints at the start: a command that waits to its end prints another.
+        Printed(result)["arguments"]!.AsArray().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task OnWindows_WhatTheCommandLeftRunning_GoesOn()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Linux and macOS have no job objects.");
+        }
+
+        Directory.CreateDirectory(Home);
+        var ready = Path.Combine(Home, "ready");
+        var command = new ProcessStartInfo("cmd.exe", $"/d /s /c \"start \"\" /b \"{Probe}\" --wait \"{ready}\" > nul 2>&1\"");
+
+        var exitCode = await Program.RunChildAsync(command, new CommandRun(), new RecordedTelemetry());
+
+        exitCode.ShouldBe(0);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+
+        // Written after the end of the run, or a moment before it.
+        while (!File.Exists(ready))
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        using var left = Process.GetProcessById(int.Parse(await File.ReadAllTextAsync(ready, timeout.Token), CultureInfo.InvariantCulture));
+        left.HasExited.ShouldBeFalse();
+        left.Kill();
+        await left.WaitForExitAsync(timeout.Token);
     }
 
     // PowerShell drops the first -- in front of a script, as the sform.ps1 of npm is one.
