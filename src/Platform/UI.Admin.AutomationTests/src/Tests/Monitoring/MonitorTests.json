@@ -15,5 +15,13 @@
       "monthsAgo": 1,
       "daysBeforeFrom": 1
     }
+  ],
+
+  // MON-PAG-04
+  "Monitor_OpenOldLinks_OpensTheirTabs": [
+    {
+      "$name": "unknown-tab",
+      "unknownTab": "summary"
+    }
   ]
 }

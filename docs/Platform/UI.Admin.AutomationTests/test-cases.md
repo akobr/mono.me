@@ -371,7 +371,7 @@ A delete, a restore and a purge need a sign-in within the API's step-up window, 
 | Reference | Testiny | Title | Priority | Role | Mode | Test |
 |---|---|---|---|---|---|---|
 | MOD-TAB-01 | 14 | Modeling opens on Schemas and every tab opens its own page | High | Admin | B | `Modeling_OpenTabs_EachTabOpensItsPage` |
-| MOD-TAB-02 | 40 | Old URLs of the merged pages redirect to their Modeling tabs | Low | Editor | B | `Modeling_OldUrls_RedirectToModelingTabs` |
+| MOD-TAB-02 | 40 | Old URLs of the merged pages redirect to their Modeling tabs | Low | Editor | B | `Modeling_OldUrls_RedirectToModelingTabs(unknown-type)` |
 | MOD-TAB-03 | 42 | A Reader browses Modeling read-only, with the Administrators only lock on Export & Import | High | Reader | B | `Modeling_Reader_BrowsesReadOnly` |
 | MOD-TAB-04 | 43 | A Contributor gets four tabs, the Administrators only lock and no Delete permanently | High | Contributor | B | `Modeling_Contributor_GetsNoAdministratorFeatures(new-subject)` |
 | MOD-TAB-05 | 44 | Modeling returns to the last tab, detail and query after another section | Medium | Editor | B | `Modeling_ReturnFromOtherSection_RestoresLastTab` |
@@ -614,7 +614,7 @@ A delete, a restore and a purge need a sign-in within the API's step-up window, 
 | MON-PAG-01 | 7 | Monitor opens on Usage and switches to Audit through the tabs | Elementary | Admin | B | `Monitor_SwitchTabs_ShowsUsageAndAudit(key-without-events)` |
 | MON-PAG-02 | 9 | Monitor is for Administrators only | High | Reader | B | `Monitor_OpenAsReader_ShowsAdministratorsOnly` |
 | MON-PAG-03 | 10 | The usage report follows the chosen date range and refuses a reversed one | Medium | Admin | B | `MonitorUsage_ChangeRange_ShowsReportOfRange(previous-month)` |
-| MON-PAG-04 | 11 | Old Usage and Audit links open the Monitor tabs | Medium | Admin | B | `Monitor_OpenOldLinks_OpensTheirTabs` |
+| MON-PAG-04 | 11 | Old Usage and Audit links open the Monitor tabs | Medium | Admin | B | `Monitor_OpenOldLinks_OpensTheirTabs(unknown-tab)` |
 
 ### Audit Trail (`MonitorAuditTests`)
 
@@ -626,7 +626,7 @@ A delete, a restore and a purge need a sign-in within the API's step-up window, 
 
 ## Tests without an input model
 
-Every other test takes its data from the JSON model of its class (`<Class>.json` next to `<Class>.cs`), and the Test column names its variant. These 42 create, enter and generate nothing, and pick nothing as their parameter (two only walk through choices to look at each, the presets of New machine and the themes), so they have `[NoInputModel("<reason>")]` instead:
+Every other test takes its data from the JSON model of its class (`<Class>.json` next to `<Class>.cs`), and the Test column names its variant. The tests below create, enter and generate nothing, and pick nothing as their parameter (two only walk through choices, the presets of New machine and the themes), so they have `[NoInputModel("<reason>")]` instead. `CaseListTests` (category `Checks`) holds this table, and the Test column above, to the code:
 
 | Reference | Testiny | Test | Reason |
 |---|---|---|---|
@@ -636,13 +636,13 @@ Every other test takes its data from the JSON model of its class (`<Class>.json`
 | ACC-SGN-05 | 20 | `SignInTests.Account_Memberships_OpenTheProject` | It only opens the Account page, copies the account id it shows and follows a membership. |
 | ACC-SGN-07 | 492 | `SignInTests.Onboarding_WelcomeAndResidency_StateEuHostingAndSubProcessors` | It only opens the welcome and residency steps of the onboarding and reads their texts and links. |
 | ACC-SGN-08 | 493 | `SignInTests.Onboarding_Security_ExplainsSafeguardsAndLinksToDetails` | It only opens the security step of the onboarding and reads its texts and links. |
-| ACC-SGN-12 | 497 | `SignInTests.Onboarding_NoExhibition_HasFourSteps` | It only turns the mock's exhibition off and clicks through the steps of the onboarding. |
+| ACC-SGN-12 | 497 | `SignInTests.Onboarding_NoExhibition_HasFourSteps` | It only turns the mock's exhibition off, clicks through the steps of the onboarding and opens the address of the missing step. |
 | ACC-SGN-13 | 498 | `SignInTests.Onboarding_SignOut_ReturnsToSignIn` | It only opens the security step of the onboarding and signs out. |
 | ACC-MEM-01 | 50 | `MemberTests.Members_ProjectPage_LocksOwnRoleAndHighlights` | It only opens the project's Members page and looks at the own row and the roles legend. |
 | ACC-MEM-04 | 55 | `MemberTests.Members_Contributor_ShowsNoAccess` | It only opens the Members page as a Contributor and looks at its No access states and the roles legend. |
 | ACC-MEM-05 | 512 | `MemberTests.Members_ContributorLeavesProject_LosesAccess` | It only leaves the acting role's project from its Settings and opens the project again. |
 | ACC-MEM-06 | 513 | `MemberTests.Members_VisitorLeavesExhibition_OffersItAgain` | It only joins the exhibition from Organizations and leaves it again from its Settings. |
-| ACC-MYI-02 | 106 | `MyInvitationTests.MyInvitations_InvitedNewUser_JoinsProject` | It only accepts the one invitation that the mock's invited scenario holds. |
+| ACC-MYI-02 | 106 | `MyInvitationTests.MyInvitations_InvitedNewUser_JoinsProject` | It only accepts the one invitation that the mock's invited scenario holds, and the agreements that the app then asks for. |
 | ACC-MCH-03 | 139 | `MachineTests.Machines_Presets_ReplaceScopes` | It only clicks the presets and the scope checkboxes of New machine, which it cancels. |
 | ACC-MCH-08 | 163 | `MachineTests.Machines_Reader_ShowsNoAccess` | It only opens the Machines page as a Reader and looks at its No access state. |
 | ORG-ORG-03 | 510 | `OrganizationTests.Organization_JoinExhibition_OpensItAsReader` | It only joins the exhibition from Organizations and looks at its project. |
@@ -661,14 +661,12 @@ Every other test takes its data from the JSON model of its class (`<Class>.json`
 | ANN-ROL-03 | 226 | `AnnotationRoleTests.AnnotationAccess_Reader_SeesDetailReadOnly` | It only opens the first annotation of the Reader's project and looks at what a Reader may not change. |
 | CFG-ROL-03 | 233 | `ConfigurationRoleTests.Configurations_Reader_SeesConfigurationReadOnly` | It only opens the first configuration of the Reader's list and looks at it read-only. |
 | MOD-TAB-01 | 14 | `ModelingTabsTests.Modeling_OpenTabs_EachTabOpensItsPage` | It only opens the tabs of Modeling by clicks, browser Back and the keyboard, and looks at their pages. |
-| MOD-TAB-02 | 40 | `ModelingTabsTests.Modeling_OldUrls_RedirectToModelingTabs` | It only opens the old links of the pages of Modeling and the template of an unknown type, and looks at where they lead. |
 | MOD-TAB-03 | 42 | `ModelingTabsTests.Modeling_Reader_BrowsesReadOnly` | It only opens the tabs and two details of Modeling as a Reader and looks at what they offer. |
 | MOD-TAB-05 | 44 | `ModelingTabsTests.Modeling_ReturnFromOtherSection_RestoresLastTab` | It only turns on Show cascaded, opens a template, moves between Modeling and other sections, and looks at what comes back. |
-| GRA-CRE-04 | 136 | `GraphCreateTests.GraphCreate_DialogLeftOpen_DoesNotReopenOnAnnotations` | It only opens the New annotation dialog on Graph and on Annotations and closes it again. |
+| GRA-CRE-04 | 136 | `GraphCreateTests.GraphCreate_DialogLeftOpen_DoesNotReopenOnAnnotations` | It only opens the New annotation dialog on Graph, goes back in the browser while it is open, and opens and cancels it on Annotations. |
 | KV-ROL-01 | 212 | `KeyValueRoleTests.KeyValues_Reader_SeesReadOnlyStore` | It only opens the values store as a Reader, looks at its controls and downloads the export. |
 | SET-PRJ-01 | 17 | `SettingsProjectTests.Settings_OpenAsAdministrator_ShowsEverySection` | It only opens the project's Settings as an Administrator and looks at its sections and controls. |
 | SET-PRJ-03 | 41 | `SettingsProjectTests.Settings_OpenAsReader_ShowsEverythingReadOnly` | It only opens the project's Settings as a Reader and looks at the read-only cards. |
 | SET-PRJ-04 | 61 | `SettingsProjectTests.Settings_OpenAsContributor_ShowsProjectSettingsReadOnly` | It only opens the project's Settings as a Contributor and looks at the read-only cards. |
 | SET-MAC-02 | 158 | `SettingsMachineAuthenticationTests.CertificateAuthority_Download_SavesPem` | It only downloads the CA certificate from Settings and reads the file. |
 | MON-PAG-02 | 9 | `MonitorTests.Monitor_OpenAsReader_ShowsAdministratorsOnly` | It only opens Monitor and the old link of Audit as a Reader and looks at the empty state. |
-| MON-PAG-04 | 11 | `MonitorTests.Monitor_OpenOldLinks_OpensTheirTabs` | It only opens Monitor by its old links and with an unknown tab, and looks at the tabs. |

@@ -21,6 +21,10 @@ public sealed partial class MonitorTests : PlatformTest
     public static IEnumerable<TestDataRow<UsageRangeModel>> UsageRanges()
         => JsonModels.Read<UsageRangeModel>(typeof(MonitorTests), nameof(MonitorUsage_ChangeRange_ShowsReportOfRange));
 
+    // The model of Monitor_OpenOldLinks_OpensTheirTabs (JsonModels).
+    public static IEnumerable<TestDataRow<UnknownTabModel>> UnknownTabs()
+        => JsonModels.Read<UnknownTabModel>(typeof(MonitorTests), nameof(Monitor_OpenOldLinks_OpensTheirTabs));
+
     // MON-PAG-01: Monitor opens on Usage and switches to Audit through the tabs.
     // Monitor opens on Usage without a tab in the URL, with this month's report (From the first day of the month, To
     // today, in UTC); the tab Audit adds ?tab=audit and shows the audit's filters, its counter and its events or the
@@ -204,13 +208,15 @@ public sealed partial class MonitorTests : PlatformTest
 
     // MON-PAG-04: Old Usage and Audit links open the Monitor tabs.
     // The old link /usage opens Monitor on Usage without a tab, the old link /audit opens it on Audit (?tab=audit), and
-    // an unknown tab (?tab=summary) opens Usage.
+    // an unknown tab opens Usage. The unknown tab comes from the JSON model (MonitorTests.json).
     [Test]
+    [MethodDataSource(nameof(UnknownTabs))]
     [TestCase(11)]
-    [NoInputModel("It only opens Monitor by its old links and with an unknown tab, and looks at the tabs.")]
     [UserRole(Role.Admin)]
-    public async Task Monitor_OpenOldLinks_OpensTheirTabs()
+    public async Task Monitor_OpenOldLinks_OpensTheirTabs(UnknownTabModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var monitor = new MonitorPage(App, Routes);
 
         await Step(1, "Open the old link of Usage");
@@ -232,7 +238,7 @@ public sealed partial class MonitorTests : PlatformTest
         await Step(3, "Open Monitor with an unknown tab");
 
         // The page keeps an unknown tab in the query and shows Usage.
-        await App.GotoAsync(Routes.Monitor("summary"));
+        await App.GotoAsync(Routes.Monitor(model.UnknownTab));
         await App.WaitForReadyAsync();
         await monitor.ExpectSelectedAsync(MonitorPage.UsageTabName);
         await Expect(monitor.Usage.ChargesHeading).ToBeVisibleAsync();

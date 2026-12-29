@@ -12,4 +12,12 @@ public sealed record AnnotationFilterTerms(
     string Responsibility,
     string Context,
     string Unit,
-    string Text);
+    string Text)
+{
+    public string Key { get; } = ModelValue.Require(
+        Key,
+        Key.StartsWith("key:", StringComparison.Ordinal) && Key.Contains('*', StringComparison.Ordinal),
+        "must be a glob of a key");
+
+    public string Text { get; } = ModelValue.Require(Text, !Text.Contains(':', StringComparison.Ordinal), "must be free text, without a qualifier");
+}

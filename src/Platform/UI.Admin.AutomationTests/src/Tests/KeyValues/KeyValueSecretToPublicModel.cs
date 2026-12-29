@@ -9,4 +9,12 @@ public sealed record KeyValueSecretToPublicModel(
     string Level,
     string NewValue,
     string NewLevel,
-    string PublicValue);
+    string PublicValue)
+{
+    public string NewValue { get; } = ModelValue.Require(NewValue, NewValue != Value, "must differ from value");
+
+    public string PublicValue { get; } = ModelValue.Require(
+        PublicValue,
+        PublicValue != Value && PublicValue != NewValue,
+        "must differ from value and newValue");
+}

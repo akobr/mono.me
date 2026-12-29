@@ -1,7 +1,7 @@
 {
   "system": "Testiny",
   "project": 1,
-  "readOn": "2026-12-28",
+  "readOn": "2026-12-29",
   "cases": [
     {
       "id": "1",
@@ -116,7 +116,7 @@
     },
     {
       "id": "11",
-      "test": "MonitorTests.Monitor_OpenOldLinks_OpensTheirTabs",
+      "test": "MonitorTests.Monitor_OpenOldLinks_OpensTheirTabs(unknown-tab)",
       "steps": [
         { "number": 1, "action": "Open /{org}/{project}/usage.", "expected": "The URL becomes /{org}/{project}/monitor without tab=. 'Usage' is selected and the heading 'Estimated charges' is shown." },
         { "number": 2, "action": "Open /{org}/{project}/audit.", "expected": "The URL becomes /{org}/{project}/monitor with tab=audit. 'Audit' is selected and 'Key filter' is visible." },
@@ -462,7 +462,7 @@
     },
     {
       "id": "40",
-      "test": "ModelingTabsTests.Modeling_OldUrls_RedirectToModelingTabs",
+      "test": "ModelingTabsTests.Modeling_OldUrls_RedirectToModelingTabs(unknown-type)",
       "steps": [
         { "number": 1, "action": "Open …/{view}/schemas", "expected": "Path …/{view}/modeling/schemas; tab \"Schemas\" is selected; the section \"Type schemas\" is visible" },
         { "number": 2, "action": "Open …/{view}/templates/rst", "expected": "Path …/modeling/templates/rst; the template detail (section #template-detail) is visible" },

@@ -58,7 +58,7 @@
     }
   ],
 
-  // ANN-FRM-06
+  // ANN-FRM-06. A text first, then a number, and nothing else.
   "AnnotationForm_Values_TypedRowsAndDuplicates": [
     {
       "$name": "text-and-number",

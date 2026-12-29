@@ -58,8 +58,8 @@ public static class ScenarioModelsCheck
     }
 
     // Every [Test] method of the assembly that links a case ([TestCase] on it or its class) has exactly one of the two: an
-    // entry in its class's model file, or [NoInputModel("<reason>")]. In the order of the types' full names; a file that
-    // does not parse is a problem of Problems, and its tests are left out here.
+    // entry in its class's model file, or [NoInputModel("<reason>")]. In the order of the types' full names; what is wrong
+    // in a file that does not parse is a problem of Problems, and one line here says that its tests are not checked.
     public static IReadOnlyList<string> UnmodelledTests(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
@@ -222,7 +222,7 @@ public static class ScenarioModelsCheck
         }
         catch (ScenarioModelException)
         {
-            return [];
+            return [$"{type.Name}: {type.Name}.json does not parse, so its {tests.Count} tests are not checked."];
         }
     }
 

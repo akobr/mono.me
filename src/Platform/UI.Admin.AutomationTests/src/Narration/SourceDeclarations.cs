@@ -129,11 +129,26 @@ public static class SourceDeclarations
         return token.Text.Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
-    // Whether a recording depends on the node, so the hashes and the source graph read it: not on [NoInputModel("…")] in
-    // brackets of its own, the reason why a test has no input model, which changes nothing the test does.
+    // Whether a recording depends on the node, so the hashes and the source graph read it: not on [NoInputModel("…")], the
+    // reason why a test has no input model, which changes nothing the test does.
     internal static bool Counts(SyntaxNode node)
     {
-        return node is not AttributeListSyntax { Attributes: [{ Name: IdentifierNameSyntax { Identifier.ValueText: "NoInputModel" or "NoInputModelAttribute" } }] };
+        return node switch
+        {
+            AttributeSyntax { Name: var name } => (name is QualifiedNameSyntax qualified ? qualified.Right : name) is not IdentifierNameSyntax { Identifier.ValueText: "NoInputModel" or "NoInputModelAttribute" },
+            AttributeListSyntax list => list.Attributes.Any(Counts),
+            _ => true,
+        };
+    }
+
+    // The tokens of the node that a recording depends on (Counts). [TestCase(1), NoInputModel("…")] has those of
+    // [TestCase(1)]: the comma goes with the attribute.
+    internal static IEnumerable<SyntaxToken> TokensOf(SyntaxNode node)
+    {
+        return node.DescendantTokens(Counts).Where(token => !(
+            token.IsKind(SyntaxKind.CommaToken)
+            && token.Parent is AttributeListSyntax { Attributes: var attributes }
+            && attributes.GetSeparators().Skip(attributes.Count(Counts) - 1).Contains(token)));
     }
 
     // The parts of a type's header without its attributes; an extension block's receiver and its type parameters.
@@ -146,7 +161,7 @@ public static class SourceDeclarations
 
     private static string Tokens(SyntaxNode node)
     {
-        return string.Join(' ', node.DescendantTokens(Counts)
+        return string.Join(' ', TokensOf(node)
             .Where(token => !token.IsKind(SyntaxKind.PublicKeyword) && !token.IsKind(SyntaxKind.InternalKeyword) && !token.IsKind(SyntaxKind.ProtectedKeyword) && !token.IsKind(SyntaxKind.PrivateKeyword))
             .Select(TextOf));
     }

@@ -1,5 +1,6 @@
 {
-  // ACC-CRT-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  // ACC-CRT-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The credential kinds of this file are fixed:
+  // each test looks for the controls of its kind.
   "Certificates_CertificateMachine_DownloadsPfx": [
     {
       "$name": "certificate",

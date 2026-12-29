@@ -118,10 +118,10 @@ public static class TestNarration
     }
 
     // The texts of the node's tokens, "\r\n" as "\n" (SourceDeclarations.TextOf), without [NoInputModel("…")]
-    // (SourceDeclarations.Counts).
+    // (SourceDeclarations.TokensOf).
     private static string Tokens(SyntaxNode node)
     {
-        return string.Join(' ', node.DescendantTokens(SourceDeclarations.Counts).Select(SourceDeclarations.TextOf));
+        return string.Join(' ', SourceDeclarations.TokensOf(node).Select(SourceDeclarations.TextOf));
     }
 
     private static string Hash(string text)
@@ -170,7 +170,7 @@ public static class TestNarration
 
     private static HashSet<string> Identifiers(SyntaxNode node)
     {
-        return node.DescendantTokens(SourceDeclarations.Counts).Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet(StringComparer.Ordinal);
+        return SourceDeclarations.TokensOf(node).Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet(StringComparer.Ordinal);
     }
 
     private static bool HasAttribute(SyntaxList<AttributeListSyntax> lists, string name)

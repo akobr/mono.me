@@ -71,6 +71,7 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
 
         // The Effective tab shows the binding as written: a JSON string with escaped quotes.
         await Expect(configuration.EffectiveView.Document.Content).ToContainTextAsync(ConfigurationText.Member(model.Document, "url"));
+        await Expect(configuration.EffectiveView.Document.Content).Not.ToContainTextAsync($"\"url\": \"{origin}\"");
 
         await Step(4, "Click the tab \"Resolved\" again");
         await configuration.OpenTabAsync("Resolved");

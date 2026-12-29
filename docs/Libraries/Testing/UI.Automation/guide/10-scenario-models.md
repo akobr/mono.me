@@ -37,7 +37,7 @@ public enum SchemaKind
 **What goes wrong.**
 
 - A value that does not bind, such as a misspelled kind. The problem names the file, the method, the variant and the path in the model. The message is System.Text.Json's, so it names the record and not the enum: `SchemaRestoreTests.json: Schema_Restore[1] (annotation): $.kind: The JSON value could not be converted to _42.Platform.Cli.AutomationTests.Tests.Schemas.SchemaRestoreModel.`
-- A model whose constructor refuses a value. It is a problem of the variant: `<Type> refused the model: <exception type>: …`.
+- A model whose constructor refuses a value. It is a problem of the variant: `<Type> refused the model: <exception type>: …`. The admin suite states the rules of its values this way ([A value the test relies on](#a-value-the-test-relies-on)).
 - A test that changes its model. TUnit calls the source once per process and passes the instance it yielded to the test, so a test must not change it. Keep the model an immutable record.
 
 **Reference.** [Variants from JSON models](../readme.md#variants-from-json-models); the plan was [Scenario Models as Data](../specs/2026-12-19%20Scenario%20Models%20as%20Data.md).
@@ -307,6 +307,8 @@ Each run of `sform` goes into the output model of its step by itself, named by i
 **What goes wrong.**
 
 - `Fill` before `Set`. The `<rst>` stays as it is in the filled record, with one warning: `SchemaRestoreTests.json: Schema_Restore[0] (type): <rst> is no placeholder of the test, so it stays as it is.` The test then passes the text `<rst>` to `sform` as a key.
+- A misspelled name in the model. It stays as it is too, and it may even pass: the page takes the text `<vlaue>`, and the test expects it back from the same model. In the admin suite a check without a target compares the names of every model with the names its test sets (`PlaceholderNamesCheck`).
+- A key written out, such as `rst.billing`. It passes in the first run on a target, and the second run finds the annotation of the first. The same check of the admin suite reports an annotation key or an e-mail address without a placeholder, except in a test that runs on the mock only.
 - `Fill` again after another `Set`. Each call returns a new instance, so the test has two records with different data. Fill once, after the last name the model needs.
 - A name with its angle brackets: `Name the placeholder <rst> without the angle brackets: "rst".`
 - Two property names that become one when filled. `Fill` throws a `ScenarioModelException` that names the variant and the path: `<location>: <path>: the keys <first> and <second> are both <filled> when filled.`
@@ -341,8 +343,16 @@ In the admin suite this is the rule, not a choice: every test of a case has a mo
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Tests/Annotations/AnnotationLineageModel.cs#AnnotationLineageModel -->
 ```csharp
-public sealed record AnnotationLineageModel(string UnitOfExecution, string[] Executions);
+public sealed record AnnotationLineageModel(string UnitOfExecution, string[] Executions)
+{
+    public string[] Executions { get; } = ModelValue.Require(
+        Executions,
+        Executions.Length >= 5,
+        "must be at least 5, because the group shows 5 before \"Show all\"");
+}
 ```
+
+The record also holds a rule of its value ([A value the test relies on](#a-value-the-test-relies-on)).
 
 The schema test's model holds the two versions it saves, and the test looks for the maximum of each version in the editor:
 
@@ -371,16 +381,18 @@ The schema test's model holds the two versions it saves, and the test looks for 
 | In the model | In the code |
 |---|---|
 | What the test creates: annotation keys, key/value pairs, documents, names of projects, views and machines, titles, labels, e-mail addresses | Expected results: messages, headings, badges, counts of the product |
-| What it enters: a filter, a search text, a date, the lines of an import | Names of controls, tabs, pages and routes |
-| What it picks as its parameter: the role of an invitation, the level of a secret, the kind of a machine's credentials | The choices that a test only walks through to look at each: the presets of a dialog, the themes |
+| What it enters: a filter, a search text, a date, the lines of an import, a made-up part of an address (an unknown section, the id of an invitation) | Names of controls, tabs, pages and routes, also of old ones |
+| What it picks as its parameter: the role of an invitation, the level of a secret, the kind of a machine's credentials, a member of a project | The choices that a test walks through one after another to see what each does, without creating anything with one: the presets and the boxes of a dialog, the themes |
 | The size of a generated text or key, and a day counted from today | What follows from the data: the test computes it |
-| | The scenario of the mock, time-outs, the texts of the steps |
+| | The scenario of the mock and what it holds (its one pending invitation), time-outs, the size of the window, the texts of the steps |
 
 - **A value that is entered and expected back is data once.** The model has it, and the check reads it from the model.
 - **A generated value is a placeholder**, named as the case names it. A name of the target or the run (`organization`, `project`, `view`, `run`, `base-url`, `user`) is taken. `Set` with one of them would give two values one name: the outputs could not tell the test's project from the target's, and `Fill` would put in the generated one.
 - **A size or an offset stays a number.** The test makes the text of 501 characters or computes the day. A date as a placeholder would rename every equal date of the page in the output model.
-- **The place where a test works is no data.** The target's project is not in the model, and a disposable project is only when creating it is a step of the case.
+- **The place where a test works is no data.** The target's project is not in the model, and a disposable project is only when creating it is a step of the case. What the test itself puts into the mock, such as new versions of the agreements, is data.
 - **The name of a control is no data, also when the test types it.** An action that the test runs by its name through the command palette (`App.RunCommandAsync("Pin the sidebar")`) stays in the code. A text typed into the palette to find a page or an annotation is a search, so it is data.
+- **In doubt, ask what a second variant of the test would change.** That value is data, also when it is the label of an option or a box. What every variant would repeat is code: the setup the test needs, the one invitation or exhibition of the mock, and the options of a choice that the test goes through one after another.
+- **An address of the app is no data, a made-up one is.** A test that opens an old link names a route. A test that opens a section, a tab or a type that does not exist enters that name, so the model has it.
 
 **Example.** The audit filters of the admin suite: the secret that the test creates, a view that does not exist, and the two days of the date filters, counted back from today:
 
@@ -401,19 +413,49 @@ The schema test's model holds the two versions it saves, and the test looks for 
 
 - A name in the model that says the test instead of the data: `$name: "filters-narrow-events"` repeats the method. `yesterday-and-today` says what this variant has that another one would not.
 - A model with one member called `Value`. Name the member after what it is (`Filter`, `Key`, `MissingView`), so the file reads without the code.
-- A step's title built from the model. The title of `Step(n, "…")` is a fixed text that names the action, also where it repeats a value of the model. The narration check compares only the numbers of the steps with the case, so it would not find the difference.
+- A step's title built from the model. The title of `Step(n, "…")` is a fixed text that names the action, also where it repeats a value of the model. The narration check compares only the numbers of the steps with the case, so it would not find the difference. Change a value that a title quotes together with the title and the case.
 
 **Reference.** [Placeholders and `Fill`](#placeholders-and-fill) above, and [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules) in the admin suite.
+
+## A value the test relies on
+
+**The problem.** The JSON looks free to change, but a test often works only with some values. A draft must differ from the saved value, a length must be one over the limit, a picked option must not be the default. With another value the test may still pass, and check nothing. Whoever edits the JSON does not see the test.
+
+**The concept.** The record states the rule at the property, with `ModelValue.Require`: the value, the condition, and what the value must be. A wrong value then fails every run when the model binds, before the browser starts. `ScenarioModelsCheck` binds every variant without a target, so a pull request reports it too.
+
+- **Which values need a rule.** Three kinds: a value with which the test passes without its check, a value with which it creates something that nothing cleans up, and a value with which it fails as if the product were wrong. A value that fails at its own step with a clear message needs none.
+- **A rule is about the data, not about the product.** It compares values of the model, or a value with a limit that the case names. What the product answers stays in the checks of the test.
+- **A rule holds for both forms of the model.** The record binds once with the placeholders of the file and once with the values of the run (`Fill`). `NewValue != Value` holds for `<a>` and `<b>`, and for the texts they become.
+
+**Example.** The days of the audit filters. The secret's events are from today, so every earlier end finds none of them, and every earlier start finds them all. The test would pass with 7 days too, but only yesterday and today test the edge of the day:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Tests/Monitoring/AuditFilterModel.cs#AuditFilterModel -->
+```csharp
+public sealed record AuditFilterModel(AuditedSecretModel Secret, string MissingView, int ToDaysAgo, int FromDaysAgo)
+{
+    public int ToDaysAgo { get; } = ModelValue.Require(ToDaysAgo, ToDaysAgo == 1, "must be 1: the events are from today, so only yesterday tests the edge of the day");
+
+    public int FromDaysAgo { get; } = ModelValue.Require(FromDaysAgo, FromDaysAgo == 0, "must be 0: the events are from today, so only today tests the edge of the day");
+}
+```
+
+**What goes wrong.**
+
+- A rule that only the comment of the record states. Nobody who edits the JSON reads it.
+- A rule without its reason. `must be more than the 40 characters that the field keeps` tells the reader which values work. `must be 45` does not.
+- A rule without a test. `ModelValueTests` puts a wrong value into the committed model for every rule and expects its message, so add a row for a new one.
+
+**Reference.** [A test as data plus steps](#a-test-as-data-plus-steps) above, and the messages in [16, The checks of the sources](16-troubleshooting.md#the-checks-of-the-sources).
 
 ## A test without data
 
 **The problem.** Some tests give nothing to the product. They open a page by its old link, look at it as a Reader, or sign out. An empty model would say nothing, and a test without one looks forgotten.
 
-**The concept.** Such a test says so with `[NoInputModel("<reason>")]`, directly below its `[TestCase]`. The reason is one sentence that names what the test does. It holds only for a test that creates, enters and generates nothing, and picks nothing as its parameter. A test that needs one generated key, or types one filter, has data and gets a model. A test that only walks through choices to look at each has none: one that clicks every preset of a dialog and reads the scopes it sets says so in its reason.
+**The concept.** Such a test says so with `[NoInputModel("<reason>")]`, directly below its `[TestCase]`. The reason is one sentence that names what the test does. It holds only for a test that creates, enters and generates nothing, and picks nothing as its parameter. A test that needs one generated key, or types one filter, has data and gets a model. So does a test that opens one made-up address. A test that only walks through choices has none: one that clicks presets of a dialog one after another, reads the scopes that each sets and cancels says so in its reason.
 
 A check without a target holds the suite to it: `ScenarioModelsCheck.UnmodelledTests` lists each test of a case that has neither a model nor a reason, or has both, and each variant of a case whose model holds no data. It also refuses a reason on a test that takes a parameter or has a data source. The attribute changes nothing in the run, and the recording selector leaves it out, so a new or a better reason asks for no new recording.
 
-**Example.** The attribute of the admin suite, and a test that opens the tabs of Monitor by their old links:
+**Example.** The attribute of the admin suite, and a test that opens the sections of a project by their old links:
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Attributes/NoInputModelAttribute.cs#NoInputModelAttribute -->
 ```csharp
@@ -426,10 +468,10 @@ public sealed class NoInputModelAttribute(string reason) : Attribute
 
 ```text
 [Test]
-[TestCase(11)]
-[NoInputModel("It only opens Monitor by its old links and with an unknown tab, and looks at the tabs.")]
+[TestCase(122)]
+[NoInputModel("It only opens three old addresses of the project and looks at the sections they lead to.")]
 [UserRole(Role.Admin)]
-public async Task Monitor_OpenOldLinks_OpensTheirTabs()
+public async Task Routing_OldProjectLinks_OpenTheirSections()
 ```
 
 **What goes wrong.** The check names the test and what to do:

@@ -1,5 +1,6 @@
 {
-  // CFG-SCH-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The test enters the document in the form.
+  // CFG-SCH-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The test enters the document in the form. It
+  // switches enabled on, so the value is true.
   "Configurations_SchemaForm_SavesValue": [
     {
       "$name": "required-number-and-flag",
@@ -36,7 +37,8 @@
     }
   ],
 
-  // CFG-SCH-04. The test enters the document in the form: one item of the list, one key of the map.
+  // CFG-SCH-04. The test enters the document in the form: one item of the list, one key of the map. It enters nothing
+  // else.
   "Configurations_FormListsAndMaps_SaveNestedValues": [
     {
       "$name": "one-tier-and-one-header",

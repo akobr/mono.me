@@ -126,7 +126,7 @@ public sealed partial class MyInvitationTests : PlatformTest
     // invitation accepts no agreements (424-279): the new account is asked once, over the project's page.
     [Test]
     [TestCase(106)]
-    [NoInputModel("It only accepts the one invitation that the mock's invited scenario holds.")]
+    [NoInputModel("It only accepts the one invitation that the mock's invited scenario holds, and the agreements that the app then asks for.")]
     [MockOnly("the invited scenario, a user without an account who has a pending invitation")]
     public async Task MyInvitations_InvitedNewUser_JoinsProject()
     {

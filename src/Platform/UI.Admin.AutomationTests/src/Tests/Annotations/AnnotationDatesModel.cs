@@ -9,4 +9,12 @@ public sealed record AnnotationDatesModel(
     int ExpiresInDays,
     int StartsAfterExpiryInDays,
     string ActiveFilter,
-    string ExpiredFilter);
+    string ExpiredFilter)
+{
+    public string ActiveFilter { get; } = ModelValue.Require(ActiveFilter, ActiveFilter == $"key:{Key} is:active", "must be the key and is:active");
+
+    public string ExpiredFilter { get; } = ModelValue.Require(
+        ExpiredFilter,
+        ExpiredFilter == $"key:{Key} is:expired",
+        "must be the key and is:expired, or it would match nothing for another reason");
+}

@@ -10,4 +10,15 @@ public sealed record AnnotationLimitsModel(
     int DescriptionLength,
     int TooLongDescriptionLength,
     string RelativeLink,
-    string Link);
+    string Link)
+{
+    public int TooLongTitleLength { get; } = ModelValue.Require(
+        TooLongTitleLength,
+        TooLongTitleLength == TitleLength + 1,
+        "must be one more than titleLength, the limit");
+
+    public int TooLongDescriptionLength { get; } = ModelValue.Require(
+        TooLongDescriptionLength,
+        TooLongDescriptionLength == 10_001,
+        "must be 10001, one over the limit of 10000");
+}

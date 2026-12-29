@@ -9,4 +9,11 @@ public sealed record PreferencesModel(
     string AnnotationEditing,
     string DateFormat,
     string TypeCode,
-    string TypeName);
+    string TypeName)
+{
+    public string RowDensity { get; } = ModelValue.Require(RowDensity, RowDensity != "Compact", "must not be Compact, the default");
+
+    public string DocumentFormat { get; } = ModelValue.Require(DocumentFormat, DocumentFormat != "JSON", "must not be JSON, the default");
+
+    public string AnnotationEditing { get; } = ModelValue.Require(AnnotationEditing, AnnotationEditing != "Form", "must not be Form, the default");
+}

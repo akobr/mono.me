@@ -1,5 +1,6 @@
 {
-  // SET-BRW-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  // SET-BRW-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. A zone that is always at GMT+9, which the test
+  // expects, and a text that finds it.
   "Settings_DefaultTimeZone_NewAnnotationStartsInIt": [
     {
       "$name": "tokyo",
@@ -18,7 +19,7 @@
     }
   ],
 
-  // SET-BRW-03
+  // SET-BRW-03. The test expects the plural of the name, "Jobs". The icon is not the type's own one (Play).
   "Settings_CustomizeType_ShowsOnTemplates": [
     {
       "$name": "execution-as-red-job-with-rocket",
@@ -29,7 +30,7 @@
     }
   ],
 
-  // SET-BRW-04
+  // SET-BRW-04. The test expects the plural of the name, "Batches".
   "Settings_ResetTypes_RestoresBuiltInNames": [
     {
       "$name": "batch-subject-and-gray-long-unit",

@@ -161,8 +161,8 @@ public sealed class SourceDeclarationsTests
         await Assert.That(SourceDeclarations.Changed([before, raw], [raw, before])).IsEmpty();
     }
 
-    // [NoInputModel("…")] in brackets of its own is no part of a declaration: neither the attribute nor another reason
-    // changes one; another attribute does.
+    // [NoInputModel("…")] is no part of a declaration: neither the attribute nor another reason changes one, also beside
+    // another attribute in one pair of brackets, or with its namespace; another attribute does.
     [Test]
     public async Task NoInputModel_ChangesNothing()
     {
@@ -173,6 +173,15 @@ public sealed class SourceDeclarationsTests
 
         await Assert.That(SourceDeclarations.Changed([plain], [reasoned])).IsEmpty();
         await Assert.That(SourceDeclarations.Changed([reasoned], [reworded])).IsEmpty();
+        foreach (var attributes in new[] { "[TestCase(1), NoInputModel(\"It only looks.\")]", "[NoInputModel(\"It only looks.\"), TestCase(1)]", "[TestCase(1)] [Suite.NoInputModelAttribute(\"It only looks.\")]" })
+        {
+            await Assert.That(SourceDeclarations.Changed([plain], [plain.Replace("[TestCase(1)]", attributes, StringComparison.Ordinal)])).IsEmpty();
+        }
+
+        // The comma between the others stays.
+        await Assert.That(SourceDeclarations.Changed(
+            [plain.Replace("[TestCase(1)]", "[TestCase(1), DesktopOnly]", StringComparison.Ordinal)],
+            [plain.Replace("[TestCase(1)]", "[TestCase(1), NoInputModel(\"It only looks.\"), DesktopOnly]", StringComparison.Ordinal)])).IsEmpty();
         await Assert.That(SourceDeclarations.Changed([plain], [other])).IsEquivalentTo(["SampleTests.Looks"]);
     }
 
