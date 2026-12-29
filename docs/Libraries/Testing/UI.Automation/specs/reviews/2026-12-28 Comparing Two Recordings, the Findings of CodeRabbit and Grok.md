@@ -102,3 +102,22 @@ CodeRabbit reviewed the commit `cd5467adc` again and found 14 things, one major 
 **Not changed:** the variant of a published set whose name does not tell it. `RecordingSetName` always writes the variant into the name. None of 792 real sets has a variant only in its models.
 
 Checked with 360 tests of Node's runner, 90 browser tests, 1,033 Runtime tests and the 43 `Checks` of the admin UI's tests. The new tests of the page fail with its code before these fixes. The size of the readings has no test of its own. No result of the 895 real pairs changed, and the page and .NET agree on 4,000 new generated pairs, on the pairs for the edges and on 1,872 real ones, with the same exception as before.
+
+### 9. The four cases that were left
+
+A check of the answers to CodeRabbit against the code found four cases that the fixes of section 8 did not reach. Its sentences "Two names that change places inside one line count" and "The page now chooses the two newest of a case by their times" said more than the code did. Both hold now.
+
+| Case | Now |
+|---|---|
+| Two generated names that change places inside the last line of a sorted list counted as another order, because the line then stands behind the last one of the other side, like one that a cut list ends with (the page and .NET) | A line at the end of a cut list has a generated name that is on no line of the other side. Without one its names only changed places, which counts, with the reason `name`. |
+| Of dropped sets, one without a timeline that can be read was the oldest, also when the day in its name was the newest | It counts from the start of the day in its name. A set of the same day with a time is newer. |
+| Of dropped folders of runs, whose names tell no case, the page chose the first two of the list | Where a name tells no case, the timelines tell it. The page chooses the two newest of the first case that has more than one recording, also of published sets and a run together. Without such a case it still chooses the first two. |
+| A WebM that ends inside the four bytes of a cluster's id counted as whole | It counts as cut. |
+
+`newestFirst` of `compare-load.js` became `pairToOffer`. While all names tell a case, it reads only the timelines of the case that it chooses. A test can be of more than one case, and the two that it chooses are then of one case with each other. A timeline whose `cases` are no list no longer ends the choice, and a later choice of the viewer ends the reading.
+
+A line of a cut list whose names are all on other lines of the other side now counts too, although the list may only have been cut at another place. The page and .NET cannot tell the two apart, and a change that is shown is better than one that is hidden.
+
+**A fifth one, found by a test that failed now and then:** where the page reads the pictures by seeking (a browser without WebCodecs, or a decoder that fails), a picture could be the one before, or a black one, so a difference was missed. On a busy computer that happened in 4 of 24 readings. The browser tells that a video has gone to a time before it shows the picture there. The page now waits until the picture is shown (`requestVideoFrameCallback`), also for the stills in full size. Of 60 readings none was wrong then.
+
+Checked with 370 tests of Node's runner, 92 browser tests, 1,035 Runtime tests and the 43 `Checks` of the admin UI's tests, on the branch after its rebase on `main`. The tests of the five cases fail with the code before these fixes. No result of the 895 real pairs changed. The page and .NET agree on 24,346 generated pairs of sorted and cut lists, on 6,500 other generated ones and on 1,872 real ones, with the same exception as before.
