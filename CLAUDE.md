@@ -412,7 +412,7 @@ StyleCop is enabled by default (opt-out with `<EnableStyleCop>false</EnableStyle
 1. **Layered abstractions**: Each area has `Abstractions.*` projects that define interfaces — implementations are in separate projects (`Backend.CosmosDb`, `Backend.AzureAd`, etc.)
 2. **Generic Host everywhere**: Both CLIs and Azure Functions use `Microsoft.Extensions.Hosting` with DI
 3. **CLI pattern**: Commands extend `BaseCommand` / `IAsyncCommand` from `Libraries/CLI/Toolkit`
-4. **Middleware pipeline in Azure Functions**: `ExceptionHandlingMiddleware`, transport security, authentication (machines, then bearer tokens), the allow-list of the functions a machine may call, the restrictions of actors; registered in their order by `UseApiMiddlewares` (`Api.Functions/src/ApiMiddlewares.cs`)
+4. **Middleware pipeline in Azure Functions**: `ExceptionHandlingMiddleware`, transport security, the names in the route, authentication (machines, then bearer tokens), the allow-list of the functions a machine may call, the restrictions of actors; registered in their order by `UseApiMiddlewares` (`Api.Functions/src/ApiMiddlewares.cs`)
 5. **Configuration bindings**: `Binding.*` projects manage configuration injection into the domain (Key Vault, Azure)
 6. **Actor model (Crumble)**: Orleans grains implement `ICrumbGrain`, registered via `CrumbToGrainRegistry`
 
