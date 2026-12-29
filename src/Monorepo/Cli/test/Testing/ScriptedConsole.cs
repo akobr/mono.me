@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using _42.CLI.Toolkit.Output;
 using Alba.CsConsoleFormat;
 using McMaster.Extensions.CommandLineUtils;
+using Moq;
 using Sharprompt;
 using ShellProgressBar;
 
@@ -27,9 +28,10 @@ internal sealed class ScriptedConsole : IExtendedConsole
     public ScriptedConsole(params (string Question, string Answer)[] script)
     {
         _script = new(script);
+        Console = Mock.Of<IConsole>(console => console.Out == _output);
     }
 
-    public IConsole Console => PhysicalConsole.Singleton;
+    public IConsole Console { get; }
 
     public IConsoleTheme Theme { get; set; } = new ConsoleTheme();
 
@@ -93,8 +95,18 @@ internal sealed class ScriptedConsole : IExtendedConsole
 
     public void WriteTree<T>(IComposition<T> root, Func<T, string> nodeRenderFunction) => _output.WriteLine(nodeRenderFunction(root.Content));
 
+    /// <summary>
+    /// Writes a line per node, without the lines of the tree.
+    /// </summary>
     public void WriteTree<T>(IComposition<T> root, Func<T, IConsoleOutput> nodeRenderFunction)
     {
+        nodeRenderFunction(root.Content).WriteTo(this);
+        _output.WriteLine();
+
+        foreach (var child in root.Children)
+        {
+            WriteTree(child, nodeRenderFunction);
+        }
     }
 
     public void WriteTable<T>(IEnumerable<T> rows, Func<T, IEnumerable<Cell>> rowRenderFunction, IEnumerable<IHeaderColumn>? headers = null)

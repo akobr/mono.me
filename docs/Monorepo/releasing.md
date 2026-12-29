@@ -146,7 +146,7 @@ The tool takes the tag with the highest version, from any branch, and the most i
 
 - The types are configured in [mrepo.json](mrepo-json.md#release). The commits themselves are described in [commit messages](commit-messages.md).
 - **[Unknown changes](commit-messages.md#unknown-changes) do not count.** These are the commits without a type, and the ones with a type that `mrepo.json` does not list. Look at them with `show unknown changes`, and use `change version` when one of them is important.
-- There is no special rule for `0.x` versions: a breaking change after `0.9.0` offers `1.0.0`. Use `change version` if you do not want that.
+- There is no special rule for `0.x` versions after a stable release: a breaking change after `0.9.0` offers `1.0.0`. Use `change version` if you do not want that.
 - When the last release is a prerelease, such as `2.0.0-beta.1`, the tool offers its [final version](#prerelease-versions).
 - The tool counts from the tag, not from `version.json`. When you have already set a higher version in the file, for example `2.0.0-beta.1` for the next milestone, pick `change version` and type it.
 - How two and three parts of a version behave is described in [versioning](versioning.md#version-with-two-or-three-parts).
@@ -172,9 +172,10 @@ The final version has to be high enough for the most important change since the 
 | `1.0.3` | `1.1.0-beta.1` | major | `2.0.0` |
 | `1.0.3` | `1.0.4-beta.1` | minor | `1.1.0` |
 | `0.9.0` | `0.10.0-beta.1` | any | `0.10.0` |
+| `0.9.0` | `0.9.1-beta.1` | major | `1.0.0` |
 | none | `1.0.0-beta.1` | any | `1.0.0` |
 
-In `0.x` a new minor version is enough for a breaking change here, as the row with `0.10.0` shows.
+In `0.x` a final version with a new minor number is high enough for a breaking change, so `0.10.0` is offered. `0.9.1` is too low, and then the tool offers `1.0.0`, as after a stable release.
 
 The notes and the change list depend on the version in the preview. A stable version has all changes since the last stable release, so the notes of `2.0.0` contain the changes of all its betas. A prerelease has only the changes since the last release.
 
@@ -194,7 +195,7 @@ Push the branch, create a pull request and merge it to `main`. **The message of 
 | Create a merge commit | yes | The release commit is not the last one on `main`, so `mrepo release tag` asks which commit to tag. Answer `y`. The merge commit is an unknown change in the next release |
 | Squash and merge | only with a corrected title | GitHub adds the number of the pull request to the title: `release: release of Shop/v.1.1.0 (#12)`. Remove ` (#12)` before you confirm, otherwise `mrepo release tag` crashes |
 
-**Merge the release before other changes of the same item.** With a rebase or a squash, a change that gets to `main` between the preparation and the merge is inside the release, but it is not in the notes of this release and not in the next one either. When it happens, close the pull request, delete the branch and [prepare the release again](#the-release-branch-already-exists).
+**Merge the release before other changes of the same item.** With a rebase or a squash, a change that gets to `main` between the preparation and the merge is inside the release, but it is not in the notes of this release and not in the next one either. Only the final version after a prerelease has it in its notes. When it happens, close the pull request, delete the branch and [prepare the release again](#the-release-branch-already-exists).
 
 ## 3. Tag the release
 
@@ -311,7 +312,7 @@ mrepo release
 | `There is nothing releasable on current position of the mono-repository.` | There is no `version.json`, neither in the item nor above it | See [before the first release](#before-the-first-release) |
 | `Current branch is not marked as releasable` from `mrepo release`, or `The current branch is not releasable` from `mrepo release tag` | The branch does not match `release.branches` in `mrepo.json` | Switch to `main`. `mrepo release` lets you continue anyway, `mrepo release tag` does not |
 | `Project … is not releasable by its own` | The item has no `version.json` | Continue with the offered item above it, or add the file with `mrepo new version` |
-| `No changes has been detected, the release is aborted` | No commit has changed the folder of the item since the last release, and that release is not a prerelease. For the root only `src` counts | Check the folder you are in |
+| `No changes has been detected, the release is aborted` | No commit has changed the folder of the item since the last release. After a prerelease, the tool looks for a change since the last stable release. For the root only `src` counts | Check the folder you are in |
 | `There are no changes which should affect the version.` or `There are only unknown changes` | All changes are harmless or unknown | Answer `y` to release anyway, then type the version |
 | `There are already files in the staging area, please do the changes manually.` | Something was staged, so the tool has written the files without a commit | Commit them [by hand](#a-release-without-the-automatic-commit), or undo them, unstage your changes and start again |
 | `No release commit has been found.` | The last 200 commits have no message that starts with `release:`. The release is not merged yet, or the title of the pull request replaced the message | Merge it and run `git pull`, or tag the commit [by hand](#a-release-has-no-tag) |
