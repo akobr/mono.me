@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.114.28383
+ * OpenAPI spec version: 0.10.115.61237
  */
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import type {
@@ -6695,7 +6695,7 @@ export const getApproveWriteConsentUrl = () => {
 };
 
 /**
- * The signed-in person lets the client app behind the code write in the project it asked for, until the consent ends or is revoked. It takes the place of an earlier consent for the same app and project. The app may change annotations, configurations, schemas, templates and public key/values, as far as the person's role allows it; never a secret, a new binding, a permanent delete, access, machines or settings. The code works once.
+ * The signed-in person lets the client app behind the code write in the project it asked for, until the consent ends or is revoked. It takes the place of an earlier consent for the same app and project. The app may change annotations, configurations, schemas, templates and public key/values, as far as the person's role allows it; never a secret, a new binding other than @public(key), a permanent delete, access, machines or settings. The code works once.
  */
 export const approveWriteConsent = async (
   writeConsentApproval: WriteConsentApproval,

@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.KeyValues;
 
@@ -133,6 +136,39 @@ public class WriteConsentLimitsTests
             .ErrorCode.ShouldBe(ErrorCodes.WriteConsentNotEnough);
         Should.Throw<AccessDeniedException>(() => WriteConsentLimits.EnsureNoNewBinding(bound, stored: null))
             .Message.ShouldContain("'nested.list[0]' of 'sbt.shop'");
+    }
+
+    // The API reads the values as JsonElements, but Values takes any object: no kind of it may hide what it holds. A JToken
+    // is what System.Text.Json writes as an empty list.
+    [Fact]
+    public void UnderAConsent_ABindingInsideAValue_IsFoundWhateverHoldsIt()
+    {
+        const string nested = """{ "deep": [1, { "password": "@secret(db.password)" }] }""";
+        const string harmless = """{ "deep": [1, { "password": "typed", "host": "@public(db.host)" }] }""";
+        var kinds = new Dictionary<string, Func<string, object>>
+        {
+            ["JsonElement"] = json => JsonDocument.Parse(json).RootElement,
+            ["JsonNode"] = json => JsonNode.Parse(json)!,
+            ["JObject"] = json => JObject.Parse(json),
+            ["JArray"] = json => new JArray(JObject.Parse(json)),
+            ["a list of JObjects"] = json => new List<object> { "plain", JObject.Parse(json) },
+            ["a dictionary with a JToken"] = json => new Dictionary<string, object> { ["inner"] = JObject.Parse(json)["deep"]! },
+        };
+
+        using var scope = WriteConsentScope.Enter();
+
+        foreach (var (kind, read) in kinds)
+        {
+            var bound = Subject(new() { ["value"] = read(nested) });
+
+            Should.Throw<AccessDeniedException>(() => WriteConsentLimits.EnsureNoNewBinding(bound, stored: null), kind)
+                .ErrorCode.ShouldBe(ErrorCodes.WriteConsentNotEnough, kind);
+            Should.NotThrow(() => WriteConsentLimits.EnsureNoNewBinding(bound, Subject(new() { ["value"] = read(nested) })), kind);
+            Should.NotThrow(() => WriteConsentLimits.EnsureNoNewBinding(Subject(new() { ["value"] = read(harmless) }), stored: null), kind);
+        }
+
+        Should.Throw<AccessDeniedException>(() => WriteConsentLimits.EnsureNoNewBinding(Subject(new() { ["value"] = new JValue("kv://prod-vault/db-password") }), stored: null))
+            .Message.ShouldContain("'value' of 'sbt.shop'");
     }
 
     [Fact]

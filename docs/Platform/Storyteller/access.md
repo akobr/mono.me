@@ -455,7 +455,7 @@ The card **AI apps** of the account page (`/account`) lists the consents of the 
 
 **The code** has three groups of three digits. It can be typed with or without the hyphens and with spaces.
 
-- It is not a secret. It finds the request, and only among the requests of the account that the app acts for. For another account the same code answers `404 WriteConsentRequestNotFound`.
+- It is not a secret. It finds the request, and only among the requests of the account that the app acts for. For another account the same code answers `404 WriteConsentRequestNotFound`. So does a code that two waiting requests of the account happen to have, because it doesn't say which app the person means.
 - It works once: the approval removes the request.
 - It has digits on purpose. The code of a device sign-in has letters (`XXXX-XXXX`) and gives full access to the account. A consent is given only at the address of the admin UI. A page that asks to sign in a device gives far more.
 
@@ -463,7 +463,7 @@ The card **AI apps** of the account page (`/account`) lists the consents of the 
 
 | What | How long |
 | --- | --- |
-| A request waits | 15 minutes. When the app asks again in this time, the answer is the same code, and its 15 minutes start again. |
+| A request waits | 15 minutes. When the app asks again in this time, the answer is the same code, and its 15 minutes start again. The link that the person already has keeps working then, and the code never stands for more than one app and one project. |
 | A consent holds | 1 to 168 hours (7 days), 24 hours when the approval names none. |
 
 A consent can't be extended. While it holds, an app that asks again gets this consent and no code. To get a longer one, the person revokes the consent, and the app asks again.
@@ -530,7 +530,9 @@ No consent allows:
 | The import of key/values, and the import and export of a view | One call can replace a whole view, and a job would run on after the consent is revoked. |
 | The protection level of a pair, the key/value policy, recipients and keys | They decide about secrets. |
 | Machines, trusted issuers, certificates, project settings and views | They are credentials and structure. |
-| Members, invitations, grants, access points, the agreements and the exhibition | They are access. A delete of an organization, a project or a view answers `403 ActorRestricted`, as for every actor. |
+| Members, invitations, grants, access points, the type of an organization, the agreements and the exhibition | They are access. A delete of an organization, a project or a view answers `403 ActorRestricted`, as for every actor. |
+
+A schema may hold any text. It only judges a document: its `default`, `const` and `examples` never become a value of a configuration, so a binding in a schema has no effect.
 
 Four limits hold inside an allowed write too:
 

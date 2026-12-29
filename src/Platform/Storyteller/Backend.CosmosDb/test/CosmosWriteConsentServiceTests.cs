@@ -199,6 +199,28 @@ public class CosmosWriteConsentServiceTests(Startup startup)
         (await ReadRawAsync(WriteConsentEntity.IdOf(stranger))).Should().BeNull();
     }
 
+    // Two requests of one account can draw the same code. The person saw one of the two apps, so approving "one of them"
+    // would be a guess: the code finds none until one of them ends.
+    [Fact]
+    public async Task ACodeThatTwoRequestsHave_FindsNone_AndAllowsNone()
+    {
+        var party = await NewPartyAsync();
+        var otherApp = party with { ClientId = "client_other" };
+        var request = await Consents.RequestAsync(party);
+        var twin = WriteConsentRequestEntity.Create(otherApp, request.Code, _clock.Now.AddMinutes(5), _clock.Now);
+        await Core.UpsertItemAsync(twin, new PartitionKey(AccessPointEntity.Partition));
+
+        (await Consents.FindRequestAsync(party.AccountId, request.Code)).Should().BeNull();
+        (await AddedAsync(party, async () => (await ApproveAsync(party, request.Code)).Should().BeNull())).Should().BeEmpty();
+        (await Consents.FindConsentAsync(party)).Should().BeNull();
+        (await Consents.FindConsentAsync(otherApp)).Should().BeNull();
+
+        _clock.Now = twin.ExpiresAt;
+
+        (await ApproveAsync(party, request.Code))!.Party.Should().Be(party, "only one of the two waits now");
+        (await Consents.FindConsentAsync(otherApp)).Should().BeNull();
+    }
+
     // The app asks again while the person presses Allow: the request changes under the approval, which reads it again.
     [Fact]
     public async Task Approve_WhileTheAppAsksAgain_StillGivesTheConsent()
