@@ -79,16 +79,17 @@ namespace _42.Monorepo.Cli.Commands.Release
 
         public static IMarkdownBuilder BuildReleaseNotes(ReleasePreview preview)
         {
-            var breakChanges = preview.MajorChanges;
-            var unknownChanges = preview.UnknownChanges;
+            var changes = preview.Changes;
+            var breakChanges = changes.Major;
+            var unknownChanges = changes.Unknown;
 
-            var features = preview.MinorChanges
+            var features = changes.Minor
                 .Where(m => m.Type is "feat" or ":sparkles:")
                 .ToList();
 
-            var minorChanges = preview.MinorChanges
+            var minorChanges = changes.Minor
                 .Where(m => m.Type is not "feat" or ":sparkles:")
-                .Concat(preview.PathChanges)
+                .Concat(changes.Patch)
                 .ToList();
 
             var markdownBuilder = new MarkdownBuilder();

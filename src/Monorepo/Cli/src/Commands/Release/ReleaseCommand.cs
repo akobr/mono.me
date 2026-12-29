@@ -115,7 +115,6 @@ namespace _42.Monorepo.Cli.Commands.Release
 
             var releases = await item.GetAllReleasesAsync();
             var lastRelease = releases.Count > 0 ? releases[0] : null;
-            var isFirstRelease = false;
 
             if (releases.Count > 1)
             {
@@ -127,7 +126,6 @@ namespace _42.Monorepo.Cli.Commands.Release
             }
             else
             {
-                isFirstRelease = true;
                 Console.WriteLine("There is no release yet.".ThemedLowlight(Console.Theme));
             }
 
@@ -136,83 +134,54 @@ namespace _42.Monorepo.Cli.Commands.Release
             var targetedRepoFolderPath = record.Type == RecordType.Repository
                 ? Constants.SOURCE_DIRECTORY_NAME
                 : record.Path.GetRelativePath(Context.Repository.Record.Path);
-            var report = _historyService.GetHistory(targetedRepoFolderPath, releases.Select(r => r.CommitId));
+            var changes = GetChangesSince(releases, targetedRepoFolderPath);
+            var isAfterPrerelease = lastRelease?.Version.IsPrerelease ?? false;
 
-            if (report.Changes.Count < 1
-                && report.UnknownChanges.Count < 1)
+            // The final version of a prerelease is a new release, also when nothing has changed.
+            if (changes.IsEmpty && !isAfterPrerelease)
             {
                 Console.WriteImportant("No changes has been detected, the release is aborted.");
                 return ExitCodes.WARNING_ABORTED;
             }
 
-            var previousVersion = isFirstRelease
-                ? exactVersions.PackageVersion
-                : lastRelease?.Version ?? new SemVersion(0, 1);
+            var stableReleases = releases.Where(r => !r.Version.IsPrerelease).ToList();
+            var changesSinceStable = isAfterPrerelease
+                ? GetChangesSince(stableReleases, targetedRepoFolderPath)
+                : changes;
             var definedVersion = await item.TryGetDefinedVersionAsync();
             VersionTemplate newVersion;
             VersionTemplate? offeredVersion = null;
 
-            var majorChangeTypeSet = new HashSet<string>(_options.Changes.Major);
-            var minorChangeTypeSet = new HashSet<string>(_options.Changes.Minor);
-            var patchChangeTypeSet = new HashSet<string>(_options.Changes.Patch);
-            var harmlessChangeTypeSet = new HashSet<string>(_options.Changes.Harmless);
-
-            var majorChanges = report.Changes
-                .Where(ch => ch.Message.IsBreakingChange || majorChangeTypeSet.Contains(ch.Message.Type))
-                .Select(ch => ch.Message)
-                .ToList();
-
-            var minorChanges = report.Changes
-                .Where(ch => minorChangeTypeSet.Contains(ch.Message.Type))
-                .Select(ch => ch.Message)
-                .ToList();
-
-            var pathChanges = report.Changes
-                .Where(ch => patchChangeTypeSet.Contains(ch.Message.Type))
-                .Select(ch => ch.Message)
-                .ToList();
-
-            var harmlessChanges = report.Changes
-                .Where(ch => harmlessChangeTypeSet.Contains(ch.Message.Type))
-                .Select(ch => ch.Message)
-                .ToList();
-
-            if (isFirstRelease)
+            if (lastRelease is null)
             {
                 Console.WriteImportant("This is the first release.");
                 newVersion = Console.AskForVersionTemplate("What should be the first version", Constants.DEFAULT_INITIAL_VERSION);
                 Console.WriteLine();
             }
+            else if (isAfterPrerelease)
+            {
+                var lastStableVersion = stableReleases.FirstOrDefault()?.Version;
+                newVersion = VersionTemplate.CreateLike(
+                    definedVersion,
+                    lastRelease.Version.GetNextStable(lastStableVersion, changesSinceStable.Greatest));
+                ShowVersionAfterPrerelease(lastRelease.Version, lastStableVersion, newVersion.Version);
+            }
             else
             {
-                var hasMajorChange = majorChanges.Count > 0;
-                var hasMinorChange = minorChanges.Count > 0;
-                var hasPatchChange = pathChanges.Count > 0;
+                newVersion = VersionTemplate.CreateLike(definedVersion, lastRelease.Version.GetNext(changes.Greatest));
 
-                if (hasMajorChange)
+                if (changes.Greatest is ReleaseChange.None)
                 {
-                    newVersion = VersionTemplate.CreateLike(definedVersion, previousVersion.GetNextMajor());
-                }
-                else if (hasMinorChange)
-                {
-                    newVersion = VersionTemplate.CreateLike(definedVersion, previousVersion.GetNextMinor());
-                }
-                else if (hasPatchChange)
-                {
-                    newVersion = VersionTemplate.CreateLike(definedVersion, previousVersion.GetNextPatch());
-                }
-                else
-                {
-                    Console.WriteImportant(report.UnknownChanges.Count > 0
-                        ? $"There are only unknown changes [{report.UnknownChanges.Count}]"
+                    Console.WriteImportant(changes.Unknown.Count > 0
+                        ? $"There are only unknown changes [{changes.Unknown.Count}]"
                         : "There are no changes which should affect the version.");
                     if (!Console.Confirm("Do you want to proceed with the release"))
                     {
                         return ExitCodes.WARNING_ABORTED;
                     }
 
-                    // The previous version is already released, so it cannot be offered again.
-                    offeredVersion = VersionTemplate.CreateLike(definedVersion, previousVersion.GetNextPatch());
+                    // The previous version is already released, so the next patch is offered.
+                    offeredVersion = newVersion;
                     newVersion = Console.AskForVersionTemplate("Please provide the version", offeredVersion);
                     Console.WriteLine();
                 }
@@ -231,11 +200,8 @@ namespace _42.Monorepo.Cli.Commands.Release
                 Tag = hierarchicalName is "." ? $"v.{newVersion.Version}" : $"{hierarchicalName}/v.{newVersion.Version}",
                 Branch = hierarchicalName is "." ? $"release/v.{newVersion.Version}" : $"release/{hierarchicalName}/v.{newVersion.Version}",
                 NotesRepoPath = hierarchicalName is "." ? $"docs/release-notes/{newVersion.Version}.md" : $"docs/{hierarchicalName}/release-notes/{newVersion.Version}.md",
-                MajorChanges = majorChanges,
-                MinorChanges = minorChanges,
-                PathChanges = pathChanges,
-                HarmlessChanges = harmlessChanges,
-                UnknownChanges = report.UnknownChanges,
+                ChangesSinceLastRelease = changes,
+                ChangesSinceStableRelease = changesSinceStable,
             };
 
             if (record.Type != RecordType.Project)
@@ -261,28 +227,27 @@ namespace _42.Monorepo.Cli.Commands.Release
 
             ShowReleasePreview(preview);
 
-            var possibleUserOptions = new List<string> { "show release notes", "change version", "release it!", "abort" };
-            if (report.UnknownChanges.Count > 0)
-            {
-                possibleUserOptions.Insert(0, "show unknown changes");
-            }
-
-            var userOptions = new SelectOptions<string>
-            {
-                Items = possibleUserOptions,
-                Message = "Please pick what to do next",
-                DefaultValue = "show release notes",
-            };
-
             while (true)
             {
+                // Another version can have other changes.
+                var possibleUserOptions = new List<string> { "show release notes", "change version", "release it!", "abort" };
+                if (preview.Changes.Unknown.Count > 0)
+                {
+                    possibleUserOptions.Insert(0, "show unknown changes");
+                }
+
                 Console.WriteLine();
-                var userOption = Console.Select(userOptions);
+                var userOption = Console.Select(new SelectOptions<string>
+                {
+                    Items = possibleUserOptions,
+                    Message = "Please pick what to do next",
+                    DefaultValue = "show release notes",
+                });
 
                 switch (userOption)
                 {
                     case "show unknown changes":
-                        ShowUnknownChanges(report.UnknownChanges);
+                        ShowUnknownChanges(preview.Changes.Unknown);
                         break;
 
                     case "show release notes":
@@ -303,6 +268,30 @@ namespace _42.Monorepo.Cli.Commands.Release
                         return ExitCodes.WARNING_ABORTED;
                 }
             }
+        }
+
+        private ReleaseChanges GetChangesSince(IEnumerable<IRelease> releases, string targetedRepoFolderPath)
+        {
+            var report = _historyService.GetHistory(targetedRepoFolderPath, releases.Select(r => r.CommitId));
+            return new ReleaseChanges(report, _options.Changes);
+        }
+
+        private void ShowVersionAfterPrerelease(SemVersion prerelease, SemVersion? lastStable, SemVersion offeredVersion)
+        {
+            var finalVersion = prerelease.WithoutPrereleaseOrMetadata();
+
+            if (offeredVersion == finalVersion)
+            {
+                var start = lastStable?.ToString() ?? "the beginning";
+                Console.WriteImportant($"The last release {prerelease} is a prerelease, so its final version {finalVersion} is offered. It has all changes since {start}.");
+            }
+            else
+            {
+                Console.WriteImportant($"The last release {prerelease} is a prerelease, but the changes since {lastStable} need a higher version than {finalVersion}.");
+            }
+
+            Console.WriteLine("Pick 'change version' to release another prerelease.".ThemedLowlight(Console.Theme));
+            Console.WriteLine();
         }
 
         private async Task ProcessReleaseAsync(ReleasePreview preview)
@@ -442,17 +431,18 @@ namespace _42.Monorepo.Cli.Commands.Release
 
             Console.WriteLine();
             Console.WriteHeader("Change list");
+            var changes = preview.Changes;
             var root = new Composition(preview.VersionDefinition.Version.ToString());
-            root.Children.Add(BuildChangeNode("major (breaking changes)", preview.MajorChanges));
-            root.Children.Add(BuildChangeNode("minor (new features)", preview.MinorChanges));
-            root.Children.Add(BuildChangeNode("patch (code changes)", preview.PathChanges));
+            root.Children.Add(BuildChangeNode("major (breaking changes)", changes.Major));
+            root.Children.Add(BuildChangeNode("minor (new features)", changes.Minor));
+            root.Children.Add(BuildChangeNode("patch (code changes)", changes.Patch));
 
-            if (preview.UnknownChanges.Count > 0)
+            if (changes.Unknown.Count > 0)
             {
-                root.Children.Add(new[] { "unknown ", $"(danger changes) [{preview.UnknownChanges.Count}]".Highlight() });
+                root.Children.Add(new[] { "unknown ", $"(danger changes) [{changes.Unknown.Count}]".Highlight() });
             }
 
-            root.Children.Add(BuildChangeNode("harmless (other changes)", preview.HarmlessChanges));
+            root.Children.Add(BuildChangeNode("harmless (other changes)", changes.Harmless));
             Console.WriteTree(root, s => s);
         }
 
