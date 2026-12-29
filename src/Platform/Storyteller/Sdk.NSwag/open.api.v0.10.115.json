@@ -12,7 +12,7 @@
       "name": "MIT License",
       "url": "https://opensource.org/licenses/MIT"
     },
-    "version": "0.10.114.28383"
+    "version": "0.10.115.61237"
   },
   "servers": [
     {
@@ -48,7 +48,7 @@
           {
             "name": "action",
             "in": "query",
-            "description": "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked, MachineCertificateRenewed, OrganizationTypeChanged, AccessPointDeleted, AccessPointRestored, AccessPointPurged, ViewDeleted, ViewRestored, ViewPurged, WriteConsentGiven, WriteConsentRevoked).",
+            "description": "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked, MachineCertificateRenewed, AccessPointDeleted, AccessPointRestored, AccessPointPurged, ViewDeleted, ViewRestored, ViewPurged, OrganizationTypeChanged, WriteConsentGiven, WriteConsentRevoked).",
             "schema": {
               "type": "string"
             }
@@ -2043,7 +2043,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Annotation.Write and Annotation.Manage (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Annotation.Write and Annotation.Manage (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2355,7 +2355,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Annotation.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Annotation.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2541,7 +2541,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Annotation.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Annotation.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2662,7 +2662,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Annotation.Write and Annotation.Manage (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Annotation.Write and Annotation.Manage (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2939,7 +2939,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Annotation.Write and Annotation.Manage (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Annotation.Write and Annotation.Manage (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -4536,7 +4536,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Annotation.Write and Annotation.Manage (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Annotation.Write and Annotation.Manage (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -5819,7 +5819,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -5977,7 +5977,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6087,7 +6087,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6719,7 +6719,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7405,7 +7405,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Schema.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Schema.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7774,7 +7774,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Schema.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Schema.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -8161,7 +8161,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Schema.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Schema.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -8659,7 +8659,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Schema.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Schema.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -8810,7 +8810,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Schema.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Schema.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -8970,7 +8970,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Schema.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Schema.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -14006,7 +14006,7 @@
             }
           },
           "403": {
-            "description": "Secret rights are missing (ErrorCode AccessDenied), the project gives its secrets only to other machines: those with a certificate, or these and federated ones (ErrorCode MtlsRequired), or only federated ones (ErrorCode FederationRequired), the machine is restricted to an annotation (ErrorCode AnnotationRestricted), or it is one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Write, and Secrets.Write for secret levels (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "Secret rights are missing (ErrorCode AccessDenied), the project gives its secrets only to other machines: those with a certificate, or these and federated ones (ErrorCode MtlsRequired), or only federated ones (ErrorCode FederationRequired), the machine is restricted to an annotation (ErrorCode AnnotationRestricted), or it is one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Write, and Secrets.Write for secret levels (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -14189,7 +14189,7 @@
             }
           },
           "403": {
-            "description": "Secret rights are missing (ErrorCode AccessDenied), the project gives its secrets only to other machines: those with a certificate, or these and federated ones (ErrorCode MtlsRequired), or only federated ones (ErrorCode FederationRequired), the machine is restricted to an annotation (ErrorCode AnnotationRestricted), or it is one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Write, and Secrets.Write for a secret key (AccessDenied). A permanent delete is for users with the Administrator role only. Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "Secret rights are missing (ErrorCode AccessDenied), the project gives its secrets only to other machines: those with a certificate, or these and federated ones (ErrorCode MtlsRequired), or only federated ones (ErrorCode FederationRequired), the machine is restricted to an annotation (ErrorCode AnnotationRestricted), or it is one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scope Configuration.Write, and Secrets.Write for a secret key (AccessDenied). A permanent delete is for users with the Administrator role only. Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -17221,7 +17221,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Template.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Template.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -17371,7 +17371,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Template.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Template.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -17870,7 +17870,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Template.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).",
+            "description": "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted), or one whose credential kind the plan of its organization doesn't include any more (ErrorCode FeatureNotInPlan). A machine needs the scopes Configuration.Write and Template.Write (AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -20246,7 +20246,7 @@
         "tags": [
           "Access"
         ],
-        "description": "The signed-in person lets the client app behind the code write in the project it asked for, until the consent ends or is revoked. It takes the place of an earlier consent for the same app and project. The app may change annotations, configurations, schemas, templates and public key/values, as far as the person's role allows it; never a secret, a new binding, a permanent delete, access, machines or settings. The code works once.",
+        "description": "The signed-in person lets the client app behind the code write in the project it asked for, until the consent ends or is revoked. It takes the place of an earlier consent for the same app and project. The app may change annotations, configurations, schemas, templates and public key/values, as far as the person's role allows it; never a secret, a new binding other than @public(key), a permanent delete, access, machines or settings. The code works once.",
         "operationId": "ApproveWriteConsent",
         "requestBody": {
           "description": "The code the client app showed, and for how many hours it may write: 1 to 168 (7 days), 24 when it is left out.",

@@ -45,35 +45,36 @@ public class ActorRestrictionMiddleware : IFunctionsWorkerMiddleware
 
     public async Task Invoke(FunctionContext context, FunctionExecutionDelegate next)
     {
-        if (GetReadOnlyRestriction(context) is { } restriction
-            && await context.GetHttpRequestDataAsync() is { } request
-            && !MayPass(context.FunctionDefinition.Name, request.Method))
+        var functionName = context.FunctionDefinition.Name;
+
+        if (GetReadOnlyRestriction(context) is not { } restriction
+            || await context.GetHttpRequestDataAsync() is not { } request
+            || MayPass(functionName, request.Method))
         {
-            var functionName = context.FunctionDefinition.Name;
-
-            if (await RefuseAsync(context, request, functionName, restriction) is { } refusal)
-            {
-                // A refused write leaves no audit record, so this line is its trace.
-                _logger.LogWarning(
-                    "A request {FunctionName} {Method} of the account {AccountId} via {ActorId} (client {ClientId}) is refused with {ErrorCode}: the client app may only read ({Restriction})",
-                    functionName,
-                    request.Method,
-                    request.GetClaim("sub"),
-                    request.TryGetDelegatedActor(out var actorId) ? actorId : null,
-                    DelegationLogScope.ClientOf(context),
-                    refusal.ErrorCode,
-                    restriction);
-                throw refusal;
-            }
-
-            using (WriteConsentScope.Enter())
-            {
-                await next(context);
-                return;
-            }
+            await next(context);
+            return;
         }
 
-        await next(context);
+        if (await RefuseAsync(context, request, functionName, restriction) is { } refusal)
+        {
+            // A refused write leaves no audit record, so this line is its trace.
+            _logger.LogWarning(
+                "A request {FunctionName} {Method} of the account {AccountId} via {ActorId} (client {ClientId}) is refused with {ErrorCode}: the client app may only read ({Restriction})",
+                functionName,
+                request.Method,
+                request.GetClaim("sub"),
+                request.TryGetDelegatedActor(out var actorId) ? actorId : null,
+                DelegationLogScope.ClientOf(context),
+                refusal.ErrorCode,
+                restriction);
+            throw refusal;
+        }
+
+        // Only a write the person's consent allows comes here (or the ask for one).
+        using (WriteConsentScope.Enter())
+        {
+            await next(context);
+        }
     }
 
     public static AccessDeniedException ReadOnlyRefused()

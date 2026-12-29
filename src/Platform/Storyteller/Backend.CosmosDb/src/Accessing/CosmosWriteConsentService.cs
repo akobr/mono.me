@@ -242,8 +242,13 @@ public sealed class CosmosWriteConsentService : IWriteConsentService
             .WithParameter("@accountId", accountId)
             .WithParameter("@code", normalized);
 
-        return (await QueryAsync<WriteConsentRequestEntity>(query, cancellationToken))
-            .FirstOrDefault(request => IsWaiting(request, accountId, normalized));
+        var waiting = (await QueryAsync<WriteConsentRequestEntity>(query, cancellationToken))
+            .Where(request => IsWaiting(request, accountId, normalized))
+            .ToList();
+
+        // Two requests of the account can draw the same code. It doesn't say then which app the person means, so it finds
+        // none: the page never shows one app and lets another write.
+        return waiting is [var only] ? only : null;
     }
 
     // Unlike TryReadItemWithETagAsync, an error of the storage throws as one: this read decides whether a write may pass.

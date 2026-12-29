@@ -3,7 +3,10 @@ using System.Text.RegularExpressions;
 
 using _42.Platform.Storyteller.KeyValues;
 
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+
+using JsonSerializer = System.Text.Json.JsonSerializer;
 
 namespace _42.Platform.Storyteller.Accessing;
 
@@ -15,12 +18,17 @@ namespace _42.Platform.Storyteller.Accessing;
 // gives a secret away bit by bit, would run later for somebody who may read secrets. A reference to a secret of a vault is
 // the same one step later: the application that reads the configuration resolves it with its own rights, wherever it finds
 // the text of one.
+//
+// Schemas are not checked, although a consent covers their writes: a schema only judges a document. Its default, const and
+// examples never become a value of a stored or a resolved configuration (ConfigurationSchemaChecker validates a copy).
 public static partial class WriteConsentLimits
 {
     private static readonly string[] EnvelopeParts = ["$binding", "$definition", "$context"];
 
     // The members of a document's root that a merge write runs and removes (JsonExtensions of Backend.CosmosDb).
     private static readonly string[] Directives = ["$patch", "$remove"];
+
+    private static readonly JsonSerializerOptions ValueOptions = new() { Converters = { new TokenConverter() } };
 
     // A key of a public pair, written out: it can't reach a secret, because the source declines one.
     [GeneratedRegex(@"\A@(public\([A-Za-z0-9_.]+\)|\([A-Za-z0-9_.]+, ?public\))\z", RegexOptions.CultureInvariant)]
@@ -55,7 +63,7 @@ public static partial class WriteConsentLimits
         if (WriteConsentScope.IsActive && annotation.Values is { Count: > 0 } values
             && FindNewBinding(ToToken(values), stored?.Values is { } storedValues ? ToToken(storedValues) : null) is { } binding)
         {
-            throw NotEnough($"the value '{binding.Path}' of '{annotation.AnnotationKey}' is a binding or a reference to a secret. Both are resolved with the rights of whoever reads the configuration, so a client app may add none.");
+            throw NotEnough($"the value '{binding.Path}' of '{annotation.AnnotationKey}' is a binding or a reference to a secret. Both are resolved with the rights of whoever reads the configuration, so a client app may add none but @public(key).");
         }
     }
 
@@ -151,6 +159,26 @@ public static partial class WriteConsentLimits
 
     private static JToken ToToken(IReadOnlyDictionary<string, object> values)
     {
-        return JToken.Parse(JsonSerializer.Serialize(values));
+        return JToken.Parse(JsonSerializer.Serialize(values, ValueOptions));
+    }
+
+    // The API and the store hold the values as JsonElements. System.Text.Json knows no JToken and would write each one in
+    // it as an empty list, which hides a binding from the check, so it is written as the JSON it stands for.
+    private sealed class TokenConverter : System.Text.Json.Serialization.JsonConverter<JToken>
+    {
+        public override bool CanConvert(Type typeToConvert)
+        {
+            return typeof(JToken).IsAssignableFrom(typeToConvert);
+        }
+
+        public override JToken Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(Utf8JsonWriter writer, JToken value, JsonSerializerOptions options)
+        {
+            writer.WriteRawValue(value.ToString(Formatting.None));
+        }
     }
 }

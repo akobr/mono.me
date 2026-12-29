@@ -32,8 +32,8 @@ public static class ErrorCodes
     public const string WriteConsentRequired = "WriteConsentRequired";
 
     // As ActorReadOnly, for a change no write consent allows: an operation outside the consents, a permanent delete, a secret,
-    // or a new binding in a configuration, a template, an annotation or a public key/value (403). The person makes it
-    // themselves.
+    // or a new binding (other than @public(key)) in a configuration, a template or an annotation, or any in a public
+    // key/value (403). The person makes it themselves.
     public const string WriteConsentNotEnough = "WriteConsentNotEnough";
 
     // No request for a write consent waits with this code for the account: it is wrong, used, older than 15 minutes, or of

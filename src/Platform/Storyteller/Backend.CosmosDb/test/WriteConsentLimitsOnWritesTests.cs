@@ -34,6 +34,8 @@ public class WriteConsentLimitsOnWritesTests(Startup startup)
 
     private IConfigurationService Configurations => Context.Services.GetRequiredService<IConfigurationService>();
 
+    private IConfigurationSchemaService Schemas => Context.Services.GetRequiredService<IConfigurationSchemaService>();
+
     private IConfigurationTemplateService Templates => Context.Services.GetRequiredService<IConfigurationTemplateService>();
 
     private IKeyValueService KeyValues => Context.Services.GetRequiredService<IKeyValueService>();
@@ -165,6 +167,37 @@ public class WriteConsentLimitsOnWritesTests(Startup startup)
         var values = (await Annotations.GetAnnotationAsync(Key(project, "sbt.shop")))!.Values!;
         values["plan"].ToString().Should().Be("pro");
         values["token"].ToString().Should().Be("@secret(a)", "a binding that was there stays");
+    }
+
+    // A consent covers the write of a schema, and nothing checks its content: a schema only judges a document, so a binding
+    // in it never comes to a configuration.
+    [Fact]
+    public async Task ABindingInASchema_NeverBecomesAValueOfAConfiguration()
+    {
+        const string project = "wcl-schema";
+        var key = Key(project, "rst.crm");
+        await Annotations.CreateAnnotationAsync(Org, Model(project, "rst.crm"), Actor);
+        var schema = JObject.Parse("""
+            {
+              "type": "object",
+              "default": { "whole": "@secret(db.password)" },
+              "properties": {
+                "byDefault": { "type": "string", "default": "@secret(db.password)", "examples": ["@secret(db.password)"] },
+                "byConst": { "const": "@secret(db.password)" },
+                "nested": { "type": "object", "properties": { "password": { "type": "string", "default": "@secret(db.password)" } } }
+              }
+            }
+            """);
+
+        using (WriteConsentScope.Enter())
+        {
+            await Schemas.SetSchemaAsync(Org, project, View, AnnotationTypeCodes.Responsibility, schema, Actor, force: false);
+            await Configurations.CreateOrUpdateConfigurationAsync(key, JObject.Parse("""{ "nested": {}, "host": "sql-1" }"""), Actor);
+        }
+
+        var expected = JObject.Parse("""{ "nested": {}, "host": "sql-1" }""");
+        JToken.DeepEquals((await Configurations.GetConfigurationVersionContentAsync(key, 1))!.Content, expected).Should().BeTrue();
+        JToken.DeepEquals((await Configurations.GetResolvedConfigurationWithSecretsAsync(key))!.Content, expected).Should().BeTrue();
     }
 
     // An application reads the pair and resolves a reference to a secret with its own rights; an envelope may emit the value.

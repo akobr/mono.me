@@ -689,7 +689,7 @@ public static class Definitions
         public const string ForbiddenActorReadOnly = "Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly, or WriteConsentNotEnough where the person can allow it other changes.";
 
         // The same sentence for a write the person can allow to a client app (WriteConsentOperations).
-        public const string ForbiddenActorNeedsConsent = "Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding, a permanent delete).";
+        public const string ForbiddenActorNeedsConsent = "Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly; or WriteConsentRequired where the person can allow it to write in the project (RequestWriteConsent), and WriteConsentNotEnough when no such consent covers the change (a secret, a new binding other than @public(key), a permanent delete).";
 
         // The last sentence of the 403 of the operations no actor may call (ActorRefusedOperations): the delete, restore
         // and purge of an organization, a project or a view, and the write consents. It takes the place of

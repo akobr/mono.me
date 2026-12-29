@@ -1507,7 +1507,7 @@ Each HTTP function says who may call it with exactly one mark next to `[Function
 5. `MachineAuthenticationMiddleware` (API keys and certificates);
 6. `BearerAuthenticationMiddleware` (users, client credentials and Storyteller tokens);
 7. `MachineAllowListMiddleware`;
-8. `ActorRestrictionMiddleware` (the restriction [`ReadOnly`](#restrictions-of-actors)).
+8. `ActorRestrictionMiddleware` (the restrictions [`ReadOnly` and `ReadOnlyWithoutConsent`](#restrictions-of-actors)).
 
 A new middleware is registered there too, not in `Program.cs`: `ApiMiddlewaresTests` checks the order, and the tests of the pipeline run what the method registers.
 

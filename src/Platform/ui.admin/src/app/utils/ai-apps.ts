@@ -98,8 +98,8 @@ export function takeConsentChoice(code: string): number | undefined {
 
 /**
  * The approval page. `may` and `mayNot` say what the API allows: WriteConsentOperations (the operations, which a unit test
- * compares with `may`) and WriteConsentLimits (no secret, no reference to one, no new binding, no deleted annotation
- * created again). An app exports key/values without any consent (ReadOnlyOperations), so only the export of a view is
+ * compares with `may`) and WriteConsentLimits (no secret, no reference to one, no new binding except @public(key), no deleted
+ * annotation created again). An app exports key/values without any consent (ReadOnlyOperations), so only the export of a view is
  * named. A person has to read the page in twenty seconds, so every line is short.
  */
 export const approvalTexts = {
