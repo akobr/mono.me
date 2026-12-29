@@ -42,13 +42,14 @@ public class VersionCommandTests
     [InlineData("1.0", "v.1.0", "fix: a", "1.0", "v.1.0.1")]
     [InlineData("1.0", "v.1.0.3", "feat: a", "1.1", "v.1.1.0")]
     [InlineData("1.0", "v.1.0.3", "feat!: a", "2.0", "v.2.0.0")]
-    [InlineData("1.0-beta.1", "v.1.0.0-beta.1", "fix: a", "1.0-beta.1", "v.1.0.1-beta.1")]
+    [InlineData("1.0-beta.1", "v.1.0.0-beta.1", "fix: a", "1.0", "v.1.0.0")]
     [InlineData("1.0.0", "v.1.0.0", "fix: a", "1.0.1", "v.1.0.1")]
     [InlineData("1.0.3", "v.1.0.3", "fix: a", "1.0.4", "v.1.0.4")]
     [InlineData("1.0.3", "v.1.0.3", "feat: a", "1.1.0", "v.1.1.0")]
     [InlineData("1.0.3", "v.1.0.3", "feat!: a", "2.0.0", "v.2.0.0")]
-    [InlineData("0.1.0-alpha", "v.0.1.0-alpha", "fix: a", "0.1.1-alpha", "v.0.1.1-alpha")]
-    [InlineData("1.0.0-beta.1", "v.1.0.0-beta.1", "fix: a", "1.0.1-beta.1", "v.1.0.1-beta.1")]
+    [InlineData("0.1.0-alpha", "v.0.1.0-alpha", "fix: a", "0.1.0", "v.0.1.0")]
+    [InlineData("1.0.0-beta.1", "v.1.0.0-beta.1", "fix: a", "1.0.0", "v.1.0.0")]
+    [InlineData("1.0.0-beta.1", "v.1.0.0-beta.1", "feat!: a", "1.0.0", "v.1.0.0")]
     public async Task Release_TheNextOne(string versionFile, string tag, string change, string expectedVersion, string expectedTag)
     {
         using var git = CreateReleased(versionFile, tag, change);
@@ -56,6 +57,137 @@ public class VersionCommandTests
         (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
 
         ShouldBeReleased(git, expectedVersion, expectedTag);
+    }
+
+    [Theory]
+    [InlineData("v.2.0.0-beta.1", "fix: a", "2.0.0")]
+    [InlineData("v.2.0.0-beta.1", "feat!: a", "2.0.0")]
+    [InlineData("v.1.1.0-beta.1", "fix: a", "1.1.0")]
+    [InlineData("v.1.1.0-beta.1", "feat: a", "1.1.0")]
+    [InlineData("v.1.0.4-beta.1", "docs: a", "1.0.4")]
+    [InlineData("v.1.0.4-beta.1", "an unknown change", "1.0.4")]
+    public async Task Release_AfterAPrerelease_OffersItsFinalVersion(string prereleaseTag, string change, string expectedVersion)
+    {
+        using var git = CreateReleased("1.0.3", "v.1.0.3", "fix: in the beta");
+        git.Repository.ApplyTag(prereleaseTag);
+        git.Commit(change);
+        var console = new ScriptedConsole(_releaseIt);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain(
+            $"The last release {prereleaseTag[2..]} is a prerelease, so its final version {expectedVersion} is offered. It has all changes since 1.0.3.");
+        ShouldBeReleased(git, expectedVersion, $"v.{expectedVersion}");
+    }
+
+    [Theory]
+    [InlineData("v.1.1.0-beta.1", "feat!: in the beta", "fix: a", "2.0.0")]
+    [InlineData("v.1.1.0-beta.1", "fix: in the beta", "feat!: a", "2.0.0")]
+    [InlineData("v.1.0.4-beta.1", "feat: in the beta", "fix: a", "1.1.0")]
+    public async Task Release_AfterAPrereleaseThatIsTooLow_OffersAHigherVersion(string prereleaseTag, string betaChange, string change, string expectedVersion)
+    {
+        using var git = CreateReleased("1.0.3", "v.1.0.3", betaChange);
+        git.Repository.ApplyTag(prereleaseTag);
+        git.Commit(change);
+        var console = new ScriptedConsole(_releaseIt);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        var finalVersion = prereleaseTag[2..].Split('-')[0];
+        console.Output.ShouldContain(
+            $"The last release {prereleaseTag[2..]} is a prerelease, but the changes since 1.0.3 need a higher version than {finalVersion}.");
+        ShouldBeReleased(git, expectedVersion, $"v.{expectedVersion}");
+    }
+
+    [Fact]
+    public async Task Release_AfterAPrereleaseWithoutANewChange_OffersItsFinalVersion()
+    {
+        using var git = new GitSandbox("2.0.0-beta.1");
+        git.Repository.ApplyTag("v.2.0.0-beta.1");
+        var console = new ScriptedConsole(_releaseIt);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain("It has all changes since the beginning.");
+        ShouldBeReleased(git, "2.0.0", "v.2.0.0");
+        git.Read("docs/release-notes/2.0.0.md").ShouldContain("- add the shop");
+    }
+
+    [Fact]
+    public async Task Release_AfterAStableReleaseWithoutANewChange_IsAborted()
+    {
+        using var git = new GitSandbox("1.0.0");
+        git.Repository.ApplyTag("v.1.0.0-beta.1");
+        git.Repository.ApplyTag("v.1.0.0");
+        var console = new ScriptedConsole();
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        console.Output.ShouldContain("No changes has been detected, the release is aborted.");
+    }
+
+    [Fact]
+    public async Task Release_OfAFinalVersion_HasTheChangesOfAllItsPrereleases()
+    {
+        using var git = CreateReleasedTwoBetas();
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "2.0.0", "v.2.0.0");
+        var notes = git.Read("docs/release-notes/2.0.0.md");
+        notes.ShouldContain("in the first beta");
+        notes.ShouldContain("in the second beta");
+        notes.ShouldContain("after the betas");
+        notes.ShouldNotContain("add the shop");
+    }
+
+    [Fact]
+    public async Task Release_OfAnotherPrerelease_HasOnlyItsOwnChanges()
+    {
+        using var git = CreateReleasedTwoBetas();
+        var console = new ScriptedConsole([.. ChangeVersionTo("2.0.0-beta.3"), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "2.0.0-beta.3", "v.2.0.0-beta.3");
+        var notes = git.Read("docs/release-notes/2.0.0-beta.3.md");
+        notes.ShouldContain("after the betas");
+        notes.ShouldNotContain("in the first beta");
+        notes.ShouldNotContain("in the second beta");
+    }
+
+    /// <summary>
+    /// The unknown changes are the ones of the version in the preview, so the option comes and goes with it.
+    /// </summary>
+    [Fact]
+    public async Task Release_AfterAPrerelease_ShowsTheUnknownChangesOfThePickedVersion()
+    {
+        using var git = CreateReleased("1.0.3", "v.1.0.3", "unknown in the beta");
+        git.Repository.ApplyTag("v.2.0.0-beta.1");
+        git.Commit("fix: a");
+        (string Question, string Answer) showUnknown = ("Please pick what to do next", "show unknown changes");
+
+        var final = new ScriptedConsole(showUnknown, ("Please pick what to do next", "abort"));
+        (await MrepoTool.RunAsync(git, ROOT, final, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        var prerelease = new ScriptedConsole([.. ChangeVersionTo("2.0.0-beta.2"), showUnknown]);
+        (await Should.ThrowAsync<InvalidOperationException>(() => MrepoTool.RunAsync(git, ROOT, prerelease, "release")))
+            .Message.ShouldBe("Sequence contains no matching element");
+    }
+
+    [Fact]
+    public async Task Release_OfAWorksteadAfterAPrerelease_OffersItsFinalVersion()
+    {
+        using var git = new GitSandbox("1.1");
+        git.Write(SHOP_VERSION_FILE, """{ "version": "2.0.0-beta.1", "inherit": true, "pathFilters": [ "." ] }""");
+        git.Commit("feat!: a");
+        git.Repository.ApplyTag("Shop/v.2.0.0-beta.1");
+
+        (await MrepoTool.RunAsync(git, SHOP, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ReadReleasedVersion(git, SHOP_VERSION_FILE).ShouldBe("2.0.0");
+        git.Repository.Head.FriendlyName.ShouldBe("release/Shop/v.2.0.0");
+        git.Read("docs/Shop/release-notes/2.0.0.md").ShouldContain("Breaking changes");
     }
 
     [Theory]
@@ -440,6 +572,16 @@ public class VersionCommandTests
         var git = new GitSandbox(versionFile);
         git.Repository.ApplyTag(tag);
         git.Commit(change);
+        return git;
+    }
+
+    private static GitSandbox CreateReleasedTwoBetas()
+    {
+        var git = CreateReleased("2.0.0-beta.2", "v.1.0.3", "feat!: in the first beta");
+        git.Repository.ApplyTag("v.2.0.0-beta.1");
+        git.Commit("fix: in the second beta");
+        git.Repository.ApplyTag("v.2.0.0-beta.2");
+        git.Commit("fix: after the betas");
         return git;
     }
 

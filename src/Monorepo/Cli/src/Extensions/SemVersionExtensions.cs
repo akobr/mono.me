@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using _42.Monorepo.Cli.Commands.Release;
 using Semver;
 
 namespace _42.Monorepo.Cli.Extensions
@@ -33,6 +34,41 @@ namespace _42.Monorepo.Cli.Extensions
         public static SemVersion GetNextPatch(this SemVersion @this)
         {
             return @this.WithPatch(@this.Patch + 1).WithoutMetadata();
+        }
+
+        public static SemVersion GetNext(this SemVersion @this, ReleaseChange change)
+        {
+            return change switch
+            {
+                ReleaseChange.Major => @this.GetNextMajor(),
+                ReleaseChange.Minor => @this.GetNextMinor(),
+                _ => @this.GetNextPatch(),
+            };
+        }
+
+        /// <summary>
+        /// Gets the stable version that comes after this prerelease. It is the final version, '2.0.0' after '2.0.0-beta.1',
+        /// unless the changes since the last stable release need a higher one.
+        /// </summary>
+        /// <param name="lastStable">The last stable release before the prerelease, or null when there is none.</param>
+        /// <param name="change">The greatest change since the last stable release.</param>
+        public static SemVersion GetNextStable(this SemVersion @this, SemVersion? lastStable, ReleaseChange change)
+        {
+            var finalVersion = @this.WithoutPrereleaseOrMetadata();
+
+            if (lastStable is null)
+            {
+                return finalVersion;
+            }
+
+            // In 0.x a new minor version is enough for a breaking change.
+            var minimum = change is ReleaseChange.Major && lastStable.Major == 0
+                ? lastStable.GetNextMinor()
+                : lastStable.GetNext(change);
+
+            return finalVersion.ComparePrecedenceTo(minimum) >= 0
+                ? finalVersion
+                : lastStable.GetNext(change);
         }
 
         /// <summary>

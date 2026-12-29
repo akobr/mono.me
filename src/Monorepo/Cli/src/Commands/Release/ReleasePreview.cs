@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using _42.Monorepo.Cli.ConventionalCommits;
 using _42.Monorepo.Cli.Model;
 using _42.Monorepo.Cli.Versioning;
-using LibGit2Sharp;
 using Semver;
 
 namespace _42.Monorepo.Cli.Commands.Release
@@ -37,14 +35,19 @@ namespace _42.Monorepo.Cli.Commands.Release
 
         public IReadOnlyList<(string Project, SemVersion Version)> ProjectsToRelease { get; set; } = Array.Empty<(string, SemVersion)>();
 
-        public IReadOnlyList<IConventionalMessage> MajorChanges { get; set; } = Array.Empty<IConventionalMessage>();
+        public ReleaseChanges ChangesSinceLastRelease { get; set; } = ReleaseChanges.Empty;
 
-        public IReadOnlyList<IConventionalMessage> MinorChanges { get; set; } = Array.Empty<IConventionalMessage>();
+        /// <summary>
+        /// Gets or sets the changes for a stable version. After a prerelease they include the ones of all prereleases
+        /// since the last stable release, otherwise they are the changes since the last release.
+        /// </summary>
+        public ReleaseChanges ChangesSinceStableRelease { get; set; } = ReleaseChanges.Empty;
 
-        public IReadOnlyList<IConventionalMessage> PathChanges { get; set; } = Array.Empty<IConventionalMessage>();
-
-        public IReadOnlyList<IConventionalMessage> HarmlessChanges { get; set; } = Array.Empty<IConventionalMessage>();
-
-        public IReadOnlyList<Commit> UnknownChanges { get; set; } = Array.Empty<Commit>();
+        /// <summary>
+        /// Gets the changes of the version in this preview.
+        /// </summary>
+        public ReleaseChanges Changes => VersionDefinition.Version.IsPrerelease
+            ? ChangesSinceLastRelease
+            : ChangesSinceStableRelease;
     }
 }
