@@ -397,6 +397,43 @@ test.describe('the reading', () => {
     await expect(found(view)).toHaveText('The picture differs at the end of 1 of 4 steps.', { timeout: 20_000 })
   })
 
+  test('takes no picture of a video before the video shows it', async ({ page: view, testinySite, video }) => {
+    await seekOnly(view)
+    await view.addInitScript(() => {
+      // The page asks when a picture is shown; the time after which it no longer waits for that is longer than the test.
+      const { setTimeout: later } = globalThis
+      globalThis.setTimeout = (act, ms, ...given) => later(act, ms === 250 ? 120_000 : ms, ...given)
+      const waiting = new WeakSet()
+      globalThis.drawn = { late: 0, early: 0 }
+      const { requestVideoFrameCallback } = HTMLVideoElement.prototype
+      HTMLVideoElement.prototype.requestVideoFrameCallback = function (act) {
+        return requestVideoFrameCallback.call(this, (...given) => {
+          waiting.delete(this)
+          act(...given)
+        })
+      }
+      const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')
+      Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
+        ...time,
+        set(value) {
+          waiting.add(this)
+          time.set.call(this, value)
+        },
+      })
+      const { drawImage } = CanvasRenderingContext2D.prototype
+      CanvasRenderingContext2D.prototype.drawImage = function (source, ...given) {
+        globalThis.drawn[waiting.has(source) ? 'early' : 'late']++
+        return drawImage.call(this, source, ...given)
+      }
+    })
+    const url = await testinySite({ cases, sets: await setsOf(video, Changed) })
+    await view.goto(`${url}${Link}`)
+    await expect(found(view)).toHaveText('The picture differs at the end of 1 of 4 steps.', { timeout: 20_000 })
+    const { late, early } = await view.evaluate(() => globalThis.drawn)
+    expect(early).toBe(0)
+    expect(late).toBeGreaterThan(100)
+  })
+
   test('knows the length of a video whose header tells none, also by seeking', async ({ page: view, testinySite, video }) => {
     await seekOnly(view)
     const [left, right] = [await video(older, scenes(-200), { offsetMs: -200 }), await video(newer, scenes(300, Changed), { offsetMs: 300 })].map(withoutLength)

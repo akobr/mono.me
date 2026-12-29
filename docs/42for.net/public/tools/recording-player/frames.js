@@ -10,6 +10,9 @@ import { readWebm } from './webm.js'
 const SeekStepMs = 200
 const Near = { beforeMs: 800, afterMs: 400, stepMs: 40 }
 
+// A video that has a picture shows it within this time.
+const LongestPaintMs = 250
+
 // A frame that differs less than this from the one before is the same one, kept once.
 const Noise = 2
 
@@ -40,6 +43,17 @@ const once = (target, name, timeoutMs, signal) => new Promise((resolve, reject) 
   target.addEventListener('error', fail)
   signal?.addEventListener('abort', stop)
 })
+
+// Waits until a video shows the picture that an act asks for. The event only tells that the video has it: what is drawn
+// right then can still be the picture before, or a black one. A page in the background is not told when it is shown.
+async function untilShown(video, name, timeoutMs, signal, act) {
+  const shown = new Promise(resolve => video.requestVideoFrameCallback?.(resolve))
+  const done = once(video, name, timeoutMs, signal)
+  act()
+  await done
+  await Promise.race([shown, new Promise(resolve => setTimeout(resolve, LongestPaintMs))])
+  signal?.throwIfAborted()
+}
 
 // The frames as they come, in order: times in ms and their cells, where a picture that stands still is one object.
 function collect(grid) {
@@ -145,9 +159,7 @@ async function openVideo(file, signal) {
   video.playsInline = true
   video.preload = 'auto'
   try {
-    const loaded = once(video, 'loadeddata', 20_000, signal)
-    video.src = url
-    await loaded
+    await untilShown(video, 'loadeddata', 20_000, signal, () => { video.src = url })
   } catch (error) {
     close()
     throw error
@@ -159,9 +171,11 @@ async function openVideo(file, signal) {
     async seek(ms) {
       // A closed video has no length any more, so there is no time in it to go to.
       signal?.throwIfAborted()
-      const seeked = once(video, 'seeked', 10_000, signal)
-      video.currentTime = Math.min(ms / 1000, video.duration)
-      await seeked
+      const time = Math.min(ms / 1000, video.duration)
+      // Where the video already is, it shows nothing new to wait for.
+      if (video.seeking || video.currentTime !== time) {
+        await untilShown(video, 'seeked', 10_000, signal, () => { video.currentTime = time })
+      }
     },
   }
 }
