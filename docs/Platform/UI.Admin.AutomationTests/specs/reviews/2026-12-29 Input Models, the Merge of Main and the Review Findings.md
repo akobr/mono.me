@@ -41,3 +41,16 @@ The rule "returns the variants of another test" took every display name that did
 The rule said that a test without a model "picks nothing", but two of the 42 walk through choices: the presets of New machine (139) and the themes (76). The spec exempts "the choices a test only walks through to look at each". The guide ("What is data", "A test without data"), `automation-tests.md`, `test-cases.md`, the attribute's comment and the check's message say so now: such a test creates, enters and generates nothing, and picks nothing as its parameter.
 
 Chapters 10 and 16 of the guide have the new messages of the check.
+
+### 6. Validation
+
+- `Checks` 76 of 76 (20 more unit tests of the check), `Narration` 81 of 81, `ChromiumChecks` 32 of 32, which include the `FeatureLimitsTests` of `main`, and the checks of the journeys 53 of 53.
+- All ten areas ran on the mock build of the merged admin UI, on the desktop and the phone layout: 490 passed, 21 were skipped by their layout, and one failed. The test of case 538 missed the toast "Organization … created" on the desktop. Its trace shows two seconds between two calls of the test on the busy computer, and the toast closes after five. It passed in three repeats and in its recording. The merge and the models are not the cause.
+- **An independent review** of the merge found no lost, doubled or wrong change. Its three remarks on the check are in sections 2 and 4: the values of the rows, the models of another class, and a data source that returns one row without a collection.
+
+### 7. Recordings
+
+`Record-Tests.ps1 -Base 3f7fbf6e6` selected the 23 tests that the merge changed since their last recordings: 3 changed themselves (157, 179, 186), and 20 use a changed page object. All 23 passed at `f4124faf9` and are published to their Testiny cases. The recordings of the other tests stay current.
+
+- **Output.** 3 are the same and 20 changed. The changes come from the admin UI of `main`, except one toast that had closed already at the end of a step (87): the group "Enabled credential kinds" and its hints have roles, and an organization shows its type and its features.
+- **The QA reviews** cover every step in 7 of the 23 tests and list 32 gaps in the other 16. Five of them (32, 157, 182, 186, 215) say that a check accepts the toast of success or the message of a refusal. `FeatureLimits.ExpectDoneAsync` of `main` waits for either and then fails on the refusal, so the step is checked; the reviewer sees only the first of the two.
