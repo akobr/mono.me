@@ -39,8 +39,10 @@ public abstract partial class PlatformTest
         var organizations = new OrganizationsPage(App, AppRoutes.For(Target));
         await organizations.OpenAsync();
         await organizations.OpenNewOrganizationAsync();
-        await organizations.SubmitNewOrganizationAsync(organization, project, description);
+
+        // before the create, as in CreateDisposableProjectAsync: a name that is not of this run creates nothing
         DeleteDisposableTargetAtCleanup(organization);
+        await organizations.SubmitNewOrganizationAsync(organization, project, description);
         await Expect(App.Toast($"Organization {organization} created")).ToBeVisibleAsync();
         await App.ExpectAtAsync(created.Annotations);
         await new AnnotationsPage(App, created).WaitForCatalogAsync();
@@ -51,10 +53,12 @@ public abstract partial class PlatformTest
 
     // The project ("<org>.<project>") or the organization (a key without a dot) is deleted and purged when the test ends,
     // on a deployed target: for a target the test created another way than CreateDisposableProjectAsync or
-    // CreateDisposableOrganizationAsync, e.g. through New project or New organization as its case's own steps.
+    // CreateDisposableOrganizationAsync, e.g. through New project or New organization as its case's own steps. Call it
+    // before the create: it throws for a name that this run did not generate, such as a fixed one in a JSON model, also on
+    // the mock, and the cleanup finds a target that was never created gone.
     protected void DeleteDisposableTargetAtCleanup(string key)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        DisposableTargets.ThrowIfNotOfRun(key, PlatformData.RunSlug);
         disposableTargets.Add(key);
         deleteDisposableTargets = DeleteDisposableTargetsAsync;
     }

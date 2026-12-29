@@ -59,8 +59,8 @@ public sealed partial class OrganizationTests : PlatformTest
         await Expect(organizations.NewOrganizationDescription).ToBeVisibleAsync();
 
         await Step(2, "Fill the organization, its first project and description; click \"Create organization\"");
-        await organizations.SubmitNewOrganizationAsync(organization, project, description);
         DeleteDisposableTargetAtCleanup(organization);
+        await organizations.SubmitNewOrganizationAsync(organization, project, description);
         await Expect(App.Toast($"Organization {organization} created")).ToBeVisibleAsync();
 
         await Step(3, "Check the page the app opened");
