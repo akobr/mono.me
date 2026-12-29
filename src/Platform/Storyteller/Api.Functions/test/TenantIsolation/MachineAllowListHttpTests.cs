@@ -14,6 +14,8 @@ public class MachineAllowListHttpTests
     public static TheoryData<string, TenantCaller> AnonymousFunctions =>
         Matrix(TenantRoutes.All.Where(route => route.Gate == TenantGate.Anonymous).Select(route => route.Function).Append(nameof(V1.FederationHttp.PostMachineToken)));
 
+    private static string[] TokenEndpoints => [nameof(V1.FederationHttp.PostMachineToken), nameof(V1.TokenExchangeHttp.PostUserToken)];
+
     // The middleware refuses first; behind it the handler would, with the same status, code and text and before any
     // service. So a function for users only stays closed when one of the two is lost, and a client cannot tell them apart.
     [Theory]
@@ -37,8 +39,8 @@ public class MachineAllowListHttpTests
     }
 
     // A client may send its credentials to an anonymous function: `sform account ca` does, as a machine. It gets the status
-    // of a request without credentials, or 400 from a token endpoint, which takes no Authorization header. A 500 is only a
-    // service of the handler, which the tests do not have.
+    // of a request without credentials; only a token endpoint, which takes no Authorization header, may answer 400 instead.
+    // A 500 is only a service of the handler, which the tests do not have.
     [Theory]
     [MemberData(nameof(AnonymousFunctions))]
     public async Task AnonymousFunction_AnswersAMachine(string function, TenantCaller machine)
@@ -47,7 +49,12 @@ public class MachineAllowListHttpTests
         var anonymous = await InvokeAsync(function, caller: null);
 
         outcome.HandlerRan.ShouldBeTrue(outcome.ToString());
-        new[] { anonymous.Status, 400 }.ShouldContain(outcome.Status, outcome.ToString());
+
+        if (outcome.Status != 400 || !TokenEndpoints.Contains(function))
+        {
+            outcome.Status.ShouldBe(anonymous.Status, outcome.ToString());
+        }
+
         (outcome.Status < 500 || outcome.Reached.Count > 0).ShouldBeTrue(outcome.ToString());
     }
 
