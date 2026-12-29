@@ -19,6 +19,12 @@ internal static class SformProcess
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(90);
 
+    // What the configurations of the tests become as variables: one of the machine would win over the configuration.
+    private static readonly HashSet<string> ConfiguredNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "A", "APP_A", "DB__HOST", "DB__PASSWORD", "DB__PORT", "DB__TLS", "NOTE", "PASSWORD", "PORT", "PUBLIC", "SAME", "UNSET",
+    };
+
     // Runs sform to its end; onStarted gets the process, for a test that sends it a signal, and the token of the timeout.
     public static async Task<SformProcessResult> RunAsync(
         string home,
@@ -135,6 +141,7 @@ internal static class SformProcess
         return name.StartsWith("STORYTELLER_", StringComparison.OrdinalIgnoreCase)
             || name.StartsWith("SFORM_", StringComparison.OrdinalIgnoreCase)
             || name.Equals("BROWSER", StringComparison.OrdinalIgnoreCase)
-            || name.Equals("DOTNET_ENVIRONMENT", StringComparison.OrdinalIgnoreCase);
+            || name.Equals("DOTNET_ENVIRONMENT", StringComparison.OrdinalIgnoreCase)
+            || ConfiguredNames.Contains(name);
     }
 }
