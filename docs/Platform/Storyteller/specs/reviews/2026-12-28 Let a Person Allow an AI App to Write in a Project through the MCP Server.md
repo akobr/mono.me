@@ -113,7 +113,7 @@ The Playwright suite of the exhibition's page, which this change doesn't touch, 
 
 - **No real sign-in and no real AI app.** Nothing ran against AuthKit, claude.ai or production. The runbook's table of checks after the switch covers it, and `development.md` has the steps for a local run with a real client.
 - **No screenshot of the account page** is in the visual suite of the admin UI.
-- **No case in Testiny and no automated test against a deployed target** for the page and the card. The comment in `UI.Admin.Automation/src/Pages/AccountPage.cs` that lists the cards of the account page doesn't name "AI apps" yet; it belongs to that work.
+- **No automated test against a deployed target** for the page and the card: only an app that is connected through the MCP server makes a request. Their seven cases in Testiny (ACC-AIA-01 to ACC-AIA-07, 586 to 592) and the tests of them run on the mock ([2026-12-29 Test Cases of the AI Apps Page and Their Automation](../../../UI.Admin.AutomationTests/specs/2026-12-29%20Test%20Cases%20of%20the%20AI%20Apps%20Page%20and%20Their%20Automation.md)).
 
 ### 10. Known limits
 

@@ -7,9 +7,14 @@ namespace _42.Platform.UI.Admin.Automation.Support;
 // window.storytellerMock.setExhibition, which sets the deployment's exhibition (the demo project that onboarding offers
 // to join) or turns it off, and window.storytellerMock.setAgreements and forgetAgreements, which publish new versions
 // of the agreements or empty the account's record of them (424-279). The page shows each after its next load
-// (App.GotoAsync keeps the tab's data).
+// (App.GotoAsync keeps the tab's data). window.storytellerMock.staleSignIn, which makes the sign-in of the tab stale
+// (424-264), counts at once. The changes of another person of the project (RemoveOwnMembershipAsync, DeleteProjectAsync) are
+// requests to the mock's API, which the page does not know of until it asks.
 public sealed partial class MockApi
 {
+    // The access point of the project of the routes.
+    private string ProjectPoint => $"v1/access/points/{routes.Organization}.{routes.Project}";
+
     // machine: a MachineAccess as the API stores it, serialized as JSON with its own property names (Id, ObjectId,
     // Scopes as enum names such as "ConfigurationTransfer", CredentialKind, FederationRules).
     public async Task AddMachineAsync(object machine)
@@ -61,5 +66,42 @@ public sealed partial class MockApi
     {
         await WaitForMockAsync("!!window.storytellerMock", "window.storytellerMock");
         await app.Page.EvaluateAsync("() => { window.storytellerMock.forgetAgreements(); }");
+    }
+
+    // Makes the sign-in of the tab older than the API's step-up window: the operations that need a recent one ask for it
+    // first (StepUpDialog), until the sign-in again.
+    public async Task MakeSignInStaleAsync()
+    {
+        await WaitForMockAsync("!!window.storytellerMock", "window.storytellerMock");
+        await app.Page.EvaluateAsync("() => { window.storytellerMock.staleSignIn(); }");
+    }
+
+    // Takes the signed-in user out of the project of the routes, as if somebody else did while the page is open: another
+    // member (otherAccountId) becomes an Owner first, because a project keeps its last Owner.
+    public async Task RemoveOwnMembershipAsync(string otherAccountId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(otherAccountId);
+
+        var account = await FetchAsync("GET", "v1/access/account");
+        var ownId = account.Json()?["Id"]?.GetValue<string>()
+            ?? throw new InvalidOperationException($"The mock API has no account of the signed-in user: {account.Status} {account.Body}");
+        await SendAsync("PUT", $"{ProjectPoint}/members/{otherAccountId}", new { Role = "Owner" });
+        await SendAsync("DELETE", $"{ProjectPoint}/members/{ownId}");
+    }
+
+    // Deletes the project of the routes, as if somebody else did while the page is open; it stays restorable.
+    public async Task DeleteProjectAsync()
+    {
+        await SendAsync("DELETE", $"{ProjectPoint}?confirm={routes.Organization}.{routes.Project}");
+    }
+
+    // FetchAsync for a setup that must work: an answer that is not a success throws with its text.
+    private async Task SendAsync(string method, string path, object? body = null)
+    {
+        var answer = await FetchAsync(method, path, body);
+        if (!answer.IsSuccess)
+        {
+            throw new InvalidOperationException($"The mock API refused {method} {path}: {answer.Status} {answer.Body}");
+        }
     }
 }
