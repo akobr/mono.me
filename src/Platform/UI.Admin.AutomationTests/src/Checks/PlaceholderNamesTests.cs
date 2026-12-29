@@ -68,6 +68,18 @@ public sealed class PlaceholderNamesTests
             [$"SampleTests.json: Sample_Test(one): <{name}> gets no value; set it with Placeholders.Set(\"{name}\", …) before Fill, or correct its name."]);
     }
 
+    // Without Fill no placeholder gets a value: not one that the test sets, and not the framework's own.
+    [Test]
+    [Arguments("sbt.<key>", "key")]
+    [Arguments("at-<run>", "run")]
+    public async Task ATestWithoutFill_ReportsEveryPlaceholder(string value, string name)
+    {
+        var source = Sample.Replace("Fill(declared)", "declared", StringComparison.Ordinal);
+        await Assert.That(Problems(value, source)).IsEquivalentTo(
+            [$"SampleTests.json: Sample_Test(one): <{name}> gets no value, because the test never calls Fill; take the model of Fill."]);
+        await Assert.That(Problems("<b>bold</b>", source)).IsEmpty();
+    }
+
     // What the second run on a deployed target finds again; the mock's data ends with the page, so a [MockOnly] test may
     // name one of its annotations.
     [Test]

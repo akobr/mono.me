@@ -9,6 +9,6 @@ public sealed record PastedInvitationsModel(string[] Emails, string Pasted)
 {
     public string Pasted { get; } = ModelValue.Require(
         Pasted,
-        Pasted.Split(Emails[0]).Length == 3 && Regex.IsMatch(Pasted, "\"[^\"]*,[^\"]*\""),
-        "must have the first address twice and a quoted name with a comma");
+        Pasted.Split(Emails[0]).Length == 3 && Regex.IsMatch(Pasted, "\"[^\"]*,[^\"]*\"\\s*<"),
+        "must have the first address twice and a quoted name with a comma before an address");
 }
