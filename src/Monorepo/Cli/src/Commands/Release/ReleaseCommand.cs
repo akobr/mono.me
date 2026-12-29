@@ -136,18 +136,18 @@ namespace _42.Monorepo.Cli.Commands.Release
                 : record.Path.GetRelativePath(Context.Repository.Record.Path);
             var changes = GetChangesSince(releases, targetedRepoFolderPath);
             var isAfterPrerelease = lastRelease?.Version.IsPrerelease ?? false;
+            var stableReleases = releases.Where(r => !r.Version.IsPrerelease).ToList();
+            var changesSinceStable = isAfterPrerelease
+                ? GetChangesSince(stableReleases, targetedRepoFolderPath)
+                : changes;
 
-            // The final version of a prerelease is a new release, also when nothing has changed.
-            if (changes.IsEmpty && !isAfterPrerelease)
+            // The final version of a prerelease is a new release, also when nothing has changed since the prerelease.
+            if (changesSinceStable.IsEmpty)
             {
                 Console.WriteImportant("No changes has been detected, the release is aborted.");
                 return ExitCodes.WARNING_ABORTED;
             }
 
-            var stableReleases = releases.Where(r => !r.Version.IsPrerelease).ToList();
-            var changesSinceStable = isAfterPrerelease
-                ? GetChangesSince(stableReleases, targetedRepoFolderPath)
-                : changes;
             var definedVersion = await item.TryGetDefinedVersionAsync();
             VersionTemplate newVersion;
             VersionTemplate? offeredVersion = null;

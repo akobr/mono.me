@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using _42.Monorepo.Cli.UnitTests.Testing;
 using LibGit2Sharp;
 using Shouldly;
@@ -16,6 +17,7 @@ public class VersionCommandTests
     private const string ROOT = ".";
     private const string SHOP = "src/Shop";
     private const string SHOP_VERSION_FILE = "src/Shop/version.json";
+    private const string PICK_ANOTHER_PRERELEASE = "Pick 'change version' to release another prerelease.\n";
 
     private static readonly (string Question, string Answer)[] _releaseIt =
     [
@@ -76,7 +78,7 @@ public class VersionCommandTests
         (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
 
         console.Output.ShouldContain(
-            $"The last release {prereleaseTag[2..]} is a prerelease, so its final version {expectedVersion} is offered. It has all changes since 1.0.3.");
+            $"The last release {prereleaseTag[2..]} is a prerelease, so its final version {expectedVersion} is offered. It has all changes since 1.0.3.\n{PICK_ANOTHER_PRERELEASE}");
         ShouldBeReleased(git, expectedVersion, $"v.{expectedVersion}");
     }
 
@@ -95,8 +97,34 @@ public class VersionCommandTests
 
         var finalVersion = prereleaseTag[2..].Split('-')[0];
         console.Output.ShouldContain(
-            $"The last release {prereleaseTag[2..]} is a prerelease, but the changes since 1.0.3 need a higher version than {finalVersion}.");
+            $"The last release {prereleaseTag[2..]} is a prerelease, but the changes since 1.0.3 need a higher version than {finalVersion}.\n{PICK_ANOTHER_PRERELEASE}");
         ShouldBeReleased(git, expectedVersion, $"v.{expectedVersion}");
+    }
+
+    [Fact]
+    public async Task Release_AfterAPrerelease_CountsFromTheNewestStableRelease()
+    {
+        using var git = CreateReleased("2.1.0-beta.1", "v.1.0.3", "feat!: b");
+        git.Repository.ApplyTag("v.2.0.0");
+        git.Commit("feat!: in the beta");
+        git.Repository.ApplyTag("v.2.1.0-beta.1");
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "3.0.0", "v.3.0.0");
+    }
+
+    [Theory]
+    [InlineData("docs: a")]
+    [InlineData("an unknown change")]
+    public async Task Release_AfterAPrereleaseWithoutAnImportantChange_DoesNotAsk(string change)
+    {
+        using var git = CreateReleased("1.0.4-beta.1", "v.1.0.3", change);
+        git.Repository.ApplyTag("v.1.0.4-beta.1");
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "1.0.4", "v.1.0.4");
     }
 
     [Fact]
@@ -124,6 +152,60 @@ public class VersionCommandTests
         (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
 
         console.Output.ShouldContain("No changes has been detected, the release is aborted.");
+    }
+
+    [Fact]
+    public async Task Release_AfterAPrereleaseOfAnotherBranch_WithoutAChangeInThisOne_IsAborted()
+    {
+        using var git = new GitSandbox("1.0.3");
+        git.Repository.ApplyTag("v.1.0.3");
+        LibGit2Sharp.Commands.Checkout(git.Repository, git.Repository.CreateBranch("next"));
+        git.Commit("feat!: in the beta");
+        git.Repository.ApplyTag("v.2.0.0-beta.1");
+        LibGit2Sharp.Commands.Checkout(git.Repository, "main");
+        var console = new ScriptedConsole();
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        console.Output.ShouldContain("No changes has been detected, the release is aborted.");
+    }
+
+    [Fact]
+    public async Task Release_AfterAStableReleaseThatFollowsAPrerelease_WithoutANewChange_IsAborted()
+    {
+        using var git = CreateReleased("1.1.0", "v.2.0.0-beta.1", "feat: a");
+        git.Repository.ApplyTag("v.1.1.0");
+        var console = new ScriptedConsole();
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        console.Output.ShouldContain("No changes has been detected, the release is aborted.");
+    }
+
+    [Fact]
+    public async Task Release_WithOnlyUnknownChanges_OffersTheNextPatch()
+    {
+        using var git = CreateReleased("1.0.3", "v.1.0.3", "an unknown change");
+        var console = new ScriptedConsole(
+            [("Do you want to proceed with the release", "y"), ("Please provide the version", ENTER), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain("There are only unknown changes [1]");
+        ShouldBeReleased(git, "1.0.4", "v.1.0.4");
+    }
+
+    [Fact]
+    public async Task Release_AfterAPrerelease_ShowsTheChangesOfThePickedVersion()
+    {
+        using var git = CreateReleasedTwoBetas();
+        var console = new ScriptedConsole([.. ChangeVersionTo("2.0.0-beta.3"), .. ChangeVersionTo("2.0.0"), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        Regex.Matches(console.Output, @"patch \(code changes\) \[(\d)\]")
+            .Select(match => match.Groups[1].Value)
+            .ShouldBe(["2", "1", "2"]);
     }
 
     [Fact]
@@ -169,6 +251,7 @@ public class VersionCommandTests
 
         var final = new ScriptedConsole(showUnknown, ("Please pick what to do next", "abort"));
         (await MrepoTool.RunAsync(git, ROOT, final, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+        final.Output.ShouldContain("unknown in the beta\n");
 
         var prerelease = new ScriptedConsole([.. ChangeVersionTo("2.0.0-beta.2"), showUnknown]);
         (await Should.ThrowAsync<InvalidOperationException>(() => MrepoTool.RunAsync(git, ROOT, prerelease, "release")))
