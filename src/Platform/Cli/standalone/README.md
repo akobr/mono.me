@@ -44,6 +44,8 @@ Before the first release, the owner of the repository:
 3. Creates a granular access token on npm that may write packages of the scope `@42for.net`, and stores it as the secret `NPM_TOKEN` of that environment.
 4. Runs the workflow without `publish`, then with it.
 
+The first release needs the token, as npm takes a [trusted publisher](https://docs.npmjs.com/trusted-publishers) only for a package that exists. After it, name the workflow and its environment as the trusted publisher of all seven packages, take `NPM_TOKEN` out of the job `publish-npm` (it stops without one today), and delete the token: the job has the permission `id-token: write` already.
+
 When a release fails half-way, run its failed jobs again: they publish the files that the run has built, and skip the packages that npm has already. GitHub allows it for 30 days. A new run would build other files, so it stops at a version that npm has; after the 30 days only a new version helps.
 
 The executables are not signed: Windows shows SmartScreen's warning for a downloaded file, and macOS keeps one from a browser in quarantine. Signing needs a certificate for Windows and an Apple Developer account, which the project does not have.
