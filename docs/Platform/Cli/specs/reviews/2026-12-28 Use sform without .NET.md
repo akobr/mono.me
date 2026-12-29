@@ -115,6 +115,8 @@ A fifth review with agents went over these fixes and found two gaps in them, bot
 
 The pull request's own checks found three more. Without a keyring every call of the API stopped with the new message, where it went out without a token before (2). `ProgramProcessTests.AnUnreachableApi_IsAServiceFailure` failed for it on the runner, which has no keyring, and passed on the machine this was written on. The code was fixed, not the test. And the npm package failed in `node:24-bookworm-slim`, which has no OpenSSL (2): the smoke test had passed there, as it sets `DO_NOT_TRACK`, and now has a check without it. The third was in the tests: on Linux the stand-in API of the process tests listened on its port once more while it closed, which a parallel test could have taken.
 
+On 2026-12-29 the branch took the changes of `main`, and CodeRabbit read it again: `ZDOTDIR` was missing among the refused names, although every zsh runs the `.zshenv` of that folder first, as bash runs the file of `BASH_ENV`; `story config export --github-env` refuses it now too. The page for Node and Python named only step 2 of the quick start, and the values come from step 3. And "Nothing was started." can come from a `sform run` that the app calls itself, which the two pages about the exit codes now say.
+
 ### Left for later
 
 - The API could name the bindings that it left unresolved, for example in a header. `sform run` would not have to search for them, and the limits in 1 would be gone (424-574).
