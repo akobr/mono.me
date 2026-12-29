@@ -372,8 +372,9 @@ The schema test's model holds the two versions it saves, and the test looks for 
 |---|---|
 | What the test creates: annotation keys, key/value pairs, documents, names of projects, views and machines, titles, labels, e-mail addresses | Expected results: messages, headings, badges, counts of the product |
 | What it enters: a filter, a search text, a date, the lines of an import | Names of controls, tabs, pages and routes |
-| What it picks as its parameter: the role of an invitation, the level of a secret, the kind of a machine's credentials | The scenario of the mock, time-outs, the texts of the steps |
+| What it picks as its parameter: the role of an invitation, the level of a secret, the kind of a machine's credentials | The choices that a test only walks through to look at each: the presets of a dialog, the themes |
 | The size of a generated text or key, and a day counted from today | What follows from the data: the test computes it |
+| | The scenario of the mock, time-outs, the texts of the steps |
 
 - **A value that is entered and expected back is data once.** The model has it, and the check reads it from the model.
 - **A generated value is a placeholder**, named as the case names it. A name of the target or the run (`organization`, `project`, `view`, `run`, `base-url`, `user`) is taken. `Set` with one of them would give two values one name: the outputs could not tell the test's project from the target's, and `Fill` would put in the generated one.
@@ -408,9 +409,9 @@ The schema test's model holds the two versions it saves, and the test looks for 
 
 **The problem.** Some tests give nothing to the product. They open a page by its old link, look at it as a Reader, or sign out. An empty model would say nothing, and a test without one looks forgotten.
 
-**The concept.** Such a test says so with `[NoInputModel("<reason>")]`, directly below its `[TestCase]`. The reason is one sentence that names what the test does. It holds only for a test that creates, enters, generates and picks nothing. A test that needs one generated key, or types one filter, has data and gets a model.
+**The concept.** Such a test says so with `[NoInputModel("<reason>")]`, directly below its `[TestCase]`. The reason is one sentence that names what the test does. It holds only for a test that creates, enters and generates nothing, and picks nothing as its parameter. A test that needs one generated key, or types one filter, has data and gets a model. A test that only walks through choices to look at each has none: one that clicks every preset of a dialog and reads the scopes it sets says so in its reason.
 
-A check without a target holds the suite to it: `ScenarioModelsCheck.UnmodelledTests` lists each test of a case that has neither a model nor a reason, or has both. The attribute changes nothing in the run, and the recording selector leaves it out, so a new or a better reason asks for no new recording.
+A check without a target holds the suite to it: `ScenarioModelsCheck.UnmodelledTests` lists each test of a case that has neither a model nor a reason, or has both, and each variant of a case whose model holds no data. It also refuses a reason on a test that takes a parameter or has a data source. The attribute changes nothing in the run, and the recording selector leaves it out, so a new or a better reason asks for no new recording.
 
 **Example.** The attribute of the admin suite, and a test that opens the tabs of Monitor by their old links:
 
@@ -433,12 +434,14 @@ public async Task Monitor_OpenOldLinks_OpensTheirTabs()
 
 **What goes wrong.** The check names the test and what to do:
 
-- `<Class>.<Method> links a case, but has no input model and does not say why; give it an entry in <Class>.json (JsonModels.Read), or [NoInputModel("<reason>")] when it creates, enters, generates and picks nothing.`
+- `<Class>.<Method> links a case, but has no input model and does not say why; give it an entry in <Class>.json (JsonModels.Read), or [NoInputModel("<reason>")] when it creates, enters and generates nothing, and picks nothing as its parameter.`
 - `<Class>.<Method> has an input model in <Class>.json and [NoInputModel]; remove the one that is not true.`
 - `<Class>.<Method> has [NoInputModel] without a reason; say in one sentence what the test does.`
 - `<Class>.<Method> has [NoInputModel], but links no case; only a test of a case needs a model or a reason.`
+- `<Class>.<Method> has [NoInputModel], but takes data (<parameters and data sources>); give it an entry in <Class>.json (JsonModels.Read) instead.`
+- `<Class>.<Method> has an input model without data in <Class>.json (<variants>); give the variant what the test creates, enters, generates and picks, or remove the entry and say with [NoInputModel("<reason>")] what the test does.`
 
-A test with a reason that starts to create something keeps its attribute, and the check cannot see it. Look at the reason when you change such a test.
+A test with a reason that starts to create something keeps its attribute. The check sees a parameter or a data source, but not a value written in the method. Look at the reason when you change such a test.
 
 **Reference.** The exceptions of the admin suite are listed with their reasons in [Tests without an input model](../../../../Platform/UI.Admin.AutomationTests/test-cases.md#tests-without-an-input-model).
 
@@ -457,7 +460,7 @@ Keep tests apart when they differ in anything else. The admin suite's most simil
 Each suite has its own rules:
 
 - **The CLI suite.** Every variant has a `$case`, and the method has no `[TestCase]`: one row of the catalogue is one case. The rows stay under the headings of their kinds in `test-cases.md`, and their Test cells name the method's class: `SchemaRestoreTests.Schema_Restore(type)`. `CatalogueTests.EveryAutomatedCase_MatchesItsRow` checks each variant against its row, without a target.
-- **The admin suite.** A variant links its `$case`, or else the method's `[TestCase]`. Its four tools read the variants as tests: the narration checks hold the method's steps to each variant's case, the case snapshot names `<Class>.<Method>(<variant>)` (or `<Class>.<Method>` for a case that several variants share), and the recording selector and the freshness check take each variant with its model's hash ([09, The recording selector](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). `ScenarioModelsCheck` (the test `ScenarioModelsTests.TheModelsOfTheAssembly_MatchTheirTests`, category `Checks`, no target) holds every embedded model file to its test: a key is a public `[Test]` method with `[MethodDataSource]` that takes its model as its only parameter, each variant binds to that model, no `$labels` is a category of the suite (`PlatformCategories`), and every data source that returns `TestDataRow<…>` reads without an error and returns the variants of its own test. A second test, `EveryTestOfACase_HasAModelOrSaysWhyNot`, asks every test of a case for its model or its reason ([A test without data](#a-test-without-data)). So far each model has one variant ([One case with a model](#one-case-with-a-model)); the suite has no family yet.
+- **The admin suite.** A variant links its `$case`, or else the method's `[TestCase]`. Its four tools read the variants as tests: the narration checks hold the method's steps to each variant's case, the case snapshot names `<Class>.<Method>(<variant>)` (or `<Class>.<Method>` for a case that several variants share), and the recording selector and the freshness check take each variant with its model's hash ([09, The recording selector](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). `ScenarioModelsCheck` (the test `ScenarioModelsTests.TheModelsOfTheAssembly_MatchTheirTests`, category `Checks`, no target) holds every embedded model file to its test: a key is a public `[Test]` method with `[MethodDataSource]` that takes its model as its only parameter, each variant binds to that model, no `$labels` is a category of the suite (`PlatformCategories`), every data source that returns `TestDataRow<…>` reads without an error, and the rows of a method with a key are the variants of that key, with their names and values, from one data source. A second test, `EveryTestOfACase_HasAModelOrSaysWhyNot`, asks every test of a case for its model or its reason ([A test without data](#a-test-without-data)). So far each model has one variant ([One case with a model](#one-case-with-a-model)); the suite has no family yet.
 
 **Example.** What `sform` names per kind and the model does not hold, computed in one place from its kind:
 
@@ -488,6 +491,11 @@ The steps then name the kind, as each case's steps do: `Step(1, $"Run sform stor
   - `<file>: <method>[<index>] (<variant>): $labels: "PhoneOnly" is a category of the admin UI suite (…), which the suite acts on; …`
   - `<resource> is embedded, but the assembly … has no class <name>, so no test reads it; …`
   - `<Class>.<Method>: its data source <Class>.<Source> throws: <problem>`, for example when the file or the method's key is missing. TUnit gives such a test no category, so only this check finds it.
+  - `<Class>.<Method>: its data source <Class>.<Source> does not return the variants of <file>: it returns <names>, and the file has <names>; …`: rows written in code, or a part of the variants, next to a key that nothing reads.
+  - `<Class>.<Method>: its data source <Class>.<Source> returns other values than <file> for <names>; …`: rows changed in code under the names of the variants.
+  - `<Class>.<Method>: its data source <Class>.<Source> is no static method that returns TestDataRow<…> or a collection of it, but <file> has the key <Method>; …`
+  - `<Class>.<Method>: its data source <Class>.<Source> returns the variants of another test: …; JsonModels.Read takes typeof(<Class>) and nameof(<Method>).`, also when the other test is in another class.
+  - `<file>: <key> has <n> data sources (…); a test with JSON models takes its variants from JsonModels.Read only.`
 
 **Reference.** [A test with variants](../../../../Platform/Cli.AutomationTests/automation-tests.md#a-test-with-variants) and [The catalogue check](../../../../Platform/Cli.AutomationTests/automation-tests.md#the-catalogue-check) in the CLI suite.
 

@@ -626,7 +626,7 @@ A delete, a restore and a purge need a sign-in within the API's step-up window, 
 
 ## Tests without an input model
 
-Every other test takes its data from the JSON model of its class (`<Class>.json` next to `<Class>.cs`), and the Test column names its variant. These 42 create, enter, generate and pick nothing, so they have `[NoInputModel("<reason>")]` instead:
+Every other test takes its data from the JSON model of its class (`<Class>.json` next to `<Class>.cs`), and the Test column names its variant. These 42 create, enter and generate nothing, and pick nothing as their parameter (two only walk through choices to look at each, the presets of New machine and the themes), so they have `[NoInputModel("<reason>")]` instead:
 
 | Reference | Testiny | Test | Reason |
 |---|---|---|---|
