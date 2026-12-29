@@ -10,7 +10,7 @@ namespace _42.Platform.Cli.AutomationTests.Tests.Configurations;
 
 // Run: sform run <key> -- <command>, which starts the command with the resolved configuration as environment variables.
 // The command is the probe (TestProbe), which prints the variables it is asked for. Every refusal starts nothing: the
-// standard output, which belongs to the command, is empty. The cases have case files and no Testiny case.
+// standard output, which belongs to the command, is empty. The cases are in Testiny and have case files.
 [Area(Area.Configurations)]
 public sealed class ConfigRunTests : CliTest
 {
@@ -22,7 +22,7 @@ public sealed class ConfigRunTests : CliTest
     // are and the input; the standard error has the probe's text and no value; the exit code is 7. No file of the working
     // directory or of SFORM_HOME has the secret or the value.
     [Test]
-    [TestCase("CFG-RUN-01")]
+    [TestCase(578)]
     [UserRole(Role.Secrets)]
     [Covers("run", "arg0")]
     public async Task Run_StartsTheCommand_WithTheResolvedValues()
@@ -54,7 +54,7 @@ public sealed class ConfigRunTests : CliTest
     // APP_TOKEN, and neither PLAIN nor TOKEN; --prefix 1- ends with 2 and "--prefix must start with an ASCII letter …",
     // and starts nothing.
     [Test]
-    [TestCase("CFG-RUN-02")]
+    [TestCase(579)]
     [UserRole(Role.Secrets)]
     [Covers("run", "--prefix")]
     public async Task Run_Prefix_NamesTheVariables()
@@ -80,7 +80,7 @@ public sealed class ConfigRunTests : CliTest
     // has PLAIN=mine and the secret in TOKEN, and the standard error names PLAIN ($.plain) as kept, without a value; with
     // --override the probe has the value of the configuration, and nothing is said.
     [Test]
-    [TestCase("CFG-RUN-03")]
+    [TestCase(580)]
     [UserRole(Role.Secrets)]
     [Covers("run", "--override")]
     public async Task Run_VariableSetAlready_KeptUnlessOverride()
@@ -109,7 +109,7 @@ public sealed class ConfigRunTests : CliTest
     // --prefix APP_ it starts the probe with APP_NODE_OPTIONS. run <rst2> ends with 2, names $.token as not resolved, and
     // starts nothing.
     [Test]
-    [TestCase("CFG-RUN-04")]
+    [TestCase(581)]
     [UserRole(Role.Secrets)]
     [Covers("run", "--prefix")]
     public async Task Run_RefusedConfiguration_StartsNothing()
@@ -146,7 +146,7 @@ public sealed class ConfigRunTests : CliTest
     // --github-env -- <probe> with -1 and "Unrecognized option '--github-env'"; run <rst> without a configuration with 2
     // and "The configuration for '<rst>' has not been found.". Nothing is on the standard output of any.
     [Test]
-    [TestCase("CFG-RUN-05")]
+    [TestCase(582)]
     [UserRole(Role.Reader)]
     [Covers("run", "arg0")]
     public async Task Run_WrongCommandLine_StartsNothing()
@@ -184,7 +184,7 @@ public sealed class ConfigRunTests : CliTest
     // and grants a second pool user Contributor there. run <rst> as the Contributor ends with 2, names $.token and the
     // ContributorWithSecrets role, has no value, and starts nothing; the Owner's run gets the secret.
     [Test]
-    [TestCase("CFG-RUN-06")]
+    [TestCase(583)]
     [UserRole(Role.Owner)]
     [DisposableProject]
     [Covers("run")]
@@ -214,7 +214,7 @@ public sealed class ConfigRunTests : CliTest
     // (federation-required), and starts nothing. The API caches the policy for a minute per instance, so the runs are
     // repeated until it applies.
     [Test]
-    [TestCase("CFG-RUN-07")]
+    [TestCase(584)]
     [UserRole(Role.Owner)]
     [DisposableProject]
     [Covers("run")]
@@ -248,7 +248,7 @@ public sealed class ConfigRunTests : CliTest
     // --projectKey <B> -v <view>, gives the probe A=1; without them, in <A>, and in the view default of <B>, it ends with
     // 2 and "The configuration for '<rst>' has not been found.".
     [Test]
-    [TestCase("CFG-RUN-08")]
+    [TestCase(585)]
     [UserRole(Role.Owner)]
     [DisposableProject]
     [Covers("run", "--projectKey", "-v", "--view")]

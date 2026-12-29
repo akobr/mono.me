@@ -3,6 +3,8 @@ id: CFG-RUN-02
 title: "`run --prefix` puts the prefix in front of every variable name, and refuses one that is no name"
 priority: Medium
 test: ConfigRunTests.Run_Prefix_NamesTheVariables
+links:
+  testiny: 579
 role: Secrets
 modes: []
 covers: [--prefix]

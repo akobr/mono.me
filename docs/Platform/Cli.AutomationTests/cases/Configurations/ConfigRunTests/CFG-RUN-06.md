@@ -3,6 +3,8 @@ id: CFG-RUN-06
 title: "`run` as a Contributor, who may not read secrets, starts nothing when the configuration has one"
 priority: High
 test: ConfigRunTests.Run_SecretAsContributor_Refused
+links:
+  testiny: 583
 role: Owner
 modes: [P]
 covers: [run]

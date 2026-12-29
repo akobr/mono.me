@@ -56,7 +56,7 @@ As planned, in `Platform.Cli-release.yml`. A package that npm has already is ski
 | Self tests and coverage checks of the CLI automation tests | 153 passed |
 | Checks of the journeys, and of the admin UI's tests and the guide | 53 and 122 passed |
 
-The eight automation cases `CFG-RUN-01` to `CFG-RUN-08` are case files only, as planned; creating them in Testiny is the owner's step. They have **not** run against a platform: that needs the passwords of the CLI pool.
+The eight automation cases `CFG-RUN-01` to `CFG-RUN-08` were case files only at first, as planned, because creating them in Testiny was the owner's step. The owner asked for it on 2026-12-29: they are the cases 578 to 585 of project `2SC` (the folder Run of Configurations), the case files name them, and the tests link these ids. They have **not** run against a platform: that needs the passwords of the CLI pool.
 
 Instead, the built `sform.exe` was tried by hand against the real API on a throwaway local platform (Cosmos DB emulator, Lowkey Vault, Azurite). `sform run exe.northwind.invoicing.production -- npm run dev` got the merged values with the right secret and passed the exit code on; a set variable, `--override`, `--prefix` and a command without `--` worked; a machine without `Secrets.Read`, a machine that the project gives no secrets, a wrong key, a refused name and a missing pair started nothing. The secret was in no file of the user's folders.
 
@@ -117,8 +117,8 @@ The pull request's own checks found three more. Without a keyring every call of 
 
 ### Left for later
 
-- The API could name the bindings that it left unresolved, for example in a header. `sform run` would not have to search for them, and the limits in 1 would be gone.
+- The API could name the bindings that it left unresolved, for example in a header. `sform run` would not have to search for them, and the limits in 1 would be gone (424-574).
 - The first release (424-330, the environment `prod.42.Platform.Cli` with its secret `NPM_TOKEN`).
 - The executables are not signed or notarized; the documentation says what Windows and macOS ask.
 - The message about a missing keyring is the one of AuthKit sessions. Entra ID on a Linux without a keyring was not tried; the file store (`SFORM_HOME` with `SFORM_TOKEN_STORE=file`) covers both.
-- The cases of `sform run` in Testiny, and their first run against a platform.
+- The first run of the cases of `sform run` against a platform.
