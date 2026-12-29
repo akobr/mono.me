@@ -3007,7 +3007,7 @@
         { "number": 1, "action": "Open the app's link /account/ai-apps?code=482-915-037 and click 'Allow'", "expected": "The Account page opens, and its card 'AI apps' lists acme.billing" },
         { "number": 2, "action": "Click 'Revoke' of acme.billing, then 'Cancel'", "expected": "The dialog 'Revoke write access to acme.billing?' says 'The next change of this app is refused. It can still read, and it can ask you again.' and names the app's id; after 'Cancel' the card still lists acme.billing" },
         { "number": 3, "action": "Click 'Revoke' of acme.billing again and confirm with 'Revoke'", "expected": "Toast 'Write access revoked'; the card no longer lists acme.billing, and still lists acme.shipping" },
-        { "number": 4, "action": "Open /acme/audit", "expected": "One record 'Write consent given' with the Change 'until <date and time>', and one 'Write consent revoked' with the Change 'until <date and time> → none'; each with the Project 'billing', the app's id as the Target (cut in the cell, whole in its tooltip) and the Actor 'Ada Lovelace'" },
+        { "number": 4, "action": "Open /acme/audit", "expected": "One record 'Write consent given' with the Change 'until <date and time>', and one 'Write consent revoked' with the Change 'until <date and time> → none'; each with the Project 'billing', the app's id as the Target (its tooltip has the whole id) and the Actor 'Ada Lovelace'" },
         { "number": 5, "action": "Open the app's link again", "expected": "'No request waits with this code' with \"You're signed in as ada@example.com.\", because a code works once; no 'Allow'" }
       ]
     },

@@ -38,7 +38,7 @@ They are mock only because a request comes from an app that is connected through
 1. Open the app's link /account/ai-apps?code=482-915-037 and click 'Allow' → the Account page opens, and its card 'AI apps' lists acme.billing
 2. Click 'Revoke' of acme.billing, then 'Cancel' → the dialog 'Revoke write access to acme.billing?' says 'The next change of this app is refused. It can still read, and it can ask you again.' and names the app's id; after 'Cancel' the card still lists acme.billing
 3. Click 'Revoke' of acme.billing again and confirm with 'Revoke' → toast 'Write access revoked'; the card no longer lists acme.billing, and still lists acme.shipping
-4. Open /acme/audit → one record 'Write consent given' with the Change 'until <date and time>', and one 'Write consent revoked' with the Change 'until <date and time> → none'; each with the Project 'billing', the app's id as the Target (cut in the cell, whole in its tooltip) and the Actor 'Ada Lovelace'
+4. Open /acme/audit → one record 'Write consent given' with the Change 'until <date and time>', and one 'Write consent revoked' with the Change 'until <date and time> → none'; each with the Project 'billing', the app's id as the Target (its tooltip has the whole id) and the Actor 'Ada Lovelace'
 5. Open the app's link again → 'No request waits with this code' with "You're signed in as ada@example.com.", because a code works once; no 'Allow'
 
 ##### ACC-AIA-03 A code can be typed, a wrong one is refused with the reason, and Don't allow sends nothing

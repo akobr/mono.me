@@ -126,19 +126,18 @@ public sealed class AiAppTests : PlatformTest
         await Step(4, "Open the audit of the organization");
         var audit = new OrganizationAuditPage(App, Routes);
         await audit.OpenAsync();
-        foreach (var action in (string[])["Write consent given", "Write consent revoked"])
+        const string end = @"until \d{4}-\d{2}-\d{2} \d{2}:\d{2} \S+";
+        foreach (var (action, change) in ((string, string)[])[("Write consent given", end), ("Write consent revoked", $@"{end}\s+to\s+none")])
         {
             var row = audit.RowsOf(action);
             await Expect(row).ToHaveCountAsync(1);
             await Expect(OrganizationAuditPage.Cell(row, OrganizationAuditPage.ProjectColumn)).ToHaveTextAsync(Routes.Project);
-            await Expect(OrganizationAuditPage.Cell(row, OrganizationAuditPage.TargetColumn)).ToContainTextAsync(RequestClientId);
-            await Expect(OrganizationAuditPage.Cell(row, OrganizationAuditPage.ChangeColumn)).ToContainTextAsync(new Regex(@"until \d{4}-\d{2}-\d{2} \d{2}:\d{2}"));
+
+            // The cell cuts the id, its tooltip has the whole one.
+            await Expect(OrganizationAuditPage.Cell(row, OrganizationAuditPage.TargetColumn).GetByTitle(RequestClientId, new() { Exact = true })).ToHaveTextAsync(RequestClientId);
+            await Expect(OrganizationAuditPage.Cell(row, OrganizationAuditPage.ChangeColumn)).ToHaveTextAsync(new Regex($@"^\s*{change}\s*$"), new() { UseInnerText = true });
             await Expect(OrganizationAuditPage.Cell(row, OrganizationAuditPage.ActorColumn)).ToContainTextAsync("Ada Lovelace");
         }
-
-        // What was revoked has nothing after it.
-        await Expect(OrganizationAuditPage.Cell(audit.RowsOf("Write consent revoked"), OrganizationAuditPage.ChangeColumn).GetByText("none", new() { Exact = true })).ToBeVisibleAsync();
-        await Expect(OrganizationAuditPage.Cell(audit.RowsOf("Write consent given"), OrganizationAuditPage.ChangeColumn).GetByText("none", new() { Exact = true })).ToHaveCountAsync(0);
 
         await Step(5, "Open the link of the app again");
         await App.GotoAsync(Routes.AiApps(RequestCode));
@@ -233,8 +232,7 @@ public sealed class AiAppTests : PlatformTest
         await confirmation.SignInAgainButton.ClickAsync();
         await Expect(App.Toast(StepUpDialog.SignedInAgainText)).ToBeVisibleAsync();
         await ExpectSignedInThroughCallbackAsync(navigations);
-        await App.ExpectAtAsync(Routes.AiApps());
-        await App.ExpectQueryAsync("code", RequestCode);
+        await ExpectAddressOfTheRequestAsync();
         await Expect(page.Question(RequestProject)).ToBeVisibleAsync();
         await Expect(page.Duration(duration)).ToBeCheckedAsync();
         await ExpectNothingAllowedAsync();
@@ -242,6 +240,7 @@ public sealed class AiAppTests : PlatformTest
         await Step(4, "Click \"Allow\"");
         await page.AllowButton.ClickAsync();
         await App.ExpectAtAsync(Routes.Account);
+        await Expect(account.AiApp(RequestProject)).ToContainTextAsync(RequestProject);
 
         // Seven days as the browser words them: "next week", or "in 6 days" once a moment has passed.
         await Expect(account.AiAppTimes(RequestProject)).ToHaveTextAsync(new Regex(@"ends (next week|in 6 days)\s*$"));
