@@ -19,5 +19,12 @@ public sealed record AnnotationFilterTerms(
         Key.StartsWith("key:", StringComparison.Ordinal) && Key.Contains('*', StringComparison.Ordinal),
         "must be a glob of a key");
 
+    // As free text each of the three lists the same rows, so only the qualifier makes it the case's filter.
+    public string Responsibility { get; } = ModelValue.Require(Responsibility, Responsibility.StartsWith("responsibility:", StringComparison.Ordinal), "must be a term responsibility:…");
+
+    public string Context { get; } = ModelValue.Require(Context, Context.StartsWith("context:", StringComparison.Ordinal), "must be a term context:…");
+
+    public string Unit { get; } = ModelValue.Require(Unit, Unit.StartsWith("unit:", StringComparison.Ordinal), "must be a term unit:…");
+
     public string Text { get; } = ModelValue.Require(Text, !Text.Contains(':', StringComparison.Ordinal), "must be free text, without a qualifier");
 }

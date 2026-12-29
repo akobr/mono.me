@@ -12,6 +12,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 // The <placeholders> of the JSON models against the names that their tests give a value. Fill leaves a name that nobody
 // set as it is and logs a warning (PlaceholderMap), so a misspelled <vlaue> is typed into the page and expected back from
 // it, and the test passes without the run's value; a filter with one matches nothing, which some tests expect.
+// A test that never calls Fill gives none a value, also not the framework's own.
 // Reads the sources with Roslyn's syntax, no compilation: a name is known when the test's method calls
 // Placeholders.Set("<name>", …) before its Fill(…), also with an interpolated name ($"c{number}" is any name that starts
 // with c), or when the code of the test holds the same text in a string, as the test of the Markdown preview does with
@@ -77,7 +78,9 @@ public static partial class PlaceholderNamesCheck
                     from variant in file.VariantsOf(method.Identifier.ValueText)
                     from placeholder in PlaceholdersOf(variant.Model)
                     where !known.Value(placeholder)
-                    select $"{variant.Source}: {variant.DisplayName}: <{placeholder}> gets no value; set it with Placeholders.Set(\"{placeholder}\", …) before Fill, or correct its name.");
+                    select FillOf(method) is null
+                        ? $"{variant.Source}: {variant.DisplayName}: <{placeholder}> gets no value, because the test never calls Fill; take the model of Fill."
+                        : $"{variant.Source}: {variant.DisplayName}: <{placeholder}> gets no value; set it with Placeholders.Set(\"{placeholder}\", …) before Fill, or correct its name.");
                 problems.AddRange(
                     from variant in file.VariantsOf(method.Identifier.ValueText)
                     where !mockOnly
@@ -112,16 +115,21 @@ public static partial class PlaceholderNamesCheck
         return member.AttributeLists.SelectMany(list => list.Attributes).Any(attribute => attribute.Name.ToString() == "MockOnly");
     }
 
+    // Where the test fills its model the first time; null when it never does.
+    private static int? FillOf(MethodDeclarationSyntax method)
+    {
+        return method.DescendantNodes().OfType<InvocationExpressionSyntax>().FirstOrDefault(call => call.Expression is IdentifierNameSyntax { Identifier.ValueText: "Fill" })?.SpanStart;
+    }
+
     private static Func<string, bool> KnownBy(MethodDeclarationSyntax method)
     {
-        var calls = method.DescendantNodes().OfType<InvocationExpressionSyntax>().ToList();
-        var fill = calls.Where(call => call.Expression is IdentifierNameSyntax { Identifier.ValueText: "Fill" }).Select(call => call.SpanStart).DefaultIfEmpty(int.MaxValue).Min();
-        var names = calls
+        var fill = FillOf(method);
+        var names = method.DescendantNodes().OfType<InvocationExpressionSyntax>()
             .Where(call => call.SpanStart < fill && call.Expression.ToString() == "Placeholders.Set" && call.ArgumentList.Arguments.Count > 0)
             .Select(call => NamePattern(call.ArgumentList.Arguments[0].Expression))
             .ToList();
         var texts = method.DescendantTokens().Where(token => token.Value is string).Select(token => token.ValueText).ToList();
-        return name => Own.Contains(name, StringComparer.Ordinal) || names.Any(pattern => Regex.IsMatch(name, $@"^{pattern}\z")) || texts.Any(text => text.Contains($"<{name}>", StringComparison.Ordinal));
+        return name => (fill is not null && Own.Contains(name, StringComparer.Ordinal)) || names.Any(pattern => Regex.IsMatch(name, $@"^{pattern}\z")) || texts.Any(text => text.Contains($"<{name}>", StringComparison.Ordinal));
     }
 
     // The names that the first argument of Placeholders.Set can be: the literal itself, or its fixed parts with anything

@@ -55,7 +55,8 @@ public abstract partial class PlatformTest
     // on a deployed target: for a target the test created another way than CreateDisposableProjectAsync or
     // CreateDisposableOrganizationAsync, e.g. through New project or New organization as its case's own steps. Call it
     // before the create: it throws for a name that this run did not generate, such as a fixed one in a JSON model, also on
-    // the mock, and the cleanup finds a target that was never created gone.
+    // the mock. The cleanup finds a project that was never created gone; for such an organization the API answers 403, which
+    // the failed test logs as a warning.
     protected void DeleteDisposableTargetAtCleanup(string key)
     {
         DisposableTargets.ThrowIfNotOfRun(key, PlatformData.RunSlug);
