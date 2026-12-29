@@ -489,7 +489,7 @@ The player compares two recordings of one case, an older and a newer one, step b
 
 - **Compare with an older recording**, a button of an opened recording, when its source has more sets of the case.
 - **A link**, such as those in the Output column of `Record-Tests.ps1`.
-- **Dropped files.** Drop the files of two sets, or a folder with several, and choose the two in the list. The two newest of a case are chosen already, by the time at which their tests started, which `timeline.json` tells.
+- **Dropped files.** Drop the files of two sets, or a folder with several, and choose the two in the list. The two newest of a case are chosen already, by the time at which their tests started, which `timeline.json` tells; without it, by the day in the name. The names of a run's own artifacts tell no case, so there the timelines tell that too.
 
 **The default older recording** is the newest one that started before the newer recording, of the same variant and layout, of another commit, and not of the same pull request or feature branch. Without one, a set whose only difference is that it names no variant is taken, then any older one, and a notice says what speaks against it. The player chooses only a set whose timeline it can read. A select on each side chooses any other set, and **Swap** turns the two around.
 

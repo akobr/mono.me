@@ -5,7 +5,7 @@
 // Everything stays in the browser: files become blob: URLs, and the page's CSP allows no connection but to the helper
 // that serves it.
 import { createComparison } from './compare.js'
-import { entryOf, isOfOneCase, loadComparison, newestFirst } from './compare-load.js'
+import { entryOf, loadComparison, pairToOffer } from './compare-load.js'
 import { byId, element, keepsKey, reveal } from './dom.js'
 import { droppedItems, hasFiles, itemsOf } from './files.js'
 import { createPane } from './pane.js'
@@ -147,12 +147,10 @@ async function openFiles(items, signal = begin()) {
   }
 }
 
-// Two of the dropped recordings to compare: the two newest of a case, unless the viewer chooses others. The names of the
-// files tell the case and the day, their timelines which one of a day was first.
+// Two of the dropped recordings to compare: the two newest of a case, unless the viewer chooses others.
 async function offerComparison(library, signal) {
   const { entries } = library
-  const first = entries.find(entry => entries.some(other => other !== entry && isOfOneCase(other, entry)))
-  const [newer, older] = await newestFirst(first ? entries.filter(entry => isOfOneCase(entry, first)) : entries.slice(0, 2), { signal }).catch(() => entries)
+  const [newer, older] = await pairToOffer(entries, { signal }).catch(() => entries)
   if (signal.aborted) {
     return
   }

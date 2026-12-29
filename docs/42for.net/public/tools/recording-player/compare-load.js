@@ -13,46 +13,59 @@ export function entryOf(set, { key = set.base, label = set.base } = {}) {
   return { key, label, caseId: name?.caseId ?? null, date: name?.date ?? null, commit: name?.commit ?? null, variant: name?.variant ?? null, set }
 }
 
+// What a file of a set holds, null for one that is missing or cannot be read.
+async function readPart(part, reader, signal) {
+  try {
+    const text = part ? await (await fileOf(part, { signal })).text() : null
+    signal?.throwIfAborted()
+    return part ? reader(text) : null
+  } catch {
+    signal?.throwIfAborted()
+    return null
+  }
+}
+
 // The timeline and the models of an entry, null without a timeline that can be read; the input model only where no output
 // model can be read, because either tells the variant.
 async function readFacts({ set }, signal) {
-  const read = async (part, reader) => {
-    try {
-      return part ? reader(await (await fileOf(part, { signal })).text()) : null
-    } catch {
-      signal?.throwIfAborted()
-      return null
-    }
-  }
-  const [timeline, output] = await Promise.all([read(set.timeline, readTimeline), read(set.output, readOutput)])
-  return timeline && { timeline, output, input: output ? null : await read(set.input, readInput) }
+  const [timeline, output] = await Promise.all([readPart(set.timeline, readTimeline, signal), readPart(set.output, readOutput, signal)])
+  return timeline && { timeline, output, input: output ? null : await readPart(set.input, readInput, signal) }
 }
 
 // The variant of a recording: by the name of its files, else by its models.
 const variantOf = (entry, { input, output }) => entry.variant ?? output?.test?.variant ?? input?.test?.variant ?? null
 
-// When the test of a recording started, 0 when that is not known.
-const startMsOf = facts => Date.parse(facts?.timeline.run?.startedAt) || 0
+// When a recording was made: as its timeline tells, else at the start of the day in its name, 0 when neither is known.
+const madeAt = ({ date }, timeline) => Date.parse(timeline?.run?.startedAt) || Date.parse(date) || 0
 
-// Whether the names of two entries are of one case, which a store may spell in other letters.
-export const isOfOneCase = (entry, other) => Boolean(entry.caseId) && entry.caseId.toLowerCase() === other.caseId?.toLowerCase()
-
-const casesOf = timeline => (timeline?.test?.cases ?? []).map(({ id }) => String(id ?? '')).filter(Boolean)
+// What tells the case of a recording: the name of its files, which a store may spell in other letters, and its timeline.
+const caseOf = ({ caseId }, timeline) => ({
+  name: caseId?.toLowerCase() ?? null,
+  test: timeline?.test?.id || null,
+  cases: (Array.isArray(timeline?.test?.cases) ? timeline.test.cases : []).map(item => String(item?.id ?? '')).filter(Boolean),
+})
 
 // Whether two recordings are of one case, by the names of their files, else by what their timelines say.
-function isSameCase(entry, timeline, other, otherTimeline) {
-  if (entry.caseId && other.caseId) {
-    return isOfOneCase(entry, other)
+const isSameCase = (one, other) => (one.name && other.name
+  ? one.name === other.name
+  : (one.test !== null && one.test === other.test) || one.cases.some(id => other.cases.includes(id)))
+
+// The two of the entries to offer for a comparison, the newer one first: the two newest of the first case that has more
+// than one, else the first two. Only where a name tells no case are the timelines of all of them read for it.
+export async function pairToOffer(entries, { signal } = {}) {
+  const read = async some => {
+    const timelines = await Promise.all(some.map(({ set }) => readPart(set.timeline, readTimeline, signal)))
+    signal?.throwIfAborted()
+    return some.map((entry, index) => ({ entry, told: caseOf(entry, timelines[index]), at: madeAt(entry, timelines[index]) }))
   }
-
-  const id = timeline?.test?.id
-  return Boolean(id && id === otherTimeline?.test?.id) || casesOf(timeline).some(id => casesOf(otherTimeline).includes(id))
-}
-
-// The entries with the newest first, by the times at which their tests started; one without a time comes last.
-export async function newestFirst(entries, { signal } = {}) {
-  const read = await Promise.all(entries.map(async entry => ({ entry, at: startMsOf(await readFacts(entry, signal)) })))
-  return read.sort((left, right) => right.at - left.at).map(({ entry }) => entry)
+  const areNamed = entries.every(({ caseId }) => caseId)
+  const all = areNamed ? entries.map(entry => ({ entry, told: caseOf(entry, null) })) : await read(entries)
+  const first = all.find(one => all.some(other => other !== one && isSameCase(one.told, other.told)))
+  const some = first ? all.filter(one => one === first || isSameCase(first.told, one.told)) : all.slice(0, 2)
+  const [newer, ...others] = (areNamed ? await read(some.map(({ entry }) => entry)) : some).sort((left, right) => right.at - left.at)
+  // A test can be of more than one case, so two that are of one case with the first one need not be so with each other.
+  const older = others.find(one => isSameCase(newer.told, one.told)) ?? others[0]
+  return [newer, older].filter(Boolean).map(({ entry }) => entry)
 }
 
 // The candidates with the newest first and with their variants. The helper lists its sets so; the files of a viewer come by
@@ -64,7 +77,7 @@ async function inOrder(candidates) {
 
   const read = await Promise.all(candidates.map(async candidate => {
     const facts = await candidate.read()
-    return { candidate: { ...candidate, variant: variantOf(candidate, facts ?? {}) }, at: startMsOf(facts) }
+    return { candidate: { ...candidate, variant: variantOf(candidate, facts ?? {}) }, at: madeAt(candidate, facts?.timeline) }
   }))
   return read.sort((left, right) => right.at - left.at).map(({ candidate }) => candidate)
 }
@@ -102,7 +115,7 @@ export async function loadComparison(entries, { newer = null, older = null } = {
     const candidates = entries.filter(entry => entry !== right).map(entry => {
       const read = async () => {
         const facts = await readFacts(entry, signal)
-        return facts && isSameCase(entry, facts.timeline, right, timeline) ? facts : null
+        return facts && isSameCase(caseOf(entry, facts.timeline), caseOf(right, timeline)) ? facts : null
       }
       let reading = null
       return { ...entry, entry, read: () => (reading ??= read()) }
@@ -157,7 +170,7 @@ export function comparisonNotices({ older, newer, result }) {
   const sides = { older, newer }
   const notices = []
   const methods = Sides.map(side => sides[side].recording.timeline?.test?.id ?? null)
-  if (methods[0] && methods[1] && methods[0] !== methods[1] && !isSameCase(older.entry, older.recording.timeline, newer.entry, newer.recording.timeline)) {
+  if (methods[0] && methods[1] && methods[0] !== methods[1] && !isSameCase(...Sides.map(side => caseOf(sides[side].entry, sides[side].recording.timeline)))) {
     notices.push('These are recordings of two different cases, so most of what follows may differ.')
   }
 

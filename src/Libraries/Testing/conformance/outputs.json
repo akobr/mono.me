@@ -1548,6 +1548,151 @@
       "count": 0
     },
     {
+      "name": "two generated names that change places inside the last line of a sorted list",
+      "older": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": {
+            "<organization>": "acme",
+            "<a>": "at-20261224-003420-knie-11aa-ut",
+            "<b>": "at-20261224-003420-knie-22bb-amet",
+            "<c>": "at-20261224-003420-knie-33cc-nihil",
+            "<d>": "at-20261224-003420-knie-44dd-sed"
+          }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- text: Owner <a> Reviewer <b>", "- text: Owner <c> Reviewer <d>"]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": {
+            "<organization>": "acme",
+            "<a>": "at-20261226-101500-abcd-0400-vox",
+            "<b>": "at-20261226-101500-abcd-22ee-qui",
+            "<c>": "at-20261226-101500-abcd-99ff-odit",
+            "<d>": "at-20261226-101500-abcd-44aa-rem"
+          }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- text: Owner <a> Reviewer <b>", "- text: Owner <d> Reviewer <c>"]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            {
+              "observation": "page",
+              "path": "$.aria",
+              "removed": ["- text: Owner <c> Reviewer <d>"],
+              "added": ["- text: Owner <d> Reviewer <c>"],
+              "why": "name"
+            }
+          ]
+        }
+      ],
+      "count": 1
+    },
+    {
+      "name": "a sorted list that is cut, with a second name that all its lines have",
+      "older": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": {
+            "<organization>": "acme",
+            "<a>": "at-20261224-003420-knie-11aa-ut",
+            "<b>": "at-20261224-003420-knie-22bb-amet",
+            "<c>": "at-20261224-003420-knie-33cc-nihil",
+            "<d>": "at-20261224-003420-knie-44dd-sed"
+          }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- text: first <a>", "- text: second <b>", "- text: third <c>", "- text: owner <d>", "- text: Owner <a> Reviewer <d>", "- text: Owner <b> Reviewer <d>"]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "newer": {
+        "input": {
+          "run": { "runId": "20261226-101500-abcd", "organization": "acme" },
+          "placeholders": {
+            "<organization>": "acme",
+            "<a>": "at-20261226-101500-abcd-0400-vox",
+            "<b>": "at-20261226-101500-abcd-77dd-qui",
+            "<c>": "at-20261226-101500-abcd-55ee-sed",
+            "<d>": "at-20261226-101500-abcd-88ff-rem"
+          }
+        },
+        "output": {
+          "steps": [
+            {
+              "index": 1,
+              "caseStep": 1,
+              "title": "Step 1 of the test",
+              "observations": {
+                "page": {
+                  "kind": "aria",
+                  "aria": ["- text: first <a>", "- text: second <b>", "- text: third <c>", "- text: owner <d>", "- text: Owner <a> Reviewer <d>", "- text: Owner <c> Reviewer <d>"]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "rows": [
+        {
+          "step": 1,
+          "blocks": [
+            {
+              "observation": "page",
+              "path": "$.aria",
+              "removed": ["- text: Owner <b> Reviewer <d>"],
+              "added": ["- text: Owner <c> Reviewer <d>"],
+              "why": "order",
+              "counts": false
+            }
+          ]
+        }
+      ],
+      "count": 0
+    },
+    {
       "name": "two generated names that change places between two texts",
       "older": {
         "input": {

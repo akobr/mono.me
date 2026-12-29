@@ -30,6 +30,9 @@ const Parents = new Set([Ids.Segment, Ids.Info, Ids.Tracks, Ids.TrackEntry, Ids.
 // The elements that hold a frame, or begin what holds one: where a file ends inside one of them, frames are missing.
 const Frames = new Set([Ids.Cluster, Ids.Timecode, Ids.BlockGroup, Ids.SimpleBlock, Ids.Block])
 
+// The first byte of a cluster's id: the only one of these ids that a file can end inside, and no other id begins with it.
+const FirstOfCluster = Ids.Cluster >>> 24
+
 // The names that WebCodecs has for the codecs of a WebM.
 const Codecs = { V_VP8: 'vp8', V_VP9: 'vp09.00.10.08', V_AV1: 'av01.0.08M.08' }
 
@@ -137,7 +140,7 @@ export function readWebm(buffer) {
         throw error
       }
 
-      isCut = Frames.has(id?.value)
+      isCut = id ? Frames.has(id.value) : bytes[at] === FirstOfCluster
       break
     }
 
