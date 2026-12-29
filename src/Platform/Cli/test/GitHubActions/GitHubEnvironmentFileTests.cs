@@ -12,7 +12,8 @@ namespace _42.Platform.Cli.UnitTests.GitHubActions;
 // The variables sform appends to GITHUB_ENV: the names it never writes, the values it refuses, and the heredocs.
 public class GitHubEnvironmentFileTests
 {
-    // The names and prefixes of the spec, section 7, step 3, and ZDOTDIR, whose .zshenv every zsh runs first.
+    // The names and prefixes of the spec, section 7, step 3, and those found since: files that a program or its runtime
+    // loads, such as the .zshenv of ZDOTDIR, which every zsh runs first, and the DLL of COR_PROFILER_PATH.
     private static readonly string[] Names =
     [
         "NODE_OPTIONS", "PATH", "HOME", "SHELL", "ENV", "BASH_ENV", "ZDOTDIR", "CDPATH", "IFS", "PS4", "PROMPT_COMMAND",
@@ -21,14 +22,17 @@ public class GitHubEnvironmentFileTests
         "PYTHONHOME", "PERL5OPT", "PERL5LIB", "PERLLIB", "RUBYOPT", "RUBYLIB", "NODE_PATH", "NODE_EXTRA_CA_CERTS",
         "NODE_TLS_REJECT_UNAUTHORIZED", "LUA_INIT", "RUSTC_WRAPPER", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
         "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "GOFLAGS", "GOPROXY", "GONOSUMDB",
-        "GOSUMDB", "GOINSECURE", "RESTORESOURCES", "KUBECONFIG", "PATHEXT", "COMSPEC", "PSMODULEPATH",
+        "GOSUMDB", "GOINSECURE", "RESTORESOURCES", "KUBECONFIG", "PATHEXT", "COMSPEC", "PSMODULEPATH", "GCONV_PATH",
+        "LOCPATH", "HOSTALIASES", "OPENSSL_CONF", "OPENSSL_ENGINES", "OPENSSL_MODULES", "PYTHONUSERBASE",
+        "PYTHONBREAKPOINT", "PHPRC", "PHP_INI_SCAN_DIR", "GEM_HOME", "GEM_PATH", "BUNDLE_GEMFILE", "BUNDLE_PATH",
+        "BUNDLE_APP_CONFIG", "BUNDLE_USER_CONFIG", "BUNDLE_USER_HOME", "COR_ENABLE_PROFILING",
     ];
 
     private static readonly string[] Prefixes =
     [
         "GITHUB_", "RUNNER_", "ACTIONS_", "INPUT_", "STATE_", "LD_", "DYLD_", "BASH_FUNC_", "DOTNET_", "COREHOST_",
-        "CORECLR_", "COMPLUS_", "MSBUILD", "NUGET_", "NPM_CONFIG_", "YARN_", "PIP_", "CARGO_", "DOCKER_", "GIT_",
-        "STORYTELLER_",
+        "CORECLR_", "COR_PROFILER", "COMPLUS_", "MSBUILD", "NUGET_", "NPM_CONFIG_", "YARN_", "BUN_", "DENO_", "PIP_",
+        "CARGO_", "DOCKER_", "GIT_", "STORYTELLER_", "SFORM_",
     ];
 
     public static TheoryData<string> ReservedNames => new(Names);
@@ -60,6 +64,8 @@ public class GitHubEnvironmentFileTests
     [InlineData("DB__HOST")]
     [InlineData("DOTNET")]
     [InlineData("GITHUB")]
+    [InlineData("BUNDLE__NAME")]
+    [InlineData("GEM__VERSION")]
     public void IsReserved_NotForOtherNames(string name)
     {
         GitHubEnvironmentFile.IsReserved(name).ShouldBeFalse();

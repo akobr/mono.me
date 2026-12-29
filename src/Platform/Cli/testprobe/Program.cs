@@ -17,8 +17,8 @@ namespace _42.Platform.Cli.TestProbe;
 //   --input        read the standard input to its end
 //   --exit <code>  end with this code instead of 0
 //   --error <text> write the text to the standard error
-//   --wait <file>  after the line, create the empty file, wait for SIGTERM or SIGINT (at most a minute), print the name
-//                  of the signal and end with 7
+//   --wait <file>  after the line, create the file with its process id, wait for SIGTERM or SIGINT (at most a minute),
+//                  print the name of the signal and end with 7
 //   --             every later argument is one to print
 public static class Program
 {
@@ -77,7 +77,9 @@ public static class Program
 
         if (waiting is not null)
         {
-            File.WriteAllText(waiting, string.Empty);
+            // Never there without its text.
+            File.WriteAllText(waiting + ".tmp", Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+            File.Move(waiting + ".tmp", waiting);
             signalled.Wait(WaitLimit);
             Console.WriteLine(received);
             return 7;
