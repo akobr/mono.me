@@ -1,5 +1,13 @@
 {
-  // MOD-TAB-04 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  // MOD-TAB-02 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  "Modeling_OldUrls_RedirectToModelingTabs": [
+    {
+      "$name": "unknown-type",
+      "unknownType": "foo"
+    }
+  ],
+
+  // MOD-TAB-04
   "Modeling_Contributor_GetsNoAdministratorFeatures": [
     {
       "$name": "new-subject",

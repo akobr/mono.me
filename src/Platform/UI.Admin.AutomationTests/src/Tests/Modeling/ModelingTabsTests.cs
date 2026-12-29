@@ -12,6 +12,10 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Modeling;
 [Area(Area.Modeling)]
 public sealed class ModelingTabsTests : PlatformTest
 {
+    // The model of Modeling_OldUrls_RedirectToModelingTabs (JsonModels).
+    public static IEnumerable<TestDataRow<UnknownTypeModel>> UnknownTypes()
+        => JsonModels.Read<UnknownTypeModel>(typeof(ModelingTabsTests), nameof(Modeling_OldUrls_RedirectToModelingTabs));
+
     // The model of Modeling_Contributor_GetsNoAdministratorFeatures (JsonModels).
     public static IEnumerable<TestDataRow<AnnotationKeyModel>> DeletedSubjects()
         => JsonModels.Read<AnnotationKeyModel>(typeof(ModelingTabsTests), nameof(Modeling_Contributor_GetsNoAdministratorFeatures));
@@ -84,13 +88,16 @@ public sealed class ModelingTabsTests : PlatformTest
     // MOD-TAB-02: Old URLs of the merged pages redirect to their Modeling tabs.
     // Every old page of a view (…/schemas, /templates, /export-import, /deleted and /compare) opens its tab of Modeling
     // with the rest of the path and the query, each by a fresh page load; the export and the import show their tab to
-    // an Administrator and their lock to a Contributor. A template of a type code the app does not know says so.
+    // an Administrator and their lock to a Contributor. A template of a type code the app does not know says so; the code
+    // comes from the JSON model (ModelingTabsTests.json).
     [Test]
+    [MethodDataSource(nameof(UnknownTypes))]
     [TestCase(40)]
-    [NoInputModel("It only opens the old links of the pages of Modeling and the template of an unknown type, and looks at where they lead.")]
     [UserRole(Role.Editor)]
-    public async Task Modeling_OldUrls_RedirectToModelingTabs()
+    public async Task Modeling_OldUrls_RedirectToModelingTabs(UnknownTypeModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var modeling = new ModelingPage(App, Routes);
         var schemas = new ModelingSchemaPage(App, Routes);
         var templates = new ModelingTemplatePage(App, Routes);
@@ -157,7 +164,7 @@ public sealed class ModelingTabsTests : PlatformTest
         await modeling.ExpectSelectedAsync("Compare views");
 
         await Step(8, "Open the template of an unknown type");
-        await App.GotoAsync(Routes.Template("foo"));
+        await App.GotoAsync(Routes.Template(model.UnknownType));
         await Expect(templates.UnknownType).ToBeVisibleAsync();
     }
 

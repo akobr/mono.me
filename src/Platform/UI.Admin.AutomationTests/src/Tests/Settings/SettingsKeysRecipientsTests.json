@@ -1,5 +1,6 @@
 {
-  // SET-KEY-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  // SET-KEY-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The level is the default one of a new project;
+  // the test does not pick it.
   "SecretKeys_RotateStandardKey_ShowsNewVersion": [
     {
       "$name": "standard-secret",
@@ -8,7 +9,8 @@
     }
   ],
 
-  // SET-KEY-02. The keys are generated: a JWK of the short size, a PEM of the recipient's.
+  // SET-KEY-02. The keys are generated: a JWK of the short size, a PEM of the recipient's. On the mock only 3072 passes
+  // as the size of the recipient's key, because it shows this size for every PEM.
   "Recipients_AddDisableRemove_RefusesInvalidKeys": [
     {
       "$name": "no-key-2048-bits-then-3072-bits",
@@ -18,7 +20,7 @@
     }
   ],
 
-  // SET-KEY-03
+  // SET-KEY-03. Only HSM: the test expects the texts of this level.
   "SecretKeys_AllowHsm_CreatesAndRotatesHsmKey": [
     {
       "$name": "hsm",

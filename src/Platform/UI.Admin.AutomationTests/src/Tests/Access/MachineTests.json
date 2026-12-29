@@ -1,5 +1,6 @@
 {
-  // ACC-MCH-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md.
+  // ACC-MCH-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The credential kinds of this file are fixed:
+  // each test looks for the controls of its kind.
   "Machines_CreateApiKey_ShowsCredentialsOnce": [
     {
       "$name": "api-key",
@@ -35,7 +36,8 @@
     }
   ],
 
-  // ACC-MCH-06. The scopes have the names of the API.
+  // ACC-MCH-06. The scopes have the names of the API. One elevated scope for each machine, or the test could not tell
+  // the rules apart.
   "Machines_Contributor_CannotResetElevatedMachines": [
     {
       "$name": "one-runtime-three-elevated",

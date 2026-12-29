@@ -444,7 +444,7 @@ public sealed partial class SignInTests
     // second way to end; the address of the exhibition step shows the first step.
     [Test]
     [TestCase(497)]
-    [NoInputModel("It only turns the mock's exhibition off and clicks through the steps of the onboarding.")]
+    [NoInputModel("It only turns the mock's exhibition off, clicks through the steps of the onboarding and opens the address of the missing step.")]
     [MockOnly("the new-user scenario, and the hook that turns the exhibition of the mock off")]
     public async Task Onboarding_NoExhibition_HasFourSteps()
     {

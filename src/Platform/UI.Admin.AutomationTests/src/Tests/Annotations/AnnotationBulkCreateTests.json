@@ -9,7 +9,8 @@
     }
   ],
 
-  // ANN-BLK-02. <r2> is the responsibility of the usage that the compact line names.
+  // ANN-BLK-02. <r2> is the responsibility of the usage that the compact line names. The line has the subject of the
+  // execution and another responsibility; the counts that the test expects follow from that.
   "BulkCreate_CompactLines_CreatesMissingAncestors": [
     {
       "$name": "execution-and-compact-usage",

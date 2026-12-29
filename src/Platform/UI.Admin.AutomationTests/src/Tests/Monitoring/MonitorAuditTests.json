@@ -20,7 +20,8 @@
     }
   ],
 
-  // MON-AUD-03. <recipient> is R of the case.
+  // MON-AUD-03. <recipient> is R of the case. On the mock only 3072 passes as the size of the key, because it shows
+  // this size for every PEM.
   "MonitorAudit_ProjectSecretChanges_AreRecorded": [
     {
       "$name": "secret-and-recipient",

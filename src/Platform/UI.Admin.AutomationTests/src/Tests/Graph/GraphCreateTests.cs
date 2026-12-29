@@ -191,7 +191,7 @@ public sealed class GraphCreateTests : PlatformTest
     // its own. Nothing is created.
     [Test]
     [TestCase(136)]
-    [NoInputModel("It only opens the New annotation dialog on Graph and on Annotations and closes it again.")]
+    [NoInputModel("It only opens the New annotation dialog on Graph, goes back in the browser while it is open, and opens and cancels it on Annotations.")]
     [UserRole(Role.Editor)]
     public async Task GraphCreate_DialogLeftOpen_DoesNotReopenOnAnnotations()
     {

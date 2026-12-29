@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.Scenarios;
 using _42.Testing.UI.Automation.Runtime.TUnit;
@@ -239,8 +240,8 @@ public sealed class ScenarioModelsTests
         await Assert.That(ScenarioModelsCheck.ModelProblem(method, models)).IsEqualTo(problem is null ? null : $"{method.DeclaringType!.Name}.{shape} {problem}");
     }
 
-    // The [Test] methods of a class, also of one without a model file; a file that does not parse is a problem of the file,
-    // not of every test.
+    // The [Test] methods of a class, also of one without a model file; a file that does not parse is one problem, not one
+    // of every test.
     [Test]
     public async Task TheTestsOfAClass_NeedItsModels()
     {
@@ -248,7 +249,8 @@ public sealed class ScenarioModelsTests
         var broken = Assert.Throws<ScenarioModelException>(() => Parse("""{ "Any": [ { "kind": "one" } ] }"""));
 
         await Assert.That(missing).Contains(problem => problem.StartsWith("KeyValueImportExportTests.KeyValues_ImportReplaceUnderPrefix_UndoRestores links a case, but has no input model", StringComparison.Ordinal));
-        await Assert.That(ScenarioModelsCheck.UnmodelledTests(typeof(Tests.KeyValues.KeyValueImportExportTests), _ => throw broken)).IsEmpty();
+        await Assert.That(ScenarioModelsCheck.UnmodelledTests(typeof(Tests.KeyValues.KeyValueImportExportTests), _ => throw broken).Single())
+            .Matches(new Regex("^KeyValueImportExportTests: KeyValueImportExportTests\\.json does not parse, so its \\d+ tests are not checked\\.$"));
         await Assert.That(ScenarioModelsCheck.UnmodelledTests(typeof(ScenarioModelsTests), _ => null)).IsEmpty();
     }
 

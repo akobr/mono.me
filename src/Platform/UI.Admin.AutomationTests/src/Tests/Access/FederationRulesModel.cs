@@ -6,4 +6,7 @@ public sealed record FederationRulesModel(
     GitHubIssuerEntry Issuer,
     string Subject,
     string ChangedSubject,
-    FederationRuleEntry RefusedRule);
+    FederationRuleEntry RefusedRule)
+{
+    public string ChangedSubject { get; } = ModelValue.Require(ChangedSubject, ChangedSubject != Subject, "must differ from subject");
+}

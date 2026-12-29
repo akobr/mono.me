@@ -24,7 +24,7 @@
     }
   ],
 
-  // NAV-MNU-05
+  // NAV-MNU-05. The page is one that a Reader finds locked: a lock means read-only, so the palette still offers it.
   "Navigation_ReaderMenu_LocksEditingSections": [
     {
       "$name": "page-and-two-tabs",

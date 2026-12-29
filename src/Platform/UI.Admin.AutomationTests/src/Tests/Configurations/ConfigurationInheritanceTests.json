@@ -1,6 +1,7 @@
 {
-  // CFG-INH-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <r> and <u> are the generated parts of the keys, the
-  // responsibility's and the unit's, as the cases name them.
+  // CFG-INH-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. <r> and <u> are the generated parts of the
+  // keys, the responsibility's and the unit's, as the cases name them. The unit's limit does not start with the
+  // responsibility's, which the test expects to be gone.
   "Configurations_Effective_MergesParentConfiguration": [
     {
       "$name": "limit-overridden",
