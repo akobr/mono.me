@@ -222,7 +222,7 @@ protected Task ObserveAsync(string name, ILocator locator)
 
 - A locator given to `Observe`: `An ILocator is observed by its ARIA snapshot: use ObserveAsync.` A task: `A task is no value: await it, then observe its result.` Both throw also with `Output:Enabled` off, so the test behaves the same in every profile.
 - A locator that matches nothing, or a snapshot that takes more than 2 s. The observation has an `error`, `InvalidOperationException: the locator matches no element.` or `TimeoutException: the snapshot took more than 2 s.`, and the test goes on.
-- A value that changes in every run, such as the timer of a toast or a date the mock computes from today. Every diff shows it. Name it with `Placeholders.Set` when the test made it, else add a pattern to the suite's `Output:Normalize`.
+- A value that changes in every run, such as a timer on the page or the number of days until a date. Every diff shows it, unless the diff's own rules leave it out, as they do with dates, random ids and toasts. Name it with `Placeholders.Set` when the test made it, else add a pattern to the suite's `Output:Normalize`.
 - A page longer than `Output:MaxLines`. Its end is cut and counted in `truncated`, so two pages that differ only after the cut differ only in `$.truncated`. At 500 lines the admin suite's measurement saw three such changes, and its profile keeps 1,500.
 - An observation after the end of the test's steps. It is ignored with a warning: `an observation after the end of the test's steps is ignored (does the test go on after its end?).`
 - A text attached as `output.json` or `input.json`. `AttachTextAsync` refuses the names: `The scope writes output.json itself (the input and output models); attach the text under another name.`
