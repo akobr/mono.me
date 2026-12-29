@@ -38,6 +38,8 @@ reviews:
     - "!docs/**/specs/**"
     # Ignore the data sets of DbCreator (seed data, the showcase set is generated)
     - "!src/Platform/Storyteller/DbCreator/src/data-sets/**"
+    # Ignore the input models of the admin UI tests (test data: the suite's category Checks holds them to their tests)
+    - "!src/Platform/UI.Admin.AutomationTests/src/Tests/**/*.json"
 
 issue_enrichment:
   auto_enrich:
