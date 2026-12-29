@@ -147,25 +147,36 @@ The tool takes the tag with the highest version, from any branch, and the most i
 - The types are configured in [mrepo.json](mrepo-json.md#release). The commits themselves are described in [commit messages](commit-messages.md).
 - **[Unknown changes](commit-messages.md#unknown-changes) do not count.** These are the commits without a type, and the ones with a type that `mrepo.json` does not list. Look at them with `show unknown changes`, and use `change version` when one of them is important.
 - There is no special rule for `0.x` versions: a breaking change after `0.9.0` offers `1.0.0`. Use `change version` if you do not want that.
+- When the last release is a prerelease, such as `2.0.0-beta.1`, the tool offers its [final version](#prerelease-versions).
 - The tool counts from the tag, not from `version.json`. When you have already set a higher version in the file, for example `2.0.0-beta.1` for the next milestone, pick `change version` and type it.
 - How two and three parts of a version behave is described in [versioning](versioning.md#version-with-two-or-three-parts).
 
 ### Prerelease versions
 
-To release a beta, pick `change version` and type it, such as `2.0.0-beta.1`. **The tool never offers the next beta or the final version.** After `2.0.0-beta.1` it offers `2.0.1-beta.1` for a fix, `2.1.0` for a feature and `3.0.0` for a breaking change. Pick `change version` every time, and type `2.0.0-beta.2` or `2.0.0`.
+To release a beta, pick `change version` and type it, such as `2.0.0-beta.1`. The next `mrepo release` offers its final version:
 
-When nothing has changed since the last beta, the tool ends with `No changes has been detected`. Make a commit in the folder of the item first:
-
-```bash
-mrepo update version 2.0.0            # answer y
-git commit -am "chore: set the final version 2.0.0"
-git push                              # or merge the commit to main with a pull request
-mrepo release                         # answer y, and type 2.0.0
+```text
+! The last release 2.0.0-beta.1 is a prerelease, so its final version 2.0.0 is offered. It has all changes since 1.0.3.
+  Pick 'change version' to release another prerelease.
 ```
 
-For the whole repository this is not enough, because its `version.json` is not in `src`. Change a file in `src` in the same commit.
+- **The final version.** Pick `release it!`. A new commit is not needed, so you can release the last beta as it is.
+- **Another beta.** Pick `change version` and type it, such as `2.0.0-beta.2`. The tool does not offer the next number of a beta.
 
-The notes of `2.0.0` have only the changes since the last beta. Copy the changes of the betas into them by hand.
+The final version has to be high enough for the most important change since the last stable release. Otherwise the tool offers a higher one:
+
+| Last stable release | Last prerelease | The most important change since the stable release | Offered version |
+| -- | -- | -- | -- |
+| `1.0.3` | `2.0.0-beta.1` | any | `2.0.0` |
+| `1.0.3` | `1.1.0-beta.1` | minor, patch or harmless | `1.1.0` |
+| `1.0.3` | `1.1.0-beta.1` | major | `2.0.0` |
+| `1.0.3` | `1.0.4-beta.1` | minor | `1.1.0` |
+| `0.9.0` | `0.10.0-beta.1` | any | `0.10.0` |
+| none | `1.0.0-beta.1` | any | `1.0.0` |
+
+In `0.x` a new minor version is enough for a breaking change here, as the row with `0.10.0` shows.
+
+The notes and the change list depend on the version in the preview. A stable version has all changes since the last stable release, so the notes of `2.0.0` contain the changes of all its betas. A prerelease has only the changes since the last release.
 
 ### The version of the packages
 
@@ -300,7 +311,7 @@ mrepo release
 | `There is nothing releasable on current position of the mono-repository.` | There is no `version.json`, neither in the item nor above it | See [before the first release](#before-the-first-release) |
 | `Current branch is not marked as releasable` from `mrepo release`, or `The current branch is not releasable` from `mrepo release tag` | The branch does not match `release.branches` in `mrepo.json` | Switch to `main`. `mrepo release` lets you continue anyway, `mrepo release tag` does not |
 | `Project … is not releasable by its own` | The item has no `version.json` | Continue with the offered item above it, or add the file with `mrepo new version` |
-| `No changes has been detected, the release is aborted` | No commit has changed the folder of the item since the last release. For the root only `src` counts | Check the folder you are in |
+| `No changes has been detected, the release is aborted` | No commit has changed the folder of the item since the last release, and that release is not a prerelease. For the root only `src` counts | Check the folder you are in |
 | `There are no changes which should affect the version.` or `There are only unknown changes` | All changes are harmless or unknown | Answer `y` to release anyway, then type the version |
 | `There are already files in the staging area, please do the changes manually.` | Something was staged, so the tool has written the files without a commit | Commit them [by hand](#a-release-without-the-automatic-commit), or undo them, unstage your changes and start again |
 | `No release commit has been found.` | The last 200 commits have no message that starts with `release:`. The release is not merged yet, or the title of the pull request replaced the message | Merge it and run `git pull`, or tag the commit [by hand](#a-release-has-no-tag) |
@@ -329,6 +340,6 @@ git push origin --delete Shop/v.1.1.0
 ## Limits
 
 - **Old branches.** When a branch that started more than 100 commits before the last release is merged, the next release can list changes that have already been released, and offer a wrong version. Rebase old branches before the merge, and check the notes in the preview.
-- **Fixes of old versions.** In a branch such as `support/1.x` the tool counts from the highest version of all branches too. After `2.0.0` it offers `2.0.1` there. Pick `change version` and type `1.0.1`.
+- **Fixes of old versions.** In a branch such as `support/1.x` the tool counts from the highest version of all branches too. After `2.0.0` it offers `2.0.1` there, and after `2.0.0-beta.1` it offers `2.0.0`. Pick `change version` and type `1.0.1`.
 - **Only tags.** Earlier releases are not read from the release commits, so a tag is always needed.
 - **No CI/CD.** `mrepo release` always asks. A release from a pipeline is planned, see the [road map](../42for.net/monorepo/road-map.md).
