@@ -93,7 +93,7 @@ describe('reading a WebM', () => {
   it('knows a file as cut in the head of a cluster, or before its first frame', () => {
     const bytes = recorded()
     const from = bytes.lastIndexOf(Buffer.from([0x1f, 0x43, 0xb6, 0x75]))
-    for (const more of [4, 8, 12, 13, 16]) {
+    for (const more of [1, 2, 3, 4, 8, 12, 13, 16]) {
       const webm = readWebm(bytes.subarray(0, from + more))
       assert.deepEqual([webm.isCut, webm.durationMs, webm.frames.length], [true, 40, 2], `${more} bytes more`)
     }

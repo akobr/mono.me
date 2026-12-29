@@ -152,16 +152,17 @@ const dedent = (...lists) => {
 }
 
 // Whether the lines of one text are lists that are sorted by the generated names in them and cut after some lines, so
-// each may end with others: the names rise on both sides, and one that the other side does not have stands behind its
-// last one there.
+// each may end with others: the names rise on both sides, and a line that the other side does not have stands behind its
+// last one there. One of its names is on no line there; else its names only changed places.
 function areCutLists(older, newer, names) {
   const back = new Map([...names].map(([from, to]) => [to, from]))
   const rises = lines => lines.length > 1 && lines.every((line, index) => index === 0 || lines[index - 1].names.join('\n') < line.names.join('\n'))
   const fits = (lines, others, map) => {
     const theirs = others.map(line => line.names.join('\n'))
+    const known = new Set(others.flatMap(line => line.names))
     return lines.every(line => {
       const value = line.names.map(name => map.get(name)).join('\n')
-      return line.names.every(name => map.has(name)) && (theirs.includes(value) || value > theirs.at(-1))
+      return line.names.every(name => map.has(name)) && (theirs.includes(value) || (value > theirs.at(-1) && line.names.some(name => !known.has(map.get(name)))))
     })
   }
   return rises(older) && rises(newer) && fits(older, newer, names) && fits(newer, older, back)

@@ -1,7 +1,7 @@
 // Which two recordings the comparison takes, and what it says about them.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { comparisonNotices, entryOf, guessText, loadComparison, newestFirst } from '../public/tools/recording-player/compare-load.js'
+import { comparisonNotices, entryOf, guessText, loadComparison, pairToOffer } from '../public/tools/recording-player/compare-load.js'
 import { compareRecordings } from '../public/tools/recording-player/recording-compare.js'
 import { groupFiles } from '../public/tools/recording-player/recording-set.js'
 import { click, filesOf, inputOf, outputOf, timelineOf, visible } from './browser/support/recordings.mjs'
@@ -75,13 +75,25 @@ test('the input model tells the variant of a set whose output model cannot be re
   assert.deepEqual([older.entry.key, guess], ['run-0/recording', { objections: [] }])
 })
 
-test('the newest of some sets is the one whose test started last, whatever their names', async () => {
-  const [morning, evening, unknown] = [
-    recorded({ date: '2026-12-10', commit: 'fffffff', startedAt: '2026-12-10T08:00:00Z' }),
-    recorded({ date: '2026-12-10', commit: 'aaaaaa5', startedAt: '2026-12-10T20:00:00Z' }),
-    recorded({ date: '2026-12-10', commit: 'ccccccc', without: ['timeline'] }),
-  ]
-  assert.deepEqual((await newestFirst(entriesOf([unknown, morning, evening]))).map(entry => entry.key), [evening, morning, unknown].map(keyOf))
+// The two that are offered of some sets, the newer one first.
+const offered = async (sets, reads) => (await pairToOffer(entriesOf(sets, reads))).map(entry => entry.key)
+
+test('the two newest of some sets are those whose tests started last, whatever their names', async () => {
+  const [morning, noon, evening] = [['fffffff', '08'], ['ccccccc', '12'], ['aaaaaa5', '20']].map(([commit, hour]) => recorded({ date: '2026-12-10', commit, startedAt: `2026-12-10T${hour}:00:00Z` }))
+  assert.deepEqual(await offered([morning, noon, evening]), [evening, noon].map(keyOf))
+})
+
+test('a set without its timeline is as new as the day in its name', async () => {
+  const unknown = date => recorded({ date, commit: 'ccccccc', without: ['timeline'] })
+  assert.deepEqual(await offered([first, second, unknown('2026-12-20')]), [unknown('2026-12-20'), second].map(keyOf))
+  assert.deepEqual(await offered([second, third, unknown('2026-12-05')]), [third, second].map(keyOf))
+  assert.deepEqual(await offered([second, unknown('2026-12-10'), first]), [second, unknown('2026-12-10')].map(keyOf), 'of one day, the time of the other one tells more')
+
+  const { older, guess } = await loadComparison(entriesOf([first, third, unknown('2026-12-10')]), { newer: keyOf(third) })
+  assert.deepEqual([older.entry.key, guess], [keyOf(first), { objections: [] }], 'the page itself compares only with a timeline')
+
+  const timeless = recorded({ date: '2026-12-15', commit: 'aaaaaa5', startedAt: null })
+  assert.equal((await loadComparison(entriesOf([first, second, timeless, third]), { newer: keyOf(third) })).older.entry.key, keyOf(timeless), 'a timeline without its start')
 })
 
 test('the files of two runs, whose names tell nothing, belong together by their tests', async () => {
@@ -91,6 +103,15 @@ test('the files of two runs, whose names tell nothing, belong together by their 
   const other = run('run-1b', timelineOf({ steps, startedAt: '2026-12-01T11:00:00Z', commit: 'c'.repeat(40), method: 'Other', caseId: '99' }))
   const comparison = await loadComparison(entriesOf([older, newer, other]), { newer: 'run-2/recording' })
   assert.equal(comparison.older.entry.key, 'run-1/recording')
+})
+
+test('a timeline whose cases are no list tells no case', async () => {
+  const [one, two] = ['2026-12-01', '2026-12-02'].map((date, index) => {
+    const timeline = timelineOf({ steps, startedAt: `${date}T10:00:00Z`, commit: `${index}`.repeat(40), method: `Test_${index}` })
+    return { folder: `run-${index}`, files: { 'timeline.json': Buffer.from(JSON.stringify({ ...timeline, test: { ...timeline.test, cases: index ? [null, { id: '12' }] : { id: '12' } } })), 'recording.webm': Buffer.from('video') } }
+  })
+  assert.equal((await loadComparison(entriesOf([one, two]), { newer: 'run-1/recording' })).problem, 'alone')
+  assert.deepEqual(await offered([one, two]), ['run-1/recording', 'run-0/recording'])
 })
 
 // A run's artifacts of one test, in a folder of its own.
@@ -104,7 +125,59 @@ const olderOfRun = async (...runs) => (await loadComparison(entriesOf(runs), { n
 
 test('of dropped runs the last one before is taken, whatever the names of their folders', async () => {
   const current = artifacts('run-current', '2026-12-25T10:00:00Z', { commit: 'c' })
+  const unknown = artifacts('run-m', '2026-12-24T12:00:00Z', { commit: 'd', without: ['timeline.json'] })
+  assert.equal(await olderOfRun(artifacts('run-z', '2026-12-20T10:00:00Z', { commit: 'a' }), unknown, artifacts('run-a', '2026-12-24T10:00:00Z', { commit: 'b' }), current), 'run-a/recording')
   assert.equal(await olderOfRun(artifacts('run-z', '2026-12-20T10:00:00Z', { commit: 'a' }), artifacts('run-a', '2026-12-24T10:00:00Z', { commit: 'b' }), current), 'run-a/recording')
+})
+
+test('of dropped runs the two newest of one test are offered, which only their timelines tell', async () => {
+  const runs = [['c-first', '01'], ['b-second', '02'], ['a-third', '03']].map(([folder, day]) => artifacts(folder, `2026-12-${day}T10:00:00Z`, { commit: day.at(-1) }))
+  assert.deepEqual(await offered(runs), ['a-third/recording', 'b-second/recording'])
+  assert.deepEqual(await offered(runs.toReversed()), ['a-third/recording', 'b-second/recording'])
+})
+
+test('of dropped runs with more tests two of the same one are offered', async () => {
+  const other = { method: 'Another_Test', caseId: '13' }
+  const run = (name, day, commit) => [artifacts(`${name}/one`, `2026-12-${day}T10:00:00Z`, { commit }), artifacts(`${name}/two`, `2026-12-${day}T10:01:00Z`, { commit, ...other })]
+  assert.deepEqual(await offered([...run('run-1', '01', 'a'), ...run('run-2', '02', 'b')]), ['run-2/two/recording', 'run-1/two/recording'])
+
+  const alone = artifacts('run-9', '2026-12-09T10:00:00Z', { commit: 'c', method: 'Third_Test', caseId: '14' })
+  assert.deepEqual(await offered([alone, ...run('run-1', '01', 'a'), ...run('run-2', '02', 'b')]), ['run-2/two/recording', 'run-1/two/recording'], 'a test with one recording is passed over')
+
+  const single = [['z', '01', '15'], ['y', '02', '16'], ['a', '28', '17']].map(([folder, day, caseId]) => artifacts(folder, `2026-12-${day}T10:00:00Z`, { commit: 'a', method: `Test_${caseId}`, caseId }))
+  assert.deepEqual(await offered(single), ['y/recording', 'z/recording'], 'the first two of the list when no test has more than one')
+})
+
+test('the two that are offered are of one case, also when a test is of two', async () => {
+  const run = (folder, day, ...ids) => {
+    const { files } = artifacts(folder, `2026-12-${day}T10:00:00Z`, { commit: 'a', method: `Test_${folder}` })
+    const timeline = JSON.parse(files['timeline.json'])
+    timeline.test.cases = ids.map(id => ({ id }))
+    return { folder, files: { ...files, 'timeline.json': Buffer.from(JSON.stringify(timeline)) } }
+  }
+  assert.deepEqual(await offered([run('z', '01', '12', '13'), run('y', '02', '12'), run('x', '03', '13')]), ['x/recording', 'z/recording'])
+})
+
+test('a newer run of a case is offered with its newest published set', async () => {
+  assert.deepEqual(await offered([first, second, artifacts('run', '2026-12-26T10:00:00Z', { commit: 'd' })]), ['run/recording', keyOf(second)])
+})
+
+test('where the names tell all cases, only the timelines of one are read', async () => {
+  const reads = []
+  const other = recorded({ caseId: '13', date: '2026-12-25', commit: 'aaaaaa5', method: 'Other_Test' })
+  assert.deepEqual(await offered([other, first, second], reads), [second, first].map(keyOf))
+  assert.deepEqual(reads.toSorted(), [first, second].map(({ base }) => `${base}.timeline.json`))
+  assert.deepEqual(await offered([other, first]), [other, first].map(keyOf))
+  assert.deepEqual([await offered([first]), await offered([])], [[keyOf(first)], []])
+})
+
+test('a later choice ends the reading for the one that is offered', async () => {
+  const later = new AbortController()
+  const entries = entriesOf([artifacts('b', '2026-12-01T10:00:00Z', { commit: 'a' }), artifacts('a', '2026-12-02T10:00:00Z', { commit: 'b' })])
+  const { file } = entries[0].set.timeline
+  const { text } = file
+  file.text = async () => (later.abort(), text())
+  await assert.rejects(pairToOffer(entries, { signal: later.signal }), { name: 'AbortError' })
 })
 
 test('of dropped runs one of the same variant is taken, which only their models tell', async () => {

@@ -1,7 +1,7 @@
 // The comparison of two recordings: from a link, from the helper's list, from the player and from dropped files, how it
 // is read and played, and what it says when something is missing.
 import { click, damaged, fill, filesOf, hasText, inputOf, outputOf, timelineOf, visible } from './support/recordings.mjs'
-import { drop, expect, test, timeOf, uploadOf } from './support/site.mjs'
+import { drop, dropFolders, expect, test, timeOf, uploadOf } from './support/site.mjs'
 
 const Open = { title: 'Open the machines', expected: 'The list shows them.', events: [click('link "Machines"'), visible('heading "Machines"')] }
 const create = (name, expected) => ({ title: 'Create a machine', expected, ms: 1500, events: [fill('textbox "Name"', name), click('button "Save"'), hasText('row 1', name)] })
@@ -624,6 +624,17 @@ test.describe('the ways to it', () => {
     await drop(view, uploadOf(morning, evening))
     await expect(view.locator('#pick-newer')).toHaveValue(evening.base)
     await expect(view.locator('#pick-older')).toHaveValue(morning.base)
+  })
+
+  test('of the dropped folders of some runs, whose names tell no case, by their timelines', async ({ page: view, publicPage }) => {
+    const runs = [['c-first', '01'], ['b-second', '02'], ['a-third', '03']].map(([folder, day]) => {
+      const { files } = filesOf({ commit: 'fffffff', timeline: timelineOf({ steps: [Open], commit: day.at(-1).repeat(40), startedAt: `2026-12-${day}T08:00:00Z` }) })
+      return { folder, files: Object.entries(files).map(([name, buffer]) => ({ name: name.endsWith('.timeline.json') ? 'timeline.json' : name.endsWith('.chapters.vtt') ? 'chapters.vtt' : 'recording.vtt', buffer })) }
+    })
+    await view.goto(publicPage)
+    await dropFolders(view, runs)
+    await expect(view.locator('#pick-newer')).toHaveValue('a-third/recording')
+    await expect(view.locator('#pick-older')).toHaveValue('b-second/recording')
   })
 
   test('from dropped files, which have no link', async ({ page: view, publicPage }) => {

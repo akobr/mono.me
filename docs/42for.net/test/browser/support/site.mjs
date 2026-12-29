@@ -155,5 +155,25 @@ export async function drop(page, files) {
   await page.dispatchEvent('body', 'drop', { dataTransfer: transfer })
 }
 
+// Drops folders with files on the page: { folder, files }. A script cannot put folders into a DataTransfer, so the event
+// gets one of its own, with the entries that a browser has for them.
+export async function dropFolders(page, folders) {
+  await page.evaluate(dropped => {
+    const entryOf = ({ name, text }) => ({ name, isFile: true, file: resolve => resolve(new File([Uint8Array.from(atob(text), letter => letter.charCodeAt(0))], name)) })
+    const items = dropped.map(({ folder, files }) => ({
+      kind: 'file',
+      webkitGetAsEntry: () => ({
+        name: folder,
+        isDirectory: true,
+        createReader: () => {
+          const batches = [files.map(entryOf), []]
+          return { readEntries: resolve => resolve(batches.shift()) }
+        },
+      }),
+    }))
+    document.body.dispatchEvent(Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types: ['Files'], items } }))
+  }, folders.map(({ folder, files }) => ({ folder, files: files.map(({ name, buffer }) => ({ name, text: buffer.toString('base64') })) })))
+}
+
 // The time of the video, in ms.
 export const timeOf = locator => locator.evaluate(video => video.currentTime * 1000)

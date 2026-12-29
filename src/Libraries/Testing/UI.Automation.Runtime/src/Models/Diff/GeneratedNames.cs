@@ -88,17 +88,20 @@ internal sealed partial class GeneratedNames
     }
 
     // Whether the lines of one text are lists that are sorted by the generated names in them and cut after some lines, so
-    // each may end with others: the names rise on both sides, and one that the other side does not have stands behind its
-    // last one there.
+    // each may end with others: the names rise on both sides, and a line that the other side does not have stands behind its
+    // last one there. One of its names is on no line there; else its names only changed places.
     public bool AreCutLists(IReadOnlyList<ComparedLine> older, IReadOnlyList<ComparedLine> newer)
     {
         static string JoinOf(IEnumerable<string> names) => string.Join('\n', names);
         static bool Rises(List<string> names) => names.Count > 1 && names.Zip(names.Skip(1)).All(pair => string.CompareOrdinal(pair.First, pair.Second) < 0);
-        static bool Fits(IReadOnlyList<ComparedLine> lines, List<string> others, Dictionary<string, string> map)
+        static bool Fits(IReadOnlyList<ComparedLine> lines, IReadOnlyList<ComparedLine> others, Dictionary<string, string> map)
         {
+            List<string> theirs = [.. others.Select(line => JoinOf(line.Names))];
+            var known = others.SelectMany(line => line.Names).ToHashSet(StringComparer.Ordinal);
             return lines.All(line => line.Names.All(map.ContainsKey)
-                && JoinOf(line.Names.Select(name => map[name])) is var name
-                && (others.Contains(name, StringComparer.Ordinal) || string.CompareOrdinal(name, others[^1]) > 0));
+                && JoinOf(line.Names.Select(name => map[name])) is var value
+                && (theirs.Contains(value, StringComparer.Ordinal)
+                    || (string.CompareOrdinal(value, theirs[^1]) > 0 && line.Names.Any(name => !known.Contains(map[name])))));
         }
 
         var back = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -107,9 +110,8 @@ internal sealed partial class GeneratedNames
             back[to] = from;
         }
 
-        List<string> olderNames = [.. older.Select(line => JoinOf(line.Names))];
-        List<string> newerNames = [.. newer.Select(line => JoinOf(line.Names))];
-        return Rises(olderNames) && Rises(newerNames) && Fits(older, newerNames, map) && Fits(newer, olderNames, back);
+        return Rises([.. older.Select(line => JoinOf(line.Names))]) && Rises([.. newer.Select(line => JoinOf(line.Names))])
+            && Fits(older, newer, map) && Fits(newer, older, back);
     }
 
     [GeneratedRegex(@"^(-[a-z]+)+\z", RegexOptions.CultureInvariant)]
