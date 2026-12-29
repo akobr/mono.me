@@ -135,6 +135,8 @@ Grok's review of the pull request read the commit `cb9b124`. Its points were che
 | `EnableCompressionInSingleFile` | measured, stays off (3) |
 | A variable `CD` in the configuration and the `%cd:~,%` of `BatchCommandLine` | tried with an empty value, a plain one and one with `%`, `"` and `&`: the arguments arrive as they are; the comment says so |
 
+CodeRabbit answered that the process test with the variable `MODE` had only got another name that a machine may have. It was right, and not only for that test: with all the names of the tests set on the machine, five process tests failed. `SformProcess` takes these names out of the environment now.
+
 ### Left for later
 
 - The API could name the bindings that it left unresolved, for example in a header. `sform run` would not have to search for them, and the limits in 1 would be gone (424-574).
