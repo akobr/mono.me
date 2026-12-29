@@ -3,6 +3,8 @@ id: CFG-RUN-04
 title: "A configuration with a reserved name or an unresolved binding starts nothing"
 priority: Medium
 test: ConfigRunTests.Run_RefusedConfiguration_StartsNothing
+links:
+  testiny: 581
 role: Secrets
 modes: []
 covers: [run, --prefix]

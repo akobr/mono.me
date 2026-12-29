@@ -3,6 +3,8 @@ id: CFG-RUN-07
 title: "A machine runs a command with its secrets, and starts nothing when the project gives it none"
 priority: Medium
 test: ConfigRunTests.Run_AsMachine_NeedsTheSecretsOfTheProject
+links:
+  testiny: 584
 role: Owner
 modes: [M, P]
 covers: [run]

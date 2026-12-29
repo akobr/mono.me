@@ -272,7 +272,7 @@ jobs:
           # timeline and captions, and its QA review (review.json, Claude's with UITESTS_ANTHROPIC_API_KEY, else the
           # checks only), published to the Testiny cases of the tests that passed, as of this commit. The sets of the
           # cases with a case file also go to the profile's folder store in the build output, which is never uploaded:
-          # those of Schemas, and those of sform run, which have no Testiny case, so nothing keeps them.
+          # those of Schemas and of sform run.
           if [ "$RECORD" = true ]; then
             profiles="$profiles,recording"
             export UITESTS_Recording__Publish=true
@@ -328,7 +328,7 @@ jobs:
               echo
               echo '### Recordings'
               echo "Published $published set(s) to Testiny, as of ${GITHUB_SHA::7}; $failed publication(s) to Testiny failed."
-              echo "In the run's folder store (repository mode), which ends with the run: $stored set(s). A case without a Testiny case (sform run) has its recording only there."
+              echo "In the run's folder store (repository mode), which ends with the run: $stored set(s)."
               echo "QA reviews: $reviewed review(s), $covered covered, $gaps with gaps (the gaps are in each case's review in Testiny)."
             } >> "$GITHUB_STEP_SUMMARY"
 

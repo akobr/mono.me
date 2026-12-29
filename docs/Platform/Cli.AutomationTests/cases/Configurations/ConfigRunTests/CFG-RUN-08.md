@@ -3,6 +3,8 @@ id: CFG-RUN-08
 title: "`run` takes its project from `--projectKey` and its view from `-v` or `--view`"
 priority: Medium
 test: ConfigRunTests.Run_ContextOptions_TargetProjectAndView
+links:
+  testiny: 585
 role: Owner
 modes: [P]
 covers: [--projectKey, -v, --view]

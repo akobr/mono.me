@@ -3,6 +3,8 @@ id: CFG-RUN-05
 title: "A wrong command line of `run` starts nothing, and says why"
 priority: Low
 test: ConfigRunTests.Run_WrongCommandLine_StartsNothing
+links:
+  testiny: 582
 role: Reader
 modes: []
 covers: [run, arg0]

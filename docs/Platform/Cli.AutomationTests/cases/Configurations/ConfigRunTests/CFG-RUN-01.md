@@ -3,6 +3,8 @@ id: CFG-RUN-01
 title: "`run` starts the command with the resolved values, passes its input, output and exit code on, and writes no value to a file"
 priority: High
 test: ConfigRunTests.Run_StartsTheCommand_WithTheResolvedValues
+links:
+  testiny: 578
 role: Secrets
 modes: []
 covers: [run, arg0]

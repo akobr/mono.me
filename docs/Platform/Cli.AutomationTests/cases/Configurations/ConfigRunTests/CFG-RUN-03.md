@@ -3,6 +3,8 @@ id: CFG-RUN-03
 title: "A variable that is set already keeps its value, unless `run --override` is given"
 priority: Medium
 test: ConfigRunTests.Run_VariableSetAlready_KeptUnlessOverride
+links:
+  testiny: 580
 role: Secrets
 modes: []
 covers: [--override]
