@@ -12,11 +12,11 @@ namespace _42.Platform.Cli.UnitTests.GitHubActions;
 // The variables sform appends to GITHUB_ENV: the names it never writes, the values it refuses, and the heredocs.
 public class GitHubEnvironmentFileTests
 {
-    // The names and prefixes of the spec, section 7, step 3.
+    // The names and prefixes of the spec, section 7, step 3, and ZDOTDIR, whose .zshenv every zsh runs first.
     private static readonly string[] Names =
     [
-        "NODE_OPTIONS", "PATH", "HOME", "SHELL", "ENV", "BASH_ENV", "CDPATH", "IFS", "PS4", "PROMPT_COMMAND", "SHELLOPTS",
-        "BASHOPTS", "GLOBIGNORE", "CLASSPATH", "CC", "CXX", "MAKEFLAGS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS",
+        "NODE_OPTIONS", "PATH", "HOME", "SHELL", "ENV", "BASH_ENV", "ZDOTDIR", "CDPATH", "IFS", "PS4", "PROMPT_COMMAND",
+        "SHELLOPTS", "BASHOPTS", "GLOBIGNORE", "CLASSPATH", "CC", "CXX", "MAKEFLAGS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS",
         "JDK_JAVA_OPTIONS", "JAVA_OPTS", "MAVEN_OPTS", "GRADLE_OPTS", "SBT_OPTS", "PYTHONPATH", "PYTHONSTARTUP",
         "PYTHONHOME", "PERL5OPT", "PERL5LIB", "PERLLIB", "RUBYOPT", "RUBYLIB", "NODE_PATH", "NODE_EXTRA_CA_CERTS",
         "NODE_TLS_REJECT_UNAUTHORIZED", "LUA_INIT", "RUSTC_WRAPPER", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",

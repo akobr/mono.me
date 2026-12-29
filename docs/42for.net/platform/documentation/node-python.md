@@ -48,7 +48,7 @@ You also need the role `ContributorWithSecrets` on the project, because your app
 
 ## Your first run
 
-Take the catalog of the [quick start](quick-start#_2-describe-one-customer-using-one-module): Northwind uses invoicing, in production, with this configuration after the merge:
+Do steps 2 and 3 of the [quick start](quick-start#_2-describe-one-customer-using-one-module) first. Northwind then uses invoicing, in production, with this configuration after the merge:
 
 ```json
 { "invoicing": { "currency": "NOK", "retries": 3 } }
