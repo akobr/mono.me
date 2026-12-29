@@ -55,6 +55,9 @@ public sealed partial record AppRoutes(string Organization, string Project, stri
     // the navigation. `settings` is a reserved project name, so no project hides it.
     public string OrganizationSettings => $"{Organization}/settings";
 
+    // The access audit of the organization and its projects (Administrator and up); `audit` is a reserved project name.
+    public string OrganizationAudit => $"{Organization}/audit";
+
     // "<org>/<project>", which redirects to the default view's annotations (Project is the project's name).
     public string ProjectRoot => ProjectPath;
 
@@ -136,6 +139,13 @@ public sealed partial record AppRoutes(string Organization, string Project, stri
     public string Callback(string? error = null, string? errorDescription = null)
     {
         return WithQuery("callback", ("error", error), ("error_description", errorDescription));
+    }
+
+    // Where a person lets an AI app write in a project: with the code of the app's request, as the link it shows has it,
+    // or without one, where the person types it. The route is relative to the account, not to the organization.
+    public string AiApps(string? code = null)
+    {
+        return WithQuery($"{Account}/ai-apps", ("code", code));
     }
 
     // The landing page of an invitation e-mail (public): ?invitation_token=…&id=….

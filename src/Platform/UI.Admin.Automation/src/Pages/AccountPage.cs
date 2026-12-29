@@ -6,10 +6,11 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 // /account (the user menu's "Account"): outside any project, so the navbar's title "Account" is the page's heading. The
 // cards, top to bottom: the profile (name, e-mail, the account id with "Copy to clipboard", "Sign out"), "Memberships"
 // (a link per organization and project of the user: its key, the kind "Organization" or "Project", the role badge; a
-// project opens its default view's annotations), "Preferences" of this browser (Theme Light, Dark or System, Row
-// density, Document format, Annotation editing, Date format, "Reset preferences") and the personal "Annotation types"
-// ("Reset types"). Preferences apply at once, without a Save and without a toast, and stay in localStorage, so a test's
-// fresh browser context starts from the defaults. Sections add the cards' controls in AccountPage.<Section>.cs.
+// project opens its default view's annotations), "AI apps" (the apps the user lets write, where the deployment offers
+// that), "Preferences" of this browser (Theme Light, Dark or System, Row density, Document format, Annotation editing,
+// Date format, "Reset preferences") and the personal "Annotation types" ("Reset types"). Preferences apply at once,
+// without a Save and without a toast, and stay in localStorage, so a test's fresh browser context starts from the
+// defaults. Sections add the cards' controls in AccountPage.<Section>.cs.
 public sealed partial class AccountPage(App app, AppRoutes routes)
 {
     public ILocator Heading => app.Page.GetByRole(AriaRole.Heading, new() { Name = "Account", Exact = true, Level = 1 });

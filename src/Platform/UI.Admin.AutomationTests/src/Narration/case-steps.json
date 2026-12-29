@@ -2989,6 +2989,77 @@
         { "number": 2, "action": "Open the navigation (the docked sidebar, or the slideover behind 'Open navigation')", "expected": "The organization's link 'Overview' to /<org>; no link 'Organization settings'" },
         { "number": 3, "action": "Open /<org>/settings", "expected": "The heading 'Owners only' with 'The settings of the organization are for its Owners.'; no 'Recently deleted' and no 'Delete organization'; the page sent no request to the deletion routes (…/deletion, …/deletions, …/deletion-preview)" }
       ]
+    },
+    {
+      "id": "586",
+      "test": "AiAppTests.AiApps_LinkOfAnApp_AllowedForTheChosenTime",
+      "steps": [
+        { "number": 1, "action": "Open /orgs, then the app's link /account/ai-apps?code=482-915-037", "expected": "'Let an app write in acme.billing?' with the App 'https://assistant.example.com/.well-known/oauth-client/workspace-connector.json' as plain text (no link), the Project 'acme.billing' with 'Your role: Owner', and the Code '482-915-037'; 'How long may it write?' offers '1 hour', '8 hours', '1 day' and '7 days', with '1 day' chosen; 'Until <date and time>. You can revoke it on your account page at any time.'; \"Don't allow\" and 'Allow'" },
+        { "number": 2, "action": "Choose '8 hours'", "expected": "'8 hours' is chosen in place of '1 day', and the time after 'Until' changes" },
+        { "number": 3, "action": "Click 'Allow'", "expected": "Toast 'The app may write in acme.billing'; the Account page (/account) opens, and its card 'AI apps' ('The apps you let write for you, each in one project.') lists two apps: acme.billing with the app's id and 'Allowed <when> · ends in 7 hours' (or 8), and acme.shipping" },
+        { "number": 4, "action": "Go back in the browser", "expected": "The Organizations page with acme, not the page with the code" }
+      ]
+    },
+    {
+      "id": "587",
+      "test": "AiAppTests.AiApps_Revoke_EndsTheAccessAndIsAudited",
+      "steps": [
+        { "number": 1, "action": "Open the app's link /account/ai-apps?code=482-915-037 and click 'Allow'", "expected": "The Account page opens, and its card 'AI apps' lists acme.billing" },
+        { "number": 2, "action": "Click 'Revoke' of acme.billing, then 'Cancel'", "expected": "The dialog 'Revoke write access to acme.billing?' says 'The next change of this app is refused. It can still read, and it can ask you again.' and names the app's id; after 'Cancel' the card still lists acme.billing" },
+        { "number": 3, "action": "Click 'Revoke' of acme.billing again and confirm with 'Revoke'", "expected": "Toast 'Write access revoked'; the card no longer lists acme.billing, and still lists acme.shipping" },
+        { "number": 4, "action": "Open /acme/audit", "expected": "One record 'Write consent given' with the Change 'until <date and time>', and one 'Write consent revoked' with the Change 'until <date and time> → none'; each with the Project 'billing', the app's id as the Target (cut in the cell, whole in its tooltip) and the Actor 'Ada Lovelace'" },
+        { "number": 5, "action": "Open the app's link again", "expected": "'No request waits with this code' with \"You're signed in as ada@example.com.\", because a code works once; no 'Allow'" }
+      ]
+    },
+    {
+      "id": "588",
+      "test": "AiAppTests.AiApps_TypedCode_IsCheckedAndCanBeRefused",
+      "steps": [
+        { "number": 1, "action": "Open /account/ai-apps", "expected": "The heading 'AI apps', the field 'Code' with the focus, and 'Continue'" },
+        { "number": 2, "action": "Type 'BCDF-GHJK' and press Enter", "expected": "Under the field 'This code has only digits, such as 482-915-037. One with letters signs in a device, which gives full access.'" },
+        { "number": 3, "action": "Replace the text with '482-915' and press Enter", "expected": "Under the field 'The code has nine digits, such as 482-915-037.'" },
+        { "number": 4, "action": "Replace the text with '111-222-333' and press Enter", "expected": "'No request waits with this code'; no error under the field, which has the focus" },
+        { "number": 5, "action": "Replace the text with '482 915 037' and press Enter", "expected": "'Let an app write in acme.billing?', which has the focus; the address has code=482-915-037" },
+        { "number": 6, "action": "Click \"Don't allow\"", "expected": "The Account page opens, and its card 'AI apps' lists acme.shipping and not acme.billing; the page sent no approval (no POST …/access/write-consents/approve)" },
+        { "number": 7, "action": "Open the app's link /account/ai-apps?code=482-915-037", "expected": "The request still waits: 'Let an app write in acme.billing?' with 'Allow'" }
+      ]
+    },
+    {
+      "id": "589",
+      "test": "AiAppTests.AiApps_StaleSignIn_IsConfirmedFirst",
+      "steps": [
+        { "number": 1, "action": "Open the app's link /account/ai-apps?code=482-915-037 with a sign-in that is not recent, choose '7 days' and click 'Allow'", "expected": "The dialog \"Confirm it's you\"" },
+        { "number": 2, "action": "Click 'Cancel'", "expected": "The dialog closes; 'Allow' has the focus, '7 days' is still chosen, and the page sent no approval (no POST …/access/write-consents/approve)" },
+        { "number": 3, "action": "Click 'Allow' again, then 'Sign in again'", "expected": "The sign-in passes /callback and comes back to the same request with the toast 'You signed in again'; '7 days' is still chosen, and the page sent no approval by itself (no POST …/access/write-consents/approve)" },
+        { "number": 4, "action": "Click 'Allow'", "expected": "The Account page opens, and its card 'AI apps' lists acme.billing, which ends 'next week' (or 'in 6 days')" }
+      ]
+    },
+    {
+      "id": "590",
+      "test": "AiAppTests.AiApps_SignedOutLink_ReturnsToTheRequest",
+      "steps": [
+        { "number": 1, "action": "Open /orgs, then the user menu and 'Sign out'", "expected": "/login with 'Continue with AuthKit'" },
+        { "number": 2, "action": "Open the app's link /account/ai-apps?code=482-915-037", "expected": "The sign-in passes /callback and returns to the link with its code: 'Let an app write in acme.billing?' with the Code '482-915-037', '1 day' chosen, and 'Allow'" }
+      ]
+    },
+    {
+      "id": "591",
+      "test": "AiAppTests.AiApps_RoleTooLow_CannotAllow",
+      "steps": [
+        { "number": 1, "action": "Open the app's link /account/ai-apps?code=482-915-037, and let another Owner take you out of acme.billing meanwhile (in-page calls to the mock's API: PUT v1/access/points/acme.billing/members/user_01MOCKGRACE with {\"Role\":\"Owner\"}, then DELETE v1/access/points/acme.billing/members/user_01MOCKADA)", "expected": "The open page still offers 'Allow'" },
+        { "number": 2, "action": "Click 'Allow'", "expected": "'You need the Contributor role in acme.billing' in place of the durations; no 'Allow', only \"Don't allow\"" },
+        { "number": 3, "action": "Reload the page", "expected": "The same at once: 'You need the Contributor role in acme.billing', no durations and no 'Allow'" },
+        { "number": 4, "action": "Click \"Don't allow\"", "expected": "The Account page opens, and its card 'AI apps' lists acme.shipping and not acme.billing" }
+      ]
+    },
+    {
+      "id": "592",
+      "test": "AiAppTests.AiApps_DeletedProject_IsRefusedWithTheReason",
+      "steps": [
+        { "number": 1, "action": "Open the app's link /account/ai-apps?code=482-915-037, and let somebody delete the project acme.billing meanwhile (an in-page call to the mock's API: DELETE v1/access/points/acme.billing?confirm=acme.billing)", "expected": "The open page still asks 'Let an app write in acme.billing?'" },
+        { "number": 2, "action": "Click 'Allow'", "expected": "'The app was not allowed to write' with \"The project 'acme.billing' was deleted on <date and time>; it is restorable until <date and time>.\"; the page stays, and 'Allow' has the focus" },
+        { "number": 3, "action": "Open /account", "expected": "The card 'AI apps' lists acme.shipping and not acme.billing" }
+      ]
     }
   ]
 }

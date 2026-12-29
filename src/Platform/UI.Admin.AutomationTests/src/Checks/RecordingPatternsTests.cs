@@ -62,6 +62,16 @@ public sealed class RecordingPatternsTests
             "- row \"2026-12-23 16:13 GMT+1 Reveal default <kv-1> v1 Standard Ada Lovelace User 2 7b903731… Copy to clipboard\":",
             "- row \"2026-12-23 16:13 GMT+1 Reveal default <kv-1> v1 Standard Ada Lovelace User 1 00000000… Copy to clipboard\":"),
 
+        // The time of the API's own texts, in UTC with its seconds.
+        new(
+            "- alert: The project 'acme.billing' was deleted on 2026-12-29 18:08:15Z; it is restorable until 2027-03-29 18:08:15Z.",
+            "- alert: The project 'acme.billing' was deleted on 2027-01-04 09:30:02Z; it is restorable until 2027-04-04 09:30:02Z.",
+            "- alert: The project 'acme.billing' was deleted on <date> <time hh:mm:ss>Z; it is restorable until <date> <time hh:mm:ss>Z.",
+            "- alert: The project 'acme.billing' was deleted on 2026-12-29 18:08Z; it is restorable until 2027-03-29 18:08Z.",
+            "- alert: The project 'acme.billing' was deleted on 2026-12-29 18:08:15; it is restorable until 2027-03-29 18:08:15.",
+            "- alert: The project 'acme.billing' was deleted on 2026-12-29; it is restorable until 2027-03-29.",
+            "- alert: The project 'acme.shipping' was deleted on 2026-12-29 18:08:15Z; it is restorable until 2027-03-29 18:08:15Z."),
+
         // The time in the name of an archive.
         new(
             "- text: \"Checked: nothing was written export-acme-billing-default-20261223-150359Z.zip: 499 unchanged.\"",
@@ -103,6 +113,27 @@ public sealed class RecordingPatternsTests
             "- row \"<email-1> Reader Pending Ada Lovelace next week Copy link Resend Revoke\":",
             "- row \"<email-1> Reader Pending Ada Lovelace in 2 weeks Copy link Resend Revoke\":",
             "- row \"<email-1> Reader Pending Ada Lovelace in 16 days Copy link Resend Revoke\":"),
+        new(
+            "- time: in 7 hours",
+            "- time: in 8 hours",
+            "- time: in 7 hours",
+            "- time: in 6 hours",
+            "- time: in 9 hours",
+            "- time: in 18 hours"),
+        new(
+            "- time: in 23 hours",
+            "- time: tomorrow",
+            "- time: in 23 hours",
+            "- time: in 22 hours",
+            "- time: in 2 days",
+            "- time: yesterday"),
+        new(
+            "- paragraph: Your conversation with the app must show the same code. The request ends in 15 minutes.",
+            "- paragraph: Your conversation with the app must show the same code. The request ends in 14 minutes.",
+            "- paragraph: Your conversation with the app must show the same code. The request ends in 14 minutes.",
+            "- paragraph: Your conversation with the app must show the same code. The request ends in 13 minutes.",
+            "- paragraph: Your conversation with the app must show the same code. The request ends within a minute.",
+            "- paragraph: Your conversation with the app must show the same code."),
 
         // The random ids of what a test makes in the mock.
         new(
@@ -229,6 +260,8 @@ public sealed class RecordingPatternsTests
         "- link \"v3 current 2 months ago\"",
         "- time: in 2 weeks",
         "- time: 2 hours ago",
+        "- time: in 18 hours",
+        "- time: in 15 minutes",
         "- time: 15 days ago",
         "- time: 2 days ago",
         "- textbox \"Filter\":\n  - /placeholder: Subjects",

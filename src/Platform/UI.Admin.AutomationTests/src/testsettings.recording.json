@@ -46,6 +46,9 @@
       // GMT+1 in winter and GMT+2 in summer. Any other zone stays, and so does a missing one.
       { "Pattern": "(?<=<date[^<>]*>) \\d{2}:\\d{2}(?![\\d:])", "Replacement": " <time>" },
       { "Pattern": "(?<=<date[^<>]*> <time>) GMT\\+[12](?![\\d:])", "Replacement": " <zone>" },
+      // The time of day in the API's own texts, in UTC with its seconds: when a target was deleted and until when it can
+      // be restored.
+      { "Pattern": "(?<=<date>) \\d{2}:\\d{2}:\\d{2}Z(?!\\w)", "Replacement": " <time hh:mm:ss>Z" },
       // The time in the name of an exported archive.
       { "Pattern": "(?<=-)\\d{8}-\\d{6}Z(?=\\.zip)", "Replacement": "<time>" },
       // The times ago at an edge. A page's clock ticks once a minute, so the same time reads differently a moment later:
@@ -55,6 +58,11 @@
       { "Pattern": "\\b23 hours ago\\b", "Replacement": "yesterday" },
       { "Pattern": "\\bin 5 days\\b", "Replacement": "in 4 days" },
       { "Pattern": "\\bin 6 days\\b", "Replacement": "next week" },
+      // The end of an AI app's write access of 8 hours or of a day, which has its whole time in the first half second.
+      { "Pattern": "(?<=- time: )in 8 hours\\b", "Replacement": "in 7 hours" },
+      { "Pattern": "(?<=- time: )tomorrow\\b", "Replacement": "in 23 hours" },
+      // The mock's request of an AI app always has its whole 15 minutes left, less the moment since the page asked for it.
+      { "Pattern": "(?<=The request ends in )15(?= minutes)", "Replacement": "14" },
       // The random ids of what a test makes in the mock: a machine (also without its last digit, as a test types it to
       // see its deletion refused), the machine's object and a deletion. What the mock's data has are names or shorter ids.
       { "Pattern": "(?<![\\w-])mach-[0-9a-f]{6}(?![\\w-])", "Replacement": "<machine-id>" },
