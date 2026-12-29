@@ -1,4 +1,4 @@
-namespace _42.Monorepo.Cli.Commands.Release;
+namespace _42.Monorepo.Cli.Versioning;
 
 /// <summary>
 /// The effect of a change on the version, from the smallest one.

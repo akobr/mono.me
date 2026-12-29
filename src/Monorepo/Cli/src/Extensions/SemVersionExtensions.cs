@@ -1,6 +1,6 @@
 using System;
 using System.Globalization;
-using _42.Monorepo.Cli.Commands.Release;
+using _42.Monorepo.Cli.Versioning;
 using Semver;
 
 namespace _42.Monorepo.Cli.Extensions
@@ -61,7 +61,8 @@ namespace _42.Monorepo.Cli.Extensions
                 return finalVersion;
             }
 
-            // In 0.x a new minor version is enough for a breaking change.
+            // In 0.x a final version with a new minor number is high enough for a breaking change: '0.10.0' after '0.9.0'.
+            // When it is too low, such as '0.9.1', the next version is the one after a stable release: '1.0.0'.
             var minimum = change is ReleaseChange.Major && lastStable.Major == 0
                 ? lastStable.GetNextMinor()
                 : lastStable.GetNext(change);

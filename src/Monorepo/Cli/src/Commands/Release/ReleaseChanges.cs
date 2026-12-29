@@ -3,6 +3,7 @@ using System.Linq;
 using _42.Monorepo.Cli.Configuration;
 using _42.Monorepo.Cli.ConventionalCommits;
 using _42.Monorepo.Cli.Git;
+using _42.Monorepo.Cli.Versioning;
 using LibGit2Sharp;
 
 namespace _42.Monorepo.Cli.Commands.Release;
