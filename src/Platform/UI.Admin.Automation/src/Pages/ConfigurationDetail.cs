@@ -81,21 +81,29 @@ public sealed partial class ConfigurationDetail(App app, AppRoutes routes)
     // does not count. With the editor's shortcut, not a click: the toast of the step before ("Configuration created")
     // covers the Save button at the bottom right for its 5 seconds, and a pointer on a toast keeps it open. The toast is
     // waited for up to Target:ApiWriteTimeoutMs: the admin UI ends the patch after its 120 s write timeout and then reads
-    // the content again (two reads) before its toast. A save that did not answer in time but was stored says
-    // "Configuration saved" without the version; the toast of a failed save (NotSavedToast) throws with its text. A
-    // document its schema rejects gets no toast but the panel "The configuration does not match its schema".
+    // the content again (two reads) before its toast. On a deployed target a save that did not answer in time but was
+    // stored says "Configuration saved" without the version, which counts too; the mock always answers in time, so there
+    // only the toast with the version does. The toast of a failed save (NotSavedToast) throws with its text. A document
+    // its schema rejects gets no toast but the panel "The configuration does not match its schema".
     public async Task SaveAsync(int expectedVersion)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(expectedVersion, 1);
 
         await Expect(SaveButton).ToBeEnabledAsync();
         await Document.PressSaveAsync();
-        var saved = app.Toast(string.Create(CultureInfo.InvariantCulture, $"Configuration saved (v{expectedVersion})")).Or(app.Toast("Configuration saved")).First;
+        var saved = app.Toast(string.Create(CultureInfo.InvariantCulture, $"Configuration saved (v{expectedVersion})"));
+        if (!app.IsMock)
+        {
+            saved = saved.Or(app.Toast("Configuration saved")).First;
+        }
+
         await Expect(saved.Or(NotSavedToast).First).ToBeVisibleAsync(new() { Timeout = app.ApiWriteTimeoutMs });
         if (!await saved.IsVisibleAsync())
         {
             throw new PlaywrightException($"The configuration was not saved as v{expectedVersion}: {await ErrorStates.TextAsync(NotSavedToast)}");
         }
+
+        await Expect(saved).ToBeVisibleAsync();
     }
 
     public async Task<ILocator> OpenEffectiveAsync()
@@ -133,6 +141,7 @@ public sealed partial class ConfigurationDetail(App app, AppRoutes routes)
         }
 
         await ThrowOnErrorStateAsync("did not load after it was created");
+        await Expect(JsonMode).ToBeVisibleAsync();
     }
 
     private async Task ThrowOnErrorStateAsync(string what)

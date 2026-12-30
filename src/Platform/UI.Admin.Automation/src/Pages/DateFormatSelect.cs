@@ -79,21 +79,24 @@ public sealed partial class DateFormatSelect(App app, ILocator combobox)
         return new DateOnly(parts[0], parts[1], parts[2]);
     }
 
-    // Waits until the select shows the format's item, " (<pattern>)" after the date, then checks that date: today in the
-    // format, as the browser saw it before or after the wait (a wait across midnight sees both days). The regex has no
-    // options: Playwright refuses CultureInvariant (Checks/RegexOptionsCheck.cs).
+    // Waits until the select shows the format's item, today in the format and its pattern: "2026-11-02 (yyyy-mm-dd)".
+    // Today is the browser's; a wait that went over midnight expects the new day's text.
     public async Task ExpectFormatAsync(string format)
     {
         var before = await TodayAsync();
-        await Expect(combobox).ToHaveTextAsync(new Regex(Regex.Escape($" ({format})") + @"\s*$"));
-        var after = await TodayAsync();
-
-        var shown = (await combobox.InnerTextAsync()).Trim();
-        var expected = new[] { before, after }.Distinct().Select(day => $"{FormatDate(day, format)} ({format})").ToArray();
-
-        if (!expected.Contains(shown, StringComparer.Ordinal))
+        try
         {
-            throw new InvalidOperationException($"The date format select shows '{shown}', not {string.Join(" or ", expected.Select(text => $"'{text}'"))}.");
+            await Expect(combobox).ToHaveTextAsync(ItemText(before, format));
+        }
+        catch (PlaywrightException)
+        {
+            var after = await TodayAsync();
+            if (after == before)
+            {
+                throw;
+            }
+
+            await Expect(combobox).ToHaveTextAsync(ItemText(after, format));
         }
     }
 
@@ -114,7 +117,13 @@ public sealed partial class DateFormatSelect(App app, ILocator combobox)
     }
 
     // A date and time shown as yyyy-mm-dd, the 24-hour time HH:mm and the zone: "2026-11-02 10:15 GMT+1". The tests
-    // expect it of a date shown before any format is picked; ReformatIsoDateTime reads it.
-    [GeneratedRegex(@"^(?<date>\d{4}-\d{2}-\d{2}) (?<rest>\d{2}:\d{2} \S+)$")]
+    // expect it of a date shown before any format is picked; ReformatIsoDateTime reads it. The zone is a name or GMT with
+    // its offset, as the browser names it: "UTC", "GMT", "GMT+5:30", or "EST" of a zone that en-US has a short name for.
+    [GeneratedRegex(@"^(?<date>\d{4}-\d{2}-\d{2}) (?<rest>\d{2}:\d{2} (?:UTC|GMT(?:[+-]\d{1,2}(?::\d{2})?)?|[A-Z]{3,4}))$")]
     public static partial Regex IsoDateTime();
+
+    private static string ItemText(DateOnly day, string format)
+    {
+        return $"{FormatDate(day, format)} ({format})";
+    }
 }

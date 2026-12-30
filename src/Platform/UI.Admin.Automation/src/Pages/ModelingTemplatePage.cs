@@ -123,6 +123,8 @@ public sealed partial class ModelingTemplatePage(App app, AppRoutes routes)
         {
             throw new PlaywrightException($"The template was not saved as v{expectedVersion}: {await ErrorStates.TextAsync(NotSavedToast)}");
         }
+
+        await Expect(saved).ToBeVisibleAsync();
     }
 
     [GeneratedRegex("^No .+ template$")]

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using _42.Testing.UI.Automation.Runtime;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -23,10 +24,34 @@ public sealed partial class App
     // Below this width (the sm breakpoint) the app has its phone layout.
     public const int PhoneWidth = 640;
 
+    // How long ExpectNoToastAsync watches the toaster. A toast closes after about 5 seconds, so a check that waits longer
+    // than that for its absence passes after a wrong one too.
+    public const int NoToastMs = 1_000;
+
+    // Longer than any toast stays: about 5 seconds, a deletion's with its Undo 10.
+    public const int EarlierToastTimeoutMs = 15_000;
+
     private const string UserMenuPrefix = "User menu for ";
+
+    // The text of the first toast that the region has or gets within the time, null when none comes.
+    private const string WatchForToast = """
+        (region, time) => new Promise((resolve) => {
+          const shown = () => region.querySelector('li')?.textContent.trim();
+          const end = (text) => {
+            observer.disconnect();
+            clearTimeout(timer);
+            resolve(text);
+          };
+          const observer = new MutationObserver(() => shown() !== undefined && end(shown()));
+          const timer = setTimeout(() => end(null), time);
+          observer.observe(region, { childList: true, subtree: true });
+          if (shown() !== undefined) end(shown());
+        })
+        """;
 
     private readonly string? mockScenario;
     private readonly Action<string>? addSecret;
+    private readonly Func<string, Func<Task>, Task>? verify;
     private bool navigated;
 
     public App(
@@ -34,7 +59,9 @@ public sealed partial class App
         string? mockScenario = null,
         int apiTimeoutMs = PlatformTarget.DefaultApiTimeoutMs,
         int apiWriteTimeoutMs = PlatformTarget.DefaultApiWriteTimeoutMs,
-        Action<string>? addSecret = null)
+        Action<string>? addSecret = null,
+        Func<string, Func<Task>, Task>? verify = null,
+        bool isMock = false)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentOutOfRangeException.ThrowIfLessThan(apiTimeoutMs, 1);
@@ -45,9 +72,15 @@ public sealed partial class App
         ApiTimeoutMs = apiTimeoutMs;
         ApiWriteTimeoutMs = apiWriteTimeoutMs;
         this.addSecret = addSecret;
+        this.verify = verify;
+        IsMock = isMock || this.mockScenario is not null;
     }
 
     public IPage Page { get; }
+
+    // The admin UI's mock build (PlatformTarget.IsMock), whose answers are exact: a page object that accepts more than one
+    // outcome of a deployed target accepts only the intended one here.
+    public bool IsMock { get; }
 
     // How long a page object waits for what the answer to a read shows (Target:ApiTimeoutMs): a loaded catalog, a
     // history, the deleted banner, a template. The admin UI ends a request that does not answer with its error state,
@@ -96,6 +129,15 @@ public sealed partial class App
     public bool HasDockedSidebar => Page.ViewportSize is not { Width: < DockedSidebarWidth };
 
     public bool IsPhone => Page.ViewportSize is { Width: < PhoneWidth };
+
+    // The app of a test's page: the target's mock scenario, timeouts and kind, and the scope that takes the credentials a
+    // page shows (AddSecret) and shows the checks of the page objects in the recording (VerifyAsync).
+    public static App Of(TestScope scope, IPage page, PlatformTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(target);
+        return new App(page, target.MockScenario, target.ApiTimeoutMs, target.ApiWriteTimeoutMs, scope.AddSecret, scope.VerifyAsync, target.IsMock);
+    }
 
     public static ILocator UserMenuOf(IPage page)
     {
@@ -211,23 +253,63 @@ public sealed partial class App
     }
 
     // Waits until the query parameter of the current URL has the value (decoded, as URLSearchParams reads it), or is
-    // absent for null; the other parameters (mock-scenario, …) do not matter. Waits up to Execution:ActionTimeoutMs.
+    // absent for null; the other parameters (mock-scenario, …) do not matter. Waits up to Execution:ActionTimeoutMs. The
+    // wait reads any encoding of the value; the assertion after it, on the parameter as the URL writes it, is what a
+    // recording shows.
     public async Task ExpectQueryAsync(string name, string? value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
+        string url;
         try
         {
-            await Page.WaitForFunctionAsync(
-                "([name, value]) => new URLSearchParams(location.search).get(name) === value",
+            var found = await Page.WaitForFunctionAsync(
+                "([name, value]) => new URLSearchParams(location.search).get(name) === value && location.href",
                 new object?[] { name, value },
                 new() { PollingInterval = 100 });
+            url = await found.JsonValueAsync<string>();
         }
         catch (TimeoutException exception)
         {
             var expected = value is null ? "absent" : $"'{value}'";
             throw new TimeoutException($"The query parameter {name} of the URL did not become {expected}; the page is at {Page.Url}.", exception);
         }
+
+        if (WrittenParameter(url, name) is { } written)
+        {
+            await Expect(Page).ToHaveURLAsync(new Regex($"[?&]{Regex.Escape(written)}(&|#|$)"));
+        }
+        else
+        {
+            await Expect(Page).Not.ToHaveURLAsync(new Regex($"[?&]{Regex.Escape(name)}(=|&|#|$)"));
+        }
+    }
+
+    // No toast is on screen, and none comes within a second (NoToastMs): a toast of a wrong outcome shows together with
+    // the outcome or a little after it. Call it right after the step's own result shows. A toast that is closing may still
+    // leave; where an earlier step's toast can be open, wait for it first (ExpectToastsGoneAsync).
+    public async Task ExpectNoToastAsync()
+    {
+        await Expect(ShownToasts).ToHaveCountAsync(0, new() { Timeout = NoToastMs });
+        if (await Notifications.EvaluateAsync<string?>(WatchForToast, NoToastMs) is { } shown)
+        {
+            throw new PlaywrightException($"No toast was expected, but one was shown: '{shown}'.");
+        }
+    }
+
+    // Waits until the toasts of the steps before are closed. Not a check that none was shown: that is ExpectNoToastAsync.
+    public async Task ExpectToastsGoneAsync()
+    {
+        await Expect(ShownToasts).ToHaveCountAsync(0, new() { Timeout = EarlierToastTimeoutMs });
+    }
+
+    // Runs a check of a page object that is no assertion of Playwright and shows it in the recording with the sentence,
+    // which says what holds (TestScope.VerifyAsync); an app without a scope only runs it.
+    public Task VerifyAsync(string sentence, Func<Task> check)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sentence);
+        ArgumentNullException.ThrowIfNull(check);
+        return verify is null ? check() : verify(sentence, check);
     }
 
     // Opens the slideover of the sidebar on a narrow viewport and returns it; its links navigate and close it.
@@ -399,6 +481,21 @@ public sealed partial class App
     internal static string WithQuery(string path, string name, string value)
     {
         return AppRoutes.WithQuery(path, (name, value));
+    }
+
+    // The first parameter of the name in the query of the URL, as the URL writes it ("q=key:rst.spike"); null without one.
+    private static string? WrittenParameter(string url, string name)
+    {
+        var address = url.Split('#', 2)[0];
+        var start = address.IndexOf('?', StringComparison.Ordinal);
+        return start < 0
+            ? null
+            : address[(start + 1)..].Split('&').FirstOrDefault(pair => string.Equals(Decoded(pair.Split('=', 2)[0]), name, StringComparison.Ordinal));
+
+        static string Decoded(string text)
+        {
+            return Uri.UnescapeDataString(text.Replace('+', ' '));
+        }
     }
 
     // The scheme, host and port of an absolute URL with a host (http://localhost:5173), or null for any other URL

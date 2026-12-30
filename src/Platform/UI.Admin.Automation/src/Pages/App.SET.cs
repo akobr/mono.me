@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.Automation.Pages;
 
@@ -14,6 +15,30 @@ public sealed partial class App
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(path);
 
+        var kept = expected is null ? "nothing" : $"\"{expected}\"";
+        await VerifyAsync($"the browser keeps {kept} as {string.Join('.', path)} of {key}", () => WaitForStoredSettingAsync(key, path, expected));
+    }
+
+    // Waits until the CSS variable --st-<code> of the document (the color of an annotation type, e.g. exe) is the
+    // color ("#b91c1c").
+    public async Task ExpectTypeColorAsync(string code, string color)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        ArgumentException.ThrowIfNullOrWhiteSpace(color);
+
+        if (!TypeCode().IsMatch(code))
+        {
+            throw new ArgumentException($"'{code}' is not a type code.", nameof(code));
+        }
+
+        await Expect(Page.Locator("html")).ToHaveCSSAsync($"--st-{code}", color);
+    }
+
+    [GeneratedRegex("^[a-z]{3}$")]
+    private static partial Regex TypeCode();
+
+    private async Task WaitForStoredSettingAsync(string key, IReadOnlyList<string> path, string? expected)
+    {
         try
         {
             await Page.WaitForFunctionAsync(
@@ -39,35 +64,4 @@ public sealed partial class App
             throw new TimeoutException($"localStorage '{key}' did not get {what} at {string.Join('.', path)}; it holds {stored ?? "nothing"}.", exception);
         }
     }
-
-    // Waits until the CSS variable --st-<code> of the document (the color of an annotation type, e.g. exe) is the
-    // color ("#b91c1c"), up to Execution:ActionTimeoutMs.
-    public async Task ExpectTypeColorAsync(string code, string color)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(code);
-        ArgumentException.ThrowIfNullOrWhiteSpace(color);
-
-        if (!TypeCode().IsMatch(code))
-        {
-            throw new ArgumentException($"'{code}' is not a type code.", nameof(code));
-        }
-
-        const string read = "name => getComputedStyle(document.documentElement).getPropertyValue(name).trim()";
-        var name = $"--st-{code}";
-        try
-        {
-            await Page.WaitForFunctionAsync(
-                $"([name, color]) => ({read})(name) === color",
-                new object[] { name, color },
-                new() { PollingInterval = 100 });
-        }
-        catch (TimeoutException exception)
-        {
-            var actual = await Page.EvaluateAsync<string>(read, name);
-            throw new TimeoutException($"The CSS variable {name} did not become {color}; it is '{actual}'.", exception);
-        }
-    }
-
-    [GeneratedRegex("^[a-z]{3}$")]
-    private static partial Regex TypeCode();
 }
