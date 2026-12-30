@@ -43,7 +43,7 @@ Four patterns, two more than the first draft. Two recordings of one commit had t
 | Categories `Checks` and `Narration`, `ChromiumChecks` | 122 and 7 passed |
 | `Checks` of the journeys, unit tests of `Automation.Shared` | 53 and 70 passed |
 
-**The recordings.** `Record-Tests.ps1` selected exactly the seven new tests and published a recording of each to its case, first for commit `81b4912`. After the rebase onto `main` it recorded them again, for `68644f3`. The older recordings, of `81b4912` and `a2ca54e`, are still attached to the cases, but their commits are no longer on the branch. The QA review calls four cases covered (586, 587, 591 and 592) and names five gaps in the other three. They stay, because the tests check them with TUnit's assertions (section 5): no approval was sent (588 step 6, 589 steps 2 and 3), and the way through `/callback` (589 step 3, 590 step 2).
+**The recordings.** `Record-Tests.ps1` selected exactly the seven new tests and published a recording of each to its case, first for commit `81b4912`. After the rebases onto `main` and the input models (section 6) it recorded them again, the last time for `68de606`. The older recordings, of `81b4912`, `a2ca54e` and `68644f3`, are still attached to the cases, but their commits are no longer on the branch. The QA review calls four cases covered (586, 587, 591 and 592) and names five gaps in the other three. They stay, because the tests check them with TUnit's assertions (section 5): no approval was sent (588 step 6, 589 steps 2 and 3), and the way through `/callback` (589 step 3, 590 step 2).
 
 The first QA review named three more gaps in 587: the arrow of the Change, the exact `title` of the Target, and the check of the Account page. Nothing in the test changed since then, and the second review counts these steps as covered.
 
@@ -51,3 +51,12 @@ The first QA review named three more gaps in 587: the arrow of the Change, the e
 
 - **A deployed target.** Only an app that is connected through the MCP server makes a request, and no test has one.
 - **"No request was sent" and the way through `/callback`** are checked in the tests with TUnit's assertions, because Playwright has none for them. A recording's QA review doesn't see such a check. It is the same in the cases of deleting (`DeletionTests`) and signing in (`SignInTests`).
+
+### 6. The input models
+
+`main` asks every admin UI test of a case for its data since 424-566: a JSON model, or a reason why it has none. The plan is older and has no word about it, so this was added on 2026-12-30, after the second rebase.
+
+- **Three tests have a model** (`AiAppTests.json`): the chosen duration of ACC-AIA-01 and ACC-AIA-04 (`ConsentDurationModel`), and the four typed codes of ACC-AIA-03 (`TypedCodesModel`).
+- **Four have `[NoInputModel]`** (ACC-AIA-02, ACC-AIA-05, ACC-AIA-06 and ACC-AIA-07). They only use the one request that waits in the mock. Its code, app and project belong to the mock, as the guide's "What is data" says, so they stay in the code for all seven.
+- **Two rules** refuse a value with which a test would pass and check nothing: the duration must not be the one the page has chosen already, and the right code must be typed without the hyphens that the app shows. `ModelValueTests` has a refused value for each use.
+- **The end on the Account page** follows from the duration, so ACC-AIA-01 and ACC-AIA-04 compute it (`EndOf`) and no longer repeat it as a text.

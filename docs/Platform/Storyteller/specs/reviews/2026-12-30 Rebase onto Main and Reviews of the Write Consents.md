@@ -2,7 +2,7 @@
 
 ## Overview
 
-The branch of [2026-12-28 Let a Person Allow an AI App to Write in a Project through the MCP Server.md](<../2026-12-28 Let a Person Allow an AI App to Write in a Project through the MCP Server.md>) was rebased onto `main` at `b5fdd5f72`, 65 commits after its old base. Two changes of `main` meet it: the features by deployment, plan and project (424-458), and the list of the API functions that a machine may call (424-58). Then the open findings of the reviews of pull request #303 were checked on the rebased code: two of CodeRabbit, and five findings with some smaller remarks of Grok, whose review was made at `235eb59`.
+The branch of [2026-12-28 Let a Person Allow an AI App to Write in a Project through the MCP Server.md](<../2026-12-28 Let a Person Allow an AI App to Write in a Project through the MCP Server.md>) was rebased onto `main` twice: at `b5fdd5f72`, 65 commits after its old base, and at `1bccae752`, 27 commits later. Three changes of `main` meet it: the features by deployment, plan and project (424-458), the list of the API functions that a machine may call (424-58), and the input models of the admin UI tests (424-566). Then the open findings of the reviews of pull request #303 were checked on the rebased code: two of CodeRabbit, and five findings with some smaller remarks of Grok, whose review was made at `235eb59`.
 
 The first review of the branch is [2026-12-28 Let a Person Allow an AI App to Write in a Project through the MCP Server.md](<2026-12-28 Let a Person Allow an AI App to Write in a Project through the MCP Server.md>).
 
@@ -11,16 +11,17 @@ The first review of the branch is [2026-12-28 Let a Person Allow an AI App to Wr
 ### 1. The conflicts
 
 - **The access audit** has the actions of both sides, `OrganizationTypeChanged` of `main` and then `WriteConsentGiven` and `WriteConsentRevoked`. The API document listed them in another order than the enum. The API's own test found it.
-- **The functions open to machines.** `main` refuses a machine every function that isn't marked `[MachineAllowed]`, and its tests want exactly one mark on each function. The five functions of `WriteConsentsHttp` are marked `[UserOnly]`; the branch's lines in the old list of `OperationAccess` are gone with that list. A machine is refused before the restrictions of actors are asked, so the consents change nothing for machines.
+- **The functions open to machines.** `main` refuses a machine every function that isn't marked `[MachineAllowed]`, and its tests want exactly one mark on each function. The five functions of `WriteConsentsHttp` are marked `[UserOnly]`; the branch's lines in the old list of `OperationAccess` are gone with that list. A machine is refused before the restrictions of actors are asked, so the consents change nothing for machines. A comment on pull request #303 lists what the merge with 424-58 needs: the marks, the sides to take in four files, the order of the middlewares and the test tables. Each point was checked against the branch after the second rebase, and all of them were already met.
 - **The MCP server** explains the refusals of both sides (`ApiErrors.cs`): a feature that isn't offered or not in the plan, and a write without a consent.
 - **OpenAPI and the SDKs.** The document is `0.10.115`, exported from the rebased API, and both SDKs are generated from it. The branch's own `0.10.105` is gone.
 - **`CLAUDE.md` and the docs** (`access.md`, `access-audit.md`, `authentication.md`, `mcp.md`) have the statements of both sides.
+- **The admin UI tests** need an input model or a reason for having none since 424-566. Three of the seven tests of the page "AI apps" have a model now, and four a reason. The [review of the tests](<../../../UI.Admin.AutomationTests/specs/reviews/2026-12-29 Test Cases of the AI Apps Page.md>) explains the choice (section 6).
 
 `main`'s new write route next to these changes, `PUT v1/access/points/{key}/type`, stays refused under a consent, because the list of what a consent allows is closed. `access.md` names it now among the things that no consent allows.
 
 ### 2. The CodeRabbit review
 
-- **The flag `WriteConsents` ignores trusted clients.** It was fixed before the rebase and still is (`af0c14846`): `TokenExchangeActorOptions.OffersWriteConsents()` decides for the flag and for the notice at the start.
+- **The flag `WriteConsents` ignores trusted clients.** It was fixed before the rebase and still is (`df9930db1`): `TokenExchangeActorOptions.OffersWriteConsents()` decides for the flag and for the notice at the start.
 - **The description of `ApproveWriteConsent` forbids every new binding.** Valid: a consent allows `@public(key)`. The description of the error `ForbiddenActorNeedsConsent` and the hand-written part of the C# SDK said the same. All three are corrected, and the document and the SDKs are generated again.
 
 ### 3. The Grok review
@@ -48,20 +49,25 @@ New are `UnderAConsent_ABindingInsideAValue_IsFoundWhateverHoldsIt`, `ACodeThatT
 
 ### 5. The recordings
 
-The rebase replaced the commit of the recordings, so the seven tests of the page "AI apps" (TC-586 to TC-592 of `2SP`) were recorded again, from `68644f3`. All passed and are published to their cases. Four QA reviews say covered, and the other three name five gaps, which the [review of the tests](<../../../UI.Admin.AutomationTests/specs/reviews/2026-12-29 Test Cases of the AI Apps Page.md>) explains.
+The rebases replaced the commits of the recordings, and the second one changed the tests, so the seven tests of the page "AI apps" (TC-586 to TC-592 of `2SP`) were recorded again, from `68de606`. All passed and are published to their cases. Four QA reviews say covered, and the other three name five gaps, which the [review of the tests](<../../../UI.Admin.AutomationTests/specs/reviews/2026-12-29 Test Cases of the AI Apps Page.md>) explains.
 
 ## Verification
 
-Passed on the rebased branch:
+Passed on the second base (`1bccae752`):
+
+- the target-free checks of the admin suite (`Checks` 218, `Narration` 81, `ChromiumChecks` 32) and of the journeys (53)
+- the seven tests of the page "AI apps" on the mock
+- 5254 unit tests of the API: the marks of the functions, the API document, the routes of tenants, deleted targets, the restrictions of actors and the write consents
+
+The second rebase changed no file of the API, the SDKs, the MCP server or the admin UI, so the results on the first base (`b5fdd5f72`) still count for them:
 
 - the unit tests of the API (9688) and Mcp (956), and an export of the API document that differs from the committed `0.10.115` only in its version
 
-Passed before the last eight commits of `main` (424-58) came in, which change only the API and documents:
+Passed before the last eight commits of the first base (424-58) came in, which change only the API and documents:
 
 - the unit tests of Backend.Core (2131), the federation (541), the C# SDK (616) and Cli (3012)
 - on a Cosmos DB container (vNext): the store of the consents and their limits (29)
 - the TypeScript SDK (533), and the admin UI's lint, type check and unit tests
-- the target-free checks of the admin suite (122) and of the journeys (53)
 - `bicep build` of `main` and `domains`
 
 23 of the admin UI's 3799 unit tests ran into their time limit of 5 seconds on a busy machine. Their 10 files passed when they ran alone with a longer limit.
