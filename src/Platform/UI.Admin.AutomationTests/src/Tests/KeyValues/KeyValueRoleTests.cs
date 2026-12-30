@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
@@ -22,7 +23,7 @@ public sealed class KeyValueRoleTests : PlatformTest
     // KV-ROL-01: A Reader sees Values store read-only and can export it.
     // A Reader has the search and Export but neither Import nor New key; Export offers the three formats without
     // "Include secret values", and the key/value document carries no secret's value. The Reader's view is not known on
-    // a live target, so only the controls and the document's format are asserted.
+    // a live target, and the mock's has no pair, so the document's items are only counted, not named.
     [Test]
     [TestCase(212)]
     [NoInputModel("It only opens the values store as a Reader, looks at its controls and downloads the export.")]
@@ -47,7 +48,9 @@ public sealed class KeyValueRoleTests : PlatformTest
         await Step(3, "Click \"Key/value document (JSON)\"");
         var file = await DownloadAsync(() => export.Format(KeyValueExportMenu.Document).ClickAsync(), 30_000);
         await ExpectFileNameAsync(file, $"{Routes.Organization}-{Routes.Project}-{Routes.View}.key-values.json");
-        await Verify($"the document has the format \"{DocumentFormat}\", and no item of a secret level has a value", () => ExpectNoSecretValues(DocumentItems(file)));
+        IReadOnlyList<JsonObject> items = [];
+        await Verify($"the document has the format \"{DocumentFormat}\"", () => { items = DocumentItems(file); });
+        await Verify($"none of the document's {items.Count} item(s) is a secret with a value", () => ExpectNoSecretValues(items));
     }
 
     // KV-ROL-02: A Contributor creates and edits only public keys.

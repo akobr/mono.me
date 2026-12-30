@@ -243,7 +243,7 @@ public sealed partial class KeyValueListTests : PlatformTest
         return Page.GetByText($"{count} selected", new() { Exact = true });
     }
 
-    // A URL without a query of the list (q, level, state) or any other, but the mock's scenario.
-    [GeneratedRegex(@"^[^?#]*(\?mock-scenario=[^&#]*)?(#.*)?$")]
+    // A URL without the list's query (q, level, state) or any other.
+    [GeneratedRegex(@"^[^?]*$")]
     private static partial Regex NoQuery();
 }
