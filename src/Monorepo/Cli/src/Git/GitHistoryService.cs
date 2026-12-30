@@ -104,7 +104,7 @@ namespace _42.Monorepo.Cli.Git
                 }
 
                 // detect if the commit is relevant (there are some changes)
-                if (!commit.IsRelevantCommit(repo, targetedRepoRelativePath))
+                if (!commit.IsRelevantCommit(targetedRepoRelativePath))
                 {
                     continue;
                 }
