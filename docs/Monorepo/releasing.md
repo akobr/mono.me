@@ -135,7 +135,7 @@ Without an earlier release there is nothing to count from, so the tool asks `Wha
 
 ### How the version is calculated
 
-The tool takes the tag with the highest version, from any branch, and the most important change since then:
+The tool takes the tag with the highest version and the most important change since then. A stable release counts from any branch, a prerelease [only from this one](#a-prerelease-of-another-branch).
 
 | The most important change | Next version after `1.0.3` | Default commits |
 | -- | -- | -- |
@@ -147,7 +147,7 @@ The tool takes the tag with the highest version, from any branch, and the most i
 - The types are configured in [mrepo.json](mrepo-json.md#release). The commits themselves are described in [commit messages](commit-messages.md).
 - **[Unknown changes](commit-messages.md#unknown-changes) do not count.** These are the commits without a type, and the ones with a type that `mrepo.json` does not list. Look at them with `show unknown changes`, and use `change version` when one of them is important.
 - There is no special rule for `0.x` versions after a stable release: a breaking change after `0.9.0` offers `1.0.0`. Use `change version` if you do not want that.
-- When the last release is a prerelease, such as `2.0.0-beta.1`, the tool offers its [final version](#prerelease-versions).
+- When the last release of the branch is a prerelease, such as `2.0.0-beta.1`, the tool offers its [final version](#prerelease-versions).
 - The tool counts from the tag, not from `version.json`. When you have already set a higher version in the file, for example `2.0.0-beta.1` for the next milestone, pick `change version` and type it.
 - How two and three parts of a version behave is described in [versioning](versioning.md#version-with-two-or-three-parts).
 
@@ -177,7 +177,17 @@ The final version has to be high enough for the most important change since the 
 
 In `0.x` a final version with a new minor number is high enough for a breaking change, so `0.10.0` is offered. `0.9.1` is too low, and then the tool offers `1.0.0`, as after a stable release.
 
-The notes and the change list depend on the version in the preview. A stable version has all changes since the last stable release, so the notes of `2.0.0` contain the changes of all its betas. A prerelease has only the changes since the last release.
+The notes and the change list depend on the version in the preview. A stable version has all changes since the last stable release, so the notes of `2.0.0` contain the changes of all its betas. A prerelease has only the changes since the last release. When there are none, the tool says `There are no changes since 2.0.0-beta.1`, but it lets you release the empty beta.
+
+#### A prerelease of another branch
+
+A prerelease counts only when its tag is in the history of the current branch. After `2.0.0-beta.1` in the branch `next`, a fix on `main` is offered as `1.0.4`, because `main` does not have the changes of the beta:
+
+```text
+! The prerelease 2.0.0-beta.1 is not in the history of this branch, so it does not count.
+```
+
+After the merge of `next` to `main` the beta counts there too, and the tool offers `2.0.0`. This works only when the merge keeps the commit with the tag, as a merge commit does. A squash or a rebase creates new commits without the tag. The beta then does not count, and the tool takes the last release that `main` has, with all changes since then. The offered version can be lower than the one in `version.json`. Check it, and use `change version` when it is not the one you want.
 
 ### The version of the packages
 
@@ -272,10 +282,10 @@ Continue with the [merge](#2-merge-the-release-commit).
 
 ### A release has no tag
 
-`mrepo release` offers a version that is already released, or it says `There is no release yet`. First get the tags that others have created:
+`mrepo release` offers a version that is already released, or it says `There is no release yet`. First get the commits and the tags of the others. The tag alone is not enough for a prerelease, because it counts only with its commit:
 
 ```bash
-git fetch --tags
+git pull --tags
 ```
 
 When the tag does not exist at all, find the release commit and tag it. The name of the tag is in the message:
@@ -312,7 +322,9 @@ mrepo release
 | `There is nothing releasable on current position of the mono-repository.` | There is no `version.json`, neither in the item nor above it | See [before the first release](#before-the-first-release) |
 | `Current branch is not marked as releasable` from `mrepo release`, or `The current branch is not releasable` from `mrepo release tag` | The branch does not match `release.branches` in `mrepo.json` | Switch to `main`. `mrepo release` lets you continue anyway, `mrepo release tag` does not |
 | `Project … is not releasable by its own` | The item has no `version.json` | Continue with the offered item above it, or add the file with `mrepo new version` |
-| `No changes has been detected, the release is aborted` | No commit has changed the folder of the item since the last release. After a prerelease, the tool looks for a change since the last stable release. For the root only `src` counts | Check the folder you are in |
+| `No changes have been detected, the release is aborted` | No commit has changed the folder of the item since the last release. After a prerelease, the tool looks for a change since the last stable release. For the root only `src` counts | Check the folder you are in |
+| `The prerelease … is not in the history of this branch, so it does not count.` | The highest version is a prerelease of [another branch](#a-prerelease-of-another-branch), its tag is on a commit from before a squash or a rebase, or your local branch is behind | Run `git pull` first. Then check the offered version, and use `change version` when you want another one |
+| `There are no changes since …` | You have typed another prerelease, and nothing has changed since the last one | Release it anyway, or pick `change version` or `abort` |
 | `There are no changes which should affect the version.` or `There are only unknown changes` | All changes are harmless or unknown | Answer `y` to release anyway, then type the version |
 | `There are already files in the staging area, please do the changes manually.` | Something was staged, so the tool has written the files without a commit | Commit them [by hand](#a-release-without-the-automatic-commit), or undo them, unstage your changes and start again |
 | `No release commit has been found.` | The last 200 commits have no message that starts with `release:`. The release is not merged yet, or the title of the pull request replaced the message | Merge it and run `git pull`, or tag the commit [by hand](#a-release-has-no-tag) |
@@ -341,6 +353,6 @@ git push origin --delete Shop/v.1.1.0
 ## Limits
 
 - **Old branches.** When a branch that started more than 100 commits before the last release is merged, the next release can list changes that have already been released, and offer a wrong version. Rebase old branches before the merge, and check the notes in the preview.
-- **Fixes of old versions.** In a branch such as `support/1.x` the tool counts from the highest version of all branches too. After `2.0.0` it offers `2.0.1` there, and after `2.0.0-beta.1` it offers `2.0.0`. Pick `change version` and type `1.0.1`.
+- **Fixes of old versions.** In a branch such as `support/1.x` the tool counts from the highest stable version of all branches too. After `2.0.0` on `main` it offers `2.0.1` there. Pick `change version` and type `1.0.1`. A prerelease on `main` does not count there.
 - **Only tags.** Earlier releases are not read from the release commits, so a tag is always needed.
 - **No CI/CD.** `mrepo release` always asks. A release from a pipeline is planned, see the [road map](../42for.net/monorepo/road-map.md).
