@@ -24,6 +24,16 @@ public class OutputTests
         LogText.CreateLine(text).ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("a\tb\r\nc", "a\\tb\\r\\nc")]
+    [InlineData("a\u001b[31mb", "a\\u001B[31mb")]
+    [InlineData("a\u202eb\u2028c\u2069", "a\\u202Eb\\u2028c\\u2069")]
+    [InlineData("příliš ✨ .\\build", "příliš ✨ .\\build")]
+    public void WhatNobodySeesIsShown(string text, string expected)
+    {
+        LogText.EscapeControls(text).ShouldBe(expected);
+    }
+
     [Fact]
     public void AnAnnotationKeepsItsText()
     {

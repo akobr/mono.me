@@ -18,7 +18,9 @@ internal static class LogText
     /// </summary>
     public static string CreateLine(string text)
     {
-        var line = RemoveControls(text).Replace(OLD_COMMAND_PREFIX, "## [", StringComparison.Ordinal);
+        var line = string
+            .Concat(text.Select(character => IsUnsafe(character) ? ' ' : character))
+            .Replace(OLD_COMMAND_PREFIX, "## [", StringComparison.Ordinal);
 
         var start = line.Length - line.TrimStart().Length;
 
@@ -28,14 +30,12 @@ internal static class LogText
     }
 
     /// <summary>
-    /// Makes one line without the characters that nobody sees but that change what is shown: controls, and the ones for the direction
-    /// of a text.
+    /// Makes one line in which everybody sees the characters that nobody sees but that change what is shown: controls, and the ones
+    /// for the direction of a text. They become escapes, as in JSON, so two paths that differ only in them stay different.
     /// </summary>
-    public static string RemoveControls(string text)
+    public static string EscapeControls(string text)
     {
-        return text.Any(IsUnsafe)
-            ? string.Concat(text.Select(character => IsUnsafe(character) ? ' ' : character))
-            : text;
+        return text.Any(IsUnsafe) ? string.Concat(text.Select(Escape)) : text;
     }
 
     /// <summary>
@@ -51,6 +51,18 @@ internal static class LogText
             .Replace("\n", "%0A", StringComparison.Ordinal);
 
         return $"::{level}::{data}";
+    }
+
+    private static string Escape(char character)
+    {
+        return character switch
+        {
+            '\n' => "\\n",
+            '\r' => "\\r",
+            '\t' => "\\t",
+            _ when IsUnsafe(character) => $"\\u{(int)character:X4}",
+            _ => character.ToString(),
+        };
     }
 
     // The characters that change the direction of a text are formats and no controls, but hide what a line really says.
