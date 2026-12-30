@@ -632,6 +632,6 @@ public sealed partial class SignInTests
     // The page sent no such request since its load, so the wizard ended nothing.
     private Task ExpectNoAccountCreatedAsync()
     {
-        return Verify("no request created an account", () => ExpectNoRequestAsync(IsAccountCreate, "the creation of the account"));
+        return ExpectNoRequestAsync(IsAccountCreate, "a request that creates an account (POST …/access/account)");
     }
 }

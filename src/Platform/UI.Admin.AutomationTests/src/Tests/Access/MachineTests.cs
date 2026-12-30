@@ -93,7 +93,9 @@ public sealed class MachineTests : PlatformTest
 
         await Step(5, "Expand \"Ready-to-paste snippets\"");
         await secret.SnippetsSummary.ClickAsync();
+        await Because("the curl snippet has the API key that the dialog shows");
         await Expect(secret.Snippet("curl")).ToContainTextAsync($"Authorization: ApiKey {key}");
+        await Because("the .env snippet has the API key that the dialog shows");
         await Expect(secret.Snippet(".env")).ToContainTextAsync($"STORYTELLER_API_KEY={key}");
 
         await Step(6, "Tick \"I have stored these credentials\" and click \"Done\"");
@@ -280,7 +282,15 @@ public sealed class MachineTests : PlatformTest
             await detail.Panel.ExpectModeAsync(DetailPanel.OverlayMode);
             await Expect(machines.MachinesTable).ToBeVisibleAsync();
             await Expect(detail.Panel.FullScreenButton).ToBeVisibleAsync();
-            await Expect(detail.Panel.PinButton).ToHaveCountAsync(width >= DetailPanel.PinnedWidth ? 1 : 0);
+            if (width >= DetailPanel.PinnedWidth)
+            {
+                await Because($"the page is {width} pixels wide, and a detail can be pinned from {DetailPanel.PinnedWidth}");
+                await Expect(detail.Panel.PinButton).ToBeVisibleAsync();
+            }
+            else
+            {
+                await Expect(detail.Panel.PinButton).ToHaveCountAsync(0);
+            }
         }
         else
         {

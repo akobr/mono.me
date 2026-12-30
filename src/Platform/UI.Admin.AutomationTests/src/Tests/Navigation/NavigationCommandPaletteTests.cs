@@ -129,13 +129,9 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
         await Expect(newAnnotation.Root).ToBeVisibleAsync();
         await newAnnotation.CancelAsync();
         await App.ExpectAtAsync(Routes.Annotations);
-        await Verify("no request created or changed an annotation", async () =>
-        {
-            var requests = await RecordedRequestsAsync();
-            var writes = requests.Where(request => request.Method != "GET" && request.Path.Contains("/annotations", StringComparison.Ordinal));
-            await Assert.That(writes.Select(request => $"{request.Method} {request.Path}")).IsEmpty()
-                .Because("Cancel creates nothing");
-        });
+        await ExpectNoRequestAsync(
+            request => request.Method != "GET" && request.Path.Contains("/annotations", StringComparison.Ordinal),
+            "a request that creates or changes an annotation after Cancel");
 
         await Step(5, "Open the palette and type the key");
 
