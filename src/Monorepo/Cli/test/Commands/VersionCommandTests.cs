@@ -403,6 +403,21 @@ public class VersionCommandTests
     }
 
     [Fact]
+    public async Task Release_AfterAChangeOutsideOfTheFolder_LeavesItOut()
+    {
+        using var git = CreateReleased("1.0.0", "v.1.0.0", "fix: in the folder");
+        git.Write("docs/readme.md", "outside of src");
+        LibGit2Sharp.Commands.Stage(git.Repository, "*");
+        var signature = git.Repository.Head.Tip.Author;
+        git.Repository.Commit("feat!: only in the docs", signature, signature);
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "1.0.1", "v.1.0.1");
+        git.Read("docs/release-notes/1.0.1.md").ShouldNotContain("only in the docs");
+    }
+
+    [Fact]
     public async Task Release_WithOnlyAPrereleaseOfAnotherBranch_AsksForTheFirstVersion()
     {
         using var git = new GitSandbox("1.0.0");

@@ -5,17 +5,17 @@ namespace _42.Monorepo.Cli.Extensions
 {
     public static class CommitExtensions
     {
-        public static bool IsRelevantCommit(this Commit commit, Repository repository, string repoRelativePath)
+        public static bool IsRelevantCommit(this Commit commit, string repoRelativePath)
         {
             if (!commit.Parents.Any())
             {
                 return commit.Tree[repoRelativePath] is not null;
             }
 
-            return commit.Parents.Any(p => IsRelevantCommit(repository, commit, p, repoRelativePath));
+            return commit.Parents.Any(p => IsRelevantCommit(commit, p, repoRelativePath));
         }
 
-        private static bool IsRelevantCommit(Repository repository, Commit currentCommit, Commit oldCommit, string repoRelativePath)
+        private static bool IsRelevantCommit(Commit currentCommit, Commit oldCommit, string repoRelativePath)
         {
             var currentTree = currentCommit.Tree;
             var oldTree = oldCommit.Tree;
@@ -33,8 +33,8 @@ namespace _42.Monorepo.Cli.Extensions
                 return true;
             }
 
-            var changes = repository.Diff.Compare<TreeChanges>(oldTree, currentTree, new[] { repoRelativePath });
-            return changes.Count > 0;
+            // the id of a folder is made of its whole content, so a diff, which is much slower, is not needed
+            return currentFolderEntry.Target.Id != oldFolderEntry.Target.Id;
         }
     }
 }
