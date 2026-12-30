@@ -9,6 +9,6 @@ public sealed record KeyValueContributorModel(string Key, string Value, string N
 
     public string PasswordLine { get; } = ModelValue.Require(
         PasswordLine,
-        PasswordLine.Contains("PASSWORD", StringComparison.OrdinalIgnoreCase),
-        "must name a password, which a role with secret rights could mark as a secret");
+        PasswordLine.Split('=')[0].Contains("PASSWORD", StringComparison.OrdinalIgnoreCase),
+        "must have a key that names a password, which a role with secret rights could mark as a secret");
 }

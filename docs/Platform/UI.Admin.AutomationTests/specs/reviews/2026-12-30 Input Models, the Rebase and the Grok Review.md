@@ -4,7 +4,7 @@ Linear: [424-566](https://linear.app/424fun/issue/424-566/give-every-admin-ui-au
 
 ## Overview
 
-This review continues [Input Models, the Merge of Main and the Review Findings](2026-12-29%20Input%20Models,%20the%20Merge%20of%20Main%20and%20the%20Review%20Findings.md) under the same [spec](../2026-12-28%20Input%20Models%20of%20the%20Admin%20UI%20Tests.md). The branch is rebased onto `main` (`a38f1eeb6`), and every point of the review by the Grok bot is checked against the code, tried to be refuted, and fixed where it holds. CodeRabbit left nothing to resolve: it skipped the pull request, because its 326 files are more than the 300 it takes.
+This review continues [Input Models, the Merge of Main and the Review Findings](2026-12-29%20Input%20Models,%20the%20Merge%20of%20Main%20and%20the%20Review%20Findings.md) under the same [spec](../2026-12-28%20Input%20Models%20of%20the%20Admin%20UI%20Tests.md). The branch is rebased onto `main` (`a38f1eeb6`), and every point of the review by the Grok bot is checked against the code, tried to be refuted, and fixed where it holds. CodeRabbit had skipped the pull request, because its files are more than the 300 it takes; with the JSON models left out of its reviews it found eight minor points, which section 8 covers.
 
 ## What Was Done
 
@@ -57,3 +57,26 @@ Partly right. Cases 11 and 40 make up an address (an unknown tab, an unknown typ
 
 - **Output.** 214 and 8 are the same as before. 11 and 40 have no base under their new names. 5 has four changes, all from the admin UI of `main` since its last recording.
 - **The QA reviews** list nine gaps in 5, 8, 11 and 40. Six of them, in 11 and 40, are about the query of an address, for example "opened /monitor without tab=summary". The tests open and check these queries (`ExpectQueryAsync`), but a recording shows an address without its query, so the reviewer cannot see it. The steps and their checks are not from this change.
+
+### 8. The CodeRabbit review
+
+`.coderabbit.yaml` leaves the models of the tests (`src/Platform/UI.Admin.AutomationTests/src/Tests/**/*.json`) out of the reviews: `ScenarioModelsCheck` binds each of them to its record. That brings the pull request under the limit of 300 files. The filter stays, so CodeRabbit does not review later changes to the models either.
+
+Its eight points are all minor. Each is checked against the code. Seven hold, and one holds in part:
+
+| Point | Result |
+|---|---|
+| Chapter 16 of the guide: a table row with four cells | Fixed |
+| `ScenarioModelsCheck` skips a data source that returns a collection type of its own (`class Rows : List<TestDataRow<T>>`) | Fixed. The check compares its rows too; no test has such a data source today |
+| `[NoInputModel]` as the first attribute in shared brackets still changes the hash of the test | Fixed: the comma behind an attribute that counts stays, when another one that counts follows. All other hashes are the same |
+| The API's 403 for an organization that was never created is a failure of the cleanup, not a warning | Partly right. The cleanup fails, and the framework logs that as a warning when the test itself has failed, which it has here. But the exception also ended the loop, so the test's other targets were not deleted. The loop goes on now and reports every refusal at its end, and the comment is precise |
+| `SchemaConfigurationModel` takes `"enabled": false`, but the test switches it on | Fixed with a rule |
+| `KeyValueContributorModel` takes a line with `PASSWORD` in its value only | Fixed: the rule reads the key |
+| `DescriptionLengthsModel` takes 499 and 500, which are both within the limit | Fixed: 500 and 501 only |
+| `MachinePolicyModel` takes a default kind without a lifetime | Fixed: `Certificate` or `CertificateAndApiKey` only |
+
+A search through the other rules for the same faults found one: `AnnotationLimitsModel` compared the two lengths of the title with each other, not with the limit. It has the limits now (200 and 201), and at most 9000 characters for the description that is saved, because the form shows the character count above that. 49 records have 86 rules now, still with at least one refused value each.
+
+- `Checks` 214 of 214, `Narration` 81 of 81, `ChromiumChecks` 32 of 32. Without the fixes of the check and of the hash, their new tests fail.
+- The five test classes with a changed model passed on the mock on both layouts, 20 tests on each. The mock deletes nothing, so the change to the cleanup only ran as far as that.
+- No test needs a new recording: the selection finds no test whose own code or model changed.

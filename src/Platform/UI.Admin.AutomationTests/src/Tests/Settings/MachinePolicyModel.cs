@@ -9,8 +9,8 @@ public sealed record MachinePolicyModel(string[] CredentialKinds, string Default
 {
     public string DefaultKind { get; } = ModelValue.Require(
         DefaultKind,
-        CredentialKinds.Contains(DefaultKind) && DefaultKind != CredentialKinds[0],
-        "must be one of credentialKinds, but not the first, which is the default without a pick");
+        DefaultKind is "Certificate" or "CertificateAndApiKey" && CredentialKinds.Contains(DefaultKind) && DefaultKind != CredentialKinds[0],
+        "must be Certificate or CertificateAndApiKey, which have a lifetime, and one of credentialKinds, but not the first, which is the default without a pick");
 
     public int CertificateLifetimeDays { get; } = ModelValue.Require(
         CertificateLifetimeDays,

@@ -178,10 +178,13 @@ public sealed class SourceDeclarationsTests
             await Assert.That(SourceDeclarations.Changed([plain], [plain.Replace("[TestCase(1)]", attributes, StringComparison.Ordinal)])).IsEmpty();
         }
 
-        // The comma between the others stays.
-        await Assert.That(SourceDeclarations.Changed(
-            [plain.Replace("[TestCase(1)]", "[TestCase(1), DesktopOnly]", StringComparison.Ordinal)],
-            [plain.Replace("[TestCase(1)]", "[TestCase(1), NoInputModel(\"It only looks.\"), DesktopOnly]", StringComparison.Ordinal)])).IsEmpty();
+        // The comma between the others stays where it is.
+        var pair = plain.Replace("[TestCase(1)]", "[TestCase(1), DesktopOnly]", StringComparison.Ordinal);
+        foreach (var attributes in new[] { "[NoInputModel(\"It only looks.\"), TestCase(1), DesktopOnly]", "[TestCase(1), NoInputModel(\"It only looks.\"), DesktopOnly]", "[TestCase(1), DesktopOnly, NoInputModel(\"It only looks.\")]" })
+        {
+            await Assert.That(SourceDeclarations.Changed([pair], [plain.Replace("[TestCase(1)]", attributes, StringComparison.Ordinal)])).IsEmpty();
+        }
+
         await Assert.That(SourceDeclarations.Changed([plain], [other])).IsEquivalentTo(["SampleTests.Looks"]);
     }
 

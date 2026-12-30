@@ -411,10 +411,11 @@ public static class ScenarioModelsCheck
             .Any(candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == typeof(IEnumerable<>) && IsDataRow(candidate.GetGenericArguments()[0]));
     }
 
-    // TestDataRow<…>, or a type built of it: IEnumerable<TestDataRow<T>>, an array of them, Func<TestDataRow<T>>, ….
+    // TestDataRow<…>, a collection of it, also one with a type of its own (class Rows : List<TestDataRow<T>>), or a type built
+    // of it: an array of them, Func<TestDataRow<T>>, ….
     private static bool HasDataRows(Type type)
     {
-        if (IsDataRow(type))
+        if (ReturnsRows(type))
         {
             return true;
         }

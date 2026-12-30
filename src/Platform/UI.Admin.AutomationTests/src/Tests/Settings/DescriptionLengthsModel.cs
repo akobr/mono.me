@@ -5,5 +5,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Settings;
 // 500).
 public sealed record DescriptionLengthsModel(int Refused, int Saved)
 {
-    public int Refused { get; } = ModelValue.Require(Refused, Refused == Saved + 1, "must be one more than saved, the limit");
+    public int Refused { get; } = ModelValue.Require(Refused, Refused == 501, "must be 501, one over the limit of 500");
+
+    public int Saved { get; } = ModelValue.Require(Saved, Saved == 500, "must be 500, the limit");
 }
