@@ -612,7 +612,8 @@ defineExpose({
 </script>
 
 <template>
-  <div class="relative h-full w-full">
+  <div class="relative h-full w-full" :data-dimmed="dimmed.size">
+    <!-- data-dimmed: the canvas shows no text, so its root says how many nodes both renderers draw faint. -->
     <canvas ref="glCanvas" class="absolute inset-0 block h-full w-full" aria-hidden="true" />
     <canvas
       ref="canvas"
