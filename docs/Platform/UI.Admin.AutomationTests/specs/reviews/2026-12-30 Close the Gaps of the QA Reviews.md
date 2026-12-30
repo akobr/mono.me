@@ -43,7 +43,7 @@ All steps of the spec's two tables are closed. The ones worth a note:
 - **TC-107 s3.** On a deployed target the test reads the `invitation_token` of the authorization request that opens AuthKit. The mock never sends it, so `InvitationLandingPageTests` checks the page object against a stand-in page, and a unit test of the admin UI checks that the landing page gives the token to the sign-in. **The deployed branch has not run against a real AuthKit.**
 - **TC-182 s1, s2.** The policy saves 90 days, which differs from the default of 365. A rule of the model refuses 365.
 - **TC-194.** The test runs in a disposable project as an Owner, so the warning counts exactly one secret. `test-cases.md` and the counts of `automation-tests.md` follow.
-- **TC-62, TC-133.** The test reads the total of the view once and expects exactly it. The number of dimmed nodes comes from `data-dimmed`.
+- **TC-62, TC-133.** The test reads the total of the view once and expects exactly it, in TC-133 in the visible summary and in the graph's name. The number of dimmed nodes of TC-62 comes from `data-dimmed`.
 - **TC-72 s4.** The palette must show the role that Organizations showed in step 1.
 - **TC-170 s4, TC-187 s5, TC-114 s7.** The tests still accepted bugs that the admin UI has fixed since. They expect the right result only. TC-114 was not in the issue. `DiscardChangesDialog.DiscardIfShownAsync`, which only TC-187 used, is gone, and so are `DetailPanel.Gone` and the overload of `CodeEditor.ExpectTextAsync` that took several texts, which nothing used.
 
@@ -98,6 +98,21 @@ Nothing ran against a deployed target.
 ### 11. Documentation
 
 `automation-tests.md` and the `README.md` of the suite, `readme.md` and the chapters 3 and 9 of the guide, `workflows.md` and `CLAUDE.md` describe `Verify`, the helpers that show themselves, and the new checks.
+
+### 12. Recordings
+
+95 cases are recorded and published with their QA reviews: the 82 tests that changed, and 13 more that this work closes only through a page object or a helper. All passed. Their output models are the same as before, except for the intended changes (TC-182 with 90 days, TC-194 in its own project) and TC-84, where the revealed secret is `***` instead of its placeholder.
+
+| | Before | Now |
+|---|---|---|
+| Steps with a remark, in these 95 cases | 165 | 27 of 559 |
+| The 43 steps with a real gap | 43 | 40 are covered, 3 have another, smaller remark (TC-8 s4, TC-208 s4, TC-539 s6) |
+
+The first reviews showed two checks that said less than their case, and both are tighter now: the graph's visible total (TC-133 s1), and the date of "Created" (TC-49 s1), where any text passed. TC-2, TC-197 and TC-541 show in place what the next step proved anyway.
+
+The 27 remarks were compared with the tests. One is real and known (TC-212 s3, see "Left"). In the others the test or the next step does check it, or a recording cannot show it: a click beside a dialog (TC-132 s3), line breaks in a copied text (TC-149 s6), which of the projects is the target's (TC-134 s4), or that the test read a number from the page before it compared it (TC-192 s2).
+
+161 tests only use changed code and are not recorded again. The pipeline `Platform.UI.Admin.Recordings` records them after the merge: selection `changed`, base the commit of `main` before the merge.
 
 ## Left
 
