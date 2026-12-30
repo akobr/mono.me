@@ -155,15 +155,17 @@ public sealed partial class KeyValueVersionTests : PlatformTest
     // The page fetched the list of the key's versions (GET …/key-values/<key>/versions, not a version or a diff below
     // it) that often since its load: the fetch recorder sees what the app sends, also where MSW's service worker
     // answers.
-    private async Task ExpectVersionListRequestsAsync(string key, int expected)
+    private Task ExpectVersionListRequestsAsync(string key, int expected)
     {
         var path = $"/key-values/{key}/versions";
-        var count = (await RecordedRequestsAsync())
-            .Count(request => request.Method == "GET" && request.Path.EndsWith(path, StringComparison.Ordinal));
-        if (count != expected)
-        {
-            throw new InvalidOperationException($"The page requested the versions of '{key}' {count} time(s), not {expected}.");
-        }
+        return Verify(
+            $"the page sent {(expected == 0 ? "no" : expected)} GET …{path} since its load",
+            async () =>
+            {
+                var gets = (await RecordedRequestsAsync())
+                    .Where(request => request.Method == "GET" && request.Path.EndsWith(path, StringComparison.Ordinal));
+                await Assert.That(gets.Count()).IsEqualTo(expected);
+            });
     }
 
     [GeneratedRegex(@"\d")]

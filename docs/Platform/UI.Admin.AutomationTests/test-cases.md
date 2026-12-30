@@ -556,7 +556,7 @@ A delete, a restore and a purge need a sign-in within the API's step-up window, 
 | KV-IEX-02 | 190 | Import a key/value document from a file, then a flat JSON plan of create, update and unchanged | Medium | Secrets | B | `KeyValues_ImportDocumentThenFlat_PlansEachAction(one-unchanged-one-updated-one-created)` |
 | KV-IEX-03 | 191 | Import refuses unreadable text and invalid keys | Medium | Editor | B | `KeyValues_ImportUnreadableText_StaysOnSource(plain-text-and-one-invalid-key)` |
 | KV-IEX-04 | 193 | Replace under a prefix deletes the unlisted keys; Undo deletes restores them | Medium | Owner | B,P | `KeyValues_ImportReplaceUnderPrefix_UndoRestores(one-kept-one-dropped)` |
-| KV-IEX-05 | 194 | Export .env, flat JSON and the key/value document without secret values | High | Secrets | B | `KeyValues_ExportWithoutSecrets_LeavesSecretsOut(public-pair-and-standard-secret)` |
+| KV-IEX-05 | 194 | Export .env, flat JSON and the key/value document without secret values | High | Owner | B,P | `KeyValues_ExportWithoutSecrets_LeavesSecretsOut(public-pair-and-standard-secret)` |
 | KV-IEX-06 | 195 | Export with secret values on request | Medium | Owner | B,P | `KeyValues_ExportWithSecrets_IncludesValues(public-pair-and-standard-secret)` |
 
 ### Roles (`KeyValueRoleTests`)

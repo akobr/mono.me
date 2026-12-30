@@ -61,6 +61,9 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         Placeholders.Set("k", PlatformData.KeyValueKey());
         Placeholders.Set("s", PlatformData.Slug("secret"));
         var model = Fill(declared);
+
+        // The check of the copied text names the text: as a secret of the test it is *** there and in every report.
+        Scope.AddSecret(model.Value);
         await InstallClipboardRecorderAsync();
 
         var keyValues = new KeyValuesPage(App, Routes);
@@ -89,6 +92,7 @@ public sealed partial class KeyValueSecretTests : PlatformTest
 
         await Step(3, "Click \"Reveal\"");
         var revealed = await detail.RevealAsync();
+        await Because("the value of the secret is shown");
         await Expect(revealed).ToHaveTextAsync(model.Value);
         await Expect(detail.MaskedAgainHint).ToBeVisibleAsync();
         await Expect(detail.HideButton).ToBeVisibleAsync();
@@ -98,6 +102,7 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await detail.SecretCopyButton.ClickAsync();
         await Expect(App.Toast(SecretCopiedTitle)).ToBeVisibleAsync();
         await Expect(App.ToastDescriptionOf(SecretCopiedTitle)).ToHaveTextAsync("Paste it where it belongs, then clear the clipboard.");
+        await Because("the page copied the value of the secret");
         await WaitForCopiedTextAsync(model.Value);
 
         await Step(5, "Click \"Hide\"");
@@ -355,20 +360,16 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await Expect(detail.Text(model.Recipient.Id)).ToBeVisibleAsync();
 
         await Step(3, "Read the recorded PUT of the create, then look at the detail");
+        var level = ProtectionLevels.ApiName(model.Level);
         var puts = (await RecordedRequestsAsync())
             .Where(request => request.Method == "PUT" && request.Path.EndsWith($"/key-values/{detail.Key}", StringComparison.Ordinal))
             .ToList();
-        if (puts.Count != 1)
-        {
-            throw new InvalidOperationException($"The create of '{detail.Key}' sent {puts.Count} PUT request(s), not one.");
-        }
+        await Verify($"the page sent exactly one PUT …/key-values/{detail.Key}", async () => await Assert.That(puts.Count).IsEqualTo(1));
 
+        // The errors never show the body, which holds the plain value when the check of it fails.
         var body = puts[0].Body ?? string.Empty;
-        if (JsonNode.Parse(body)?["Protection"]?.GetValue<string>() != ProtectionLevels.ApiName(model.Level) || body.Contains(model.Value, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException($"The create of '{detail.Key}' did not send an encrypted HYOK value: {body}");
-        }
-
+        await Verify($"the body of the PUT has \"Protection\": \"{level}\"", async () => await Assert.That(JsonNode.Parse(body)?["Protection"]?.GetValue<string>()).IsEqualTo(level));
+        await Verify("the body of the PUT does not hold the plain value", async () => await Assert.That(body.Contains(model.Value, StringComparison.Ordinal)).IsFalse());
         await Expect(App.Page.GetByText(model.Value)).ToHaveCountAsync(0);
         await Expect(detail.RevealButton).ToHaveCountAsync(0);
         await Expect(detail.ChangeProtectionButton).ToHaveCountAsync(0);

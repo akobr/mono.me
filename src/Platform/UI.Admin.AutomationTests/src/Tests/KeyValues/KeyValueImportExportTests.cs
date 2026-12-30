@@ -1,5 +1,5 @@
 using System.Text;
-using System.Text.RegularExpressions;
+using System.Text.Json.Nodes;
 using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Platform.UI.Admin.Automation.Support;
@@ -14,11 +14,12 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.KeyValues;
 // Import and Export: Import in three steps (source, review, result) with .env lines and Mark keys matching, a key/value
 // document from a file followed by a flat JSON plan of create, update and unchanged, refused text and invalid keys, and
 // Replace under a prefix with Undo deletes; Export as .env, flat JSON and the key/value document, without and with the
-// secret values. Imported keys are "<prefix>.<name>" under a generated prefix; a Replace and an export with secret
-// values run in a disposable project, so they never touch or carry other keys.
+// secret values. Imported keys are "<prefix>.<name>" under a generated prefix; a Replace and the exports run in a
+// disposable project, so they never touch or carry other keys.
 [Area(Area.KeyValues)]
-public sealed partial class KeyValueImportExportTests : PlatformTest
+public sealed class KeyValueImportExportTests : PlatformTest
 {
+    private const string LeftOutTitle = "1 secret(s) left out";
     private const string LeftOutDescription = "The .env and flat formats carry values only; export the key/value document, or include the secret values.";
     private const string WithSecretsTitle = "The file contains secret values";
     private const string WithSecretsDescription = "Store it where it belongs, then delete it.";
@@ -394,12 +395,13 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
     // KV-IEX-05: Export .env, flat JSON and the key/value document without secret values.
     // Without "Include secret values" the .env and flat formats carry the public value and leave the secret out with a
     // warning, and the key/value document lists the secret with its level but no value; the secret's value is in no
-    // file. The target view holds other keys, so only the test's two keys are looked for. The two pairs and the
-    // secret's level come from the JSON model (KeyValueImportExportTests.json).
+    // file. In a disposable project, whose only secret is the test's: the warning counts every secret of the view. The
+    // two pairs and the secret's level come from the JSON model (KeyValueImportExportTests.json).
     [Test]
     [MethodDataSource(nameof(ExportsWithoutSecrets))]
     [TestCase(194)]
-    [UserRole(Role.Secrets)]
+    [UserRole(Role.Owner)]
+    [DisposableProject]
     public async Task KeyValues_ExportWithoutSecrets_LeavesSecretsOut(KeyValuePublicAndSecretModel declared)
     {
         ArgumentNullException.ThrowIfNull(declared);
@@ -409,14 +411,16 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
         Placeholders.Set("s", PlatformData.KeyValueKey());
         Placeholders.Set("w", PlatformData.Slug("secret"));
         var model = Fill(declared);
-        var fileName = $"{Routes.Organization}-{Routes.Project}-{Routes.View}";
+        var (publicEnvKey, secretEnvKey) = (PlatformData.ToEnvKey(model.Public.Key), PlatformData.ToEnvKey(model.Secret.Key));
+        var project = await CreateDisposableProjectAsync();
+        var fileName = $"{project.Organization}-{project.Project}-{project.View}";
 
-        var keyValues = new KeyValuesPage(App, Routes);
+        var keyValues = new KeyValuesPage(App, project);
         await keyValues.OpenAsync();
         await keyValues.CreateAsync(model.Public.Key, model.Public.Value);
-        await new KeyValueDetail(App, Routes, model.Public.Key).CloseAsync();
+        await new KeyValueDetail(App, project, model.Public.Key).CloseAsync();
         await keyValues.CreateSecretAsync(model.Secret.Key, model.Secret.Value, model.Level);
-        await new KeyValueDetail(App, Routes, model.Secret.Key).CloseAsync();
+        await new KeyValueDetail(App, project, model.Secret.Key).CloseAsync();
 
         await Step(1, "Click \"Export\"");
         var export = new KeyValueExportMenu(App);
@@ -425,34 +429,35 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
         await Expect(export.IncludeSecretValues).ToHaveAttributeAsync("aria-checked", "false");
 
         await Step(2, "Click \".env file\"");
-        var env = await DownloadExportAsync(() => export.Format(KeyValueExportMenu.DotEnv).ClickAsync(), ExpectSecretsLeftOutToastAsync);
+        var env = await DownloadExportAsync(() => export.Format(KeyValueExportMenu.DotEnv).ClickAsync(), ExpectSecretLeftOutToastAsync);
+        await ExpectFileNameAsync(env, $"{fileName}.env");
 
         await Step(3, "Read the .env file");
-        ExpectFileName(env, $"{fileName}.env");
-        ExpectEnvLine(env, $"{PlatformData.ToEnvKey(model.Public.Key)}={model.Public.Value}");
-        ExpectNoEnvLine(env, PlatformData.ToEnvKey(model.Secret.Key));
-        ExpectAbsent(env, model.Secret.Value);
+        await Verify($"the file has the line \"{publicEnvKey}={model.Public.Value}\"", () => ExpectEnvLine(env, publicEnvKey, model.Public.Value));
+        await Verify($"the file has no line of {secretEnvKey}", () => ExpectNoEnvLine(env, secretEnvKey));
+        await ExpectNoSecretAsync(env, model.Secret);
 
         await Step(4, "Wait for the warning to close, then export \"Key/value document (JSON)\"");
 
         // The .env's warning has to close first: after the document's export no toast at all may show.
-        await Expect(App.ShownToasts).ToHaveCountAsync(0);
-        var json = await DownloadExportAsync(() => export.ExportAsync(KeyValueExportMenu.Document), () => Expect(App.ShownToasts).ToHaveCountAsync(0));
+        await App.ExpectToastsGoneAsync();
+        var json = await DownloadExportAsync(() => export.ExportAsync(KeyValueExportMenu.Document), App.ExpectNoToastAsync);
+        await ExpectFileNameAsync(json, $"{fileName}.key-values.json");
 
         await Step(5, "Read the document");
-        ExpectFileName(json, $"{fileName}.key-values.json");
-        var items = DocumentItems(json);
-        ExpectItem(items, model.Public.Key, "Public", model.Public.Value);
-        ExpectItem(items, model.Secret.Key, ProtectionLevels.ApiName(model.Level), null);
-        ExpectAbsent(json, model.Secret.Value);
+        var level = ProtectionLevels.ApiName(model.Level);
+        var items = await ReadDocumentAsync(json);
+        await Verify($"the item {model.Public.Key} is Public with the value \"{model.Public.Value}\"", () => ExpectItem(items, model.Public.Key, "Public", model.Public.Value));
+        await Verify($"the item {model.Secret.Key} is {level} without a value", () => ExpectItem(items, model.Secret.Key, level, null));
+        await ExpectNoSecretAsync(json, model.Secret);
 
         await Step(6, "Export \"Flat JSON object\"");
-        var flat = await DownloadExportAsync(() => export.ExportAsync(KeyValueExportMenu.FlatJson), ExpectSecretsLeftOutToastAsync);
-        ExpectFileName(flat, $"{fileName}.flat.json");
+        var flat = await DownloadExportAsync(() => export.ExportAsync(KeyValueExportMenu.FlatJson), ExpectSecretLeftOutToastAsync);
+        await ExpectFileNameAsync(flat, $"{fileName}.flat.json");
         var values = FlatValues(flat);
-        ExpectFlatValue(values, model.Public.Key, model.Public.Value);
-        ExpectFlatValue(values, model.Secret.Key, null);
-        ExpectAbsent(flat, model.Secret.Value);
+        await Verify($"the file has \"{model.Public.Key}\": \"{model.Public.Value}\"", () => ExpectFlatValue(values, model.Public.Key, model.Public.Value));
+        await Verify($"the file has no key {model.Secret.Key}", () => ExpectFlatValue(values, model.Secret.Key, null));
+        await ExpectNoSecretAsync(flat, model.Secret);
     }
 
     // KV-IEX-06: Export with secret values on request.
@@ -493,28 +498,31 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
 
         await Step(2, "Click \"Flat JSON object\"");
         var flat = await DownloadExportAsync(() => export.Format(KeyValueExportMenu.FlatJson).ClickAsync(), ExpectWithSecretsToastAsync);
-        ExpectFileName(flat, $"{fileName}.flat.json");
+        await ExpectFileNameAsync(flat, $"{fileName}.flat.json");
         var values = FlatValues(flat);
-        ExpectFlatValue(values, model.Secret.Key, model.Secret.Value);
-        ExpectFlatValue(values, model.Public.Key, model.Public.Value);
+        await Verify($"the file has the key {model.Secret.Key} with the secret's value", () => ExpectFlatValue(values, model.Secret.Key, model.Secret.Value));
+        await Verify($"the file has \"{model.Public.Key}\": \"{model.Public.Value}\"", () => ExpectFlatValue(values, model.Public.Key, model.Public.Value));
 
         await Step(3, "Wait for the toast to close, then click \"Export\"");
 
         // Each export's toast is awaited alone: the one before closes first.
-        await Expect(App.ShownToasts).ToHaveCountAsync(0);
+        await App.ExpectToastsGoneAsync();
         await export.OpenAsync();
         await Expect(export.IncludeSecretValues).ToHaveAttributeAsync("aria-checked", "true");
 
         await Step(4, "Click \".env file\"");
         var env = await DownloadExportAsync(() => export.Format(KeyValueExportMenu.DotEnv).ClickAsync(), ExpectWithSecretsToastAsync);
-        ExpectFileName(env, $"{fileName}.env");
-        ExpectEnvLine(env, $"{PlatformData.ToEnvKey(model.Secret.Key)}={model.Secret.Value}");
+        await ExpectFileNameAsync(env, $"{fileName}.env");
+        var secretEnvKey = PlatformData.ToEnvKey(model.Secret.Key);
+        await Verify($"the file has the line of {secretEnvKey} with the secret's value", () => ExpectEnvLine(env, secretEnvKey, model.Secret.Value));
 
         await Step(5, "Wait for the toast to close, then export \"Key/value document (JSON)\"");
-        await Expect(App.ShownToasts).ToHaveCountAsync(0);
+        await App.ExpectToastsGoneAsync();
         var json = await DownloadExportAsync(() => export.ExportAsync(KeyValueExportMenu.Document), ExpectWithSecretsToastAsync);
-        ExpectFileName(json, $"{fileName}.key-values.json");
-        ExpectItem(DocumentItems(json), model.Secret.Key, ProtectionLevels.ApiName(model.Level), model.Secret.Value);
+        await ExpectFileNameAsync(json, $"{fileName}.key-values.json");
+        var level = ProtectionLevels.ApiName(model.Level);
+        var items = await ReadDocumentAsync(json);
+        await Verify($"the item {model.Secret.Key} is {level} with the secret's value", () => ExpectItem(items, model.Secret.Key, level, model.Secret.Value));
 
         await Step(6, "Reload the page, click \"Export\"");
         await Page.ReloadAsync();
@@ -531,11 +539,25 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
         return DownloadAsync(action, _ => expectToasts(), DownloadTimeoutMs);
     }
 
-    // The warning "<n> secret(s) left out" and its own description.
-    private async Task ExpectSecretsLeftOutToastAsync()
+    // The items of an exported key/value document, after a check of its format.
+    private async Task<IReadOnlyList<JsonObject>> ReadDocumentAsync(DownloadedFile file)
     {
-        await Expect(App.Toast(SecretsLeftOut())).ToBeVisibleAsync();
-        await Expect(App.ToastDescriptionOf(SecretsLeftOut())).ToHaveTextAsync(LeftOutDescription);
+        IReadOnlyList<JsonObject> items = [];
+        await Verify($"the document has the format \"{DocumentFormat}\"", () => { items = DocumentItems(file); });
+        return items;
+    }
+
+    // The value of the secret is nowhere in the file, also not under another key.
+    private Task ExpectNoSecretAsync(DownloadedFile file, KeyValueEntry secret)
+    {
+        return Verify($"the value of the secret {secret.Key} is nowhere in the file", () => ExpectAbsent(file, secret.Value));
+    }
+
+    // The warning about the test's only secret and its own description.
+    private async Task ExpectSecretLeftOutToastAsync()
+    {
+        await Expect(App.Toast(LeftOutTitle)).ToBeVisibleAsync();
+        await Expect(App.ToastDescriptionOf(LeftOutTitle)).ToHaveTextAsync(LeftOutDescription);
     }
 
     private async Task ExpectWithSecretsToastAsync()
@@ -549,8 +571,4 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
     {
         await Expect(line.GetByText($"v{version}", new() { Exact = true })).ToBeVisibleAsync();
     }
-
-    // "<n> secret(s) left out": the view's other secrets count too.
-    [GeneratedRegex(@"^\d+ secret\(s\) left out$")]
-    private static partial Regex SecretsLeftOut();
 }

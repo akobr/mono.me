@@ -127,7 +127,7 @@ public sealed partial class KeyValueDetailTests : PlatformTest
         await Step(4, "Click the binding's \"Copy to clipboard\"");
         await detail.BindingCopyButton.ClickAsync();
         await WaitForCopiedTextAsync($"@public({detail.Key})");
-        await Expect(App.Toast("The clipboard contains a secret")).ToBeHiddenAsync();
+        await App.ExpectNoToastAsync();
 
         await Step(5, "Pick \"secret only\", then \"default source\"");
         await detail.PickBindingSourceAsync("secret only");
@@ -235,10 +235,10 @@ public sealed partial class KeyValueDetailTests : PlatformTest
         await Step(3, "Click \"Save\"");
         await detail.SaveButton.ClickAsync();
         await Expect(detail.ConflictAlert).ToBeVisibleAsync();
+        await App.ExpectNoToastAsync();
         await Expect(detail.ConflictDescription).ToHaveTextAsync($"It is at version 2 now ({author}). Reload to see it, or overwrite with your value.");
         await Expect(detail.ReloadButton).ToBeVisibleAsync();
         await Expect(detail.OverwriteButton).ToBeVisibleAsync();
-        await Expect(App.Toast(SavedToast())).ToBeHiddenAsync();
 
         await Step(4, "Click \"Reload\"");
         await detail.ReloadButton.ClickAsync();
@@ -278,12 +278,13 @@ public sealed partial class KeyValueDetailTests : PlatformTest
                 "PUT",
                 MockApi.ViewPath($"key-values/{key}"),
                 new Dictionary<string, string> { ["Value"] = value });
-            var version = response.IsSuccess ? response.Json()?["Version"]?.GetValue<int>() : null;
-            if (version != expectedVersion)
-            {
-                throw new InvalidOperationException($"The concurrent write of '{key}' answered {response.Status} {response.Body}, not version {expectedVersion}.");
-            }
-
+            await Verify(
+                $"another writer saved \"{value}\" as version {expectedVersion}",
+                async () =>
+                {
+                    await Assert.That(response.Status).IsEqualTo(200);
+                    await Assert.That(response.Json()?["Version"]?.GetValue<int>()).IsEqualTo(expectedVersion);
+                });
             return;
         }
 
@@ -297,7 +298,4 @@ public sealed partial class KeyValueDetailTests : PlatformTest
 
     [GeneratedRegex(@"\d")]
     private static partial Regex Digit();
-
-    [GeneratedRegex("^Saved as version ")]
-    private static partial Regex SavedToast();
 }

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.TUnit;
@@ -11,7 +12,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.KeyValues;
 // browser, the level filter on the server and the query the detail keeps, the row menu (Open, Copy key, Copy binding,
 // Reveal), and the context switcher dropping the key, the selection and the secrets opt-in of Export.
 [Area(Area.KeyValues)]
-public sealed class KeyValueListTests : PlatformTest
+public sealed partial class KeyValueListTests : PlatformTest
 {
     // The model of KeyValues_SearchAndLevelFilter_NarrowTheList (JsonModels).
     public static IEnumerable<TestDataRow<KeyValuePublicAndSecretModel>> Searches()
@@ -219,7 +220,8 @@ public sealed class KeyValueListTests : PlatformTest
         // their roles.
         await new ContextSwitcher(App, project).PickProjectAsync(target.Project);
         await App.ExpectAtAsync(target.KeyValues);
-        await ExpectNoListQueryAsync();
+        await Because("the URL has no query");
+        await Expect(Page).ToHaveURLAsync(NoQuery());
         await Expect(detail.Panel.Root).ToHaveCountAsync(0);
         await Expect(SelectedText(1)).ToHaveCountAsync(0);
 
@@ -241,19 +243,7 @@ public sealed class KeyValueListTests : PlatformTest
         return Page.GetByText($"{count} selected", new() { Exact = true });
     }
 
-    // The URL has no query of the list (q, level, state) or any other, but the mock's scenario.
-    private async Task ExpectNoListQueryAsync()
-    {
-        try
-        {
-            await Page.WaitForFunctionAsync(
-                "() => [...new URLSearchParams(location.search).keys()].every(name => name === 'mock-scenario')",
-                null,
-                new() { PollingInterval = 100 });
-        }
-        catch (TimeoutException exception)
-        {
-            throw new TimeoutException($"The URL kept a query after the switch: {Page.Url}.", exception);
-        }
-    }
+    // A URL without a query of the list (q, level, state) or any other, but the mock's scenario.
+    [GeneratedRegex(@"^[^?#]*(\?mock-scenario=[^&#]*)?(#.*)?$")]
+    private static partial Regex NoQuery();
 }
