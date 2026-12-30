@@ -83,6 +83,9 @@ public sealed partial class AnnotationForm(App app, string section = AnnotationD
 
     public ILocator AddValueButton => Panel.Root.GetByRole(AriaRole.Button, new() { Name = "Add value", Exact = true });
 
+    // The key of every row of Values, one per row.
+    public ILocator ValueKeys => Panel.Root.GetByRole(AriaRole.Textbox, new() { Name = "Value key", Exact = true });
+
     // The switch "Edit all as JSON/YAML" of Values.
     // Admin UI bug (424-152 review): the UFormField "Values" names the switch "Values" instead of its label "Edit all
     // as JSON/YAML" (ValuesEditor.vue: the USwitch is the field's first control); both names are accepted.
@@ -156,7 +159,7 @@ public sealed partial class AnnotationForm(App app, string section = AnnotationD
     // field for a number, a switch for a boolean; null, objects and arrays have no "Value" control).
     public ILocator ValueKey(int row)
     {
-        return Panel.Root.GetByRole(AriaRole.Textbox, new() { Name = "Value key", Exact = true }).Nth(row);
+        return ValueKeys.Nth(row);
     }
 
     public ILocator ValueType(int row)

@@ -267,10 +267,13 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         {
             var response = await MockApi.FetchAsync("POST", MockApi.ViewPath("annotations/simple"), new[] { key });
             var created = response.Json()?.AsArray().Select(annotation => annotation?["AnnotationKey"]?.GetValue<string>()).ToArray() ?? [];
-            if (response.Status != 200 || created is not [var only] || only != key)
+            await Verify($"the API answered 200 with a list of one annotation, {key}", () =>
             {
-                Assert.Fail($"The mock API should create exactly {key} with 200; it answered {response.Status}: {response.Body}");
-            }
+                if (response.Status != 200 || created is not [var only] || only != key)
+                {
+                    Assert.Fail($"The mock API should create exactly {key} with 200; it answered {response.Status}: {response.Body}");
+                }
+            });
         }
         else
         {

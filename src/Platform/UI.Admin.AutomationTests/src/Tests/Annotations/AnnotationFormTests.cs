@@ -149,7 +149,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await form.SaveButton.ClickAsync();
         await Expect(form.FieldMessage("At most 200 characters.")).ToBeVisibleAsync();
         await Because("no \"Annotation saved\" toast is shown");
-        await Expect(App.Notifications.GetByText("Annotation saved", new() { Exact = true })).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
         await ExpectNoRequestAsync(IsWriteOf(key), $"a write of {key}");
 
         await Step(3, "Shorten \"Title\" and fill a relative \"Documentation link\"");
@@ -234,9 +234,13 @@ public sealed partial class AnnotationFormTests : PlatformTest
 
         await Step(4, "In JSON, start it after it expires and click \"Save\"");
         await form.EditDocumentAsync(document => document["ValidFrom"] = PlatformData.AnnotationInstant(model.StartsAfterExpiryInDays));
+        await Because("the toast of the save before is closed");
+        await App.ExpectToastsGoneAsync();
         await ClearRecordedRequestsAsync();
         await form.SaveButton.ClickAsync();
         await Expect(form.DocumentAlerts.Filter(new() { HasText = "Expires must be after Valid from." })).ToHaveTextAsync("ExpiresAt Expires must be after Valid from.");
+        await Because("no toast is shown");
+        await App.ExpectNoToastAsync();
         await Expect(detail.StatusBadge).ToHaveTextAsync("Expired");
         await ExpectNoRequestAsync(IsWriteOf(key), $"a write of {key}");
 
@@ -311,11 +315,14 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Expect(form.DocumentAlerts.Filter(new() { HasText = "is part of the key" })).ToHaveCountAsync(0);
         await form.SelectModeAsync("YAML");
         await App.ExpectQueryAsync("format", "yaml");
-        var yaml = await form.Document.TextAsync();
-        if (!yaml.Contains("Title: ", StringComparison.Ordinal) || !yaml.Contains(title, StringComparison.Ordinal))
+        await Verify($"the YAML document holds \"Title: \" and the title \"{title}\"", async () =>
         {
-            Assert.Fail($"The YAML document should hold 'Title: ' and the title '{title}'; it is:\n{yaml}");
-        }
+            var yaml = await form.Document.TextAsync();
+            if (!yaml.Contains("Title: ", StringComparison.Ordinal) || !yaml.Contains(title, StringComparison.Ordinal))
+            {
+                Assert.Fail($"The YAML document should hold 'Title: ' and the title '{title}'; it is:\n{yaml}");
+            }
+        });
 
         await Step(6, "Press Ctrl+Shift+F");
         await form.Document.Content.PressAsync("ControlOrMeta+Shift+F");
@@ -425,6 +432,8 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await form.AddValueButton.ClickAsync();
         await form.ValueKey(0).FillAsync(textKey);
         await form.Value(0).FillAsync(text);
+        await Because("the value is the only row");
+        await Expect(form.ValueKeys).ToHaveCountAsync(1);
         await Expect(form.ValueKey(0)).ToHaveValueAsync(textKey);
         await Expect(form.ValueType(0)).ToHaveTextAsync("string");
         await Expect(form.Value(0)).ToHaveValueAsync(text);
@@ -435,6 +444,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await form.SetValueTypeAsync(1, "number");
         await form.Value(1).FillAsync(number);
         await form.Value(1).BlurAsync();
+        await Expect(form.ValueKeys).ToHaveCountAsync(2);
         await Expect(form.ValueKey(1)).ToHaveValueAsync(numberKey);
         await Expect(form.ValueType(1)).ToHaveTextAsync("number");
         await Expect(form.Value(1)).ToHaveValueAsync(number);

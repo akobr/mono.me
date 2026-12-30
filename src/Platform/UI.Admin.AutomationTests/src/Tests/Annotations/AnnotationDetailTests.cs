@@ -199,11 +199,13 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         await WaitForCopiedTextAsync($"{origin}/{Routes.Annotation(key)}");
 
         await Step(3, "Choose \"Copy key\", then click the key's copy button");
+        await Because("the toast \"Link copied\" of \"Copy link\" is closed");
+        await App.ExpectToastsGoneAsync();
         await ClearCopiedAsync();
         await detail.MoreActionsAsync("Copy key");
         await WaitForCopiedTextAsync(key);
         await Because("\"Copy key\" shows no toast");
-        await Expect(App.Notifications.Locator("li").Filter(new() { HasNot = Page.GetByText("Link copied", new() { Exact = true }) })).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await ClearCopiedAsync();
         await detail.HeaderKeyCopyButton.ClickAsync();

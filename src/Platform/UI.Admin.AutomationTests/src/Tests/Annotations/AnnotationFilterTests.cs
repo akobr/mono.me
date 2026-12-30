@@ -140,25 +140,27 @@ public sealed partial class AnnotationFilterTests : PlatformTest
 
         await Step(1, "Filter by an unknown type");
         await annotations.FilterAsync(model.UnknownType);
-        await Expect(annotations.FilterNotice($"Unknown type {model.UnknownType.Split(':')[1]}.")).ToBeVisibleAsync();
+        await Expect(annotations.FilterChip(model.UnknownType)).ToHaveTextAsync($"type: {ValuesOf(model.UnknownType)}");
+        await Because("the warning is next to the chip of the term");
+        await Expect(annotations.FilterNotice(model.UnknownType, $"Unknown type {ValuesOf(model.UnknownType)}.")).ToBeVisibleAsync();
         await Because("the term filters nothing, so every annotation is counted");
         await Expect(annotations.FilterCount).ToHaveTextAsync(TotalOfTotal());
 
         await Step(2, "Filter by an unknown status");
         await annotations.FilterAsync(model.UnknownStatus);
-        await Expect(annotations.FilterNotice("is: accepts active, disabled, scheduled, expired.")).ToBeVisibleAsync();
+        await Expect(annotations.FilterNotice(model.UnknownStatus, "is: accepts active, disabled, scheduled, expired.")).ToBeVisibleAsync();
 
         await Step(3, "Filter by an unknown attribute");
         await annotations.FilterAsync(model.UnknownAttribute);
-        await Expect(annotations.FilterNotice("has: accepts config, labels, values, docs, description.")).ToBeVisibleAsync();
+        await Expect(annotations.FilterNotice(model.UnknownAttribute, "has: accepts config, labels, values, docs, description.")).ToBeVisibleAsync();
 
         await Step(4, "Filter by a type without a value");
         await annotations.FilterAsync(model.WithoutValue);
-        await Expect(annotations.FilterNotice($"{model.WithoutValue} needs a value.")).ToBeVisibleAsync();
+        await Expect(annotations.FilterNotice(model.WithoutValue, $"{model.WithoutValue} needs a value.")).ToBeVisibleAsync();
 
         await Step(5, "Filter by an unknown qualifier");
         await annotations.FilterAsync(model.UnknownQualifier);
-        await Expect(annotations.FilterNotice($"Unknown qualifier {model.UnknownQualifier.Split(':')[0]}: (searched as text).")).ToBeVisibleAsync();
+        await Expect(annotations.FilterNotice(model.UnknownQualifier, $"Unknown qualifier {model.UnknownQualifier.Split(':')[0]}: (searched as text).")).ToBeVisibleAsync();
         await Because("no annotation matches the searched text");
         await Expect(annotations.FilterCount).ToHaveTextAsync(AnnotationsPage.FilterCountOf(0));
 
