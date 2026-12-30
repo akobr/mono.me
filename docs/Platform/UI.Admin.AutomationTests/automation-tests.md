@@ -119,7 +119,7 @@ In the guide: [03, The pool of users and `[UserRole]`](../../Libraries/Testing/U
 | `Any` (no attribute) | any user | sign-in, onboarding, the agreements, the exhibition, the AI apps, navigation, read-only pages, a new organization (51 tests) |
 | `Editor` | Owner, Administrator, ContributorWithSecrets or Contributor (`PlatformTest.EditingUser`; a Reader has no create, edit or save action) | everything that creates or edits (94) |
 | `Admin` | Owner or Administrator (`AdminUser`) | members, invitations, transfers, monitoring, project settings (25) |
-| `Secrets` | Owner, Administrator or ContributorWithSecrets (`SecretsUser`) | secrets, imports and exports with secret values (7) |
+| `Secrets` | Owner, Administrator or ContributorWithSecrets (`SecretsUser`) | secrets, and imports with secret values (7) |
 | `Owner` | Owner | new projects and organizations, every `[DisposableProject]` test of a project, and the deletion of projects and views (61) |
 | `Contributor`, `Reader` | exactly that role, in the project `Target:RoleProjects` maps it to (any pool user there), else a pool user with that role in the target's project | what a Contributor (11) or a Reader (14) may and may not do |
 
