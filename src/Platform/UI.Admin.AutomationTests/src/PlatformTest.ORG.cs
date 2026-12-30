@@ -55,8 +55,8 @@ public abstract partial class PlatformTest
     // on a deployed target: for a target the test created another way than CreateDisposableProjectAsync or
     // CreateDisposableOrganizationAsync, e.g. through New project or New organization as its case's own steps. Call it
     // before the create: it throws for a name that this run did not generate, such as a fixed one in a JSON model, also on
-    // the mock. The cleanup finds a project that was never created gone; for such an organization the API answers 403, which
-    // the failed test logs as a warning.
+    // the mock. The cleanup finds a project that was never created gone; for such an organization the API answers 403, so the
+    // cleanup fails, which is only a warning in the log, because the test that did not create it has failed already.
     protected void DeleteDisposableTargetAtCleanup(string key)
     {
         DisposableTargets.ThrowIfNotOfRun(key, PlatformData.RunSlug);
@@ -101,7 +101,7 @@ public abstract partial class PlatformTest
     }
 
     // A target the API keeps because it asks for a recent sign-in (StepUpRequired), or that gets no answer in time, is
-    // logged and left to the maintenance purge; any other refusal fails the cleanup.
+    // logged and left to the maintenance purge; any other refusal fails the cleanup, once every target had its turn.
     private async Task DeleteDisposableTargetsAsync()
     {
         if (Target.IsMock)
@@ -115,7 +115,18 @@ public abstract partial class PlatformTest
         var refused = new List<string>();
         foreach (var key in Enumerable.Reverse(disposableTargets).Distinct(StringComparer.Ordinal))
         {
-            var outcome = await DisposableTargets.DeleteAndPurgeAsync(api, key);
+            DisposableTargetOutcome outcome;
+            try
+            {
+                outcome = await DisposableTargets.DeleteAndPurgeAsync(api, key);
+            }
+            catch (HttpRequestException exception)
+            {
+                // The API refused it (StorytellerApi.SendAsync); the targets after it are still to delete.
+                refused.Add($"{key}: {exception.Message}");
+                continue;
+            }
+
             switch (outcome.Result)
             {
                 case DisposableTargetResult.Purging or DisposableTargetResult.Gone:

@@ -145,10 +145,14 @@ public static class SourceDeclarations
     // [TestCase(1)]: the comma goes with the attribute.
     internal static IEnumerable<SyntaxToken> TokensOf(SyntaxNode node)
     {
-        return node.DescendantTokens(Counts).Where(token => !(
-            token.IsKind(SyntaxKind.CommaToken)
-            && token.Parent is AttributeListSyntax { Attributes: var attributes }
-            && attributes.GetSeparators().Skip(attributes.Count(Counts) - 1).Contains(token)));
+        return node.DescendantTokens(Counts).Where(token => !token.IsKind(SyntaxKind.CommaToken) || token.Parent is not AttributeListSyntax list || Separates(list.Attributes, token));
+    }
+
+    // Whether the comma stands between two attributes that count: behind one of them, with another one after it.
+    private static bool Separates(SeparatedSyntaxList<AttributeSyntax> attributes, SyntaxToken comma)
+    {
+        var before = attributes.GetSeparators().TakeWhile(separator => separator != comma).Count();
+        return Counts(attributes[before]) && attributes.Skip(before + 1).Any(Counts);
     }
 
     // The parts of a type's header without its attributes; an extension block's receiver and its type parameters.

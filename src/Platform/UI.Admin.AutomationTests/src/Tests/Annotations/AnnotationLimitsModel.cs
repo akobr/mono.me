@@ -12,10 +12,17 @@ public sealed record AnnotationLimitsModel(
     string RelativeLink,
     string Link)
 {
+    public int TitleLength { get; } = ModelValue.Require(TitleLength, TitleLength == 200, "must be 200, the limit");
+
     public int TooLongTitleLength { get; } = ModelValue.Require(
         TooLongTitleLength,
-        TooLongTitleLength == TitleLength + 1,
-        "must be one more than titleLength, the limit");
+        TooLongTitleLength == 201,
+        "must be 201, one over the limit of 200");
+
+    public int DescriptionLength { get; } = ModelValue.Require(
+        DescriptionLength,
+        DescriptionLength is >= 1 and <= 9000,
+        "must be 1 to 9000, because the form shows the character count above it");
 
     public int TooLongDescriptionLength { get; } = ModelValue.Require(
         TooLongDescriptionLength,

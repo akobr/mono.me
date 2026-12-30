@@ -278,6 +278,8 @@ public sealed class ScenarioModelsTests
     [Arguments(nameof(Shapes.WithNamedRows), """[ { "$name": "one", "colour": "red" } ]""", "Shapes.NamedRows returns other values than Shapes.json for WithNamedRows(one); return the rows of JsonModels.Read as they are, or remove the key WithNamedRows.")]
     [Arguments(nameof(Shapes.WithNamedRows), """[ { "$name": "one", "count": 1 }, { "$name": "two", "count": 2 } ]""", "Shapes.NamedRows does not return the variants of Shapes.json: it returns WithNamedRows(one), and the file has WithNamedRows(one), WithNamedRows(two); return the rows of JsonModels.Read as they are, or remove the key WithNamedRows.")]
     [Arguments(nameof(Shapes.WithRowsElsewhere), """[ { "$name": "one", "count": 1 } ]""", "ScenarioModelsTests.FixtureRows does not return the variants of Shapes.json: it returns a row without a name, and the file has WithRowsElsewhere(one); return the rows of JsonModels.Read as they are, or remove the key WithRowsElsewhere.")]
+    [Arguments(nameof(Shapes.WithRowsOfAType), """[ { "$name": "one", "kind": "one", "count": 1 } ]""", null)]
+    [Arguments(nameof(Shapes.WithNoRowsOfAType), """[ { "$name": "one", "count": 1 } ]""", "Shapes.NoRowsOfAType does not return the variants of Shapes.json: it returns no row, and the file has WithNoRowsOfAType(one); return the rows of JsonModels.Read as they are, or remove the key WithNoRowsOfAType.")]
     [Arguments(nameof(Shapes.WithNoRows), """[ { "$name": "one", "count": 1 } ]""", "Shapes.NoRows does not return the variants of Shapes.json: it returns no row, and the file has WithNoRows(one); return the rows of JsonModels.Read as they are, or remove the key WithNoRows.")]
     [Arguments(nameof(Shapes.WithPlainValues), """[ { "$name": "one", "count": 1 } ]""", "Shapes.PlainValues is no static method that returns TestDataRow<…> or a collection of it, but Shapes.json has the key WithPlainValues; a test with JSON models takes its variants from JsonModels.Read.")]
     [Arguments(nameof(Shapes.WithRowsByFunction), """[ { "$name": "one", "count": 1 } ]""", "Shapes.RowsByFunction is no static method that returns TestDataRow<…> or a collection of it, but Shapes.json has the key WithRowsByFunction; a test with JSON models takes its variants from JsonModels.Read.")]
@@ -338,6 +340,9 @@ public sealed class ScenarioModelsTests
 
     // The model of the fixture: two members, both required.
     public sealed record FixtureModel(FixtureKind Kind, int Count);
+
+    // The rows of a test as a collection type of their own, which is not generic.
+    public sealed class FixtureRowList : List<TestDataRow<FixtureModel>>;
 
     // Methods that TUnit does not run (no [Test]): with data sources for ScenarioModelsCheck.DataSourceProblems, and with
     // cases and reasons for ScenarioModelsCheck.ModelProblem.
@@ -400,6 +405,18 @@ public sealed class ScenarioModelsTests
 
         [MethodDataSource(nameof(NoRows))]
         public static void WithNoRows(FixtureModel model)
+        {
+            _ = model;
+        }
+
+        [MethodDataSource(nameof(RowsOfAType))]
+        public static void WithRowsOfAType(FixtureModel model)
+        {
+            _ = model;
+        }
+
+        [MethodDataSource(nameof(NoRowsOfAType))]
+        public static void WithNoRowsOfAType(FixtureModel model)
         {
             _ = model;
         }
@@ -530,6 +547,16 @@ public sealed class ScenarioModelsTests
         }
 
         public static IEnumerable<TestDataRow<FixtureModel>> NoRows()
+        {
+            return [];
+        }
+
+        public static FixtureRowList RowsOfAType()
+        {
+            return [new TestDataRow<FixtureModel>(new FixtureModel(FixtureKind.One, 1), DisplayName: $"{nameof(WithRowsOfAType)}(one)")];
+        }
+
+        public static FixtureRowList NoRowsOfAType()
         {
             return [];
         }
