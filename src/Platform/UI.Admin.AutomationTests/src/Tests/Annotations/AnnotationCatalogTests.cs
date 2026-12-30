@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
@@ -266,9 +267,10 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         if (Target.IsMock)
         {
             var response = await MockApi.FetchAsync("POST", MockApi.ViewPath("annotations/simple"), new[] { key });
-            var created = response.Json()?.AsArray().Select(annotation => annotation?["AnnotationKey"]?.GetValue<string>()).ToArray() ?? [];
             await Verify($"the API answered 200 with a list of one annotation, {key}", () =>
             {
+                // A refusal is an object, not a list, and names no created annotation.
+                var created = (response.Json() as JsonArray)?.Select(annotation => annotation?["AnnotationKey"]?.GetValue<string>()).ToArray() ?? [];
                 if (response.Status != 200 || created is not [var only] || only != key)
                 {
                     Assert.Fail($"The mock API should create exactly {key} with 200; it answered {response.Status}: {response.Body}");

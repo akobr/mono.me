@@ -84,7 +84,7 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         await Step(5, "Click the tab \"Effective\"");
 
         // Nothing was edited since the delete, so the tab opens at once: an open "Discard changes?" would keep the Edit tab
-        // and its URL (the fixed bug of 424-158).
+        // and its URL (the bug fixed in 424-157).
         await configuration.EffectiveTab.ClickAsync();
         await App.ExpectAtAsync(Routes.ConfigurationTab(unit, "effective"));
         await Because("no dialog \"Discard changes?\" asks after the delete");
