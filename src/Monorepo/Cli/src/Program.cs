@@ -20,6 +20,8 @@ namespace _42.Monorepo.Cli
 {
     public class Program
     {
+        private const ResponseFileHandling RESPONSE_FILE_HANDLING = ResponseFileHandling.ParseArgsAsLineSeparated;
+
         private static IHost? _host;
         private static ILogger<Program>? _logger;
         private static LoggingOptions? _loggingOptions;
@@ -28,7 +30,7 @@ namespace _42.Monorepo.Cli
 
         public static async Task<int> Main(string[] args)
         {
-            if (InitializeHost(args) is { } errorCode)
+            if (InitializeHost(ExpandResponseFile(args)) is { } errorCode)
             {
                 return errorCode;
             }
@@ -98,6 +100,31 @@ namespace _42.Monorepo.Cli
             }
         }
 
+        // Startup has to know the command before the parser runs, and 'mrepo @file' has it in the file. The parser of this small
+        // application reads the file once, as the real one would, because it can be a pipe.
+        private static string[] ExpandResponseFile(string[] args)
+        {
+            if (args is not [['@', ..] file, .. var others])
+            {
+                return args;
+            }
+
+            using var application = new CommandLineApplication();
+            application.ResponseFileHandling = RESPONSE_FILE_HANDLING;
+            application.UnrecognizedArgumentHandling = UnrecognizedArgumentHandling.StopParsingAndCollect;
+
+            try
+            {
+                application.Parse(file);
+                return [.. application.RemainingArguments, .. others];
+            }
+            catch (Exception exception) when (exception is CommandParsingException or IOException or UnauthorizedAccessException)
+            {
+                // The real parser says it.
+                return args;
+            }
+        }
+
         /// <returns>The exit code when it failed; otherwise null.</returns>
         private static int? InitializeHost(string[] args)
         {
@@ -151,7 +178,7 @@ namespace _42.Monorepo.Cli
 
         private static void ConfigureConsoleApplication(CommandLineApplication<MonorepoCommand> application)
         {
-            application.ResponseFileHandling = ResponseFileHandling.ParseArgsAsLineSeparated;
+            application.ResponseFileHandling = RESPONSE_FILE_HANDLING;
             application.AllowArgumentSeparator = true;
             application.MakeSuggestionsInErrorMessage = true;
             application.ShortVersionGetter = null;
