@@ -52,6 +52,20 @@ public class RepositoryItemsTests
         Create("{}", "src/Area/App/src/App.csproj").GetOwner(file).Path.ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("src/A//x")]
+    [InlineData("src/A//b/App.csproj")]
+    [InlineData("src//A/x")]
+    [InlineData("src//App.csproj")]
+    public void Create_LeavesOutAFolderWithoutAName(string file)
+    {
+        // The name of the file or of a folder began with a backslash.
+        var items = Create("{}", "src/A/App/App.csproj", file);
+
+        items.All.Select(item => item.Path).ShouldBe([".", "src/A", "src/A/App"]);
+        items.GetOwner(file).Path.ShouldBe(file.StartsWith("src/A", StringComparison.Ordinal) ? "src/A" : ".");
+    }
+
     [Fact]
     public void Create_KnowsTheSourceFolderWhenItIsConfigured()
     {
