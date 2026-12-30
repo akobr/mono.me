@@ -17,7 +17,8 @@ This review covers [the plan](../2026-12-29%20Final%20Version%20after%20a%20Prer
 
 As planned. `GetNextStable` in `Extensions/SemVersionExtensions.cs` holds the rule, and the new enum `ReleaseChange` is the greatest change. After a stable release everything works as before.
 
-- **Deviation: the tool still stops when nothing has changed since the last stable release.** The plan let it go on after every prerelease. The highest prerelease can be in another branch, or older than the last stable release of this one. The tool then offered an empty `2.0.0`. Now it ends with `No changes has been detected`, as before.
+- **Deviation: the tool still stops when nothing has changed since the last stable release.** The plan let it go on after every prerelease. The highest prerelease can be in another branch, or older than the last stable release of this one. The tool then offered an empty `2.0.0`. Now it ends with `No changes have been detected`, as before.
+- **Deviation: a prerelease of another branch does not count.** This comes from [the code review](#after-the-code-review).
 
 ### 2. The changes in the preview and in the notes
 
@@ -42,15 +43,38 @@ As planned, with these additions:
 - **Addition: `mrepo-cli.md`** says that the published version `1.2.0-g946c3335e0` does not have this yet, and what to do there.
 - **Addition: the rule for `0.x`** has its own row and sentence, because `0.9.1-beta.1` with a breaking change gives `1.0.0` and not `0.10.0`.
 
+## After the code review
+
+Done on 2026-12-30. The review of the pull request found one mistake of this change and several smaller points.
+
+**Fixed:**
+
+- **The tool offered the final version of a beta that the branch does not contain.** With the tags `v.1.0.3` on `main` and `v.2.0.0-beta.1` in the branch `next`, a fix on `main` was offered as `2.0.0`, without the changes of the beta. Before this change the offer was `2.0.1-beta.1`, so it got worse. Now such a prerelease is left out, the offer is `1.0.4`, and a line says why. `GetReleasesToCountFrom` in `ReleaseCommand.cs` looks for the commits of the prereleases in the history of `HEAD`.
+  - The review suggested to go on as after a stable release. That would offer `2.0.1-beta.1` again, and the notes would miss the changes from before the start of the branch `next`. So the prerelease is not used at all, also not as the place where the changes start.
+  - A stable release of another branch still counts, see 424-580 below.
+  - After a squash or a rebase, the tag of the beta is on an old commit, so the beta does not count. The offer can then be lower than the version in `version.json`. This is in the guide. [424-564](https://linear.app/424fun/issue/424-564) is about the version in the file.
+- **The changes of a beta were lost when it was merged after its stable version.** This is older than this change. With `2.0.0-beta.1` in `next` and then `2.0.0` on `main`, a merge of `next` was offered as `2.0.1`, and the breaking change of the beta was in no notes. Now the changes of a stable version always start at the last stable release, and the offer is `3.0.0`.
+- **A commit of the type `:sparkles:` was in the notes twice.** This is older than this change. It happens only with a second colon, such as `:sparkles:(api): add a search`, because the tool does not know `:sparkles: add a page`. That part stays open in [424-585](https://linear.app/424fun/issue/424-585).
+- **An empty beta.** After `2.0.0-beta.1` without a new change, `2.0.0-beta.2` can be typed. The tool now says `There are no changes since 2.0.0-beta.1.`, and still lets you release it.
+- The enum `ReleaseChange` is now in `Versioning`, because `SemVersionExtensions` uses it. The comment about `0.x` in `GetNextStable` says what happens when the final version is too low. `No changes has been detected` is now `No changes have been detected`. In `mrepo-cli.md` the old text stays, because it describes the published version.
+
+**Not changed:**
+
+- **The history is read twice after a prerelease.** The second walk stops earlier than the first one, and it happens only after a prerelease.
+- **`ReleaseChanges` searches in arrays and not in sets.** They hold the few types of `mrepo.json`.
+- **`ShowVersionAfterPrerelease` compares the offered version with the final one.** It only picks the text of the message, the rule stays in `GetNextStable`. The tests cover both texts.
+
 ## Checks
 
-- `dotnet test --project src/Monorepo/Cli/test -c Release`: 615 tests, 612 passed, 3 skipped (POSIX shells on Windows), 0 failed. Before the change there were 573.
+- `dotnet test --project src/Monorepo/Cli/test -c Release`: 633 tests, 630 passed, 3 skipped (POSIX shells on Windows), 0 failed. Before the change there were 573.
 - The built tool was run in a terminal from `1.0.3` over two betas and their tags to `2.0.0` without a new commit, and then to `2.0.1`.
 - Three reviewers read the code, the guides and the tests against the running tool, and a second one checked the findings on the code and the guides. The deviation in part 1 comes from there. For the tests, the code was changed on purpose in several places to see if a test fails.
-- Not checked: Linux and macOS.
+- After the code review, three more reviewers did the same for its fixes. They found that the first version of the fix could miss a beta when a commit has a wrong date, and that some tests were too weak. Both are corrected, and eight changes on purpose are now caught.
+- The tests run on Linux in the pull request. Not checked: macOS.
 
 ## Not part of this change
 
 - A version in `version.json` that is higher than the last tag: [424-564](https://linear.app/424fun/issue/424-564).
-- A support branch such as `support/1.x` gets the offer `2.0.0` after `2.0.0-beta.1` on `main`: [424-580](https://linear.app/424fun/issue/424-580).
+- A support branch such as `support/1.x` gets the offer `2.0.1` after the stable release `2.0.0` on `main`: [424-580](https://linear.app/424fun/issue/424-580).
 - The other defects without an issue from [the review of 424-180](2026-12-28%20Detailed%20Documentation%20of%20mrepo.md) are now the issues 424-577 to 424-592.
+- Two older defects that the last review found, both without an issue: `mrepo release` crashes when the git configuration has `merge.conflictStyle = zdiff3`, after it has written the files and created the branch. And a release that is listed in an annotated tag of a parent item is never found.
