@@ -386,16 +386,18 @@ public sealed class TriggerHistoryServiceTests : IDisposable
         _shop.CommitShop();
         _shop.Change("fix: odd", "src/Shop/Core/odd.cs");
         Git.Commit("fix: right", ("src/Shop/Core/odd.cs", null));
+        var defect = new InvalidOperationException("no such thing");
         var provider = new Mock<IDependencyProvider>();
         provider
             .Setup(dependencies => dependencies.AddDependencies(It.Is<DependencySource>(source => source.Snapshot.Files.Contains("src/Shop/Core/odd.cs")), It.IsAny<DependencyGraph>()))
-            .Throws(new InvalidOperationException("no such thing"));
+            .Throws(defect);
 
         var history = _shop.CreateHistoryService(null, provider.Object).Replay(new HistoryRequest());
 
         history.Unplanned.ShouldBe(1);
         history.Steps.Select(step => step.Plan is not null).ShouldBe([true, false, true]);
-        history.Steps[1].Errors.ShouldBe(["mrepo itself failed at this commit, please report it: InvalidOperationException: no such thing"]);
+        history.Steps[1].Errors.ShouldBe(["mrepo itself failed at this commit, please report it with the log of mrepo: InvalidOperationException: no such thing"]);
+        _shop.Logger.Invocations.Single().Arguments.ShouldContain(defect);
     }
 
     [Fact]
@@ -481,7 +483,7 @@ public sealed class TriggerHistoryServiceTests : IDisposable
         changes.Setup(detector => detector.Detect(It.IsAny<IRepository>(), It.IsAny<CommitRange>(), It.IsAny<CancellationToken>())).Throws(new NotFoundException("no object"));
         var repositories = new Mock<IGitRepositoryService>();
         repositories.Setup(service => service.DiscoverRepository()).Returns(() => new Repository(Git.Path));
-        var service = new TriggerHistoryService(repositories.Object, changes.Object, []);
+        var service = new TriggerHistoryService(repositories.Object, changes.Object, [], _shop.Logger.Object);
 
         Should.Throw<TriggerException>(() => service.Replay(new HistoryRequest())).Message.ShouldBe("The git repository cannot be read: no object. 'git fsck' finds what is wrong with it.");
 

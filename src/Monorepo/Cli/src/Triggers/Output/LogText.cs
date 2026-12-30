@@ -30,8 +30,8 @@ internal static class LogText
     }
 
     /// <summary>
-    /// Makes one line in which everybody sees the characters that nobody sees but that change what is shown: controls, and the ones
-    /// for the direction of a text. They become escapes, as in JSON, so two paths that differ only in them stay different.
+    /// Makes one line in which everybody sees the controls and the characters that force the direction of a text. They become escapes,
+    /// as in JSON, so two paths that differ only in them stay different.
     /// </summary>
     public static string EscapeControls(string text)
     {

@@ -5,6 +5,7 @@ using _42.Monorepo.Cli.Triggers.History;
 using _42.Monorepo.Cli.Triggers.Planning;
 using _42.Monorepo.Cli.Triggers.Ranges;
 using LibGit2Sharp;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace _42.Monorepo.Cli.UnitTests.Triggers.Testing;
@@ -38,6 +39,8 @@ internal sealed class HistorySandbox : IDisposable
         [new MsBuildDependencyProvider(), new NpmDependencyProvider(), new ManualDependencyProvider()];
 
     public GitSandbox Git { get; } = new();
+
+    public Mock<ILogger<TriggerHistoryService>> Logger { get; } = new();
 
     public void Dispose()
     {
@@ -115,7 +118,7 @@ internal sealed class HistorySandbox : IDisposable
 
     public TriggerHistoryService CreateHistoryService(IChangeDetector? changeDetector = null, params IDependencyProvider[] otherProviders)
     {
-        return new TriggerHistoryService(CreateRepositoryService(), changeDetector ?? new ChangeDetector(), [.. DependencyProviders, .. otherProviders]);
+        return new TriggerHistoryService(CreateRepositoryService(), changeDetector ?? new ChangeDetector(), [.. DependencyProviders, .. otherProviders], Logger.Object);
     }
 
     private IGitRepositoryService CreateRepositoryService()
