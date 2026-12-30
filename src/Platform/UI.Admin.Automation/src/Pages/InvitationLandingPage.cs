@@ -1,3 +1,4 @@
+using System.Web;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -21,5 +22,17 @@ public sealed partial class InvitationLandingPage(App app, AppRoutes routes)
     {
         await app.GotoAsync(routes.InvitationAccept(id, token));
         await Expect(Heading).ToBeVisibleAsync();
+    }
+
+    // Clicks Continue on a deployed target and returns the invitation token of the authorization request to AuthKit
+    // (authkit-js opens <AuthKit host>/user_management/authorize), null when the request carries none, which the hosted
+    // page does not show. The rest of the request is the sign-in's own (its state and code challenge) and stays here. The
+    // mock asks no AuthKit.
+    public async Task<string?> ContinueToAuthKitAsync()
+    {
+        var request = await app.Page.RunAndWaitForRequestAsync(
+            () => ContinueButton.ClickAsync(),
+            request => request.IsNavigationRequest && new Uri(request.Url).AbsolutePath == "/user_management/authorize");
+        return HttpUtility.ParseQueryString(new Uri(request.Url).Query)["invitation_token"];
     }
 }

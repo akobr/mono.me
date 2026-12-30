@@ -18,6 +18,9 @@ public sealed partial class InvitationTests : PlatformTest
     private readonly List<string> projectInvitations = [];
     private readonly List<string> organizationInvitations = [];
 
+    // …/access/points/<key>/invitations of the project: the end of the path whose POST creates one invitation.
+    private string InvitationsPath => $"/access/points/{Routes.Organization}.{Routes.Project}/invitations";
+
     // The model of Invitations_InviteResendRevoke_EndsRevoked (JsonModels).
     public static IEnumerable<TestDataRow<InvitationModel>> SingleInvitations()
         => JsonModels.Read<InvitationModel>(typeof(InvitationTests), nameof(Invitations_InviteResendRevoke_EndsRevoked));
@@ -50,6 +53,7 @@ public sealed partial class InvitationTests : PlatformTest
         var model = Fill(declared);
         var email = model.Email;
         await InstallClipboardRecorderAsync();
+        await InstallRequestRecorderAsync();
 
         var members = new MembersPage(App, Routes);
         await Step(1, "Open the project's Members page and click \"Invite\"");
@@ -68,6 +72,8 @@ public sealed partial class InvitationTests : PlatformTest
 
         await Step(3, "Click \"Send invitations\"");
         await invite.SendAsync();
+        await Expect(App.Toast(InviteDialog.SentToast(1))).ToBeVisibleAsync();
+        await Expect(invite.Root).ToBeHiddenAsync();
 
         await Step(4, "Find the email's row in the Invitations section");
         var invitations = members.Invitations;
@@ -89,10 +95,11 @@ public sealed partial class InvitationTests : PlatformTest
         await Expect(invitations.Cell(row, "Status")).ToHaveTextAsync("Pending");
 
         await Step(6, "Click \"Copy link\" in the row");
+        var id = await ResentInvitationIdAsync();
         await invitations.Action(row, "Copy link").ClickAsync();
         await Expect(App.Toast("Invitation link copied")).ToBeVisibleAsync();
         var origin = new Uri(Page.Url).GetLeftPart(UriPartial.Authority);
-        await ExpectCopiedAsync(new Regex($@"^{Regex.Escape(origin)}/invitations/accept\?id=.+$"));
+        await WaitForCopiedTextAsync($"{origin}/invitations/accept?id={Uri.EscapeDataString(id)}");
 
         await Step(7, "Click \"Revoke\" in the row, then \"Cancel\"");
         var revoke = invitations.RevokeDialog(email);
@@ -165,6 +172,19 @@ public sealed partial class InvitationTests : PlatformTest
         await Expect(App.Toast(InviteDialog.SentToast(emails.Length))).ToBeVisibleAsync();
         await Expect(invite.Root).ToBeHiddenAsync();
 
+        // The relative expiry of the table rounds; the requests show the one expiry each got.
+        await Verify($"the page sent {emails.Length} invitations, each with the role {model.Role} and {days} days", async () =>
+        {
+            var sent = (await RecordedRequestsAsync())
+                .Where(request => request.Method == "POST" && request.Path.EndsWith(InvitationsPath, StringComparison.Ordinal))
+                .ToList();
+            await Assert.That(sent.Count).IsEqualTo(emails.Length);
+            foreach (var request in sent)
+            {
+                await Assert.That(request.Body ?? string.Empty).Matches(SentWith(model.Role, model.ExpiresInDays));
+            }
+        });
+
         await Step(6, "Find the rows of the three addresses in the Invitations section");
         var invitations = members.Invitations;
         foreach (var email in emails)
@@ -173,16 +193,6 @@ public sealed partial class InvitationTests : PlatformTest
             await Expect(row).ToHaveCountAsync(1);
             await Expect(invitations.Cell(row, "Role")).ToHaveTextAsync(model.Role);
             await Expect(invitations.Cell(row, "Status")).ToHaveTextAsync("Pending");
-        }
-
-        // The relative expiry rounds; the requests show the one expiry each got.
-        var sent = (await RecordedRequestsAsync())
-            .Where(request => request.Method == "POST" && InvitationsEndpoint().IsMatch(request.Url))
-            .ToList();
-        await Assert.That(sent.Count).IsEqualTo(emails.Length);
-        foreach (var request in sent)
-        {
-            await Assert.That(request.Body ?? string.Empty).Matches(SentWith(model.Role, model.ExpiresInDays));
         }
     }
 
@@ -287,7 +297,7 @@ public sealed partial class InvitationTests : PlatformTest
         await Step(5, "Click \"Invite\", add both addresses and click \"Send invitations\"");
 
         // The same title follows: wait for the first toast to close.
-        await Expect(App.Toast("1 invitation sent")).ToBeHiddenAsync();
+        await App.ExpectToastsGoneAsync();
         await invite.OpenAsync();
         await invite.AddEmailAsync(first);
         await invite.AddEmailAsync(second);
@@ -343,17 +353,21 @@ public sealed partial class InvitationTests : PlatformTest
         return new Regex($@"(?=.*""Role"":\s*""{Regex.Escape(role)}"")(?=.*""ExpiresInDays"":\s*{days}\b)", RegexOptions.Singleline);
     }
 
-    // Waits until the page copied something and checks that the last copied text matches.
-    private async Task ExpectCopiedAsync(Regex expected)
+    // The id of the invitation that the test sent again, from the one request of Resend (POST …/invitations/<id>/resend):
+    // the page shows no id.
+    private async Task<string> ResentInvitationIdAsync()
     {
-        await Page.WaitForFunctionAsync("() => (window.__copied ?? []).length > 0", null, new() { PollingInterval = 100 });
-        await Assert.That(await CopiedTextAsync() ?? string.Empty).Matches(expected);
+        var resend = new Regex($"{Regex.Escape(InvitationsPath)}/([^/]+)/resend$");
+        var ids = (await RecordedRequestsAsync())
+            .Where(request => request.Method == "POST")
+            .Select(request => resend.Match(request.Path))
+            .Where(match => match.Success)
+            .Select(match => Uri.UnescapeDataString(match.Groups[1].Value))
+            .ToList();
+        await Assert.That(ids).HasSingleItem().Because("the test sent one invitation again");
+        return ids[0];
     }
 
     [GeneratedRegex(@"\S")]
     private static partial Regex NotBlank();
-
-    // POST …/access/points/<key>/invitations, the creation of one invitation.
-    [GeneratedRegex(@"/access/points/[^/]+/invitations$")]
-    private static partial Regex InvitationsEndpoint();
 }

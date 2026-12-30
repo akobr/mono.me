@@ -44,11 +44,11 @@ public abstract partial class PlatformTest
 
     // Asserts that one of the recorded navigations (RecordMainFrameNavigations) opened /callback: the sign-in returned
     // through it.
-    protected static async Task ExpectSignedInThroughCallbackAsync(IReadOnlyCollection<string> navigations)
+    protected Task ExpectSignedInThroughCallbackAsync(IReadOnlyCollection<string> navigations)
     {
-        await Assert.That(SignedInThroughCallback(navigations))
+        return Verify("the sign-in returned through /callback", async () => await Assert.That(SignedInThroughCallback(navigations))
             .IsTrue()
-            .Because($"the sign-in returns through /callback; the page went to {string.Join(", ", navigations)}");
+            .Because($"the sign-in returns through /callback; the page went to {string.Join(", ", navigations)}"));
     }
 
     // On a deployed target, once the app handed a sign-in over to AuthKit (Continue with AuthKit, or a protected page
