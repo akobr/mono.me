@@ -64,12 +64,14 @@ internal sealed class GitSandbox : IDisposable
     /// <summary>
     /// Commits a change of the workstead.
     /// </summary>
-    public void Commit(string message)
+    /// <param name="message">The message of the commit.</param>
+    /// <param name="date">The date of the commit, by default a minute after the previous one.</param>
+    public void Commit(string message, DateTimeOffset? date = null)
     {
         _commitCount++;
         Write($"src/Shop/change-{_commitCount}.txt", message);
         GitCommands.Stage(Repository, "*");
-        var signature = new Signature("Test", "test@example.com", new DateTimeOffset(2026, 1, 1, 12, _commitCount, 0, TimeSpan.Zero));
+        var signature = new Signature("Test", "test@example.com", date ?? new DateTimeOffset(2026, 1, 1, 12, _commitCount, 0, TimeSpan.Zero));
         Repository.Commit(message, signature, signature);
     }
 

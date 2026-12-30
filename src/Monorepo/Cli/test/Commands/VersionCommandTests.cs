@@ -18,6 +18,9 @@ public class VersionCommandTests
     private const string SHOP = "src/Shop";
     private const string SHOP_VERSION_FILE = "src/Shop/version.json";
     private const string PICK_ANOTHER_PRERELEASE = "Pick 'change version' to release another prerelease.\n";
+    private const string BETA_DOES_NOT_COUNT = "The prerelease 2.0.0-beta.1 is not in the history of this branch, so it does not count.\n";
+    private const string DOES_NOT_COUNT = "so it does not count";
+    private const string NO_CHANGES_SINCE = "There are no changes since";
 
     private static readonly (string Question, string Answer)[] _releaseIt =
     [
@@ -151,7 +154,7 @@ public class VersionCommandTests
 
         (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
 
-        console.Output.ShouldContain("No changes has been detected, the release is aborted.");
+        console.Output.ShouldContain("No changes have been detected, the release is aborted.");
     }
 
     [Fact]
@@ -159,15 +162,208 @@ public class VersionCommandTests
     {
         using var git = new GitSandbox("1.0.3");
         git.Repository.ApplyTag("v.1.0.3");
-        LibGit2Sharp.Commands.Checkout(git.Repository, git.Repository.CreateBranch("next"));
-        git.Commit("feat!: in the beta");
-        git.Repository.ApplyTag("v.2.0.0-beta.1");
-        LibGit2Sharp.Commands.Checkout(git.Repository, "main");
+        TagInAnotherBranch(git, "v.2.0.0-beta.1");
         var console = new ScriptedConsole();
 
         (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
 
-        console.Output.ShouldContain("No changes has been detected, the release is aborted.");
+        console.Output.ShouldContain(BETA_DOES_NOT_COUNT);
+        console.Output.ShouldContain("No changes have been detected, the release is aborted.");
+    }
+
+    /// <summary>
+    /// A beta of the branch 'next' says nothing about the version of 'main', which does not have its changes.
+    /// </summary>
+    [Theory]
+    [InlineData("fix: a", "1.0.4")]
+    [InlineData("feat: a", "1.1.0")]
+    [InlineData("feat!: a", "2.0.0")]
+    public async Task Release_AfterAPrereleaseOfAnotherBranch_CountsFromTheReleaseOfThisOne(string change, string expectedVersion)
+    {
+        using var git = CreateReleased("1.0.3", "v.1.0.3", "fix: in both branches");
+        TagInAnotherBranch(git, "v.2.0.0-beta.1");
+        git.Commit(change);
+        var console = new ScriptedConsole(_releaseIt);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain("There is already 2 releases and the latest is 2.0.0-beta.1\n");
+        console.Output.ShouldContain(BETA_DOES_NOT_COUNT);
+        console.Output.ShouldNotContain("is a prerelease");
+        console.Output.ShouldNotContain(PICK_ANOTHER_PRERELEASE);
+        ShouldBeReleased(git, expectedVersion, $"v.{expectedVersion}");
+        git.Read($"docs/release-notes/{expectedVersion}.md").ShouldContain("in both branches");
+    }
+
+    [Fact]
+    public async Task Release_OfAHarmlessChange_AfterAPrereleaseOfAnotherBranch_Asks()
+    {
+        using var git = CreateReleased("1.0.3", "v.1.0.3", "docs: a");
+        TagInAnotherBranch(git, "v.2.0.0-beta.1");
+        var console = new ScriptedConsole(
+            [("Do you want to proceed with the release", "y"), ("Please provide the version", ENTER), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "1.0.4", "v.1.0.4");
+    }
+
+    [Fact]
+    public async Task Release_AfterTwoPrereleasesOfAnotherBranch_CountsNoneOfThem()
+    {
+        using var git = CreateReleased("1.0.3", "v.1.0.3", "fix: a");
+        TagInAnotherBranch(git, "v.2.0.0-beta.1", "v.2.0.0-beta.2");
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "1.0.4", "v.1.0.4");
+    }
+
+    [Fact]
+    public async Task Release_InASupportBranch_DoesNotCountAPrereleaseOfMain()
+    {
+        using var git = CreateReleased("1.0.3", "v.1.0.3", "feat!: in the beta");
+        git.Repository.ApplyTag("v.2.0.0-beta.1");
+        LibGit2Sharp.Commands.Checkout(git.Repository, git.Repository.CreateBranch("support/1.x", "v.1.0.3"));
+        git.Commit("fix: a");
+        var console = new ScriptedConsole([("Do you want to proceed anyway", "y"), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "1.0.4", "v.1.0.4");
+    }
+
+    /// <summary>
+    /// Issue 424-580 is about the stable release of another branch, and will change the expected version.
+    /// </summary>
+    [Fact]
+    public async Task Release_AfterAStableReleaseOfAnotherBranch_CountsIt()
+    {
+        using var git = CreateReleased("1.0.3", "v.1.0.3", "fix: a");
+        TagInAnotherBranch(git, "v.2.0.0", "v.2.1.0-beta.1");
+        git.Commit("fix: b");
+        var console = new ScriptedConsole(_releaseIt);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain("The prerelease 2.1.0-beta.1 is not in the history of this branch");
+        ShouldBeReleased(git, "2.0.1", "v.2.0.1");
+    }
+
+    /// <summary>
+    /// The changes from before the start of the other branch belong to the next beta of this one.
+    /// </summary>
+    [Fact]
+    public async Task Release_OfAnotherPrerelease_DoesNotStopAtALowerPrereleaseOfAnotherBranch()
+    {
+        using var git = CreateReleased("2.0.0-beta.1", "v.1.0.3", "feat!: in the first beta");
+        git.Repository.ApplyTag("v.2.0.0-beta.1");
+        git.Commit("fix: in both branches");
+        TagInAnotherBranch(git, "v.1.1.0-beta.1");
+        var console = new ScriptedConsole([.. ChangeVersionTo("2.0.0-beta.2"), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldNotContain(DOES_NOT_COUNT);
+        console.Output.ShouldNotContain(NO_CHANGES_SINCE);
+        ShouldBeReleased(git, "2.0.0-beta.2", "v.2.0.0-beta.2");
+        git.Read("docs/release-notes/2.0.0-beta.2.md").ShouldContain("in both branches");
+    }
+
+    /// <summary>
+    /// The changes of the beta are not in 2.0.0, so they belong to the next stable release.
+    /// </summary>
+    [Fact]
+    public async Task Release_AfterAPrereleaseThatWasMergedAfterItsStableVersion_HasItsChanges()
+    {
+        using var git = CreateReleased("2.0.0", "v.1.0.3", "feat!: in this branch");
+        TagInAnotherBranch(git, "v.2.0.0-beta.1");
+        git.Repository.ApplyTag("v.2.0.0");
+        MergeTheOtherBranch(git);
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "3.0.0", "v.3.0.0");
+        var notes = git.Read("docs/release-notes/3.0.0.md");
+        notes.ShouldContain("in the beta");
+        notes.ShouldNotContain("in this branch");
+    }
+
+    [Fact]
+    public async Task Release_AfterPrereleasesOfTwoBranches_OffersTheFinalVersionOfThisOne()
+    {
+        using var git = CreateReleased("1.0.3", "v.1.0.3", "feat: in the beta of this branch");
+        git.Repository.ApplyTag("v.1.1.0-beta.1");
+        TagInAnotherBranch(git, "v.2.0.0-beta.1");
+        var console = new ScriptedConsole([.. ChangeVersionTo("1.1.0-beta.2"), .. ChangeVersionTo("1.1.0"), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain("The last release 1.1.0-beta.1 is a prerelease, so its final version 1.1.0 is offered.");
+        console.Output.ShouldContain($"{NO_CHANGES_SINCE} 1.1.0-beta.1.\n");
+        ShouldBeReleased(git, "1.1.0", "v.1.1.0");
+    }
+
+    [Fact]
+    public async Task Release_AfterAPrereleaseOfAMergedBranch_OffersItsFinalVersion()
+    {
+        using var git = CreateReleased("1.0.3", "v.1.0.3", "fix: a");
+        TagInAnotherBranch(git, "v.2.0.0-beta.1");
+        git.Commit("fix: b");
+        MergeTheOtherBranch(git);
+        var console = new ScriptedConsole(_releaseIt);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain("The last release 2.0.0-beta.1 is a prerelease, so its final version 2.0.0 is offered.");
+        console.Output.ShouldNotContain(DOES_NOT_COUNT);
+        ShouldBeReleased(git, "2.0.0", "v.2.0.0");
+        git.Read("docs/release-notes/2.0.0.md").ShouldContain("in the beta");
+    }
+
+    /// <summary>
+    /// The walk of git goes by the dates of the commits, so a computer with a wrong clock can mislead it.
+    /// </summary>
+    [Fact]
+    public async Task Release_AfterAPrerelease_OffersItsFinalVersion_WhenACommitHasAWrongDate()
+    {
+        static DateTimeOffset Day(int day) => new(2026, 2, day, 12, 0, 0, TimeSpan.Zero);
+
+        using var git = new GitSandbox("1.0.3");
+
+        for (var day = 1; day <= 10; day++)
+        {
+            git.Commit("docs: a", Day(day));
+        }
+
+        git.Commit("fix: a", Day(11));
+        git.Repository.ApplyTag("v.1.0.3");
+        git.Repository.CreateBranch("next");
+        git.Commit("feat: in the beta", Day(12));
+        git.Repository.ApplyTag("v.2.0.0-beta.1");
+        git.Commit("fix: b", Day(12));
+        git.Commit("fix: with a wrong date", Day(5));
+        LibGit2Sharp.Commands.Checkout(git.Repository, "next");
+        git.Commit("fix: c", Day(13));
+        LibGit2Sharp.Commands.Checkout(git.Repository, "main");
+        MergeTheOtherBranch(git, Day(14));
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "2.0.0", "v.2.0.0");
+    }
+
+    [Fact]
+    public async Task Release_WithOnlyAPrereleaseOfAnotherBranch_AsksForTheFirstVersion()
+    {
+        using var git = new GitSandbox("1.0.0");
+        TagInAnotherBranch(git, "v.2.0.0-beta.1");
+        var console = new ScriptedConsole([("What should be the first version", "1.0.0"), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "1.0.0", "v.1.0.0");
+        git.Read("docs/release-notes/1.0.0.md").ShouldContain("add the shop");
     }
 
     [Fact]
@@ -179,7 +375,7 @@ public class VersionCommandTests
 
         (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
 
-        console.Output.ShouldContain("No changes has been detected, the release is aborted.");
+        console.Output.ShouldContain("No changes have been detected, the release is aborted.");
     }
 
     [Fact]
@@ -236,6 +432,60 @@ public class VersionCommandTests
         notes.ShouldContain("after the betas");
         notes.ShouldNotContain("in the first beta");
         notes.ShouldNotContain("in the second beta");
+    }
+
+    /// <summary>
+    /// The final version can be released without a new change. Another beta would be empty, so the tool says it.
+    /// </summary>
+    [Fact]
+    public async Task Release_OfAnotherPrereleaseWithoutANewChange_SaysThatItIsEmpty()
+    {
+        using var git = CreateReleased("2.0.0-beta.1", "v.1.0.3", "feat!: in the beta");
+        git.Repository.ApplyTag("v.2.0.0-beta.1");
+
+        var final = new ScriptedConsole(("Please pick what to do next", "abort"));
+        (await MrepoTool.RunAsync(git, ROOT, final, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+        final.Output.ShouldNotContain(NO_CHANGES_SINCE);
+
+        var prerelease = new ScriptedConsole([.. ChangeVersionTo("2.0.0-beta.2"), .. _releaseIt]);
+        (await MrepoTool.RunAsync(git, ROOT, prerelease, "release")).ShouldBe(ExitCodes.SUCCESS);
+        prerelease.Output.ShouldContain($"{NO_CHANGES_SINCE} 2.0.0-beta.1.\n");
+        ShouldBeReleased(git, "2.0.0-beta.2", "v.2.0.0-beta.2");
+    }
+
+    [Theory]
+    [InlineData("fix: a")]
+    [InlineData("docs: a")]
+    [InlineData("an unknown change")]
+    public async Task Release_OfAnotherPrereleaseWithANewChange_DoesNotSayThatItIsEmpty(string change)
+    {
+        using var git = CreateReleased("2.0.0-beta.1", "v.1.0.3", "feat!: in the beta");
+        git.Repository.ApplyTag("v.2.0.0-beta.1");
+        git.Commit(change);
+        var console = new ScriptedConsole([.. ChangeVersionTo("2.0.0-beta.2"), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldNotContain(NO_CHANGES_SINCE);
+    }
+
+    [Fact]
+    public async Task Release_OfAFeatureWithAnEmojiCode_ListsItOnce()
+    {
+        using var git = new GitSandbox("1.0.3");
+        git.Write("mrepo.json", git.Read("mrepo.json").Replace("\"feat\"", "\"feat\", \":sparkles:\", \":lipstick:\""));
+        git.Commit("docs: a");
+        git.Repository.ApplyTag("v.1.0.3");
+        git.Commit(":sparkles:(api): add a search");
+        git.Commit(":lipstick:(api): change the colors");
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        var sections = git.Read("docs/release-notes/1.1.0.md").Split("## Minor changes");
+        sections.Length.ShouldBe(2);
+        sections[0].ShouldContain("add a search");
+        sections[1].ShouldNotContain("add a search");
+        sections[1].ShouldContain("change the colors");
     }
 
     /// <summary>
@@ -666,6 +916,29 @@ public class VersionCommandTests
         git.Repository.ApplyTag("v.2.0.0-beta.2");
         git.Commit("fix: after the betas");
         return git;
+    }
+
+    /// <summary>
+    /// Releases a breaking change for each tag in the branch 'next' and goes back to 'main'.
+    /// </summary>
+    private static void TagInAnotherBranch(GitSandbox git, params string[] tags)
+    {
+        LibGit2Sharp.Commands.Checkout(git.Repository, git.Repository.CreateBranch("next"));
+
+        foreach (var tag in tags)
+        {
+            git.Commit("feat!: in the beta");
+            git.Repository.ApplyTag(tag);
+        }
+
+        LibGit2Sharp.Commands.Checkout(git.Repository, "main");
+    }
+
+    private static void MergeTheOtherBranch(GitSandbox git, DateTimeOffset? date = null)
+    {
+        var author = git.Repository.Head.Tip.Author;
+        var signature = new Signature(author.Name, author.Email, date ?? author.When);
+        git.Repository.Merge("next", signature, new MergeOptions { FastForwardStrategy = FastForwardStrategy.NoFastForward });
     }
 
     private static void ShouldBeReleased(GitSandbox git, string expectedVersion, string expectedTag)

@@ -113,20 +113,27 @@ namespace _42.Monorepo.Cli.Commands.Release
                 Console.WriteLine();
             }
 
-            var releases = await item.GetAllReleasesAsync();
+            var allReleases = await item.GetAllReleasesAsync();
+            var releases = GetReleasesToCountFrom(repo, allReleases);
+            var highestRelease = allReleases.Count > 0 ? allReleases[0] : null;
             var lastRelease = releases.Count > 0 ? releases[0] : null;
 
-            if (releases.Count > 1)
+            if (allReleases.Count > 1)
             {
-                Console.WriteLine($"There is already {releases.Count} releases and the latest is {lastRelease?.Version}".ThemedLowlight(Console.Theme));
+                Console.WriteLine($"There is already {allReleases.Count} releases and the latest is {highestRelease?.Version}".ThemedLowlight(Console.Theme));
             }
-            else if (releases.Count == 1)
+            else if (allReleases.Count == 1)
             {
-                Console.WriteLine($"There is just one release with version {lastRelease?.Version}".ThemedLowlight(Console.Theme));
+                Console.WriteLine($"There is just one release with version {highestRelease?.Version}".ThemedLowlight(Console.Theme));
             }
             else
             {
                 Console.WriteLine("There is no release yet.".ThemedLowlight(Console.Theme));
+            }
+
+            if (highestRelease != lastRelease)
+            {
+                Console.WriteImportant($"The prerelease {highestRelease?.Version} is not in the history of this branch, so it does not count.");
             }
 
             Console.WriteLine();
@@ -134,17 +141,19 @@ namespace _42.Monorepo.Cli.Commands.Release
             var targetedRepoFolderPath = record.Type == RecordType.Repository
                 ? Constants.SOURCE_DIRECTORY_NAME
                 : record.Path.GetRelativePath(Context.Repository.Record.Path);
-            var changes = GetChangesSince(releases, targetedRepoFolderPath);
             var isAfterPrerelease = lastRelease?.Version.IsPrerelease ?? false;
             var stableReleases = releases.Where(r => !r.Version.IsPrerelease).ToList();
-            var changesSinceStable = isAfterPrerelease
-                ? GetChangesSince(stableReleases, targetedRepoFolderPath)
-                : changes;
+
+            // Only from the stable releases: a beta can be merged after them, and its changes are not released yet.
+            var changesSinceStable = GetChangesSince(stableReleases, targetedRepoFolderPath);
+            var changes = isAfterPrerelease
+                ? GetChangesSince(releases, targetedRepoFolderPath)
+                : changesSinceStable;
 
             // The final version of a prerelease is a new release, also when nothing has changed since the prerelease.
             if (changesSinceStable.IsEmpty)
             {
-                Console.WriteImportant("No changes has been detected, the release is aborted.");
+                Console.WriteImportant("No changes have been detected, the release is aborted.");
                 return ExitCodes.WARNING_ABORTED;
             }
 
@@ -268,6 +277,35 @@ namespace _42.Monorepo.Cli.Commands.Release
                         return ExitCodes.WARNING_ABORTED;
                 }
             }
+        }
+
+        /// <summary>
+        /// Gets the releases without the prereleases of other branches. The final version of such a prerelease
+        /// would be released without its changes. A stable release counts from any branch.
+        /// </summary>
+        private static IReadOnlyList<IRelease> GetReleasesToCountFrom(LibGit2Sharp.IRepository repo, IReadOnlyList<IRelease> releases)
+        {
+            var prereleaseCommits = releases
+                .Where(r => r.Version.IsPrerelease)
+                .Select(r => r.CommitId)
+                .ToHashSet();
+
+            if (prereleaseCommits.Count < 1)
+            {
+                return releases;
+            }
+
+            // Without ExcludeReachableFrom, which can miss a commit when another one has an older date than its parent.
+            var commitsOfThisBranch = repo.Commits
+                .QueryBy(new CommitFilter { IncludeReachableFrom = repo.Head.Tip, SortBy = CommitSortStrategies.None })
+                .Select(c => c.Id)
+                .Where(prereleaseCommits.Contains)
+                .Take(prereleaseCommits.Count)
+                .ToHashSet();
+
+            return releases
+                .Where(r => !r.Version.IsPrerelease || commitsOfThisBranch.Contains(r.CommitId))
+                .ToList();
         }
 
         private ReleaseChanges GetChangesSince(IEnumerable<IRelease> releases, string targetedRepoFolderPath)
@@ -444,6 +482,13 @@ namespace _42.Monorepo.Cli.Commands.Release
 
             root.Children.Add(BuildChangeNode("harmless (other changes)", changes.Harmless));
             Console.WriteTree(root, s => s);
+
+            // Only a typed prerelease can be empty, a stable version always has a change.
+            if (changes.IsEmpty)
+            {
+                Console.WriteLine();
+                Console.WriteImportant($"There are no changes since {preview.PreviousRelease?.Version}.");
+            }
         }
 
         private void ShowUnknownChanges(IEnumerable<Commit> unknownCommits)

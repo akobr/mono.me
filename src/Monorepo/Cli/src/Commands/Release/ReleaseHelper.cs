@@ -88,7 +88,7 @@ namespace _42.Monorepo.Cli.Commands.Release
                 .ToList();
 
             var minorChanges = changes.Minor
-                .Where(m => m.Type is not "feat" or ":sparkles:")
+                .Where(m => m.Type is not ("feat" or ":sparkles:"))
                 .Concat(changes.Patch)
                 .ToList();
 
