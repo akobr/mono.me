@@ -107,10 +107,19 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
         var resolved = configuration.ResolvedView;
         await resolved.WaitForResolvedAsync();
         await Expect(resolved.SecretsAlertTitle).ToBeVisibleAsync();
+        await Expect(resolved.BindingError).ToBeVisibleAsync();
+        if (Target.IsMock)
+        {
+            await Because("the server's message names the binding that it refused");
+            await Expect(resolved.BindingErrorDescription).ToContainTextAsync(broken.Single().Value!.GetValue<string>());
+        }
+        else
+        {
+            // A deployed server words its message itself and does not name the binding.
+            await Expect(resolved.BindingErrorDescription).Not.ToBeEmptyAsync();
+        }
 
         await Step(2, "Look for the resolved document");
-        await Expect(resolved.BindingError).ToBeVisibleAsync();
-        await Expect(resolved.BindingErrorDescription).Not.ToBeEmptyAsync();
         await Expect(resolved.RevealButton).ToHaveCountAsync(0);
         await Expect(resolved.CoveredDocument).ToHaveCountAsync(0);
 
