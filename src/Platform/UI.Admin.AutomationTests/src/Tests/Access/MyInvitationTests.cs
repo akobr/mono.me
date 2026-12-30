@@ -170,9 +170,11 @@ public sealed partial class MyInvitationTests : PlatformTest
 
     // ACC-MYI-03: The invitation landing asks a signed-out visitor to continue to the sign-in.
     // Signed out, the landing of an invitation e-mail explains itself and Continue starts the sign-in with the
-    // invitation: the mock signs in through /callback to /invitations, a deployed target leaves for AuthKit (where the
-    // test ends signed out; the runtime signs the user in again for the next test). The id and the token of the link come
-    // from the JSON model (MyInvitationTests.json).
+    // invitation: the mock signs in through /callback to /invitations, a deployed target leaves for AuthKit with the
+    // invitation's token (where the test ends signed out; the runtime signs the user in again for the next test). The
+    // mock's sign-in ignores the token; there a unit test of the admin UI checks it
+    // (test/unit/access/invitation-landing.test.ts). The id and the token of the link come from the JSON model
+    // (MyInvitationTests.json).
     [Test]
     [MethodDataSource(nameof(InvitationLinks))]
     [TestCase(107)]
@@ -191,15 +193,17 @@ public sealed partial class MyInvitationTests : PlatformTest
         await Expect(landing.ContinueButton).ToBeVisibleAsync();
 
         await Step(3, "Click \"Continue\"");
-        var navigations = RecordMainFrameNavigations();
-        await landing.ContinueButton.ClickAsync();
         if (!Target.IsMock)
         {
-            // The hosted page may refuse the made-up token; the test only shows that the sign-in started.
+            // The hosted page may refuse the made-up token; the test only shows that the sign-in started with it.
+            var token = await landing.ContinueToAuthKitAsync();
+            await Verify($"the sign-in gives AuthKit the invitation token {model.Token}", async () => await Assert.That(token).IsEqualTo(model.Token));
             await WaitForHostedPageAsync();
             return;
         }
 
+        var navigations = RecordMainFrameNavigations();
+        await landing.ContinueButton.ClickAsync();
         await App.ExpectAtAsync(Routes.MyInvitations);
         await Expect(new MyInvitationsPage(App, Routes).Heading).ToBeVisibleAsync();
         await ExpectSignedInThroughCallbackAsync(navigations);
