@@ -113,9 +113,9 @@ internal sealed class HistorySandbox : IDisposable
             .CreatePlan(TriggerContextSource.Auto, baseRevision);
     }
 
-    public TriggerHistoryService CreateHistoryService()
+    public TriggerHistoryService CreateHistoryService(IChangeDetector? changeDetector = null)
     {
-        return new TriggerHistoryService(CreateRepositoryService(), new ChangeDetector(), DependencyProviders);
+        return new TriggerHistoryService(CreateRepositoryService(), changeDetector ?? new ChangeDetector(), DependencyProviders);
     }
 
     private IGitRepositoryService CreateRepositoryService()

@@ -7,6 +7,7 @@ using _42.Monorepo.Cli.Triggers;
 using _42.Monorepo.Cli.Triggers.History;
 using _42.Monorepo.Cli.Triggers.Output;
 using McMaster.Extensions.CommandLineUtils;
+using Microsoft.Extensions.Hosting;
 
 namespace _42.Monorepo.Cli.Commands.Trigger;
 
@@ -17,16 +18,19 @@ public class TriggerHistoryCommand : BaseTriggerCommand
     private const string PULL_REQUEST = "pull-request";
 
     private readonly ITriggerHistoryService _historyService;
+    private readonly IHostApplicationLifetime _lifetime;
 
     public TriggerHistoryCommand(
         IExtendedConsole console,
         ICommandContext context,
         ITriggerHistoryService historyService,
         IProcessEnvironment processEnvironment,
-        IFileSystem fileSystem)
+        IFileSystem fileSystem,
+        IHostApplicationLifetime lifetime)
         : base(console, context, processEnvironment, fileSystem)
     {
         _historyService = historyService;
+        _lifetime = lifetime;
     }
 
     [Argument(0, "<from>..<to>", "The commits that <to> has and <from> has not. A missing side is HEAD. The default is what the default branch does not have. When that branch is checked out and has nothing new, it is its last 50 commits.")]
@@ -70,7 +74,18 @@ public class TriggerHistoryCommand : BaseTriggerCommand
 
     protected override Task<int> ExecuteTriggerAsync()
     {
-        var history = _historyService.Replay(CreateRequest());
+        TriggerHistory history;
+
+        try
+        {
+            // The host catches Ctrl+C, and a command that does not look at this token runs to its end.
+            history = _historyService.Replay(CreateRequest(), _lifetime.ApplicationStopping);
+        }
+        catch (OperationCanceledException)
+        {
+            return Task.FromResult(ExitCodes.WARNING_ABORTED);
+        }
+
         var version = typeof(TriggerHistoryCommand).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
         if (JsonFile is not null)
