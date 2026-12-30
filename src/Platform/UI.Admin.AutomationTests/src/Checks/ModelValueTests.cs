@@ -84,6 +84,7 @@ public sealed class ModelValueTests
     [Arguments(typeof(ConfigurationConflictTests), nameof(ConfigurationConflictTests.Configurations_ConcurrentChange_ReloadTakesTheirs), "theirs", """{"count": 2}""")]
     [Arguments(typeof(ConfigurationCreateTests), nameof(ConfigurationCreateTests.Configurations_DeleteOwn_NeedsTypedKey), "filter", "\"key:<ky>\"")]
     [Arguments(typeof(ConfigurationSchemaFormTests), nameof(ConfigurationSchemaFormTests.Configurations_SchemaForm_SavesValue), "document", "{ \"retries\": 4, \"enabled\": false }")]
+    [Arguments(typeof(ConfigurationSchemaFormTests), nameof(ConfigurationSchemaFormTests.Configurations_SchemaForm_SavesValue), "document", "{ \"retries\": 4 }")]
     [Arguments(typeof(SettingsPreferencesTests), nameof(SettingsPreferencesTests.Preferences_ChangeAndReset_RestoresDefaults), "rowDensity", "\"Compact\"")]
     [Arguments(typeof(SettingsPreferencesTests), nameof(SettingsPreferencesTests.Preferences_ChangeAndReset_RestoresDefaults), "documentFormat", "\"JSON\"")]
     [Arguments(typeof(SettingsPreferencesTests), nameof(SettingsPreferencesTests.Preferences_ChangeAndReset_RestoresDefaults), "annotationEditing", "\"Form\"")]
