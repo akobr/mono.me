@@ -73,7 +73,7 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         await Step(4, "Click \"Cancel\"");
         await dialog.CancelAsync();
         await Expect(keys.CurrentVersion(level)).ToHaveTextAsync(before);
-        await Expect(App.ShownToasts).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await Step(5, "Click \"Rotate now\" and then \"Rotate\"");
         await keys.RotateButton(level).ClickAsync();
@@ -159,9 +159,13 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         await Expect(recipients.Cell(id, "State")).ToHaveTextAsync("enabled");
 
         await Step(6, "Click \"Disable\" in the row, then \"Enable\"");
+
+        // The toast of the added recipient may still be open.
+        await App.ExpectToastsGoneAsync();
         await recipients.SetEnabledAsync(id, enabled: false);
+        await App.ExpectNoToastAsync();
         await recipients.SetEnabledAsync(id, enabled: true);
-        await Expect(App.Toast("The recipient was not changed")).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await Step(7, "Click \"Remove\", then \"Cancel\"");
         var dialog = recipients.RemoveDialog(name);

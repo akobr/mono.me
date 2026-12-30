@@ -92,8 +92,8 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
 
     // SET-MAC-02: Anyone downloads the CA certificate as PEM.
     // Read-only, for any member: the Certificate authority card explains the CA, and its button downloads
-    // storyteller-ca.pem, a PEM certificate, without the failure toast. The target has one once it has issued a
-    // certificate.
+    // storyteller-ca.pem, a PEM certificate, without a toast (only a failure shows one). The target has one once it has
+    // issued a certificate.
     [Test]
     [TestCase(158)]
     [NoInputModel("It only downloads the CA certificate from Settings and reads the file.")]
@@ -108,12 +108,15 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
 
         await Step(2, "Click \"Download CA certificate (PEM)\"");
         var file = await DownloadAsync(settings.DownloadCaAsync, timeoutMs: 30_000);
-        await Expect(App.Toast("The CA certificate could not be downloaded")).ToHaveCountAsync(0);
+        await ExpectFileNameAsync(file, "storyteller-ca.pem");
+        await App.ExpectNoToastAsync();
 
         await Step(3, "Read the downloaded file");
-        await Assert.That(file.SuggestedFilename).IsEqualTo("storyteller-ca.pem");
-        await Assert.That(file.Text).StartsWith("-----BEGIN CERTIFICATE-----");
-        await Assert.That(file.Text).Contains("-----END CERTIFICATE-----");
+        await Verify("the file starts with \"-----BEGIN CERTIFICATE-----\" and contains \"-----END CERTIFICATE-----\"", async () =>
+        {
+            await Assert.That(file.Text).StartsWith("-----BEGIN CERTIFICATE-----");
+            await Assert.That(file.Text).Contains("-----END CERTIFICATE-----");
+        });
     }
 
     // Exactly the kinds are checked, the others not; once the policy loaded (the form is shown).

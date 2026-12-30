@@ -67,7 +67,7 @@ public sealed class SettingsSharedTests : PlatformTest
         await zone.Option(timeZone).ClickAsync();
         await Expect(zone.Button).ToContainTextAsync(timeZone);
         await Expect(settings.UnsavedSettingsNote).ToBeVisibleAsync();
-        await Expect(App.ShownToasts).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await Step(3, "Click \"Save project settings\"");
         await settings.SaveSettingsAsync();
@@ -133,7 +133,7 @@ public sealed class SettingsSharedTests : PlatformTest
 
         await Step(3, "Pick \"dd.mm.yyyy\" in \"Date format\"");
         await settings.DateFormat.SelectAsync(model.ProjectFormat);
-        await Expect(App.ShownToasts).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await Step(4, "Click \"Save project settings\"");
         await settings.SaveSettingsAsync();

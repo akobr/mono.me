@@ -61,8 +61,9 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
 
     public ILocator SaveSecretsPolicyButton => AllowedLevelsCard.GetByRole(AriaRole.Button, new() { Name = "Save secrets policy", Exact = true });
 
-    // The API's message of a refused save of Allowed levels, other than a level in use, whose alert has a title.
-    public ILocator SecretsPolicyRefusal => NuxtLocators.Refusal(AllowedLevelsCard);
+    // The error alert of a refused save of Allowed levels, by its role, which a screen reader announces: its text is the
+    // API's message. The warning of a level in use has no role.
+    public ILocator SecretsPolicyRefusal => AllowedLevelsCard.GetByRole(AriaRole.Alert);
 
     public ILocator RecipientsCard => Card("Recipients (HYOK)", 3);
 
