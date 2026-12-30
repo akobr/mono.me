@@ -37,6 +37,9 @@ public sealed partial class SwitchToBusinessDialog(App app)
 
     public ILocator ConfirmButton => Root.GetByRole(AriaRole.Button, new() { Name = ConfirmLabel, Exact = true });
 
+    // Nuxt UI's close button in the header (the X).
+    public ILocator CloseButton => Root.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true });
+
     // The alert of a switch that did not pass, above the buttons.
     public ILocator FailureAlert => Root.GetByRole(AriaRole.Alert).First;
 

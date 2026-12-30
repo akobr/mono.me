@@ -57,6 +57,8 @@ public sealed partial class SignInTests
         await Page.ReloadAsync();
         await Expect(agreements.Root).ToBeVisibleAsync();
         await Expect(agreements.Root).ToHaveAccessibleNameAsync(AgreementsDialog.ChangedTitle);
+        await Because("the dialog is over the page Organizations");
+        await Expect(organizations.HeadingBehindDialog).ToBeVisibleAsync();
         await Expect(agreements.Description).ToHaveTextAsync(AgreementsDialog.ChangedDescriptionText);
         await Expect(agreements.Documents).ToHaveCountAsync(BusinessDocuments.Length);
         string[] versions = [model.CustomerLicense, model.DataProcessing];
@@ -152,6 +154,7 @@ public sealed partial class SignInTests
         await Expect(dialog.FinalNote).ToBeVisibleAsync();
         await Expect(dialog.CancelButton).ToBeVisibleAsync();
         await Expect(dialog.ConfirmButton).ToBeVisibleAsync();
+        await Expect(dialog.CloseButton).ToBeVisibleAsync();
 
         await Step(3, "Click \"Sign up as a business\"");
         await dialog.ConfirmAsync();

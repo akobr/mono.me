@@ -122,6 +122,7 @@ public sealed partial class MachineCreateDialog(App app, AppRoutes routes)
         if (string.Equals((await CredentialKind.InnerTextAsync()).Trim(), kind, StringComparison.Ordinal))
         {
             await SkipWhenNoKindIsLeftAsync();
+            await Expect(CredentialKind).ToHaveTextAsync(kind);
             return;
         }
 

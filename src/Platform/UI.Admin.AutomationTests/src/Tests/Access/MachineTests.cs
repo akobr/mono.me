@@ -88,6 +88,7 @@ public sealed class MachineTests : PlatformTest
         await secret.CopyApiKeyButton.ClickAsync();
         await Expect(App.Toast("The clipboard contains a secret")).ToBeVisibleAsync();
         await Expect(App.Notifications.GetByText("Paste it where it belongs, then clear the clipboard.", new() { Exact = true }).Last).ToBeVisibleAsync();
+        await Because("the copied text is the API key that the dialog shows");
         await WaitForCopiedTextAsync(key);
 
         await Step(5, "Expand \"Ready-to-paste snippets\"");
@@ -140,7 +141,8 @@ public sealed class MachineTests : PlatformTest
 
         var renewed = await OneTimeSecretDialog.WaitForAsync(App, OneTimeSecretDialog.ResetTitle);
         await Expect(renewed.Root).ToBeVisibleAsync();
-        await Assert.That(await renewed.ApiKeyAsync()).IsNotEqualTo(key);
+        var newKey = await renewed.ApiKeyAsync();
+        await Verify("the new API key differs from the first one", async () => await Assert.That(newKey).IsNotEqualTo(key));
         await Expect(renewed.DownloadPfxButton).ToHaveCountAsync(0);
         await Step(3, "Tick \"I have stored these credentials\" and click \"Done\"");
         await renewed.AcknowledgeAsync();

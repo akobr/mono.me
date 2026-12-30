@@ -62,6 +62,8 @@ public sealed class ModelValueTests
     [Arguments(typeof(InvitationTests), nameof(InvitationTests.Invitations_PastedListToOrganization_SendsEach), "pasted", "\"<a>, <b>, <a>\"")]
     [Arguments(typeof(InvitationTests), nameof(InvitationTests.Invitations_PastedListToOrganization_SendsEach), "pasted", """ "\"First One\" <<a>>, \"Second Two\" <<b>>, <a>" """)]
     [Arguments(typeof(FederationTests), nameof(FederationTests.Federation_EditRules_SavesAndValidates), "changedSubject", "\"repo:ui-tests/<repository>:environment:production\"")]
+    [Arguments(typeof(MachineCertificateTests), nameof(MachineCertificateTests.Certificates_CertificateMachine_DownloadsPfx), "certificateLifetimeDays", "365")]
+    [Arguments(typeof(MachineCertificateTests), nameof(MachineCertificateTests.Certificates_CertificateMachine_DownloadsPfx), "certificateLifetimeDays", "1000")]
     [Arguments(typeof(MachineCertificateTests), nameof(MachineCertificateTests.Certificates_IssueSharedCertificate_DownloadsAndRevokes), "lifetimeDays", "90")]
     [Arguments(typeof(AiAppTests), nameof(AiAppTests.AiApps_LinkOfAnApp_AllowedForTheChosenTime), "duration", "\"1 day\"")]
     [Arguments(typeof(AiAppTests), nameof(AiAppTests.AiApps_TypedCode_IsCheckedAndCanBeRefused), "regrouped", "\"482-915-037\"")]

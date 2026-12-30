@@ -22,8 +22,8 @@ public sealed partial class MachineCertificateTests : PlatformTest
     private readonly List<(AppRoutes Routes, string Label)> issuedCertificates = [];
 
     // The model of Certificates_CertificateMachine_DownloadsPfx (JsonModels).
-    public static IEnumerable<TestDataRow<MachineModel>> CertificateMachines()
-        => JsonModels.Read<MachineModel>(typeof(MachineCertificateTests), nameof(Certificates_CertificateMachine_DownloadsPfx));
+    public static IEnumerable<TestDataRow<CertificateMachineModel>> CertificateMachines()
+        => JsonModels.Read<CertificateMachineModel>(typeof(MachineCertificateTests), nameof(Certificates_CertificateMachine_DownloadsPfx));
 
     // The model of Certificates_SharedCertificateMachine_ResetsApiKeyOnly (JsonModels).
     public static IEnumerable<TestDataRow<MachineModel>> SharedCertificateMachines()
@@ -34,28 +34,29 @@ public sealed partial class MachineCertificateTests : PlatformTest
         => JsonModels.Read<SharedCertificateModel>(typeof(MachineCertificateTests), nameof(Certificates_IssueSharedCertificate_DownloadsAndRevokes));
 
     // ACC-CRT-01: A Certificate machine shows its certificate once and downloads it.
-    // With Certificate enabled in the machine policy, New machine preselects the policy's certificate lifetime; Create
-    // shows the .pfx and its password once (no API key), the download is <id>.pfx, and the machine lists its
-    // certificate with the days left, Delete but no Reset, and its lifetime and expiry on the detail. The credential kind
-    // comes from the JSON model (MachineCertificateTests.json).
+    // With Certificate enabled in the machine policy and another default lifetime than the built-in one, New machine
+    // preselects the policy's certificate lifetime; Create shows the .pfx and its password once (no API key), the download
+    // is <id>.pfx, and the machine lists its certificate with the days left, Delete but no Reset, and its lifetime and
+    // expiry on the detail. The credential kind and the lifetime come from the JSON model (MachineCertificateTests.json).
     [Test]
     [MethodDataSource(nameof(CertificateMachines))]
     [TestCase(182)]
     [UserRole(Role.Owner)]
     [DisposableProject]
     [CertificateKinds]
-    public async Task Certificates_CertificateMachine_DownloadsPfx(MachineModel model)
+    public async Task Certificates_CertificateMachine_DownloadsPfx(CertificateMachineModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
 
         var project = await CreateDisposableProjectAsync();
-        await Step(1, "Enable \"Certificate\" in the project's Settings and click \"Save machine policy\"");
+        var lifetime = model.CertificateLifetimeDays.ToString(CultureInfo.InvariantCulture);
+        await Step(1, "Enable \"Certificate\" in the project's Settings, set the default lifetime to 90 and click \"Save machine policy\"");
         var settings = new ProjectSettingsPage(App, project);
         await settings.OpenAsync();
         await settings.EnableCredentialKindAsync(model.CredentialKind);
         await Expect(settings.CertificateLifetime).ToBeVisibleAsync();
+        await settings.SetCertificateLifetimeAsync(model.CertificateLifetimeDays);
         await settings.SaveMachinePolicyAsync();
-        var lifetime = await settings.CertificateLifetime.InputValueAsync();
 
         await Step(2, "Open Machines, click \"New machine\" and pick \"Certificate\"");
         var machines = new MachinesPage(App, project);
@@ -76,8 +77,8 @@ public sealed partial class MachineCertificateTests : PlatformTest
 
         await Step(4, "Click \"Download .pfx\"");
         var pfx = await DownloadAsync(() => secret.DownloadPfxButton.ClickAsync(), 30_000);
-        await Assert.That(pfx.SuggestedFilename).IsEqualTo($"{id}.pfx");
-        await Assert.That(pfx.Content.Length).IsGreaterThan(0);
+        await ExpectFileNameAsync(pfx, $"{id}.pfx");
+        await ExpectFileNotEmptyAsync(pfx);
 
         await Step(5, "Tick \"I have stored these credentials\" and click \"Done\"");
         await secret.AcknowledgeAsync();
@@ -89,7 +90,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
 
         await Step(6, "Click the machine's id link");
         var detail = await machines.OpenMachineAsync(id);
-        await Expect(detail.Value("Certificate lifetime")).ToHaveTextAsync($"{lifetime.Replace(",", string.Empty, StringComparison.Ordinal)} days");
+        await Expect(detail.Value("Certificate lifetime")).ToHaveTextAsync($"{lifetime} days");
         await Expect(detail.Value("Certificate expires")).ToBeVisibleAsync();
     }
 
@@ -144,7 +145,8 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await machines.ResetDialog(id).ConfirmAsync("Reset credentials");
         var renewed = await OneTimeSecretDialog.WaitForAsync(App, OneTimeSecretDialog.ResetTitle);
         await Expect(renewed.Root).ToBeVisibleAsync();
-        await Assert.That(await renewed.ApiKeyAsync()).IsNotEqualTo(key);
+        var newKey = await renewed.ApiKeyAsync();
+        await Verify("the new API key differs from the first one", async () => await Assert.That(newKey).IsNotEqualTo(key));
         await Expect(renewed.DiscardHint).ToHaveTextAsync("Closing this dialog discards them; a reset issues a new API key, and the certificate stays valid.");
         await Step(7, "Click \"Done\" and open the machine's detail");
         await renewed.AcknowledgeAsync();
@@ -210,12 +212,13 @@ public sealed partial class MachineCertificateTests : PlatformTest
 
         await Step(5, "Click \"Download .pfx\"");
         var pfx = await DownloadAsync(() => secret.DownloadPfxButton.ClickAsync(), 30_000);
-        await Assert.That(pfx.SuggestedFilename).IsEqualTo($"{label}.pfx");
-        await Assert.That(pfx.Content.Length).IsGreaterThan(0);
+        await ExpectFileNameAsync(pfx, $"{label}.pfx");
+        await ExpectFileNotEmptyAsync(pfx);
 
         await Step(6, "Tick \"I have stored these credentials\" and click \"Done\"");
         await secret.AcknowledgeAsync();
         await Expect(certificates.CertificateRow(label)).ToBeVisibleAsync();
+        await Because("the row shows the first 16 characters of the Id of the issued dialog");
         await Expect(certificates.CertificateCell(label, "Thumbprint")).ToHaveTextAsync($"{thumbprint[..16]}…");
         await Expect(certificates.CertificateCell(label, "Status")).ToHaveTextAsync(ExpiresIn(model.LifetimeDays));
         await Expect(certificates.RevokeButton(label)).ToBeVisibleAsync();
@@ -226,7 +229,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await revoke.ExpectOpenAsync();
         await Expect(revoke.Root).ToHaveAccessibleDescriptionAsync("Machines using it can no longer authenticate.");
         await Expect(revoke.Button("Revoke")).ToBeDisabledAsync();
-        await Assert.That(await revoke.ConfirmationTextAsync()).IsEqualTo(thumbprint[..8]);
+        await Expect(revoke.ConfirmationInput).ToHaveAttributeAsync("placeholder", thumbprint[..8]);
 
         await Step(8, "Type the first 8 thumbprint characters and click \"Revoke\"");
         await revoke.TypeConfirmationAsync(thumbprint[..8]);

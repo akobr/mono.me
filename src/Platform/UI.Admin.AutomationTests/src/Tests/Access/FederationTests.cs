@@ -61,7 +61,6 @@ public sealed partial class FederationTests : PlatformTest
         Placeholders.Set("description", PlatformData.Title());
         var model = Fill(declared);
         var name = model.Issuer.Name;
-        var saved = $"Trusted issuer {name} saved";
 
         await Step(1, "Open the project's Machines");
         var machines = new MachinesPage(App, project);
@@ -107,7 +106,7 @@ public sealed partial class FederationTests : PlatformTest
         await edit.Description.FillAsync(model.Description);
 
         // The same toast follows: wait for the first one to close.
-        await Expect(App.Toast(saved)).ToBeHiddenAsync();
+        await App.ExpectToastsGoneAsync();
         await edit.SubmitAsync(name);
         await Expect(issuers.IssuerDescription(name)).ToHaveTextAsync(model.Description);
 
@@ -330,7 +329,7 @@ public sealed partial class FederationTests : PlatformTest
         var setup = detail.SetupDialog;
         await Expect(setup.Root).ToBeVisibleAsync();
         await Expect(setup.MachineId).ToHaveTextAsync(id);
-        await Expect(setup.TokenEndpoint).ToBeVisibleAsync();
+        await Expect(setup.TokenEndpoint).ToHaveTextAsync(TokenEndpoint(project));
         await Expect(setup.AcceptedTokens).ToHaveTextAsync([AcceptedToken(1, name, audience, subject)]);
         await Step(3, "Press Escape");
         await Page.Keyboard.PressAsync("Escape");
@@ -388,7 +387,6 @@ public sealed partial class FederationTests : PlatformTest
         Placeholders.Set("name", PlatformData.TrustedIssuerName());
         var model = Fill(declared);
         var (name, jwks) = (model.Name, PlatformData.PublicRsaJwks(model.KeyBits));
-        var saved = $"Trusted issuer {name} saved";
 
         await Step(1, "Open the project's Machines and click \"Add trusted issuer\"");
         var machines = new MachinesPage(App, project);
@@ -451,7 +449,7 @@ public sealed partial class FederationTests : PlatformTest
         await edit.JwksUri.FillAsync(model.JwksUri);
 
         // The same toast follows: wait for the first one to close.
-        await Expect(App.Toast(saved)).ToBeHiddenAsync();
+        await App.ExpectToastsGoneAsync();
         await edit.SubmitAsync(name);
         await Expect(issuers.IssuerCell(name, "Key source")).ToHaveTextAsync("JWKS URI");
     }
@@ -478,7 +476,8 @@ public sealed partial class FederationTests : PlatformTest
         await base.CleanUpAsync();
     }
 
-    // The project's token endpoint, which New machine presets as the audience: <API base>/v1/<org>/<project>/access/token.
+    // The project's token endpoint, which New machine presets as the audience and Setup shows:
+    // <API base>/v1/<org>/<project>/access/token.
     private static Regex TokenEndpoint(AppRoutes project)
     {
         return new Regex($@"\/v1\/{Regex.Escape(project.Organization)}\/{Regex.Escape(project.Project)}\/access\/token$");

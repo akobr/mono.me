@@ -539,7 +539,7 @@ public sealed partial class SignInTests
         await Expect(onboarding.FieldError(OnboardingPage.MissingAgeError)).ToBeVisibleAsync();
         await Expect(onboarding.SignUpOption(OnboardingPage.AsBusiness)).ToBeFocusedAsync();
         await app.ExpectAtAsync(created.Onboarding);
-        await ExpectNoRequestAsync(IsAccountCreate, "the creation of the account");
+        await ExpectNoAccountCreatedAsync();
 
         await Step(3, "Choose \"As a business\" and click \"Create and continue\"");
         await onboarding.ChooseSignUpAsync(model.SignUpAs);
@@ -548,7 +548,7 @@ public sealed partial class SignInTests
         await Expect(onboarding.FieldError(OnboardingPage.MissingAgeError)).ToBeVisibleAsync();
         await Expect(onboarding.AgeCheckbox).ToBeFocusedAsync();
         await app.ExpectAtAsync(created.Onboarding);
-        await ExpectNoRequestAsync(IsAccountCreate, "the creation of the account");
+        await ExpectNoAccountCreatedAsync();
 
         await Step(4, "Check \"I am at least 18 years old.\" and click \"Create and continue\"");
         await onboarding.ConfirmAgeAsync();
@@ -597,10 +597,11 @@ public sealed partial class SignInTests
         await app.ExpectAtAsync(created.Annotations);
 
         // The router opened the project, so the record of the page load holds the creation.
-        var requests = (await RecordedRequestsAsync()).Where(IsAccountCreate).ToList();
-        await Assert.That(requests.Count).IsEqualTo(1);
-        using (var body = JsonDocument.Parse(requests[0].Body ?? "{}"))
+        await Verify("the one request that creates the account has SignedUpAs Consumer, AgeConfirmed true, CustomerLicenseVersion 0.1 and no DataProcessingVersion", async () =>
         {
+            var requests = (await RecordedRequestsAsync()).Where(IsAccountCreate).ToList();
+            await Assert.That(requests.Count).IsEqualTo(1);
+            using var body = JsonDocument.Parse(requests[0].Body ?? "{}");
             var sent = body.RootElement;
             await Assert.That(sent.GetProperty("CustomerLicenseVersion").GetString()).IsEqualTo("0.1");
             await Assert.That(sent.GetProperty("SignedUpAs").GetString()).IsEqualTo("Consumer");
@@ -608,7 +609,7 @@ public sealed partial class SignInTests
             var withDataProcessing = sent.TryGetProperty("DataProcessingVersion", out var dataProcessing)
                 && dataProcessing.ValueKind != JsonValueKind.Null;
             await Assert.That(withDataProcessing).IsFalse();
-        }
+        });
 
         await Step(4, "Open /account");
         var account = new AccountPage(app, created);
@@ -626,5 +627,11 @@ public sealed partial class SignInTests
     private static bool IsAccountCreate(RecordedRequest request)
     {
         return request.Method == "POST" && request.Path.EndsWith("/access/account", StringComparison.Ordinal);
+    }
+
+    // The page sent no such request since its load, so the wizard ended nothing.
+    private Task ExpectNoAccountCreatedAsync()
+    {
+        return Verify("no request created an account", () => ExpectNoRequestAsync(IsAccountCreate, "the creation of the account"));
     }
 }
