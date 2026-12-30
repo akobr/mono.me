@@ -122,8 +122,10 @@ public class TriggerHistoryCommand : BaseTriggerCommand
         Refuse(kind is TriggerKind.PullRequest && Branch is not null, "--branch is the branch of a push. A pull request has --source and --target.");
         Refuse(kind is TriggerKind.Push && (Source ?? Target) is not null, "--source and --target are the branches of a pull request: add '--as pull-request'. A push has --branch.");
 
+        // Elsewhere, 'report' and 'Report' are two files.
+        var pathComparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         Refuse(
-            JsonFile is not null && HtmlFile is not null && FileSystem.Path.GetFullPath(JsonFile).Equals(FileSystem.Path.GetFullPath(HtmlFile), StringComparison.OrdinalIgnoreCase),
+            JsonFile is not null && HtmlFile is not null && FileSystem.Path.GetFullPath(JsonFile).Equals(FileSystem.Path.GetFullPath(HtmlFile), pathComparison),
             "--json and --html are the same file.");
 
         return new HistoryRequest

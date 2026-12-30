@@ -76,13 +76,23 @@ public class TriggerHistoryCommandTests
     [InlineData("The range is empty.", "")]
     [InlineData("--json is empty.", "--json", "")]
     [InlineData("--html is empty.", "--html", " ")]
-    [InlineData("--json and --html are the same file.", "--json", "out/a.txt", "--html", "./out/A.txt")]
+    [InlineData("--json and --html are the same file.", "--json", "out/a.txt", "--html", "./out/a.txt")]
     public async Task WhatDoesNotFitIsRefused(string expected, params string[] arguments)
     {
         (await RunAsync(arguments)).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
 
         _error.ToString().ShouldStartWith($"Error: {expected}");
         _request.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task OnlySomeSystemsKnowTheCaseOfAFile()
+    {
+        var areTheSame = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
+        (await RunAsync("--json", "out/a.txt", "--html", "out/A.txt")).ShouldBe(areTheSame ? ExitCodes.ERROR_WRONG_INPUT : ExitCodes.SUCCESS);
+
+        _fileSystem.AllFiles.Count().ShouldBe(areTheSame ? 0 : 2);
     }
 
     [Fact]
