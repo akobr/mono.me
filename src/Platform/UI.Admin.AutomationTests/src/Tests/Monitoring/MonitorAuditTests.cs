@@ -83,11 +83,14 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await Step(5, "Click \"Copy to clipboard\" in the \"Reveal\" row's correlation");
         var prefix = await AuditTrail.CorrelationPrefixAsync(reveal);
         await AuditTrail.CopyCorrelationButton(reveal).ClickAsync();
-        await Page.WaitForFunctionAsync("() => (window.__copied ?? []).length > 0", null, new() { PollingInterval = 100 });
-        var copied = await CopiedTextAsync() ?? string.Empty;
-        await Assert.That(prefix.Length).IsEqualTo(8);
-        await Assert.That(copied.Length).IsGreaterThan(8);
-        await Assert.That(copied).StartsWith(prefix);
+        await Verify($"the page copied the whole correlation id, longer than the {prefix} that the row shows of it", async () =>
+        {
+            await Page.WaitForFunctionAsync("() => (window.__copied ?? []).length > 0", null, new() { PollingInterval = 100 });
+            var copied = await CopiedTextAsync() ?? string.Empty;
+            await Assert.That(prefix.Length).IsEqualTo(8);
+            await Assert.That(copied.Length).IsGreaterThan(8);
+            await Assert.That(copied).StartsWith(prefix);
+        });
 
         await Step(6, "Click the actor link of the \"Reveal\" row");
 
@@ -252,7 +255,7 @@ public sealed partial class MonitorAuditTests : PlatformTest
                 await Expect(App.Notifications.GetByText("Store it where it belongs, then delete it.", new() { Exact = true }).Last).ToBeVisibleAsync();
             },
             30_000);
-        await Assert.That(file.SuggestedFilename).IsEqualTo($"{project.Organization}-{project.Project}-{AppRoutes.DefaultView}.flat.json");
+        await ExpectFileNameAsync(file, $"{project.Organization}-{project.Project}-{AppRoutes.DefaultView}.flat.json");
 
         await Step(6, "Open Monitor's \"Audit\" tab and pick \"PolicyChange\" in \"Operation filter\"");
 

@@ -84,6 +84,13 @@ public sealed partial class OrganizationsPage
         return ExhibitionOffer.GetByText(text, new() { Exact = true });
     }
 
+    // The card of the organization, the nearest Nuxt UI root around its link: the role badge and a link per project, so
+    // OrganizationCard(organization).Locator(Project(organization, project)) is the project's link in it.
+    public ILocator OrganizationCard(string organization)
+    {
+        return Organization(organization).Locator("xpath=ancestor::*[@data-slot='root'][1]").Describe($"the card of \"{organization}\"");
+    }
+
     // The badge next to the organization's link in its card: the user's role on the organization ("Owner", …), or
     // "Project member" when the user holds only roles of its projects.
     public ILocator OrganizationRoleBadge(string organization, string badge)

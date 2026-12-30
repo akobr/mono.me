@@ -10,7 +10,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Projects;
 // project links, the overview of a new organization, the validation of the organization form, and the offer of the
 // exhibition with its join.
 [Area(Area.Projects)]
-public sealed partial class OrganizationTests : PlatformTest
+public sealed class OrganizationTests : PlatformTest
 {
     // The exhibition of the mock: the project exhibition/exhibition of Grace Hopper, with a small catalog, which any
     // user may join as a Reader.
@@ -73,7 +73,8 @@ public sealed partial class OrganizationTests : PlatformTest
         await organizations.OpenAsync();
         await Expect(organizations.Organization(organization)).ToBeVisibleAsync();
         await Expect(organizations.OrganizationRoleBadge(organization, "Owner")).ToBeVisibleAsync();
-        await Expect(organizations.Project(organization, project)).ToHaveAccessibleNameAsync(new Regex($@"^{Regex.Escape(project)}\s*Owner$"));
+        var projectLink = organizations.OrganizationCard(organization).Locator(organizations.Project(organization, project));
+        await Expect(projectLink).ToHaveAccessibleNameAsync(new Regex($@"^{Regex.Escape(project)}\s*Owner$"));
 
         await Step(5, "Click the new organization's link");
         await organizations.Organization(organization).ClickAsync();
@@ -159,7 +160,7 @@ public sealed partial class OrganizationTests : PlatformTest
         await organizations.NewOrganizationDescription.FillAsync(string.Empty);
         await organizations.CreateOrganizationButton.ClickAsync();
         await Expect(organizations.NewOrganizationName).ToHaveAccessibleDescriptionAsync("This organization already exists, or you are not its owner.");
-        await Expect(App.Notifications.GetByText(OrganizationCreatedToast())).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
         await Expect(organizations.NewOrganizationDialog).ToBeVisibleAsync();
 
         await Step(7, "Click \"Cancel\"");
@@ -246,6 +247,7 @@ public sealed partial class OrganizationTests : PlatformTest
         await Step(2, "Turn the exhibition on again and open Organizations");
         await MockApi.SetExhibitionAsync((model.Organization, model.Project));
         await organizations.OpenAsync();
+        await Expect(organizations.ExhibitionOfferHeading).ToBeVisibleAsync();
         await Expect(organizations.JoinExhibitionButton).ToBeVisibleAsync();
 
         await Step(3, "Join the exhibition through the API and open Organizations");
@@ -256,7 +258,4 @@ public sealed partial class OrganizationTests : PlatformTest
         await Expect(organizations.ExhibitionOfferHeading).ToHaveCountAsync(0);
         await Expect(organizations.JoinExhibitionButton).ToHaveCountAsync(0);
     }
-
-    [GeneratedRegex("^Organization .+ created$")]
-    private static partial Regex OrganizationCreatedToast();
 }

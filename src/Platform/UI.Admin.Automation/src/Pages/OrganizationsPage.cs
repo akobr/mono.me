@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
+using _42.Platform.Automation.Shared;
 using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.Automation.Pages;
 
@@ -26,6 +28,16 @@ public sealed partial class OrganizationsPage(App app, AppRoutes routes)
         return app.Page
             .GetByRole(AriaRole.Link, new() { NameRegex = new Regex($@"^{Regex.Escape(project)}\b") })
             .And(app.Page.Locator($"a[href*=\"/{organization}/{project}/\"]"));
+    }
+
+    // The user's role in the project (PlatformRoles), from the badge of the project's link, which words ContributorWithSecrets
+    // as "Contributor + secrets".
+    public async Task<string> ProjectRoleAsync(string organization, string project)
+    {
+        var link = Project(organization, project);
+        await Expect(link).ToHaveAccessibleNameAsync(new Regex($@"^{Regex.Escape(project)}\s*(?:Owner|Administrator|Contributor \+ secrets|Contributor|Reader)$"));
+        var badge = (await link.InnerTextAsync()).Trim()[project.Length..].Trim();
+        return badge == "Contributor + secrets" ? PlatformRoles.ContributorWithSecrets : badge;
     }
 
     public async Task OpenAsync()

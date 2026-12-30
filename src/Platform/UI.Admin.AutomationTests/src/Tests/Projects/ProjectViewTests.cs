@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.TUnit;
@@ -10,7 +9,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Projects;
 // view from the list, registering the discovered default view and editing its description, the validation of New
 // view, and the actions that Readers and Contributors see.
 [Area(Area.Projects)]
-public sealed partial class ProjectViewTests : PlatformTest
+public sealed class ProjectViewTests : PlatformTest
 {
     // The model of Views_Create_LinksCompareAndOpensView (JsonModels).
     public static IEnumerable<TestDataRow<DescribedViewModel>> NewViews()
@@ -207,14 +206,15 @@ public sealed partial class ProjectViewTests : PlatformTest
         await views.NewViewName.FillAsync(model.ExistingName);
         await views.CreateViewButton.ClickAsync();
         await Expect(views.NewViewName).ToHaveAccessibleDescriptionAsync("A view with this name already exists.");
-        await Expect(App.Notifications.GetByText(ViewCreatedToast())).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
         await Expect(views.NewViewDialog).ToBeVisibleAsync();
 
         await Step(6, "Click \"Cancel\"");
         await views.NewViewCancelButton.ClickAsync();
         await Expect(views.NewViewDialog).ToBeHiddenAsync();
         await Expect(views.View(AppRoutes.DefaultView)).ToBeVisibleAsync();
-        await Assert.That(string.Join(", ", await views.ListedAsync())).IsEqualTo(string.Join(", ", listed));
+        var names = string.Join(", ", listed);
+        await Verify($"the page lists the same views as in step 1: {names}", async () => await Assert.That(string.Join(", ", await views.ListedAsync())).IsEqualTo(names));
     }
 
     // ORG-VEW-04: A Reader lists the views and compares them, without managing actions.
@@ -297,7 +297,4 @@ public sealed partial class ProjectViewTests : PlatformTest
             await Expect(defaultCompare).ToHaveAccessibleDescriptionAsync(listed.Count > 1 ? ViewsPage.OtherViewsHint : ViewsPage.NoOtherViewHint);
         }
     }
-
-    [GeneratedRegex("^View .+ created$")]
-    private static partial Regex ViewCreatedToast();
 }

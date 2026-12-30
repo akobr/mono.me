@@ -3,7 +3,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.Automation.Pages;
 
-// Creates a project on the organization overview, and waits for the toast, the app's own landing and the catalog.
+// Creates a project on the organization overview, and waits for the toast, the app's own landing and its empty catalog.
 // routes: the target's (AppRoutes.For); description: the one of "New project", none when null. After it the page is on
 // the new project's annotations in its default view. The page objects take no token, so the token is checked once, at
 // the start.
@@ -23,6 +23,8 @@ public sealed class OverviewProjectCreator(App app, AppRoutes routes, string? de
         await overview.CreateProjectAsync(project, description);
         await Expect(app.Toast($"Project {project} created")).ToBeVisibleAsync();
         await app.ExpectAtAsync(created.Annotations);
-        await new AnnotationsPage(app, created).WaitForCatalogAsync();
+        var annotations = new AnnotationsPage(app, created);
+        await annotations.WaitForCatalogAsync();
+        await Expect(annotations.EmptyState).ToBeVisibleAsync();
     }
 }

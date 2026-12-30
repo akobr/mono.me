@@ -8,7 +8,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Projects;
 
 // Projects: New project on the organization overview, its validation, and who may create one.
 [Area(Area.Projects)]
-public sealed partial class ProjectTests : PlatformTest
+public sealed class ProjectTests : PlatformTest
 {
     // The model of Project_Create_OpensSettings (JsonModels).
     public static IEnumerable<TestDataRow<NewProjectModel>> NewProjects()
@@ -111,7 +111,7 @@ public sealed partial class ProjectTests : PlatformTest
         await overview.ProjectDescription.FillAsync(string.Empty);
         await overview.CreateProjectButton.ClickAsync();
         await Expect(overview.ProjectName).ToHaveAccessibleDescriptionAsync("A project with this name already exists.");
-        await Expect(App.Notifications.GetByText(ProjectCreatedToast())).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
         await Expect(overview.NewProjectDialog).ToBeVisibleAsync();
         await App.ExpectAtAsync(Routes.OrganizationOverview);
 
@@ -163,7 +163,4 @@ public sealed partial class ProjectTests : PlatformTest
         // Owner role" is left out.
         await Expect(overview.NewProjectButton).ToBeDisabledAsync();
     }
-
-    [GeneratedRegex("^Project .+ created$")]
-    private static partial Regex ProjectCreatedToast();
 }
