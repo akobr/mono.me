@@ -254,7 +254,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
 
         // The toast of the save covers the save bar on a phone, and a pointer on it keeps it open.
         await schema.TypeSchemaLink(model.Type).ClickAsync();
-        await Expect(App.Toast("Schema saved (v1)")).ToBeHiddenAsync();
+        await App.ExpectToastsGoneAsync();
         await schema.DeleteButton.ClickAsync();
         var delete = schema.DeleteDialog("Responsibility schema");
         await delete.ExpectOpenAsync();
@@ -325,7 +325,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Step(5, "Click \"Revert\"");
 
         // Revert is beside Save, under the toast of the save.
-        await Expect(App.Toast("Schema saved (v1)")).ToBeHiddenAsync();
+        await App.ExpectToastsGoneAsync();
         await schema.RevertButton.ClickAsync();
         await Expect(schema.Document.Content).ToContainTextAsync(MaximumOf(model.Valid));
         await Expect(schema.SaveButton).ToBeDisabledAsync();
@@ -369,7 +369,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Expect(schema.CreateButton).ToBeEnabledAsync();
         await schema.Document.PressSaveAsync();
         await Expect(schema.NonCompliant).ToBeVisibleAsync();
-        await Expect(App.Toast(SchemaSavedTitle())).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await Step(3, "Read the table of the alert");
         await Expect(schema.NonCompliantTable.GetByRole(AriaRole.Columnheader)).ToHaveTextAsync(["Configuration", "View", "Errors"]);
@@ -507,7 +507,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Step(5, "Click \"Delete\" and type delet");
 
         // The toast of the second save covers the save bar on a phone, and a pointer on it keeps it open.
-        await Expect(App.Toast("Schema saved (v2)")).ToBeHiddenAsync();
+        await App.ExpectToastsGoneAsync();
         var delete = schema.DeleteDialog($"Schema of {key}");
         await schema.DeleteButton.ClickAsync();
         await delete.ExpectOpenAsync();
@@ -577,7 +577,4 @@ public sealed partial class ModelingSchemaTests : PlatformTest
 
     [GeneratedRegex(@"/type\s+must match a schema in anyOf")]
     private static partial Regex AnyOfIssue();
-
-    [GeneratedRegex("^Schema saved")]
-    private static partial Regex SchemaSavedTitle();
 }

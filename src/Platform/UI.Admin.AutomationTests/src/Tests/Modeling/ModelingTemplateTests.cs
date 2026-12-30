@@ -96,7 +96,7 @@ public sealed class ModelingTemplateTests : PlatformTest
         // Delete is in the save bar, under the toast of the second save on a phone.
         await template.EditTab.ClickAsync();
         await App.ExpectQueryAsync("tab", null);
-        await Expect(App.Toast("Template saved (v2)")).ToBeHiddenAsync();
+        await App.ExpectToastsGoneAsync();
         await template.DeleteButton.ClickAsync();
         var delete = template.DeleteDialog("responsibility");
         await delete.ExpectOpenAsync();
@@ -205,8 +205,13 @@ public sealed class ModelingTemplateTests : PlatformTest
                 "PUT",
                 mock.ViewPath($"template/{type}"),
                 document);
-            await Assert.That(answer.Status).IsEqualTo(200);
-            await Assert.That(answer.Json()?["Version"]?.GetValue<int>()).IsEqualTo(expectedVersion);
+            await Verify(
+                $"the save of the other writer answered 200 with Version {expectedVersion} for {document.ToJsonString()}",
+                async () =>
+                {
+                    await Assert.That(answer.Status).IsEqualTo(200);
+                    await Assert.That(answer.Json()?["Version"]?.GetValue<int>()).IsEqualTo(expectedVersion);
+                });
             return;
         }
 
