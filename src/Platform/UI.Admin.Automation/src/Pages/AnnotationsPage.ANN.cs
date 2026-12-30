@@ -83,7 +83,7 @@ public sealed partial class AnnotationsPage
     // The chip of a filter term ("subject: <s>", "not type: exe or cnt"), found by its button "Remove <raw term>".
     public ILocator FilterChip(string rawTerm)
     {
-        return RemoveFilterTermButton(rawTerm).Locator("xpath=..");
+        return RemoveFilterTermButton(rawTerm).Locator("xpath=..").Describe($"the chip of {rawTerm}");
     }
 
     // The chip's remove button, "Remove <raw term>" (e.g. "Remove type:exe"); the phone sheet's terms have the same

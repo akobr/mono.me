@@ -324,7 +324,7 @@ await Step(4, "Click \"Create 1 annotation\"");
 await bulkCreate.CreateAsync(1);
 await Expect(bulkCreate.Result).ToHaveTextAsync("Created 1 annotation.");
 await Because("no toast is shown");
-await Expect(App.Notifications.Locator("li")).ToHaveCountAsync(0);
+await App.ExpectNoToastAsync();
 ```
 
 ### Artifacts
