@@ -43,13 +43,11 @@ Four patterns, two more than the first draft. Two recordings of one commit had t
 | Categories `Checks` and `Narration`, `ChromiumChecks` | 122 and 7 passed |
 | `Checks` of the journeys, unit tests of `Automation.Shared` | 53 and 70 passed |
 
-**The recordings.** `Record-Tests.ps1` selected exactly the seven new tests, recorded them for commit `81b4912` and published each to its case. Its QA review calls three cases covered (586, 591 and 592) and names eight gaps in the other four. They stay, for these reasons:
+**The recordings.** `Record-Tests.ps1` selected exactly the seven new tests and published a recording of each to its case, first for commit `81b4912`. After the rebase onto `main` it recorded them again, for `68644f3`. The older recordings, of `81b4912` and `a2ca54e`, are still attached to the cases, but their commits are no longer on the branch. The QA review calls four cases covered (586, 587, 591 and 592) and names five gaps in the other three. They stay, because the tests check them with TUnit's assertions (section 5): no approval was sent (588 step 6, 589 steps 2 and 3), and the way through `/callback` (589 step 3, 590 step 2).
 
-- Five are the checks with TUnit's assertions (section 5): no approval was sent (588 step 6, 589 steps 2 and 3), and the way through `/callback` (589 step 3, 590 step 2).
-- Three are about 587 and ask for more than there is to check. The arrow of the Change is an icon that is hidden from assistive technology; its text is the "to" that the test reads. The Target is found by its exact `title`, which is the tooltip. The Account page is checked by its address and by the card's heading.
+The first QA review named three more gaps in 587: the arrow of the Change, the exact `title` of the Target, and the check of the Account page. Nothing in the test changed since then, and the second review counts these steps as covered.
 
 ### 5. What is not covered
 
 - **A deployed target.** Only an app that is connected through the MCP server makes a request, and no test has one.
 - **"No request was sent" and the way through `/callback`** are checked in the tests with TUnit's assertions, because Playwright has none for them. A recording's QA review doesn't see such a check. It is the same in the cases of deleting (`DeletionTests`) and signing in (`SignInTests`).
-- **The pull request's own checks** did not run for these commits: the branch conflicts with `main`, and GitHub starts no pull request workflow then. The results above are from a developer machine.
