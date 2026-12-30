@@ -54,9 +54,18 @@ public sealed class CallTextTests
     {
         var open = Action("goto", new { url = "acme/billing/default/annotations?mock-scenario=default#top" });
 
-        open.Text.ShouldBe("open acme/billing/default/annotations");
+        open.Text.ShouldBe("open acme/billing/default/annotations (its query is left out)");
         open.Value.ShouldBe("acme/billing/default/annotations");
         open.Target.ShouldBe("the page");
+    }
+
+    [Theory]
+    [InlineData("orgs", "open orgs")]
+    [InlineData("orgs#top", "open orgs")]
+    [InlineData("callback?code=01JB", "open callback (its query is left out)")]
+    public void Describe_AGoto_SaysWhenItLeavesAQueryOut(string url, string text)
+    {
+        Action("goto", new { url }).Text.ShouldBe(text);
     }
 
     [Theory]
@@ -84,6 +93,52 @@ public sealed class CallTextTests
         description.Name.ShouldBe("toHaveText");
         description.Negated.ShouldBe(isNot);
         description.Text.ShouldBe(text);
+    }
+
+    // ToBeCheckedAsync(new() { Checked = false }) has the name of the opposite check and its value in expectedValue, as
+    // Playwright 1.63 writes it; Not turns it once more.
+    [Theory]
+    [InlineData(null, null, false, "is checked")]
+    [InlineData(null, null, true, "is not checked")]
+    [InlineData("checked", true, false, "is checked")]
+    [InlineData("checked", true, true, "is not checked")]
+    [InlineData("checked", false, false, "is not checked")]
+    [InlineData("checked", false, true, "is checked")]
+    [InlineData("indeterminate", true, false, "is indeterminate")]
+    [InlineData("indeterminate", true, true, "is not indeterminate")]
+    public void Describe_ReadsTheExpectedValueOfACheckedState(string? option, bool? value, bool isNot, string text)
+    {
+        object expected = option is null ? new { a = Array.Empty<object>(), id = 1 } : new { o = new[] { new { k = option, v = new { b = value } } }, id = 1 };
+        var description = CallText.Describe(Call(
+            "Frame",
+            "expect",
+            new { selector = "internal:label=\"API key\"i", expression = "to.be.checked", expectedNumber = 0, expectedValue = new { value = expected, handles = Array.Empty<object>() }, isNot },
+            "Expect \"ToBeCheckedAsync\""))!;
+
+        description.Text.ShouldBe($"field \"API key\" {text}");
+        description.Negated.ShouldBe(isNot);
+    }
+
+    [Theory]
+    [InlineData("to.be.readonly", false, "is read-only")]
+    [InlineData("to.be.readonly", true, "is not read-only")]
+    [InlineData("to.be.detached", false, "is not in the page")]
+    [InlineData("to.be.detached", true, "is in the page")]
+    public void Describe_ReadsTheOppositeStates(string expression, bool isNot, string text)
+    {
+        CallText.Describe(Call("Frame", "expect", new { selector = "internal:label=\"Name\"i", expression, isNot }))!.Text.ShouldBe($"field \"Name\" {text}");
+    }
+
+    [Fact]
+    public void Describe_ACheckOfTheTest_IsAVerificationWithItsSentence()
+    {
+        var check = CallText.Describe(
+            Call("Tracing", "tracingGroup", new { }, "Verify: the page copied \"tok-123456\""),
+            text => text!.Replace("tok-123456", "***", StringComparison.Ordinal))!;
+
+        check.Kind.ShouldBe(CallText.VerificationKind);
+        check.Name.ShouldBe("verify");
+        check.Text.ShouldBe("the page copied \"***\"");
     }
 
     [Fact]
