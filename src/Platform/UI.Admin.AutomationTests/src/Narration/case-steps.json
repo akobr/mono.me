@@ -469,7 +469,7 @@
         { "number": 3, "action": "Open …/{view}/schemas/type/rst?tab=versions", "expected": "Path …/modeling/schemas/type/rst with tab=versions kept; the detail's tab \"Versions\" is selected" },
         { "number": 4, "action": "Open …/{view}/deleted", "expected": "Path …/modeling/deleted without cascaded; tab \"Deleted\" is selected; the switch \"Show cascaded\" is not checked" },
         { "number": 5, "action": "Open …/{view}/deleted?cascaded=1", "expected": "Path …/modeling/deleted with cascaded=1; the switch \"Show cascaded\" is checked" },
-        { "number": 6, "action": "Open …/{view}/export-import", "expected": "Path …/modeling/export-import; for an Administrator or Owner tab \"Export & Import\" is selected, for a Contributor the heading \"Administrators only\" shows" },
+        { "number": 6, "action": "Open …/{view}/export-import", "expected": "Path …/modeling/export-import; tab \"Export & Import\" is selected" },
         { "number": 7, "action": "Open …/{view}/compare", "expected": "Path …/modeling/compare; tab \"Compare views\" is selected" },
         { "number": 8, "action": "Open …/modeling/templates/foo", "expected": "Empty state \"Unknown annotation type\"" }
       ]
@@ -958,7 +958,7 @@
         { "number": 3, "action": "Click \"Delete own\" again and type x into \"Type <key> to confirm\".", "expected": "\"Delete\" stays disabled." },
         { "number": 4, "action": "Fill the field with the key.", "expected": "\"Delete\" is enabled." },
         { "number": 5, "action": "Click \"Delete\".", "expected": "Toast \"Own configuration deleted; inherited values remain\"; heading \"No configuration yet\" with \"Create empty\"." },
-        { "number": 6, "action": "Close the detail (\"Close the detail\"; phone: \"Back to the list\").", "expected": "The detail closes; the URL is …/configurations?q=key:<key>; heading \"No configuration matches the filter\".\nKnown admin UI bug (found in 424-152): closing first opens the dialog \"Discard changes?\" (after Delete own the editor still counts as changed), and the detail closes only after \"Discard\"; the automated test accepts both." }
+        { "number": 6, "action": "Close the detail (\"Close the detail\"; phone: \"Back to the list\").", "expected": "The detail closes without the dialog \"Discard changes?\"; the URL is …/configurations?q=key:<key>; heading \"No configuration matches the filter\"." }
       ]
     },
     {
@@ -1064,7 +1064,7 @@
         { "number": 1, "action": "Check \"Select P\" and \"Select S\"", "expected": "Toolbar \"Bulk actions\": \"2 selected\", \"Delete\", \"Change protection\", \"Clear selection\"" },
         { "number": 2, "action": "Click \"Change protection\"", "expected": "The only item is \"Standard\" (the server-side level X allows)" },
         { "number": 3, "action": "Click \"Standard\"", "expected": "Dialog \"Move 2 key(s) to Standard?\", \"Each value is encrypted again under the new level as a new version; older versions keep their level until they expire. Public and HYOK keys are skipped.\"" },
-        { "number": 4, "action": "Click \"Change protection\" in the dialog", "expected": "Warning toast \"1 of 2 keys were not done\" with a description starting \"P: \"; toolbar \"1 selected\"; \"Select P\" checked, \"Select S\" unchecked" },
+        { "number": 4, "action": "Click \"Change protection\" in the dialog", "expected": "Toast \"1 of 2 keys were not done\" with a description starting \"P: \"; toolbar \"1 selected\"; \"Select P\" checked, \"Select S\" unchecked" },
         { "number": 5, "action": "Click \"Clear selection\"", "expected": "The toolbar is gone" },
         { "number": 6, "action": "Look at the rows P and S", "expected": "P: Level \"Public\", Version \"v1\"; S: Level \"Standard\", Version \"v1\" (an unchanged key gets no version)" }
       ]
@@ -1130,13 +1130,13 @@
       "id": "96",
       "test": "ModelingSchemaTests.Schemas_CreateAndDeleteTypeSchema_UpdatesTypeRow(responsibility-with-a-flag)",
       "steps": [
-        { "number": 1, "action": "Open …/<project>/default/modeling/schemas", "expected": "Section \"Type schemas\" with 7 rows; the Responsibility row shows \"No schema\"; \"Annotation schemas\" and \"Descendant-type schemas\" show \"None.\" (deployed target only: the mock gives every view, also a new project's, its built-in schemas)" },
+        { "number": 1, "action": "Open …/<project>/default/modeling/schemas", "expected": "Section \"Type schemas\" with 7 rows; the Responsibility row shows \"No schema\"" },
         { "number": 2, "action": "Click the Responsibility link", "expected": "Region \"Responsibility schema\" with \"Validates every responsibility configuration of the view.\"; the starter document; button \"Create\"" },
         { "number": 3, "action": "Replace the document with {\"type\":\"object\",\"properties\":{\"enabled\":{\"type\":\"boolean\"}}} and press Ctrl+S", "expected": "Toast \"Schema saved (v1)\"; \"Delete\" is visible" },
         { "number": 4, "action": "Close the detail", "expected": "The Responsibility row shows \"v1\" instead of \"No schema\"" },
         { "number": 5, "action": "Open the Responsibility row again and click \"Delete\"", "expected": "Dialog \"Delete the Responsibility schema?\" with \"Configurations are no longer validated by it, and the form disappears where it was the only schema.\"; its \"Delete\" is disabled" },
-        { "number": 6, "action": "Type delete in \"Type delete to confirm\" and click \"Delete\" in the dialog", "expected": "Toast \"Schema deleted\"; the editor shows the starter document and \"Create\". Known admin UI bug (found in 424-152): the editor shows {} instead of the starter document; the automated test accepts both." },
-        { "number": 7, "action": "Close the detail; if \"Discard changes?\" asks, click \"Discard\"", "expected": "The Responsibility row shows \"No schema\" again" }
+        { "number": 6, "action": "Type delete in \"Type delete to confirm\" and click \"Delete\" in the dialog", "expected": "Toast \"Schema deleted\"; the editor shows the starter document and \"Create\"" },
+        { "number": 7, "action": "Close the detail", "expected": "The detail closes without the dialog \"Discard changes?\"; the Responsibility row shows \"No schema\" again" }
       ]
     },
     {
@@ -1264,7 +1264,7 @@
       "steps": [
         { "number": 1, "action": "Open /orgs, then 'User menu for <name>' and 'Sign out'", "expected": "URL /login" },
         { "number": 2, "action": "Open /invitations/accept?invitation_token=tok_test&id=inv_test", "expected": "Heading 'You were invited to 2S Platform', text 'Sign in, or create your account, with the email address the invitation was sent to.', button 'Continue'" },
-        { "number": 3, "action": "Click 'Continue'", "expected": "The sign-in starts with the invitation: on the mock through /callback to /invitations (heading 'Invitations'); on live the browser leaves the app host for the AuthKit hosted page" }
+        { "number": 3, "action": "Click 'Continue'", "expected": "The sign-in starts and goes through /callback to /invitations (heading 'Invitations')" }
       ]
     },
     {
@@ -1317,7 +1317,7 @@
         { "number": 3, "action": "Filter has:x", "expected": "\"has: accepts config, labels, values, docs, description.\"" },
         { "number": 4, "action": "Filter type:", "expected": "\"type: needs a value.\"" },
         { "number": 5, "action": "Filter zz:<p>", "expected": "\"Unknown qualifier zz: (searched as text).\"; count \"0 of {total}\"" },
-        { "number": 6, "action": "Click \"Filter syntax\", then the example \"key:exe..payments.\"", "expected": "The popover \"Filter syntax\" lists the qualifiers; the box and the URL's q hold key:exe..payments." }
+        { "number": 6, "action": "Click \"Filter syntax\", then the example \"key:exe.*.payments.*\"", "expected": "The popover \"Filter syntax\" lists the qualifiers; the box and the URL's q hold key:exe.*.payments.*" }
       ]
     },
     {
@@ -1352,7 +1352,7 @@
         { "number": 4, "action": "Check \"Select all rows\", click \"Label\", type <l>, pick \"Create \"<l>\"\" and click \"Add\"", "expected": "\"3 selected\" before the action; toast \"Label <l> added\"; the Labels cell of every row shows <l>" },
         { "number": 5, "action": "Check \"Select sbt.<p>-1\", click \"Label\", type <l> into \"Label\", pick the option <l> and click \"Remove\"", "expected": "\"1 selected\" before the action; toast \"Label <l> removed\"; the Labels cell of sbt.<p>-1 no longer shows <l>, and those of -2 and -3 still do" },
         { "number": 6, "action": "Check -1 and -2 and click \"Delete\"", "expected": "Dialog \"Delete 2 annotations?\" with \"The 2 annotations and their descendants move to Deleted, with their configuration. You can restore them from Deleted for 90 days.\" and the button \"Delete 2\"" },
-        { "number": 7, "action": "Click \"Delete 2\"", "expected": "Toast \"2 annotations deleted\" with \"Undo\"; only sbt.<p>-3 is listed\nKnown admin UI bug (found in 424-152): the toast says \"1 annotations deleted\" (still with \"Undo\", and both rows are deleted); the automated test accepts both." },
+        { "number": 7, "action": "Click \"Delete 2\"", "expected": "Toast \"2 annotations deleted\" with \"Undo\"; only sbt.<p>-3 is listed" },
         { "number": 8, "action": "Click \"Undo\" in the toast", "expected": "Toast \"2 annotations restored\"; all three rows are listed again" }
       ]
     },
@@ -1474,7 +1474,7 @@
       "test": "ConfigurationConflictTests.Configurations_ConcurrentChange_OverwriteSavesMine(same-value-changed)",
       "steps": [
         { "number": 1, "action": "Replace the editor text with {\"count\": 2} without saving.", "expected": "Footer \"1 change\"." },
-        { "number": 2, "action": "Let another writer save count 7 (ConcurrentEdit).", "expected": "This editor still shows \"count\": 2 with the footer \"1 change\"; on a live target the writer's page shows the toast \"Configuration saved (v3)\"." },
+        { "number": 2, "action": "Let another writer save count 7 (ConcurrentEdit).", "expected": "This editor still shows \"count\": 2 with the footer \"1 change\"." },
         { "number": 3, "action": "Press Ctrl/Cmd+S.", "expected": "Dialog \"Someone else changed this configuration\" with \"The stored configuration changed after you opened it. Compare their version (left) with yours (right).\"; from 1024 px the sides are labelled \"Theirs (stored)\" and \"Yours\"." },
         { "number": 4, "action": "Click \"Overwrite\".", "expected": "The dialog closes; toast \"Configuration saved (v4)\"." },
         { "number": 5, "action": "Click the tab link \"Effective\".", "expected": "The document contains \"count\": 2 and not \"count\": 7." }
@@ -1667,7 +1667,7 @@
         { "number": 3, "action": "Click 'Create', tick 'I have stored these credentials' and click 'Done'", "expected": "The row shows 'Annotation.Read', 'Configuration.Read', 'Secrets.Read', 'Secrets.Write' and 'Configuration.Transfer'" },
         { "number": 4, "action": "Click the machine's id link", "expected": "URL /<org>/<project>/machines/<id>; the detail panel with the heading <id>" },
         { "number": 5, "action": "Read the detail", "expected": "'Runtime scopes' lists 'Secrets.Write' with 'Writes key/value secrets, when the project gives its secrets to this kind of machine. Needs Configuration.Write as well.'; 'Management scopes' lists 'Configuration.Transfer'; 'Annotation' 'any annotation'; 'Credentials' 'API key'" },
-        { "number": 6, "action": "Look at the panel's header", "expected": "From 768 px the list stays visible next to the panel and 'Open in full screen' is offered (from 1024 px also 'Pin the detail'); on a phone the detail fills the screen and the list is hidden" },
+        { "number": 6, "action": "Look at the panel's header", "expected": "The list stays visible next to the panel; 'Open in full screen' and 'Pin the detail' are offered" },
         { "number": 7, "action": "Click 'Close'", "expected": "URL /<org>/<project>/machines; the list is visible" },
         { "number": 8, "action": "Open /<org>/<project>/machines/<a random GUID>", "expected": "The detail shows 'Not found' with 'Retry'" }
       ]
@@ -1739,8 +1739,8 @@
         { "number": 4, "action": "Change \"retries\": 2 to 3", "expected": "\"1 change(s)\"; \"Save\" is enabled" },
         { "number": 5, "action": "Press Ctrl+S", "expected": "Toast \"Template saved (v2)\"; badge \"v2\"" },
         { "number": 6, "action": "Click tab \"Versions\", then \"Compare with previous\" on v2", "expected": "The timeline shows v2 \"current\" and v1; \"v1 → v2\" with the diff summary \"+1 −1 · 1 change\"" },
-        { "number": 7, "action": "Click tab \"Edit\", then \"Delete\"; type rst in \"Type rst to confirm\" and click \"Delete\" in the dialog", "expected": "Dialog \"Delete the responsibility template?\" with \"Configurations of this type stop inheriting its values.\"; its \"Delete\" is disabled until rst is typed; toast \"Template deleted\"; \"No responsibility template\" again with \"Create template\". Known admin UI bug (found in 424-152): the editor stays with {} and \"Create\" (no \"Delete\") instead of the empty state; the automated test accepts both." },
-        { "number": 8, "action": "Close the detail; if \"Discard changes?\" asks (only with the bug), click \"Discard\"", "expected": "The Responsibility row shows \"No template\"" }
+        { "number": 7, "action": "Click tab \"Edit\", then \"Delete\"; type rst in \"Type rst to confirm\" and click \"Delete\" in the dialog", "expected": "Dialog \"Delete the responsibility template?\" with \"Configurations of this type stop inheriting its values.\"; its \"Delete\" is disabled until rst is typed; toast \"Template deleted\"; \"No responsibility template\" again with \"Create template\"" },
+        { "number": 8, "action": "Close the detail", "expected": "The detail closes without the dialog \"Discard changes?\"; the Responsibility row shows \"No template\"" }
       ]
     },
     {
@@ -1772,7 +1772,7 @@
       "test": "ConfigurationConflictTests.Configurations_ConcurrentChangeElsewhere_MergesWithoutConflict(another-value-added)",
       "steps": [
         { "number": 1, "action": "Replace the editor text with {\"count\": 2}.", "expected": "Footer \"1 change\"." },
-        { "number": 2, "action": "Let another writer add \"note\": \"theirs\" (ConcurrentEdit).", "expected": "This editor still shows \"count\": 2 without \"note\", with the footer \"1 change\"; on a live target the writer's page shows the toast \"Configuration saved (v3)\"." },
+        { "number": 2, "action": "Let another writer add \"note\": \"theirs\" (ConcurrentEdit).", "expected": "This editor still shows \"count\": 2 without \"note\", with the footer \"1 change\"." },
         { "number": 3, "action": "Press Ctrl/Cmd+S.", "expected": "No conflict dialog; toast \"Configuration saved (v4)\"." },
         { "number": 4, "action": "Click the tab link \"Effective\".", "expected": "The document contains \"count\": 2 and \"note\": \"theirs\"." }
       ]
@@ -2001,7 +2001,7 @@
         { "number": 1, "action": "Create the secret in the new project's Values store.", "expected": "The dialog closes and the secret's detail opens (URL …/key-values/{key}): level badge 'Standard' and the value '••••••••'." },
         { "number": 2, "action": "Open Settings#secrets and turn 'Allow Standard' off.", "expected": "'Allow Standard' is on before the change; after it, 'Save secrets policy' is enabled." },
         { "number": 3, "action": "Click 'Save secrets policy'.", "expected": "Warning alert 'Standard is still in use' with 'Move these keys to another level first:' and the link '1 in default'; no toast." },
-        { "number": 4, "action": "Click '1 in default'.", "expected": "The Values store opens at /{organization}/{project}/default/key-values?level=Standard&state=All with the Level filter 'Standard' and lists the secret.\nKnown admin UI bug (found in 424-152): the Values store reads state=All as the Deleted keys, so 'Deleted' is selected and the page shows 'No deleted keys'; only after clicking 'Active' (state leaves the query, level=Standard stays) is the secret listed; the automated test accepts both." },
+        { "number": 4, "action": "Click '1 in default'.", "expected": "The Values store opens at /{organization}/{project}/default/key-values?level=Standard&state=All with the Level filter 'Standard' and lists the secret." },
         { "number": 5, "action": "Open Settings#secrets again.", "expected": "'Allow Standard' is on (nothing was saved); 'Save secrets policy' is disabled." }
       ]
     },
@@ -2134,8 +2134,8 @@
       "id": "182",
       "test": "MachineCertificateTests.Certificates_CertificateMachine_DownloadsPfx(certificate)",
       "steps": [
-        { "number": 1, "action": "In the new project's Settings, check 'Certificate' in 'Enabled credential kinds' and click 'Save machine policy'", "expected": "'Default certificate lifetime (days)' appears; toast 'Machine policy saved'" },
-        { "number": 2, "action": "Open its Machines, click 'New machine' and pick 'Certificate' in 'Credential kind'", "expected": "'Certificate lifetime (days)' shows the policy default; help 'A client certificate per machine (mTLS).'" },
+        { "number": 1, "action": "In the new project's Settings, check 'Certificate' in 'Enabled credential kinds', set 'Default certificate lifetime (days)' to 90 and click 'Save machine policy'", "expected": "'Default certificate lifetime (days)' appears with 'Certificate'; toast 'Machine policy saved'" },
+        { "number": 2, "action": "Open its Machines, click 'New machine' and pick 'Certificate' in 'Credential kind'", "expected": "'Certificate lifetime (days)' shows 90, the policy's default; help 'A client certificate per machine (mTLS).'" },
         { "number": 3, "action": "Click 'Create'", "expected": "Dialog 'Machine access created' with 'Download .pfx' and 'Certificate password', no 'API key'; hint 'Closing this dialog discards them; to replace the certificate, create a new machine.'" },
         { "number": 4, "action": "Click 'Download .pfx'", "expected": "A download named '<id>.pfx' that is not empty" },
         { "number": 5, "action": "Tick 'I have stored these credentials' and click 'Done'", "expected": "The row shows Credentials 'Certificate', a thumbprint ending in '…' with a '<n> d' badge, 'Delete <id>' and no 'Reset'" },
@@ -2202,7 +2202,7 @@
         { "number": 2, "action": "Open the unit's configuration, click \"Create empty\", set {\"limit\": 2} and save.", "expected": "Toast \"Configuration saved (v2)\"; the editor contains \"limit\": 2 and no \"shared\"." },
         { "number": 3, "action": "Click the tab link \"Effective\".", "expected": "Text \"Ancestors, then the type template, then the own content, merged in this order.\"; the document contains \"shared\": \"<runSlug>\" and \"limit\": 2, not \"limit\": 1." },
         { "number": 4, "action": "Back on \"Edit\", click \"Delete own\", type the unit's key and click \"Delete\".", "expected": "Toast \"Own configuration deleted; inherited values remain\"; heading \"No configuration yet\"." },
-        { "number": 5, "action": "Click the tab link \"Effective\".", "expected": "The Effective tab opens: the URL is …/configurations/unt.<r>.<u>/effective; the document contains \"shared\": \"<runSlug>\" and \"limit\": 1.\nKnown admin UI bug (found in 424-152): the click first opens the dialog \"Discard changes?\" (after Delete own the editor still counts as changed), and Effective opens only after \"Discard\"; the automated test accepts both." }
+        { "number": 5, "action": "Click the tab link \"Effective\".", "expected": "The Effective tab opens without the dialog \"Discard changes?\": the URL is …/configurations/unt.<r>.<u>/effective; the document contains \"shared\": \"<runSlug>\" and \"limit\": 1." }
       ]
     },
     {
@@ -2283,11 +2283,11 @@
       "test": "KeyValueImportExportTests.KeyValues_ExportWithoutSecrets_LeavesSecretsOut(public-pair-and-standard-secret)",
       "steps": [
         { "number": 1, "action": "Click \"Export\"", "expected": "Items \"Key/value document (JSON)\", \".env file\", \"Flat JSON object\"; \"Include secret values\" unchecked" },
-        { "number": 2, "action": "Click \".env file\"", "expected": "Download {org}-{project}-{view}.env; warning toast \"{n} secret(s) left out\", \"The .env and flat formats carry values only; export the key/value document, or include the secret values.\"" },
+        { "number": 2, "action": "Click \".env file\"", "expected": "Download {org}-X-default.env; toast \"1 secret(s) left out\", \"The .env and flat formats carry values only; export the key/value document, or include the secret values.\"" },
         { "number": 3, "action": "Read the .env file", "expected": "The line ENV(K)=V; no line for ENV(S); W absent" },
-        { "number": 4, "action": "Wait until the warning toast of the .env export has closed, then \"Export\", \"Key/value document (JSON)\"", "expected": "Download {org}-{project}-{view}.key-values.json; no toast" },
+        { "number": 4, "action": "Wait until the warning toast of the .env export has closed, then \"Export\", \"Key/value document (JSON)\"", "expected": "Download {org}-X-default.key-values.json; no toast" },
         { "number": 5, "action": "Read the document", "expected": "Format \"2s.key-values.v1\"; item K with Value V; item S with Protection \"Standard\" and no Value; W absent" },
-        { "number": 6, "action": "\"Export\", \"Flat JSON object\"", "expected": "Download {org}-{project}-{view}.flat.json with \"K\": \"V\" and no S; the same warning toast" }
+        { "number": 6, "action": "\"Export\", \"Flat JSON object\"", "expected": "Download {org}-X-default.flat.json with \"K\": \"V\" and no S; the same toast as in step 2" }
       ]
     },
     {
@@ -2306,7 +2306,7 @@
       "id": "196",
       "test": "ModelingDeletedTests.Deleted_ShowCascaded_ListsDescendants(subject-with-context)",
       "steps": [
-        { "number": 1, "action": "Open …/modeling/deleted", "expected": "Row sbt.<s> (Descendants 1 from 768 px); no row cnt.<s>.<c>" },
+        { "number": 1, "action": "Open …/modeling/deleted", "expected": "Row sbt.<s> with 1 in the column Descendants; no row cnt.<s>.<c>" },
         { "number": 2, "action": "Turn on \"Show cascaded\"", "expected": "The URL contains cascaded=1; column \"Root\"; the sbt.<s> row has the badge \"root\"; the row cnt.<s>.<c> shows sbt.<s> as its root" },
         { "number": 3, "action": "Turn \"Show cascaded\" off", "expected": "cascaded leaves the URL; the cnt.<s>.<c> row is gone" },
         { "number": 4, "action": "Click \"Show sbt.<s>\"", "expected": "Dialog sbt.<s> with \"The deleted annotation, read-only, and its history.\"; the banner \"sbt.<s> is deleted\"; \"Annotation document\" contains sbt.<s>" },
@@ -2688,10 +2688,10 @@
       "id": "228",
       "test": "ConfigurationNavigationTests.Configurations_List_ShowsVersionAndOpensDetail(key-filter)",
       "steps": [
-        { "number": 1, "action": "Close the detail (\"Close the detail\"; phone: \"Back to the list\").", "expected": "The URL is …/configurations?q=key:<key>; the counter reads \"1 of <total>\"." },
+        { "number": 1, "action": "Close the detail (\"Close the detail\"; phone: \"Back to the list\").", "expected": "The URL is …/configurations?q=key:<key>; the counter reads \"1 of <total>\", where <total> is the count that the list shows without a filter." },
         { "number": 2, "action": "Look at the key's row (from 768 px a grid row; phone: a list item).", "expected": "Grid: the type's name, Name = the key's last part, Key <key>, Version \"v2\", Author = the signed-in user's name, Updated \"just now\". Phone: the name, \"v2\" and the key." },
         { "number": 3, "action": "Click the row's Name cell (phone: tap the item).", "expected": "The URL is …/configurations/<key>?q=key:<key>; the region <key> with the tab link \"Edit\" and the badge \"v2\"." },
-        { "number": 4, "action": "Look at the layout.", "expected": "From 768 px the filter \"Filter annotations\" stays visible beside the detail and \"Close the detail\" is shown; on a phone the list is hidden and \"Back to the list\" is shown." }
+        { "number": 4, "action": "Look at the layout.", "expected": "The filter \"Filter annotations\" stays visible beside the detail, and \"Close the detail\" is shown." }
       ]
     },
     {

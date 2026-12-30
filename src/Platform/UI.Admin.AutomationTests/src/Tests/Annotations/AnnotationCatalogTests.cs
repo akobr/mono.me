@@ -171,17 +171,11 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
             "The 2 annotations and their descendants move to Deleted, with their configuration. You can restore them from Deleted for 90 days.");
         await Expect(confirm.Button("Delete 2")).ToBeVisibleAsync();
 
-        // Admin UI bug (424-152 review): AnnotationBulkBar.vue deleteSelected() reads props.keys after removeMany, so the
-        // toast says "1 annotations deleted" instead of "2 annotations deleted"; both are accepted. The bar re-rendered
-        // with one key fewer after each removal before it unmounted, so it counts the rows still selected, not the
-        // deleted ones. The outcome is checked strictly: both rows are gone, and Undo restores both ("2 annotations
-        // restored").
+        // The toast counts the deleted annotations, not the rows still selected (424-156).
         await Step(7, "Click \"Delete 2\"");
+        const string deletedTitle = "2 annotations deleted";
         await confirm.ConfirmAsync("Delete 2");
-        var deletedToast = App.Toast(BulkDeletedToast());
-        await Because("a toast tells that the annotations were deleted");
-        await Expect(deletedToast).ToBeVisibleAsync();
-        var deletedTitle = (await deletedToast.InnerTextAsync()).Trim();
+        await Expect(App.Toast(deletedTitle)).ToBeVisibleAsync();
         await Expect(App.ToastAction(deletedTitle, "Undo")).ToBeVisibleAsync();
         await Because("only the third row is still listed");
         await Expect(annotations.AnnotationRows).ToHaveCountAsync(1);
@@ -413,11 +407,6 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
     {
         await Expect(annotations.AnnotationRows.First.GetByRole(AriaRole.Checkbox)).ToHaveAccessibleNameAsync($"Select {key}");
     }
-
-    // The toast of the bulk delete of two rows: "2 annotations deleted", or "1 annotations deleted" of the Admin UI bug
-    // (424-152 review) that counts the rows still selected (no singular form either way).
-    [GeneratedRegex("^[12] annotations deleted$")]
-    private static partial Regex BulkDeletedToast();
 
     // An unmatched ancestor that the tree keeps for its matching descendants is dimmed.
     [GeneratedRegex(@"(^|\s)opacity-50(\s|$)")]
