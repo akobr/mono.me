@@ -53,7 +53,7 @@ public sealed class TriggerHistoryWriterTests : IDisposable
               1 changed file, 2 affected items: src/Shop/Core, src/Shop/Web
               verify src/Shop
                 src/Shop/Core: src/Shop/Core/Total.cs changed in {Short(core)} "fix: round the total" (and 1 more affected item)
-            """);
+            """.ReplaceLineEndings("\n"));
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed class TriggerHistoryWriterTests : IDisposable
               affected: src/Shop/Web: src/Shop/Web/Web.csproj uses src/Shop/Core; src/Shop/Core/Total.cs changed in {Short(core)} "fix: round the total"
               verify src/Shop
                 src/Shop/Core: src/Shop/Core/Total.cs changed in {Short(core)} "fix: round the total" (and 1 more affected item)
-            """);
+            """.ReplaceLineEndings("\n"));
     }
 
     [Fact]
