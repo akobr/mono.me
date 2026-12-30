@@ -26,7 +26,7 @@ public static class PlatformCategories
     // target.
     public const string Checks = "Checks";
 
-    // The checks of the page objects against a stand-in page in Playwright's Chromium (Checks/OneTimeSecretDialogTests and
-    // Checks/FeatureLimitsTests): no target, but a browser, so they are no Checks.
+    // The checks of the page objects against a stand-in page in Playwright's Chromium (the classes of Checks/ that open a
+    // StandInPage): no target, but a browser, so they are no Checks.
     public const string ChromiumChecks = "ChromiumChecks";
 }
