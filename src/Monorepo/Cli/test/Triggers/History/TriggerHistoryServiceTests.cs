@@ -366,8 +366,17 @@ public sealed class TriggerHistoryServiceTests : IDisposable
         var steps = _shop.Replay("main~2..main").Steps;
 
         steps[0].Errors.ShouldBeEmpty();
-        steps[1].Errors.Any(error => error.StartsWith("mrepo.json is no valid JSON: ")).ShouldBe(isError);
-        steps[1].Plan?.Notes.Single().ShouldStartWith("src/Shop/Web/package.json cannot be read, so its dependencies are unknown: ");
+
+        if (isError)
+        {
+            steps[1].Errors.Single().ShouldStartWith("mrepo.json is no valid JSON: ");
+            steps[1].Plan.ShouldBeNull();
+        }
+        else
+        {
+            steps[1].Errors.ShouldBeEmpty();
+            steps[1].Plan.ShouldNotBeNull().Notes.Single().ShouldStartWith("src/Shop/Web/package.json cannot be read, so its dependencies are unknown: ");
+        }
     }
 
     [Theory]
