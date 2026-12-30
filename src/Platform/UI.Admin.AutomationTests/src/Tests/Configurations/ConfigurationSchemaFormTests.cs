@@ -123,10 +123,13 @@ public sealed partial class ConfigurationSchemaFormTests : PlatformTest
         await Expect(configuration.SaveButton).ToBeEnabledAsync();
 
         await Step(2, "Press Ctrl/Cmd+S");
+        await Because("the toast \"Configuration created\" is closed");
+        await App.ExpectToastsGoneAsync();
         await configuration.Document.PressSaveAsync();
         await Expect(configuration.SchemaErrors).ToBeVisibleAsync();
         await Expect(configuration.SchemaErrors.GetByText("/retries", new() { Exact = true })).ToBeVisibleAsync();
-        await Expect(App.Toast(SavedToast())).ToHaveCountAsync(0);
+        await Because("no toast says that the configuration was saved");
+        await App.ExpectNoToastAsync();
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
 
         await Step(3, "Click \"Save anyway\" in the alert");
@@ -284,10 +287,6 @@ public sealed partial class ConfigurationSchemaFormTests : PlatformTest
         await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.Member(tier, "name"));
         await Expect(configuration.Editor).ToContainTextAsync(ConfigurationText.Member(headers, header));
     }
-
-    // "Configuration saved (v<n>)" of any version.
-    [GeneratedRegex(@"^Configuration saved \(v\d+\)$")]
-    private static partial Regex SavedToast();
 
     // The confirmation of Save anyway with the one violation of /retries; the message after the pointer is the
     // server's (a humanized NJsonSchema kind, "Number too big" on the mock).

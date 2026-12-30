@@ -159,6 +159,10 @@ public sealed class ConfigurationCreateTests : PlatformTest
         // The search's list is open over the dialog: Escape closes it first, then Cancel closes the dialog.
         await App.Page.Keyboard.PressAsync("Escape");
         await Expect(dialog.Search).ToBeHiddenAsync();
+
+        // Its state, not only that it shows: a dialog that Escape closes too stays visible while it fades out.
+        await Because("Escape leaves the dialog open");
+        await Expect(dialog.Root).ToHaveAttributeAsync("data-state", "open");
         await dialog.CancelAsync();
     }
 

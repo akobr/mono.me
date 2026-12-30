@@ -83,11 +83,12 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
 
         await Step(5, "Click the tab \"Effective\"");
 
-        // Admin UI bug (424-152 review): ConfigurationEditor.vue remove() leaves the draft {} while nothing is stored, so
-        // another tab may ask "Discard changes?" after Delete own; discard it only when it shows.
+        // Nothing was edited since the delete, so the tab opens at once: an open "Discard changes?" would keep the Edit tab
+        // and its URL (the fixed bug of 424-158).
         await configuration.EffectiveTab.ClickAsync();
-        await new DiscardChangesDialog(App).DiscardIfShownAsync(effective.Document.Content);
         await App.ExpectAtAsync(Routes.ConfigurationTab(unit, "effective"));
+        await Because("no dialog \"Discard changes?\" asks after the delete");
+        await Expect(new DiscardChangesDialog(App).Root).ToHaveCountAsync(0);
         await Expect(effective.Document.Content).ToContainTextAsync(shared);
         await Expect(effective.Document.Content).ToContainTextAsync(inheritedLimit);
     }

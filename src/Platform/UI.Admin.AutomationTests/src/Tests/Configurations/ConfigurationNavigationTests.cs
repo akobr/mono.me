@@ -55,7 +55,17 @@ public sealed partial class ConfigurationNavigationTests : PlatformTest
         await App.ExpectAtAsync(Routes.Configurations);
         await App.ExpectQueryAsync("q", filter);
         var list = new ConfigurationsPage(App, Routes);
-        await Expect(list.FilteredCount).ToHaveTextAsync(OneOfTotal());
+        await Expect(list.FilterCount).ToHaveTextAsync(OneOfTotal());
+
+        // Without the filter the count is the view's total alone, of the same loaded list: what other tests of a deployed
+        // target save meanwhile is not in it.
+        await list.FilterAsync(string.Empty);
+        await Because("without a filter the count is the total of the view");
+        await Expect(list.FilterCount).ToHaveTextAsync(TotalOnly());
+        var total = (await list.FilterCount.InnerTextAsync()).Trim();
+        await list.FilterAsync(filter);
+        await Because("the filter counts 1 of the same total");
+        await Expect(list.FilterCount).ToHaveTextAsync($"1 of {total}");
 
         await Step(2, "Look at the key's row");
         var item = list.Item(key);
@@ -226,6 +236,10 @@ public sealed partial class ConfigurationNavigationTests : PlatformTest
     // "1 of <total>", the total in the browser's number format.
     [GeneratedRegex(@"^1 of \d[\d,.\s]*$")]
     private static partial Regex OneOfTotal();
+
+    // The total alone, without a filter.
+    [GeneratedRegex(@"^\d[\d,.\s]*$")]
+    private static partial Regex TotalOnly();
 
     // The list without any query.
     [GeneratedRegex(@"/configurations$")]

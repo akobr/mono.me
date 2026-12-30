@@ -55,8 +55,9 @@ public sealed partial class ConfigurationsPage
     // True from 768 px, where the list is a grid; a list of buttons below.
     public bool HasGridLayout => HasGrid;
 
-    // The count beside the filter while the filter has terms, "<shown> of <total>" (the browser's number format).
-    public ILocator FilteredCount => app.Page.GetByText(FilteredCountText());
+    // The count beside the filter, as on the annotations page: the view's total alone without a filter term, "<shown> of
+    // <total>" with any (the browser's number format).
+    public ILocator FilterCount => app.Page.Locator("span[aria-live=\"polite\"]").Describe("the filter's count");
 
     // The first configuration of the list (sorted by key): the grid's first row of cells (not the header's), or the
     // list's first item.
@@ -141,10 +142,6 @@ public sealed partial class ConfigurationsPage
 
         await Expect(new DetailPanel(app, "configuration-detail").Root).ToBeVisibleAsync();
     }
-
-    // GetByText's regex sees the text with the spaces of the template around it.
-    [GeneratedRegex(@"^\s*\d[\d,.\s]* of \d[\d,.\s]*$")]
-    private static partial Regex FilteredCountText();
 
     [GeneratedRegex("^(No configuration matches the filter|No configurations in this view)$")]
     private static partial Regex EmptyStateTitle();
