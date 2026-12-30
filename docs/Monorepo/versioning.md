@@ -34,7 +34,7 @@ The `version` in `version.json` has two or three parts and can end with a prerel
 | `1.0.3-beta.1` | the one in the file | `1.0.4-beta.1` | `1.1.0` | `2.0.0` |
 
 - `mrepo release` and `mrepo update version` offer the next version with as many parts as the file already has. Any other version can be typed instead, and it is written as it was typed.
-- When the last release is a prerelease, `mrepo release` offers its [final version](releasing.md#prerelease-versions): `1.0` with `1.0-beta.1` in the file, and `1.0.3` with `1.0.3-beta.1`. The rows with a prerelease in the table are only for `mrepo update version`.
+- When the last release of the branch is a prerelease, `mrepo release` offers its [final version](releasing.md#prerelease-versions): `1.0` with `1.0-beta.1` in the file, and `1.0.3` with `1.0.3-beta.1`. The rows with a prerelease in the table are only for `mrepo update version`.
 - The first release has nothing to count from, so `mrepo release` offers `0.1-alpha` for it, whatever the file holds.
 - When the version in the file stays the same, a release and `mrepo update version` do not touch the file.
 - A release always has three parts: with `1.0` in the file, the fix after the tag `v.1.0.3` is released as `v.1.0.4`. A tag with two parts, such as `v.1.0`, is read as `v.1.0.0`.
