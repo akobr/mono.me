@@ -1,6 +1,7 @@
 using System;
 using System.IO.Abstractions;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
 using _42.Monorepo.Cli.Triggers;
@@ -74,18 +75,28 @@ public class TriggerHistoryCommand : BaseTriggerCommand
 
     protected override Task<int> ExecuteTriggerAsync()
     {
-        TriggerHistory history;
-
         try
         {
             // The host catches Ctrl+C, and a command that does not look at this token runs to its end.
-            history = _historyService.Replay(CreateRequest(), _lifetime.ApplicationStopping);
+            WriteHistory(_historyService.Replay(CreateRequest(), _lifetime.ApplicationStopping), _lifetime.ApplicationStopping);
+            return Task.FromResult(ExitCodes.SUCCESS);
         }
         catch (OperationCanceledException)
         {
             return Task.FromResult(ExitCodes.WARNING_ABORTED);
         }
+    }
 
+    private static void Refuse(bool isUsed, string message)
+    {
+        if (isUsed)
+        {
+            throw new TriggerException(message);
+        }
+    }
+
+    private void WriteHistory(TriggerHistory history, CancellationToken cancellationToken)
+    {
         var version = typeof(TriggerHistoryCommand).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
         if (JsonFile is not null)
@@ -100,17 +111,8 @@ public class TriggerHistoryCommand : BaseTriggerCommand
 
         foreach (var line in TriggerHistoryWriter.CreateText(history, Explain))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             WriteLine(line);
-        }
-
-        return Task.FromResult(ExitCodes.SUCCESS);
-    }
-
-    private static void Refuse(bool isUsed, string message)
-    {
-        if (isUsed)
-        {
-            throw new TriggerException(message);
         }
     }
 
@@ -137,7 +139,7 @@ public class TriggerHistoryCommand : BaseTriggerCommand
         Refuse(kind is TriggerKind.PullRequest && Branch is not null, "--branch is the branch of a push. A pull request has --source and --target.");
         Refuse(kind is TriggerKind.Push && (Source ?? Target) is not null, "--source and --target are the branches of a pull request: add '--as pull-request'. A push has --branch.");
 
-        // Elsewhere, 'report' and 'Report' are two files.
+        // As .NET compares paths. A folder of Windows in Linux is an exception, and there the second file replaces the first one.
         var pathComparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         Refuse(
             JsonFile is not null && HtmlFile is not null && FileSystem.Path.GetFullPath(JsonFile).Equals(FileSystem.Path.GetFullPath(HtmlFile), pathComparison),

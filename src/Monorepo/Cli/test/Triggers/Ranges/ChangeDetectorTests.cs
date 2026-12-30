@@ -93,6 +93,16 @@ public sealed class ChangeDetectorTests : IDisposable
         changes.Commits[0].Files.ShouldBe(["c.txt"]);
     }
 
+    [Fact]
+    public void ALongRangeCanBeStopped()
+    {
+        var before = _git.Commit("first", ("a.txt", "1"));
+        var last = _git.Commit("second", ("a.txt", "2"));
+
+        Should.Throw<OperationCanceledException>(() =>
+            new ChangeDetector().Detect(_git.Repository, new CommitRange(before.Sha, last.Sha), new CancellationToken(canceled: true)));
+    }
+
     private ChangeSet Detect(Commit before)
     {
         return new ChangeDetector().Detect(_git.Repository, new CommitRange(before.Sha, _git.Head.Sha));

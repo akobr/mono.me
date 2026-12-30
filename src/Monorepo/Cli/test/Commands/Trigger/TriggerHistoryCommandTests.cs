@@ -133,6 +133,18 @@ public class TriggerHistoryCommandTests
     }
 
     [Fact]
+    public async Task ALongTextCanBeStopped()
+    {
+        // The files are written first, and always as a whole.
+        await _stopping.CancelAsync();
+
+        (await RunAsync("--json", "history.json")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        _output.ToString().ShouldBeEmpty();
+        _fileSystem.AllFiles.Count().ShouldBe(1);
+    }
+
+    [Fact]
     public async Task TheWorkingTreeNeedsNoConfiguration()
     {
         _context.Setup(context => context.TryFailedIfInvalid()).Throws(new InvalidOperationException());

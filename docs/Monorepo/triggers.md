@@ -402,7 +402,7 @@ Commits 7fd34b6..4b0c9d2: 2 commits, 1 started something.
     src/Monorepo/Cli: src/Monorepo/Cli/src/Cli.csproj uses src/Libraries/CLI/Toolkit; src/Libraries/CLI/Toolkit/src/BaseCommand.cs changed in 9a6653e "fix(toolkit): keep the exit code of a cancelled command"
 ```
 
-It reads the git repository of the current folder, as `git log` does. In a submodule that is the submodule, while `mrepo trigger plan` takes the mono-repository around it.
+It reads the git repository of the current folder, as `git log` does. In a submodule that is always the submodule. `mrepo trigger plan` takes the mono-repository around it when the submodule has no `mrepo.json`.
 
 Every commit is planned as `mrepo trigger plan` does it, with the `mrepo.json` and the project files that it had. An old commit without a valid configuration cannot be planned; the replay says why and goes on.
 

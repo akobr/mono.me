@@ -416,19 +416,22 @@ public sealed class TriggerHistoryServiceTests : IDisposable
         step.Plan.ShouldNotBeNull().Items.Select(item => item.Path).ShouldBe(["src/Shop/Odd"]);
     }
 
-    [Fact]
-    public void ItStopsBetweenTwoCommits()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ItCanBeStopped(bool asOne)
     {
         _shop.CommitShop();
         _shop.AddEmptyCommits(2);
         using var stopping = new CancellationTokenSource();
         var detector = new Mock<IChangeDetector>();
         detector
-            .Setup(changeDetector => changeDetector.Detect(It.IsAny<IRepository>(), It.IsAny<CommitRange>()))
+            .Setup(changeDetector => changeDetector.Detect(It.IsAny<IRepository>(), It.IsAny<CommitRange>(), stopping.Token))
             .Callback(stopping.Cancel)
-            .Returns((IRepository repository, CommitRange range) => new ChangeDetector().Detect(repository, range));
+            .Returns((IRepository repository, CommitRange range, CancellationToken _) => new ChangeDetector().Detect(repository, range));
 
-        Should.Throw<OperationCanceledException>(() => _shop.CreateHistoryService(detector.Object).Replay(new HistoryRequest(), stopping.Token));
+        // Also in the last step, so that nobody gets a file of a command that was stopped.
+        Should.Throw<OperationCanceledException>(() => _shop.CreateHistoryService(detector.Object).Replay(new HistoryRequest { AsOne = asOne }, stopping.Token));
 
         detector.Invocations.Count.ShouldBe(1);
     }
@@ -475,7 +478,7 @@ public sealed class TriggerHistoryServiceTests : IDisposable
     {
         _shop.CommitShop();
         var changes = new Mock<IChangeDetector>();
-        changes.Setup(detector => detector.Detect(It.IsAny<IRepository>(), It.IsAny<CommitRange>())).Throws(new NotFoundException("no object"));
+        changes.Setup(detector => detector.Detect(It.IsAny<IRepository>(), It.IsAny<CommitRange>(), It.IsAny<CancellationToken>())).Throws(new NotFoundException("no object"));
         var repositories = new Mock<IGitRepositoryService>();
         repositories.Setup(service => service.DiscoverRepository()).Returns(() => new Repository(Git.Path));
         var service = new TriggerHistoryService(repositories.Object, changes.Object, []);

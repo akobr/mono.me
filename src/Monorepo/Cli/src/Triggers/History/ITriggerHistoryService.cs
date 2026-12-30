@@ -9,6 +9,6 @@ namespace _42.Monorepo.Cli.Triggers.History;
 public interface ITriggerHistoryService
 {
     /// <exception cref="TriggerException">The range is not valid, or the repository cannot be read.</exception>
-    /// <exception cref="OperationCanceledException">Somebody stopped it before the last commit.</exception>
+    /// <exception cref="OperationCanceledException">Somebody stopped it.</exception>
     TriggerHistory Replay(HistoryRequest request, CancellationToken cancellationToken = default);
 }

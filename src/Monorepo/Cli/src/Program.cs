@@ -118,9 +118,9 @@ namespace _42.Monorepo.Cli
                 application.Parse(file);
                 return [.. application.RemainingArguments, .. others];
             }
-            catch (Exception exception) when (exception is CommandParsingException or IOException or UnauthorizedAccessException)
+            catch (Exception)
             {
-                // The real parser says it.
+                // The real parser fails at it too, where Main says why.
                 return args;
             }
         }
