@@ -113,7 +113,9 @@ public sealed partial class KeyValueDetailTests : PlatformTest
         await Expect(detail.LevelBadge).ToHaveTextAsync("Public");
         await Expect(detail.Version).ToHaveTextAsync("v1");
         await Expect(detail.Author).ToHaveTextAsync(author);
-        await Expect(detail.Created).ToHaveTextAsync(new Regex($@"^\s*{Regex.Escape(author)},\s+\S"));
+
+        // The date in any of the app's formats, then the time: the project's setting picks the format.
+        await Expect(detail.Created).ToHaveTextAsync(new Regex($@"^\s*{Regex.Escape(author)},\s+(?=\d)[^,]*\d{{4}}[^,]*\s\d{{2}}:\d{{2}}\b"));
         await Expect(detail.ContentType).ToHaveTextAsync("text/plain");
 
         await Step(2, "Look at the binding");

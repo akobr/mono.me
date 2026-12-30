@@ -445,7 +445,7 @@ public sealed partial class DeletionTests : PlatformTest
         await Expect(organization.OwnersOnly).ToBeVisibleAsync();
         await Expect(organization.RecentlyDeletedHeading).ToHaveCountAsync(0);
         await Expect(organization.DeleteOrganizationButton).ToHaveCountAsync(0);
-        await Verify("no request asked the API about a deletion", async () =>
+        await Verify("the page sent no request to …/deletion, …/deletions or …/deletion-preview", async () =>
             await Assert.That((await RecordedRequestsAsync()).Select(request => request.Path).Where(path => path.Contains("/deletion", StringComparison.Ordinal))).IsEmpty()
                 .Because("the lock asks the API about no deletion"));
     }

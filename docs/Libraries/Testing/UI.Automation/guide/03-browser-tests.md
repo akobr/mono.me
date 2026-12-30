@@ -157,6 +157,7 @@ public async Task Annotations_CreateResponsibility_AppearsInGrid(AnnotationFilte
 
     await Step(2, "Click \"Bulk create\"");
     var bulkCreate = await annotations.OpenBulkCreateAsync();
+    await Expect(bulkCreate.Keys).ToBeVisibleAsync();
 
     await Step(3, "Type the new key into \"Keys\"");
     await bulkCreate.EnterKeysAsync(key);
