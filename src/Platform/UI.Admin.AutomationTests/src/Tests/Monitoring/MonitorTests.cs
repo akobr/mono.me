@@ -3,6 +3,7 @@ using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Platform.UI.Admin.Automation.Support;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.TUnit;
+using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Tests.Monitoring;
@@ -169,15 +170,22 @@ public sealed partial class MonitorTests : PlatformTest
         if (await usage.Chart.IsVisibleAsync())
         {
             var days = await usage.ChartDaysAsync();
-            await Assert.That(days).IsGreaterThanOrEqualTo(1);
-            await Assert.That(days).IsLessThanOrEqualTo(DateTime.DaysInMonth(first.Year, first.Month));
+            var daysOfMonth = DateTime.DaysInMonth(first.Year, first.Month);
+            await Verify($"the chart's number of days, {days}, is between 1 and the {daysOfMonth} of the month", async () =>
+            {
+                await Assert.That(days).IsGreaterThanOrEqualTo(1);
+                await Assert.That(days).IsLessThanOrEqualTo(daysOfMonth);
+            });
 
             await Expect(usage.ChartDates).ToHaveCountAsync(2);
             var firstDay = UtcDates.ParseIso(await usage.ChartDates.First.InnerTextAsync());
             var lastDay = UtcDates.ParseIso(await usage.ChartDates.Last.InnerTextAsync());
-            await Assert.That(firstDay).IsGreaterThanOrEqualTo(first);
-            await Assert.That(lastDay).IsGreaterThanOrEqualTo(firstDay);
-            await Assert.That(lastDay).IsLessThanOrEqualTo(last);
+            await Verify($"the chart's dates, {UtcDates.Iso(firstDay)} and {UtcDates.Iso(lastDay)}, are within {from} to {to}", async () =>
+            {
+                await Assert.That(firstDay).IsGreaterThanOrEqualTo(first);
+                await Assert.That(lastDay).IsGreaterThanOrEqualTo(firstDay);
+                await Assert.That(lastDay).IsLessThanOrEqualTo(last);
+            });
         }
 
         await Step(5, "Look at \"Estimated charges\"");
@@ -245,26 +253,24 @@ public sealed partial class MonitorTests : PlatformTest
     }
 
     // The default range of the usage report: To is today in UTC, or tomorrow only when midnight UTC has passed since
-    // the clock was read (the clock then says so too), and From the first day of To's month. Returns both as the
-    // inputs show them.
+    // the clock was read, and From the first day of To's month. Returns both as the inputs show them.
     private static async Task<(string From, string To)> ExpectCurrentMonthAsync(UsageReport usage, UtcDates dates)
     {
-        await Expect(usage.To).ToHaveValueAsync(IsoDay());
-        var to = UtcDates.ParseIso(await usage.To.InputValueAsync());
-        if (to != dates.Today)
+        var to = dates.Today;
+        try
         {
-            await Assert.That(to).IsEqualTo(dates.Tomorrow);
-            await Assert.That(UtcDates.Now().Today).IsEqualTo(dates.Tomorrow);
+            await Expect(usage.To).ToHaveValueAsync(UtcDates.Iso(to));
+        }
+        catch (PlaywrightException) when (UtcDates.Now().Today == dates.Tomorrow)
+        {
+            to = dates.Tomorrow;
+            await Expect(usage.To).ToHaveValueAsync(UtcDates.Iso(to));
         }
 
         var from = UtcDates.Iso(new DateOnly(to.Year, to.Month, 1));
         await Expect(usage.From).ToHaveValueAsync(from);
         return (from, UtcDates.Iso(to));
     }
-
-    // A day as the date inputs hold it, yyyy-MM-dd.
-    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$")]
-    private static partial Regex IsoDay();
 
     // A meter's number as Intl.NumberFormat writes it (grouped, at most 2 decimals; the browser's locale).
     [GeneratedRegex(@"^\d[\d,.  ]*$")]

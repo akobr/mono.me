@@ -75,8 +75,9 @@ public sealed partial class DeletionTests : PlatformTest
         await Expect(settings.DangerZoneHeading).ToBeVisibleAsync();
         await Expect(settings.DangerZoneDescription).ToBeVisibleAsync();
         await Expect(settings.DeleteProjectButton).ToBeVisibleAsync();
-        await Assert.That(await settings.DangerZone.EvaluateAsync<bool>("section => section.nextElementSibling === null")).IsTrue()
-            .Because("the Danger zone is the last section of the page");
+        await Verify("the Danger zone is the last section of the page", async () =>
+            await Assert.That(await settings.DangerZone.EvaluateAsync<bool>("section => section.nextElementSibling === null")).IsTrue()
+                .Because("the Danger zone is the last section of the page"));
 
         await Step(3, "Click \"Delete project\"");
         var dialog = await settings.OpenDeleteProjectAsync();
@@ -92,8 +93,9 @@ public sealed partial class DeletionTests : PlatformTest
         await Expect(dialog.ConfirmButton(ProjectSettingsPage.DeleteProjectLabel)).ToBeDisabledAsync();
         await dialog.Dialog.CancelAsync();
         await App.ExpectAtAsync(project.Settings());
-        await Assert.That((await RecordedRequestsAsync()).Where(request => request.Method == "DELETE").Select(request => request.Path)).IsEmpty()
-            .Because("Cancel deletes nothing");
+        await Verify("no DELETE request was sent", async () =>
+            await Assert.That((await RecordedRequestsAsync()).Where(request => request.Method == "DELETE").Select(request => request.Path)).IsEmpty()
+                .Because("Cancel deletes nothing"));
 
         await Step(5, "Delete the project with its key typed");
         await settings.DeleteProjectAsync();
@@ -101,6 +103,7 @@ public sealed partial class DeletionTests : PlatformTest
         var deleted = $"Project {key} deleted";
         await Expect(App.Toast(deleted)).ToBeVisibleAsync();
         await Expect(App.ToastDescriptionOf(deleted)).ToHaveTextAsync(RestorableUntil("Restorable in the organization's settings"));
+        await Expect(App.ToastAction(deleted, "Undo")).ToBeVisibleAsync();
         var overview = new OrganizationOverview(App, project);
         await Expect(overview.Heading).ToBeVisibleAsync();
         await Expect(overview.ProjectLink(project.Project)).ToHaveCountAsync(0);
@@ -347,7 +350,7 @@ public sealed partial class DeletionTests : PlatformTest
         await Expect(views.View(AppRoutes.DefaultView)).ToBeVisibleAsync();
         await views.ShowDeletedSwitch.ClickAsync();
         var row = views.DeletedViewRow(view);
-        await Expect(row).ToBeVisibleAsync();
+        await Expect(row.GetByText(view, new() { Exact = true })).ToBeVisibleAsync();
         await Expect(row.GetByText("deleted", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(row).ToContainTextAsync(DeletedViewText());
         await Expect(views.DeletedViewDeleteNowButton(view)).ToBeVisibleAsync();
@@ -442,8 +445,9 @@ public sealed partial class DeletionTests : PlatformTest
         await Expect(organization.OwnersOnly).ToBeVisibleAsync();
         await Expect(organization.RecentlyDeletedHeading).ToHaveCountAsync(0);
         await Expect(organization.DeleteOrganizationButton).ToHaveCountAsync(0);
-        await Assert.That((await RecordedRequestsAsync()).Select(request => request.Path).Where(path => path.Contains("/deletion", StringComparison.Ordinal))).IsEmpty()
-            .Because("the lock asks the API about no deletion");
+        await Verify("no request asked the API about a deletion", async () =>
+            await Assert.That((await RecordedRequestsAsync()).Select(request => request.Path).Where(path => path.Contains("/deletion", StringComparison.Ordinal))).IsEmpty()
+                .Because("the lock asks the API about no deletion"));
     }
 
     // "<org>.<project>": the key a project's deletion asks for.

@@ -14,9 +14,6 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Navigation;
 [Area(Area.Navigation)]
 public sealed partial class NavigationCommandPaletteTests : PlatformTest
 {
-    // The suffix of a project's option in the palette: the user's role in the project.
-    private const string ProjectRoles = "(?:Owner|Administrator|ContributorWithSecrets|Contributor|Reader)";
-
     // The model of CommandPalette_PagesAndProjects_Navigate (JsonModels).
     public static IEnumerable<TestDataRow<SearchAndFilterModel>> SearchesAndFilters()
         => JsonModels.Read<SearchAndFilterModel>(typeof(NavigationCommandPaletteTests), nameof(CommandPalette_PagesAndProjects_Navigate));
@@ -27,9 +24,10 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
 
     // NAV-PAL-01: The command palette opens pages and projects, also from a text box.
     // Off a view page (where no annotation of a live catalog can rank first) the palette lists its groups, opens the
-    // remembered project's Settings, and a project with the user's role as its suffix; Ctrl/Meta+K opens it although
-    // the filter has the focus, which keeps its value after Escape, and "Switch project" opens the organizations. The
-    // search for Settings and the filter come from the JSON model (NavigationCommandPaletteTests.json).
+    // remembered project's Settings, and a project with the user's role as its suffix, the one that Organizations shows;
+    // Ctrl/Meta+K opens it although the filter has the focus, which keeps its value after Escape, and "Switch project"
+    // opens the organizations. The search for Settings and the filter come from the JSON model
+    // (NavigationCommandPaletteTests.json).
     [Test]
     [MethodDataSource(nameof(SearchesAndFilters))]
     [TestCase(72)]
@@ -46,6 +44,8 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
         await annotations.OpenAsync();
         await App.NavigateAsync("Organizations");
         await App.ExpectAtAsync(Routes.Organizations);
+        var organizations = new OrganizationsPage(App, Routes);
+        var role = await organizations.ProjectRoleAsync(Routes.Organization, Routes.Project);
 
         await Step(2, "Click \"Search…\"");
         var search = await App.OpenPaletteAsync();
@@ -64,7 +64,7 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
         await Expect(App.CommandInput).ToBeVisibleAsync();
         var project = $"{Routes.Organization} / {Routes.Project}";
         await App.CommandInput.FillAsync(project);
-        await App.PickFirstPaletteOptionAsync(new Regex($"^{Regex.Escape(project)}{ProjectRoles}$"));
+        await App.PickFirstPaletteOptionAsync($"{project}{role}");
         await App.ExpectAtAsync(defaultView.Annotations);
 
         await Step(5, "Type a value that matches nothing into \"Filter annotations\" and press Ctrl+K");
@@ -84,7 +84,7 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
         await App.ExpectAtAsync(Routes.Settings());
         await App.RunCommandAsync("Switch project");
         await App.ExpectAtAsync(Routes.Organizations);
-        await Expect(new OrganizationsPage(App, Routes).Heading).ToBeVisibleAsync();
+        await Expect(organizations.Heading).ToBeVisibleAsync();
     }
 
     // NAV-PAL-02: The palette's editor actions create an annotation that the palette then finds and lists as recent.
@@ -103,6 +103,7 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
         Placeholders.Set("key", PlatformData.AnnotationKey(PlatformData.Responsibility));
         var model = Fill(declared);
         var key = model.Annotation;
+        await InstallRequestRecorderAsync();
 
         var configurations = new ConfigurationsPage(App, Routes);
         await Step(1, "Open the configurations of the target view");
@@ -122,11 +123,19 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
         await bulkCreate.CloseAsync();
 
         await Step(4, "Run \"New annotation\" in the palette");
+        await ClearRecordedRequestsAsync();
         await App.RunCommandAsync("New annotation");
         var newAnnotation = new NewAnnotationDialog(App);
         await Expect(newAnnotation.Root).ToBeVisibleAsync();
         await newAnnotation.CancelAsync();
         await App.ExpectAtAsync(Routes.Annotations);
+        await Verify("no request created or changed an annotation", async () =>
+        {
+            var requests = await RecordedRequestsAsync();
+            var writes = requests.Where(request => request.Method != "GET" && request.Path.Contains("/annotations", StringComparison.Ordinal));
+            await Assert.That(writes.Select(request => $"{request.Method} {request.Path}")).IsEmpty()
+                .Because("Cancel creates nothing");
+        });
 
         await Step(5, "Open the palette and type the key");
 
