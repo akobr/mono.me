@@ -25,6 +25,7 @@ public sealed partial class TestScopeRecordingTests
     private readonly Mock<IBrowser> browser = new();
     private readonly List<string> calls = [];
     private TraceFixture trace = new();
+    private bool traceIsGone;
 
     public TestScopeRecordingTests()
     {
@@ -82,6 +83,81 @@ public sealed partial class TestScopeRecordingTests
         root.GetProperty("steps")[1].GetProperty("events")[0].GetProperty("text").GetString().ShouldBe("click button \"Go\"");
         (await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "chapters.vtt"), TestContext.Current.CancellationToken))
             .ShouldContain("Step 3 · Type the key");
+    }
+
+    [Fact]
+    public async Task Verify_IsAGroupAroundTheCheck_WithItsReasonWhenItFails()
+    {
+        await using var session = await StartAsync(Settings(recording: true));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null)));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Export", 1, TestContext.Current.CancellationToken);
+        scope.AddSecret("tok-123456");
+        calls.Clear();
+
+        await scope.VerifyAsync(" the page copied \"tok-123456\" ", () => Checked("copied"));
+        var exception = await Should.ThrowAsync<InvalidOperationException>(() => scope.VerifyAsync(
+            "the file has its name",
+            async () =>
+            {
+                await Checked("name");
+                throw new InvalidOperationException("\nIt is named tok-123456.\nmore");
+            }));
+
+        exception.Message.ShouldBe("\nIt is named tok-123456.\nmore");
+        calls.ShouldBe(
+        [
+            "group Verify: the page copied \"***\"",
+            "check copied",
+            "groupEnd",
+            "group Verify: the file has its name",
+            "check name",
+            "group Failed: It is named ***.",
+            "groupEnd",
+            "groupEnd",
+        ]);
+    }
+
+    [Fact]
+    public async Task Verify_OnlyRunsTheCheck_WithoutATrace()
+    {
+        await using var session = await StartAsync(Settings(recording: false));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk"));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+
+        await scope.VerifyAsync("the check runs", () => Checked("once"));
+
+        calls.ShouldBe(["check once"]);
+    }
+
+    // The trace of a page that is gone takes no group: the check's own exception is the one the test fails with.
+    [Fact]
+    public async Task Verify_KeepsTheChecksException_WhenTheTraceIsGone()
+    {
+        await using var session = await StartAsync(Settings(recording: true));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk"));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+
+        (await Should.ThrowAsync<InvalidOperationException>(() => scope.VerifyAsync(
+            "the page answers",
+            () =>
+            {
+                traceIsGone = true;
+                throw new InvalidOperationException("No answer.");
+            }))).Message.ShouldBe("No answer.");
+    }
+
+    [Fact]
+    public async Task Verify_IsACaptionOfATerminalRecording()
+    {
+        await using var session = await StartAsync(Settings(recording: true, terminal: QuickTerminal));
+        var scope = TestScope.Create(session, TestData.Identity("Version"), new TestScopeOptions { Browser = false });
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+
+        await scope.VerifyAsync("the list has 3 annotations", () => Task.CompletedTask);
+        await Should.ThrowAsync<InvalidOperationException>(() => scope.VerifyAsync("the list is empty", () => throw new InvalidOperationException("It has 3.")));
+
+        scope.Terminal!.Entries.Select(entry => (entry.Text, entry.Passed, entry.Error)).ShouldBe([("the list has 3 annotations", true, null), ("the list is empty", false, "It has 3.")]);
     }
 
     [Fact]
@@ -525,11 +601,21 @@ public sealed partial class TestScopeRecordingTests
         });
     }
 
+    private Task Checked(string what)
+    {
+        calls.Add($"check {what}");
+        return Task.CompletedTask;
+    }
+
     private Mock<IBrowserContext> NewContext()
     {
         var tracing = new Mock<ITracing>();
         tracing.Setup(current => current.StartAsync(It.IsAny<TracingStartOptions?>())).Callback((TracingStartOptions? options) => calls.Add($"tracing.start screenshots={options?.Screenshots} snapshots={options?.Snapshots}")).Returns(Task.CompletedTask);
-        tracing.Setup(current => current.GroupAsync(It.IsAny<string>(), It.IsAny<TracingGroupOptions?>())).Callback((string name, TracingGroupOptions? _) => calls.Add($"group {name}")).ReturnsAsync(Mock.Of<IAsyncDisposable>());
+        tracing.Setup(current => current.GroupAsync(It.IsAny<string>(), It.IsAny<TracingGroupOptions?>())).Returns((string name, TracingGroupOptions? _) =>
+        {
+            calls.Add($"group {name}");
+            return traceIsGone ? throw new PlaywrightException("Target page, context or browser has been closed") : Task.FromResult(Mock.Of<IAsyncDisposable>());
+        });
         tracing.Setup(current => current.GroupEndAsync()).Callback(() => calls.Add("groupEnd")).Returns(Task.CompletedTask);
         tracing.Setup(current => current.StopAsync(It.IsAny<TracingStopOptions?>())).Returns((TracingStopOptions? options) =>
         {

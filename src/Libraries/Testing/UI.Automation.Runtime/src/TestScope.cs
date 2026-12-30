@@ -387,6 +387,47 @@ public sealed partial class TestScope : IAsyncDisposable
         }
     }
 
+    // Runs a check that is no assertion of Playwright (a downloaded file, a recorded request, what the browser keeps) and
+    // shows it in the recording as a verification with the sentence, which says what holds: "the file is named
+    // \"acme.env\"". In the trace it is a tracing group around the check ("Verify: …"), with a group "Failed: …" in it when
+    // the check throws; in a terminal recording it is a caption. The check's exception goes on as it is. The sentence is
+    // redacted before it is written: register a secret (AddSecret) before a sentence can hold it. The check never starts
+    // a step.
+    public async Task VerifyAsync(string sentence, Func<Task> check)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sentence);
+        ArgumentNullException.ThrowIfNull(check);
+
+        var shown = Redact(sentence.Trim());
+        var traced = tracing ? context : null;
+        if (traced is not null)
+        {
+            await traced.Tracing.GroupAsync(TimelineBuilder.VerifyMarker + shown);
+        }
+
+        try
+        {
+            await check();
+        }
+        catch (Exception exception)
+        {
+            var reason = RedactFailure(FirstLine(exception));
+            terminal?.Verification(shown, false, reason);
+            if (traced is not null)
+            {
+                await EndFailedVerificationAsync(traced, reason);
+            }
+
+            throw;
+        }
+
+        terminal?.Verification(shown, true);
+        if (traced is not null)
+        {
+            await traced.Tracing.GroupEndAsync();
+        }
+    }
+
     // Hides the action labels of a recording until the returned handle is disposed, around an action that types a secret
     // (a label shows what a fill typed); nothing outside recording mode. The trace still holds the value; the timeline
     // masks it through Redact (AddSecret) or when the field is a password.
@@ -707,6 +748,28 @@ public sealed partial class TestScope : IAsyncDisposable
     private void Log(string line)
     {
         consoleLines.Enqueue($"{Session.TimeProvider.GetUtcNow().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)} {Redact(WithoutUrlQueries(line))}");
+    }
+
+    // Ends the group of a check that failed, with its reason in a group of its own. The check's exception is the one that
+    // counts: a trace that takes no group any more (the page or the browser is gone) is only logged.
+    private async Task EndFailedVerificationAsync(IBrowserContext traced, string reason)
+    {
+        try
+        {
+            await traced.Tracing.GroupAsync(TimelineBuilder.FailedMarker + reason);
+            await traced.Tracing.GroupEndAsync();
+            await traced.Tracing.GroupEndAsync();
+        }
+        catch (PlaywrightException exception)
+        {
+            Session.Logger.LogDebug(exception, "{Test}: the trace did not take a failed check.", Test.DisplayName);
+        }
+    }
+
+    // The first line of an exception's message that says something, or its type.
+    private static string FirstLine(Exception exception)
+    {
+        return exception.Message.Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.Length > 0) ?? exception.GetType().Name;
     }
 
     // The text without the secrets of AddSecret.

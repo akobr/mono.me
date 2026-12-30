@@ -6,14 +6,22 @@ namespace _42.Testing.UI.Automation.Runtime.Recording;
 
 // The calls of a trace that the timeline shows, as people read them: the actions a user does (Frame.click, fill, type,
 // press, goto, check, selectOption, hover, …; Page.keyboardPress and keyboardType) and the verifications (Frame.expect,
-// one per Expect(…) of Playwright's assertions). Every other call (evaluations, waits, routes, tracing, the screencast)
-// is null. Values pass through redact; what is typed into a field whose selector names a password is ***.
+// one per Expect(…) of Playwright's assertions, and the tracing group of a TestScope.VerifyAsync). Every other call
+// (evaluations, waits, routes, the other tracing groups, the screencast) is null. Values pass through redact; what is
+// typed into a field whose selector names a password is ***.
 public static partial class CallText
 {
     public const string ActionKind = "action";
     public const string VerificationKind = "verification";
 
+    // The name of a verification of TestScope.VerifyAsync, which has the test's sentence instead of an assertion (as in a
+    // terminal recording, TerminalComposer.VerifyAction).
+    public const string VerifyName = "verify";
+
     private const string Masked = "***";
+
+    // What a recording says for an address without its query.
+    private const string QueryLeftOut = " (its query is left out)";
 
     public static CallDescription? Describe(TraceCall call, Func<string?, string>? redact = null)
     {
@@ -23,6 +31,11 @@ public static partial class CallText
         if (call.Class == "Frame" && call.Method == "expect")
         {
             return Verification(call, redact);
+        }
+
+        if (TimelineBuilder.IsVerify(call))
+        {
+            return new CallDescription(VerificationKind, VerifyName, "the test", null, redact(call.Title![TimelineBuilder.VerifyMarker.Length..]), null, null);
         }
 
         return call.Class switch
@@ -47,7 +60,7 @@ public static partial class CallText
 
         var (name, value, text) = call.Method switch
         {
-            "goto" => ("goto", Address(redact(call.Param("url"))), $"open {Address(redact(call.Param("url")))}"),
+            "goto" => ("goto", Address(redact(call.Param("url"))), Open(redact(call.Param("url")))),
             "click" => ("click", null, $"click {target}"),
             "dblclick" => ("dblclick", null, $"double-click {target}"),
             "tap" => ("tap", null, $"tap {target}"),
@@ -99,10 +112,12 @@ public static partial class CallText
         return expression switch
         {
             "to.be.attached" => ("is in the page", "is not in the page"),
-            "to.be.checked" => ("is checked", "is not checked"),
+            "to.be.detached" => ("is not in the page", "is in the page"),
+            "to.be.checked" => Checked(parameters),
             "to.be.unchecked" => ("is not checked", "is checked"),
             "to.be.disabled" => ("is disabled", "is not disabled"),
             "to.be.editable" => ("is editable", "is not editable"),
+            "to.be.readonly" => ("is read-only", "is not read-only"),
             "to.be.empty" => ("is empty", "is not empty"),
             "to.be.enabled" => ("is enabled", "is not enabled"),
             "to.be.focused" => ("has the focus", "does not have the focus"),
@@ -134,6 +149,41 @@ public static partial class CallText
             "to.match.aria" => ("matches its aria snapshot", "does not match its aria snapshot"),
             _ => (expression, $"not {expression}"),
         };
+    }
+
+    // ToBeChecked has its options in expectedValue: Checked = false expects the opposite of the expression's name. The
+    // value is Playwright's serialized argument, { "value": { "o": [{ "k": "checked", "v": { "b": false } }] } }, with an
+    // empty "a" instead of "o" without options.
+    private static (string Positive, string Negative) Checked(JsonElement parameters)
+    {
+        return Option(parameters, "indeterminate") is true
+            ? ("is indeterminate", "is not indeterminate")
+            : Option(parameters, "checked") is false ? ("is not checked", "is checked") : ("is checked", "is not checked");
+    }
+
+    // A true or false of the assertion's options (expectedValue); null when the call did not give it.
+    private static bool? Option(JsonElement parameters, string name)
+    {
+        if (parameters.ValueKind != JsonValueKind.Object
+            || !parameters.TryGetProperty("expectedValue", out var expected) || expected.ValueKind != JsonValueKind.Object
+            || !expected.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.Object
+            || !value.TryGetProperty("o", out var members) || members.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        foreach (var member in members.EnumerateArray())
+        {
+            if (member.ValueKind == JsonValueKind.Object
+                && member.TryGetProperty("k", out var key) && key.ValueKind == JsonValueKind.String && key.ValueEquals(name)
+                && member.TryGetProperty("v", out var option) && option.ValueKind == JsonValueKind.Object
+                && option.TryGetProperty("b", out var flag) && flag.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                return flag.GetBoolean();
+            }
+        }
+
+        return null;
     }
 
     private static (string Positive, string Negative) Count(JsonElement parameters)
@@ -223,6 +273,13 @@ public static partial class CallText
         }
 
         return name.Length == 0 ? expression : char.ToLowerInvariant(name[0]) + name[1..];
+    }
+
+    // What a goto opens: the address, and that it had a query when it had one, so nobody takes the rest for all of it.
+    private static string Open(string url)
+    {
+        var address = Address(url);
+        return $"open {address}{(url.AsSpan(address.Length).StartsWith("?") ? QueryLeftOut : string.Empty)}";
     }
 
     // A URL without its query and fragment: a sign-in's codes and a mock scenario are no part of what is opened.

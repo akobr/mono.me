@@ -28,7 +28,7 @@ public sealed class TimelineBuilderTests
         first.Outcome.ShouldBe("Passed");
         first.Events.Select(item => (item.Kind, item.Text, item.StartMs, item.EndMs)).ShouldBe(
         [
-            ("action", "open acme/billing", 500, 1000),
+            ("action", "open acme/billing (its query is left out)", 500, 1000),
             ("verification", "field \"Keys\" is visible", 1100, 1300),
         ]);
 
@@ -106,6 +106,43 @@ public sealed class TimelineBuilderTests
 
         timeline.Steps[0].Title.ShouldBe("Open the form as ***");
         timeline.Steps[0].Events.ShouldHaveSingleItem().Passed.ShouldBeFalse();
+    }
+
+    // A check of TestScope.VerifyAsync is a group in the step, but no step: the step after it keeps its own events.
+    [Fact]
+    public void Build_ReadsTheChecksOfTheTest_AndNeverTakesThemForSteps()
+    {
+        var fixture = new TraceFixture();
+        fixture.Call("Page", "screencastStart", 990, 1000);
+        var first = fixture.Group("Step 1 · Open the form", 1010);
+        var because = fixture.Group("Because: the export has its name", 1100, first);
+        fixture.EndGroup(because, 1101);
+        var passed = fixture.Group("Verify: the file is named \"acme.env\"", 1200, first);
+        fixture.Expect("internal:role=status", "to.be.visible", 1250, 1300, passed);
+        fixture.EndGroup(passed, 1400);
+        fixture.EndGroup(first, 2000);
+        var second = fixture.Group("Step 3 · Type the key", 2000);
+        var failed = fixture.Group("Verify: the page sent 3 requests", 2100, second);
+        var reason = fixture.Group("Failed: it sent 2 with tok-123456", 2200, failed);
+        fixture.EndGroup(reason, 2201);
+        fixture.EndGroup(failed, 2202);
+        fixture.Group("Verify: the page answers", 2300, second);
+        fixture.Call("Page", "screencastStop", 3000, 3100);
+
+        var timeline = Build(fixture, TestOutcome.Failed, text => text?.Replace("tok-123456", "***", StringComparison.Ordinal) ?? string.Empty).ShouldNotBeNull();
+
+        timeline.Steps.Select(step => (step.StartMs, step.EndMs)).ShouldBe([(10, 1000), (1000, 2000)]);
+        timeline.Steps[0].Events.Select(item => (item.Name, item.Text, item.Passed, item.Because, item.StartMs, item.EndMs)).ShouldBe(
+        [
+            ("verify", "the file is named \"acme.env\"", true, "the export has its name", 200, 400),
+            ("toBeVisible", "status is visible", true, null, 250, 300),
+        ]);
+        timeline.Steps[1].Events.Select(item => (item.Text, item.Passed, item.Error)).ShouldBe(
+        [
+            ("the page sent 3 requests", false, "it sent 2 with ***"),
+            ("the page answers", false, null),
+        ]);
+        timeline.Steps[1].Events.ShouldAllBe(item => item.IsVerification);
     }
 
     [Fact]

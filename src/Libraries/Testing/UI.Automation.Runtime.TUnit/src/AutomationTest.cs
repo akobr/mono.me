@@ -241,6 +241,14 @@ public abstract class AutomationTest
         return Scope.BecauseAsync(text, TestContext.Current?.Execution.CancellationToken ?? CancellationToken.None);
     }
 
+    // A check of the test that is no Expect of Playwright (a downloaded file, a recorded request, the JSON of a run),
+    // shown in the recording as a verification with the sentence (TestScope.VerifyAsync): it says what holds, e.g. "the
+    // file is named \"acme.env\"". Without it the recording has no sign of the check. The check's exception is rethrown.
+    protected Task Verify(string sentence, Func<Task> check)
+    {
+        return Scope.VerifyAsync(sentence, check);
+    }
+
     // Hides a recording's action labels until the handle is disposed, around an action that types a secret
     // (TestScope.HideActionsAsync): await using (await HideActionsAsync()) { … }.
     protected Task<IAsyncDisposable> HideActionsAsync()

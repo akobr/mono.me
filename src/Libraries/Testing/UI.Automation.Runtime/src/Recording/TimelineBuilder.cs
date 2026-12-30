@@ -3,11 +3,19 @@ namespace _42.Testing.UI.Automation.Runtime.Recording;
 // The timeline of a recording from its trace. The video's first frame is the end of the traced Page.screencastStart
 // call, so tracing must start before the screencast; every call's time is then its trace time minus that. The steps are
 // the tracing groups of TestScope.StepAsync, in order, and an event belongs to the step whose group it is nested in
-// (parentId), so no time arithmetic decides it. A group whose title starts with BecauseMarker (TestScope.BecauseAsync)
-// gives its sentence to the next verification. Values and errors pass through redact.
+// (parentId), so no time arithmetic decides it. Two kinds of groups are no steps: one whose title starts with
+// BecauseMarker (TestScope.BecauseAsync) gives its sentence to the next verification, and one whose title starts with
+// VerifyMarker (TestScope.VerifyAsync) is a verification itself, a failed one when it has a group with FailedMarker in
+// it. Values and errors pass through redact.
 public static class TimelineBuilder
 {
     public const string BecauseMarker = "Because: ";
+
+    // Before the sentence of a check that is no assertion of Playwright.
+    public const string VerifyMarker = "Verify: ";
+
+    // Before the reason of a check that failed, in the group of the check.
+    public const string FailedMarker = "Failed: ";
 
     // Null when the trace has no Page.screencastStart: nothing to align to.
     public static RecordingTimeline? Build(TraceLog log, TimelineInput input, Func<string?, string>? redact = null)
@@ -28,9 +36,12 @@ public static class TimelineBuilder
 
         double Time(double trace) => Math.Clamp(trace - origin, 0, duration);
 
-        var groups = log.Calls.Where(call => call.Class == "Tracing" && call.Method == "tracingGroup").ToList();
-        var stepGroups = groups.Where(group => group.Title?.StartsWith(BecauseMarker, StringComparison.Ordinal) != true).ToList();
-        var becauses = groups.Where(group => group.Title?.StartsWith(BecauseMarker, StringComparison.Ordinal) == true).ToList();
+        var groups = log.Calls.Where(IsGroup).ToList();
+        var stepGroups = groups.Where(group => !HasMarker(group, BecauseMarker) && !HasMarker(group, VerifyMarker) && !HasMarker(group, FailedMarker)).ToList();
+        var becauses = groups.Where(group => HasMarker(group, BecauseMarker)).ToList();
+        var failures = groups.Where(group => HasMarker(group, FailedMarker) && group.ParentId is not null)
+            .GroupBy(group => group.ParentId!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Title![FailedMarker.Length..], StringComparer.Ordinal);
         var stepOf = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var index = 0; index < Math.Min(stepGroups.Count, input.Steps.Count); index++)
         {
@@ -61,7 +72,8 @@ public static class TimelineBuilder
         foreach (var (call, description) in described)
         {
             // A selector may hold a secret too (a locator by a value the test typed). A call the trace never saw finish (no
-            // after record) did not pass, even without an error.
+            // after record) did not pass, even without an error. A check of VerifyAsync has its error in a group of its own.
+            var error = call.Error ?? failures.GetValueOrDefault(call.CallId);
             var item = new TimelineEvent(
                 description!.Kind,
                 description.Name,
@@ -69,12 +81,12 @@ public static class TimelineBuilder
                 redact(description.Text),
                 Time(call.StartTime),
                 Time(call.EndTime ?? call.StartTime),
-                call.EndTime is not null && !call.Failed,
+                call.EndTime is not null && !call.Failed && error is null,
                 description.Value,
                 description.Expected,
                 description.Negated,
                 because.GetValueOrDefault(call.CallId),
-                call.Error is null ? null : redact(call.Error));
+                error is null ? null : redact(error));
 
             if (StepOf(call, byId, stepOf) is { } step)
             {
@@ -117,6 +129,22 @@ public static class TimelineBuilder
             input.Outcome.ToString(),
             steps,
             outside);
+    }
+
+    // Whether the call is the group of a TestScope.VerifyAsync.
+    internal static bool IsVerify(TraceCall call)
+    {
+        return IsGroup(call) && HasMarker(call, VerifyMarker);
+    }
+
+    private static bool IsGroup(TraceCall call)
+    {
+        return call.Class == "Tracing" && call.Method == "tracingGroup";
+    }
+
+    private static bool HasMarker(TraceCall group, string marker)
+    {
+        return group.Title?.StartsWith(marker, StringComparison.Ordinal) == true;
     }
 
     // The step of the group the call is nested in, through its parents.
