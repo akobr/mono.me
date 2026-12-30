@@ -63,7 +63,7 @@ public sealed class GraphOverviewTests : PlatformTest
         await Step(4, "Focus the graph and press ArrowDown");
         await graph.FocusGraphAsync();
         await Page.Keyboard.PressAsync("ArrowDown");
-        await Expect(graph.CursorAnnouncement).ToHaveTextAsync(Announcement(tree.SubjectName, 2));
+        await Expect(graph.CursorAnnouncement).ToHaveTextAsync(Announcement("Subject", tree.SubjectName, 2));
 
         await Step(5, "Press Enter");
         await Page.Keyboard.PressAsync("Enter");
@@ -101,7 +101,7 @@ public sealed class GraphOverviewTests : PlatformTest
 
         await Step(2, "Press ArrowDown");
         await Page.Keyboard.PressAsync("ArrowDown");
-        await Expect(graph.CursorAnnouncement).ToHaveTextAsync(Announcement(tree.SubjectName, 2));
+        await Expect(graph.CursorAnnouncement).ToHaveTextAsync(Announcement("Subject", tree.SubjectName, 2));
 
         await Step(3, "Press ArrowDown");
 
@@ -109,16 +109,13 @@ public sealed class GraphOverviewTests : PlatformTest
         await Page.Keyboard.PressAsync("ArrowDown");
         var contextName = Regex.Escape(tree.ContextName);
         var usageName = Regex.Escape(tree.ResponsibilityName);
-        await Expect(graph.CursorAnnouncement).ToHaveTextAsync(new Regex($"^.+ (?:{contextName}, 2|{usageName}, 3) connections$"));
-        var lower = await graph.CursorAnnouncement.TextContentAsync() ?? string.Empty;
+        await Expect(graph.CursorAnnouncement).ToHaveTextAsync(new Regex($"^(?:Context {contextName}, 2|Usage {usageName}, 3) connections$"));
 
         await Step(4, "Press ArrowDown");
 
-        // The execution reads like the context ("{c}, 2 connections", only the type label differs), so the cursor must
-        // have left the node of step 3 first.
+        // The execution has the context's name and as many connections, so its type tells that the cursor moved.
         await Page.Keyboard.PressAsync("ArrowDown");
-        await Expect(graph.CursorAnnouncement).Not.ToHaveTextAsync(lower);
-        await Expect(graph.CursorAnnouncement).ToHaveTextAsync(Announcement(tree.ContextName, 2));
+        await Expect(graph.CursorAnnouncement).ToHaveTextAsync(Announcement("Execution", tree.ContextName, 2));
 
         await Step(5, "Press Enter");
         await Page.Keyboard.PressAsync("Enter");
@@ -201,7 +198,7 @@ public sealed class GraphOverviewTests : PlatformTest
         await Step(6, "Focus the graph, then press ArrowDown and Enter");
         await graph.FocusGraphAsync();
         await Page.Keyboard.PressAsync("ArrowDown");
-        await Expect(graph.CursorAnnouncement).ToHaveTextAsync(Announcement(tree.SubjectName, 2));
+        await Expect(graph.CursorAnnouncement).ToHaveTextAsync(Announcement("Subject", tree.SubjectName, 2));
         await Page.Keyboard.PressAsync("Enter");
         var detail = new GraphNodeDetail(App, Routes);
         await App.ExpectAtAsync(Routes.GraphNode(tree.Subject));
@@ -220,10 +217,10 @@ public sealed class GraphOverviewTests : PlatformTest
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
     }
 
-    // The live region of the keyboard cursor, "<Type label> <name>, <n> connections": any type label, so renamed type
-    // names of a project do not matter.
-    private static Regex Announcement(string name, int connections)
+    // The live region of the keyboard cursor on a node with several connections; the type's label is the built-in one, like
+    // the names on the legend's chips.
+    private static string Announcement(string type, string name, int connections)
     {
-        return new Regex($"^.+ {Regex.Escape(name)}, {connections} connections?$");
+        return $"{type} {name}, {connections} connections";
     }
 }

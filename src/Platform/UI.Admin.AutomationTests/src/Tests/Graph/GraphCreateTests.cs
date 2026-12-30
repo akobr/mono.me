@@ -166,7 +166,9 @@ public sealed class GraphCreateTests : PlatformTest
         await graph.OpenAsync();
         await Expect(graph.ReloadCatalogButton).ToBeEnabledAsync();
         await Expect(graph.SummaryText).ToBeVisibleAsync();
-        if (await graph.TotalAsync() == 0)
+        var total = await graph.TotalAsync();
+        await graph.ExpectOpenedSummaryAsync(total);
+        if (total == 0)
         {
             await Expect(graph.EmptyState).ToBeVisibleAsync();
         }

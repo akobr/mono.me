@@ -2,7 +2,6 @@ using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.TUnit;
-using Microsoft.Playwright;
 using TUnit.Assertions.Enums;
 using static Microsoft.Playwright.Assertions;
 
@@ -66,16 +65,23 @@ public sealed class GraphToolbarTests : PlatformTest
         await App.ExpectQueryAsync("focus", tree.Subject);
         await App.ExpectQueryAsync("layout", null);
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
-        await Expect(App.Notifications.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await Step(5, "Click \"Export PNG\"");
         await graph.WaitForLayoutAsync();
         var png = await DownloadAsync(() => graph.ExportPngButton.ClickAsync(), 30_000);
+        await ExpectFileNameAsync(png, $"graph-{Routes.Organization}-{Routes.Project}-{Routes.View}.png");
+
         await Step(6, "Read the downloaded file");
-        await Expect(graph.ExportFailedToast).ToHaveCountAsync(0);
-        await Assert.That(png.SuggestedFilename).IsEqualTo($"graph-{Routes.Organization}-{Routes.Project}-{Routes.View}.png");
-        await Assert.That(png.Content.Length).IsGreaterThan(PngSignature.Length);
-        await Assert.That(png.Content.Take(PngSignature.Length).ToArray()).IsEquivalentTo(PngSignature, CollectionOrdering.Matching);
+        await ExpectFileNotEmptyAsync(png);
+        await Verify("the file starts with the PNG signature 89 50 4E 47 0D 0A 1A 0A", async () =>
+        {
+            await Assert.That(png.Content.Length).IsGreaterThan(PngSignature.Length);
+            await Assert.That(png.Content.Take(PngSignature.Length).ToArray()).IsEquivalentTo(PngSignature, CollectionOrdering.Matching);
+        });
+
+        // An export shows a toast only when it fails ("The graph could not be exported").
+        await App.ExpectNoToastAsync();
     }
 
     // GRA-TBR-02: Open as list shows the drawn annotations in the grid.
@@ -109,11 +115,15 @@ public sealed class GraphToolbarTests : PlatformTest
         await Step(3, "Click \"Open as list\"");
         await graph.OpenAsListButton.ClickAsync();
         await App.ExpectAtAsync(Routes.Annotations);
-        await Page.WaitForFunctionAsync("() => (new URLSearchParams(location.search).get('q') ?? '').startsWith('key:')", null, new() { PollingInterval = 100 });
-        var query = await Page.EvaluateAsync<string>("() => new URLSearchParams(location.search).get('q')");
 
         // The drawn keys are the execution's ancestors, in the order of the graph's nodes.
-        await Assert.That(query["key:".Length..].Split(',')).IsEquivalentTo(tree.Ancestors, CollectionOrdering.Any);
+        var query = string.Empty;
+        await Verify($"the filter q of the URL lists exactly the drawn keys: {string.Join(", ", tree.Ancestors)}", async () =>
+        {
+            await Page.WaitForFunctionAsync("() => (new URLSearchParams(location.search).get('q') ?? '').startsWith('key:')", null, new() { PollingInterval = 100 });
+            query = await Page.EvaluateAsync<string>("() => new URLSearchParams(location.search).get('q')");
+            await Assert.That(query["key:".Length..].Split(',')).IsEquivalentTo(tree.Ancestors, CollectionOrdering.Any);
+        });
 
         await Step(4, "Look at the annotations page");
         var annotations = new AnnotationsPage(App, Routes);
