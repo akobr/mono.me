@@ -4,7 +4,8 @@
   "Certificates_CertificateMachine_DownloadsPfx": [
     {
       "$name": "certificate",
-      "credentialKind": "Certificate"
+      "credentialKind": "Certificate",
+      "certificateLifetimeDays": 90
     }
   ],
 
