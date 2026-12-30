@@ -70,13 +70,13 @@ Its eight points are all minor. Each is checked against the code. Seven hold, an
 | `ScenarioModelsCheck` skips a data source that returns a collection type of its own (`class Rows : List<TestDataRow<T>>`) | Fixed. The check compares its rows too; no test has such a data source today |
 | `[NoInputModel]` as the first attribute in shared brackets still changes the hash of the test | Fixed: the comma behind an attribute that counts stays, when another one that counts follows. All other hashes are the same |
 | The API's 403 for an organization that was never created is a failure of the cleanup, not a warning | Partly right. The cleanup fails, and the framework logs that as a warning when the test itself has failed, which it has here. But the exception also ended the loop, so the test's other targets were not deleted. The loop goes on now and reports every refusal at its end, and the comment is precise |
-| `SchemaConfigurationModel` takes `"enabled": false`, but the test switches it on | Fixed with a rule |
+| `SchemaConfigurationModel` takes `"enabled": false`, but the test switches it on | Fixed with a rule: a document whose schema has `enabled` has it, and it is true |
 | `KeyValueContributorModel` takes a line with `PASSWORD` in its value only | Fixed: the rule reads the key |
 | `DescriptionLengthsModel` takes 499 and 500, which are both within the limit | Fixed: 500 and 501 only |
 | `MachinePolicyModel` takes a default kind without a lifetime | Fixed: `Certificate` or `CertificateAndApiKey` only |
 
 A search through the other rules for the same faults found one: `AnnotationLimitsModel` compared the two lengths of the title with each other, not with the limit. It has the limits now (200 and 201), and at most 9000 characters for the description that is saved, because the form shows the character count above that. 49 records have 86 rules now, still with at least one refused value each.
 
-- `Checks` 214 of 214, `Narration` 81 of 81, `ChromiumChecks` 32 of 32. Without the fixes of the check and of the hash, their new tests fail.
+- `Checks` 215 of 215, `Narration` 81 of 81, `ChromiumChecks` 32 of 32. Without the fixes of the check and of the hash, their new tests fail.
 - The five test classes with a changed model passed on the mock on both layouts, 20 tests on each. The mock deletes nothing, so the change to the cleanup only ran as far as that.
 - No test needs a new recording: the selection finds no test whose own code or model changed.

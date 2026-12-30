@@ -8,9 +8,9 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Configurations;
 // Configurations_FormListsAndMaps_SaveNestedValues in ConfigurationSchemaFormTests.json.
 public sealed record SchemaConfigurationModel(string Annotation, JsonObject Schema, JsonObject Document)
 {
-    // Configurations_SchemaForm_SavesValue switches enabled on; the other tests have no enabled.
+    // Configurations_SchemaForm_SavesValue switches enabled on; the schemas of the other tests have no enabled.
     public JsonObject Document { get; } = ModelValue.Require(
         Document,
-        Document["enabled"] is not { } enabled || enabled.GetValueKind() == JsonValueKind.True,
+        Schema["properties"]?["enabled"] is null || Document["enabled"]?.GetValueKind() == JsonValueKind.True,
         "must have enabled true, because the test switches it on");
 }
