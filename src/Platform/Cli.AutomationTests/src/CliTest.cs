@@ -127,9 +127,9 @@ public abstract partial class CliTest : AutomationTest
     }
 
     // A check of the test that is not an assertion of SformResult (e.g. Shouldly on a run's JSON), shown in a recording
-    // as a caption: the sentence says what holds ("the list has 3 annotations"). The check's exception is rethrown. The
-    // base class has the one for a check to await.
-    protected void Verify(string sentence, Action check)
+    // as a caption: the sentence says what holds ("the list has 3 annotations"). The check's exception is rethrown. It
+    // hides the one of the base class, because a terminal recording takes the caption without an await.
+    protected new void Verify(string sentence, Action check)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sentence);
         ArgumentNullException.ThrowIfNull(check);
@@ -144,6 +144,12 @@ public abstract partial class CliTest : AutomationTest
         }
 
         Scope.Terminal?.Verification(sentence, true);
+    }
+
+    // The one for a check to await. Without it here such a check would take the overload above, which nobody awaits.
+    protected new Task Verify(string sentence, Func<Task> check)
+    {
+        return base.Verify(sentence, check);
     }
 
     // Starts sform and returns while it runs (see SformProcess); disposed (killed when still running) at the end of the

@@ -22,18 +22,4 @@ public abstract class UiTest : AutomationTest
     protected sealed override bool UsesBrowser => true;
 
     private protected override bool StartsSignedIn => SignedIn && LeasesUser;
-
-    // Verify for a check that throws and has nothing to wait for; await it, because the verification goes to the trace.
-    // Not in AutomationTest: a suite without a browser can have its own that needs no await, as the CLI's does.
-    protected Task Verify(string sentence, Action check)
-    {
-        ArgumentNullException.ThrowIfNull(check);
-        return Verify(
-            sentence,
-            () =>
-            {
-                check();
-                return Task.CompletedTask;
-            });
-    }
 }
