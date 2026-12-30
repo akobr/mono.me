@@ -166,7 +166,8 @@ public sealed class RepositoryItems
 
     private static bool IsExcluded(string name)
     {
-        return name[0] == '.' || name is "obj" or "bin";
+        // Elsewhere than on Windows, a name can begin with the backslash that is a separator here. The folder before it has no name.
+        return name is "" or ['.', ..] or "obj" or "bin";
     }
 
     // The same as ItemFullOptionsProviderExtensions, which needs a record of an existing folder.
