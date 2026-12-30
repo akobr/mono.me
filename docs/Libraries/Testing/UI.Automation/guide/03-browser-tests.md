@@ -120,6 +120,7 @@ protected App App => app ??= App.Of(Scope, Page, Target);
 - A step becomes three things: a tracing group named `Step <n> · <title>`, which the trace viewer shows; the name of a failure in the report, while it is the step that runs; and, in recording mode, a chapter of the video with the case step's expected result.
 - `Step("…")` without a number marks a step that is not one of the case's, numbered by its position.
 - `Because("…")` gives the next assertion, the next `Expect(…)`, the sentence a recording shows instead of the generated one (a recording calls it a verification, [09, The timeline, captions and chapters](09-recordings.md#the-timeline-captions-and-chapters)).
+- `Verify("<what holds>", () => …)` runs a check that is no `Expect(…)`: the name and the content of a downloaded file, a recorded request, an answer of the API. A recording knows only Playwright's assertions, so such a check needs a sentence to be seen at all, and the QA review counts it as evidence with it. Prefer an `Expect` where one can make the check. Always await it.
 - `HideActionsAsync()` hides a recording's action labels until its handle is disposed, around an action that types a secret.
 
 **Why a number, and not the position.** The number is not a counter. It is the number of the step in the linked case, and it ties the code to that step. The title is the test's own words, so it cannot be the tie; the runtime keeps each step's position too, apart from its number. A number taken from the position would tie the code to the case by order alone:
@@ -189,7 +190,9 @@ public async Task Annotations_CreateResponsibility_AppearsInGrid(AnnotationFilte
 - A failure in step 4 is reported as `Step 4 · Click "Create 1 annotation": <Playwright's message>`, in `results.jsonl` and in the Testiny comment. TUnit's own reports show the exception as it was thrown, without the step, and a secret of the test in it as `***` ([Secrets in a failure](../readme.md#secrets-in-a-failure)).
 - `Step(0, …)` throws `The steps of a case are numbered from 1.`
 - Numbers that do not match the case fail the suite's narration checks, with a message such as `<Class>.<Method> (Tests/<file>:<line>): the steps are 1, 2, 4; case 2 has 3 steps, so they are 1, 2, 3.` The checks and the snapshot of the cases' steps are in [09](09-recordings.md).
-- `Because` is a marker in the trace. In a run without a trace it changes nothing, so it never replaces an assertion.
+- `Because` is a marker in the trace. In a run without a trace it changes nothing, so it never replaces an assertion. `Verify` runs its check in every run.
+- The sentence of `Verify` is written to the trace. A secret in it must be registered before, with `Scope.AddSecret`; then it shows as `***`.
+- A check for something that must *not* show can pass for the wrong reason. `ToHaveCountAsync(0)` waits until the count is 0, so for a toast, which closes by itself after some seconds, it passes for a wrong toast too. The admin suite's `App.ExpectNoToastAsync()` gives a closing toast one second and then watches for another second that none comes.
 
 **Reference.** [Steps](../readme.md#steps), the admin suite's [Narrate a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#narrate-a-test).
 

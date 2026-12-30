@@ -192,6 +192,7 @@ Each concept with its home in the guide and its section of the reference. A conc
 | `UiTest` | [03, `UiTest`](03-browser-tests.md#uitest) | [Tests: `UiTest`](../readme.md#tests-uitest) |
 | Unmapped tests, `[Unreported]` | [08, Unmapped tests](08-reporting.md#unmapped-tests) | [`Reporting`](../readme.md#reporting) |
 | A variant's identity and case | [10, A variant's identity and case](10-scenario-models.md#a-variants-identity-and-case) | [A variant's identity and cases](../readme.md#a-variants-identity-and-cases) |
+| `Verify("…", check)` | [03, Steps and `Because`](03-browser-tests.md#steps-and-because) | [Steps](../readme.md#steps) |
 | What an agent runs before a push | [14, What an agent runs](14-validating-changes.md#what-an-agent-runs) | [Running](../readme.md#running) |
 | What to read when a check fails | [14, What to read when a check fails](14-validating-changes.md#what-to-read-when-a-check-fails) | The suites' Troubleshooting: [admin](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#troubleshooting), [CLI](../../../../Platform/Cli.AutomationTests/automation-tests.md#troubleshooting), [journeys](../../../../Platform/Journeys.AutomationTests/automation-tests.md#troubleshooting) |
 | The code that journeys share, `UI.Admin.Automation` and `Cli.Automation` | [13, The shared page objects and runner](13-journeys.md#the-shared-page-objects-and-runner) | [The Platform's shared code](../readme.md#the-platforms-shared-code), [Where the code goes](../tholistic-plan.md#where-the-code-goes) |
