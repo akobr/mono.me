@@ -59,19 +59,20 @@ internal static partial class FeatureLimits
     }
 
     // Waits until done shows (the toast of a save, the dialog that follows it) or the page shows the API's refusal, which
-    // skips the test (SkipWhenRefused) or fails it at once with its text.
+    // skips the test (SkipWhenRefused) or fails it at once with its text. It ends with done alone: the wait for either
+    // proves neither.
     public static async Task ExpectDoneAsync(ILocator done, ILocator refusal, string what)
     {
         ArgumentNullException.ThrowIfNull(done);
         ArgumentNullException.ThrowIfNull(refusal);
 
         await Expect(done.Or(refusal).First).ToBeVisibleAsync();
-        if (await done.IsVisibleAsync())
+        if (!await done.IsVisibleAsync())
         {
-            return;
+            await FailRefusedAsync(refusal, what);
         }
 
-        await FailRefusedAsync(refusal, what);
+        await Expect(done).ToBeVisibleAsync();
     }
 
     // Skips the test with the refusal that the page shows (SkipWhenRefused), or fails it with its text.

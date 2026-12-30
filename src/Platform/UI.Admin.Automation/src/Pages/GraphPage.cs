@@ -101,6 +101,9 @@ public sealed partial class GraphPage(App app, AppRoutes routes)
 
     public GraphLegend Legend { get; } = new(app);
 
+    // The canvas with the number of nodes that it draws faint, because a filter of the whole view does not match them.
+    public ILocator Canvas => Application.Locator("[data-dimmed]");
+
     // The focus key's badge, titled with the key.
     public ILocator FocusBadge(string key)
     {
@@ -183,6 +186,12 @@ public sealed partial class GraphPage(App app, AppRoutes routes)
         await Expect(Application).ToHaveAccessibleNameAsync(new Regex($"^Annotation graph, {count} annotations\\. "));
     }
 
+    // How many of the drawn nodes are dimmed: those that a filter of the whole view does not match, none in focus mode.
+    public async Task ExpectDimmedAsync(int nodes)
+    {
+        await Expect(Canvas).ToHaveAttributeAsync("data-dimmed", nodes.ToString(CultureInfo.InvariantCulture));
+    }
+
     // The filter's count: the view's total T without a filter (matches null), "<matches> of T" with one, T any number.
     public async Task ExpectFilterCountAsync(int? matches = null)
     {
@@ -236,7 +245,7 @@ public sealed partial class GraphPage(App app, AppRoutes routes)
 
         await FocusButton.ClickAsync();
         await Expect(ShowEverythingButton).ToBeVisibleAsync();
-        await app.Page.WaitForFunctionAsync("() => !!new URLSearchParams(location.search).get('focus')", null, new() { PollingInterval = 100 });
+        await Expect(app.Page).ToHaveURLAsync(FocusQuery());
     }
 
     // Show everything: leaves focus mode (a push, so Back returns to it); a view above LargeViewSize asks "Show all <n>
@@ -284,4 +293,7 @@ public sealed partial class GraphPage(App app, AppRoutes routes)
 
     [GeneratedRegex(@"^Show all [\d,]+ annotations\?$")]
     private static partial Regex ShowAllTitle();
+
+    [GeneratedRegex("[?&]focus=[^&#]")]
+    private static partial Regex FocusQuery();
 }

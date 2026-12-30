@@ -7,7 +7,8 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 // YAML documents): its content element is a textbox named by the editor, e.g. "Own configuration", "Effective
 // configuration", "Schema document", "Template", "Annotation document" or "Version 3". A test replaces the text as one
 // insertion, not by typing: typing gets CodeMirror's closed brackets, indentation and completions. CodeMirror renders
-// only the lines in view (plus a margin), so TextAsync and ExpectTextAsync read the editor's document, not the page;
+// only the lines in view (plus a margin), so TextAsync and ExpectTextAsync read the editor's document, not the page (a
+// recording shows ExpectTextAsync as a check of the test, App.VerifyAsync);
 // Expect(Content).ToContainTextAsync works for a document that fits. Ctrl/Cmd+S inside the editor saves where the page
 // offers a save (it is the editor's own key binding, so the page's window shortcut does not save a second time).
 public sealed partial class CodeEditor
@@ -67,23 +68,10 @@ public sealed partial class CodeEditor
         }
 
         var expected = alternatives.Select(text => text.ReplaceLineEndings("\n")).ToArray();
-        var content = await Content.ElementHandleAsync();
-        try
-        {
-            // The position of the text plus one, so that a match is truthy also for the first text.
-            var found = await app.Page.WaitForFunctionAsync(
-                $"([content, expected]) => expected.indexOf(({ReadText})(content)) + 1",
-                new object[] { content, expected },
-                new() { PollingInterval = 100 });
-            return alternatives[await found.JsonValueAsync<int>() - 1];
-        }
-        catch (TimeoutException exception)
-        {
-            // As JSON strings, so a difference in the spaces and line breaks shows.
-            var actual = JsonSerializer.Serialize(await TextAsync());
-            var texts = string.Join(" or ", expected.Select(text => JsonSerializer.Serialize(text)));
-            throw new TimeoutException($"The text of the editor '{Name}' did not become {texts}; it is {actual}.", exception);
-        }
+        var texts = string.Join(" or ", expected.Select(text => text.Length == 0 ? "no text" : text));
+        var held = string.Empty;
+        await app.VerifyAsync($"the editor \"{Name}\" holds {texts}", async () => held = await WaitForTextAsync(alternatives, expected));
+        return held;
     }
 
     // Replaces the whole document with the text, as one insertion (select all, then insert), and waits until the
@@ -128,5 +116,26 @@ public sealed partial class CodeEditor
     public async Task PressSaveAsync()
     {
         await Content.PressAsync("ControlOrMeta+S");
+    }
+
+    private async Task<string> WaitForTextAsync(string[] alternatives, string[] expected)
+    {
+        var content = await Content.ElementHandleAsync();
+        try
+        {
+            // The position of the text plus one, so that a match is truthy also for the first text.
+            var found = await app.Page.WaitForFunctionAsync(
+                $"([content, expected]) => expected.indexOf(({ReadText})(content)) + 1",
+                new object[] { content, expected },
+                new() { PollingInterval = 100 });
+            return alternatives[await found.JsonValueAsync<int>() - 1];
+        }
+        catch (TimeoutException exception)
+        {
+            // As JSON strings, so a difference in the spaces and line breaks shows.
+            var actual = JsonSerializer.Serialize(await TextAsync());
+            var texts = string.Join(" or ", expected.Select(text => JsonSerializer.Serialize(text)));
+            throw new TimeoutException($"The text of the editor '{Name}' did not become {texts}; it is {actual}.", exception);
+        }
     }
 }

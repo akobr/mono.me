@@ -71,20 +71,7 @@ public abstract partial class PlatformTest
     protected async Task WaitForCopiedTextAsync(string expected)
     {
         ArgumentNullException.ThrowIfNull(expected);
-
-        try
-        {
-            await Page.WaitForFunctionAsync("expected => (window.__copied ?? []).at(-1) === expected", expected, new() { PollingInterval = 100 });
-        }
-        catch (TimeoutException exception)
-        {
-            var copied = await Page.EvaluateAsync<string[]?>("() => window.__copied ?? null");
-            var what = copied is null
-                ? "the clipboard recorder is not installed (InstallClipboardRecorderAsync before the first navigation)"
-                : copied.Length == 0 ? "the page copied nothing"
-                : $"the page copied {string.Join(", ", copied.Select(text => $"'{text}'"))}";
-            throw new TimeoutException($"The page did not copy '{expected}': {what}.", exception);
-        }
+        await Verify($"the page copied \"{expected}\"", () => PollCopiedTextAsync(expected));
     }
 
     // Records every fetch of the page (method, URL, body) for a check that a request was or was not sent; read with
@@ -113,29 +100,7 @@ public abstract partial class PlatformTest
         ArgumentException.ThrowIfNullOrWhiteSpace(pathEnd);
         ArgumentException.ThrowIfNullOrWhiteSpace(parameter);
         ArgumentNullException.ThrowIfNull(pattern);
-
-        try
-        {
-            await Page.WaitForFunctionAsync(
-                """
-                ([pathEnd, parameter, pattern]) => (window.__requests ?? []).some((request) => {
-                  const url = new URL(request.url);
-                  return url.pathname.endsWith(pathEnd) && new RegExp(pattern).test(url.searchParams.get(parameter) ?? '');
-                })
-                """,
-                new[] { pathEnd, parameter, pattern },
-                new() { PollingInterval = 100 });
-        }
-        catch (TimeoutException exception)
-        {
-            var installed = await Page.EvaluateAsync<bool>("() => Array.isArray(window.__requests)");
-            IReadOnlyList<RecordedRequest> requests = installed ? await RecordedRequestsAsync() : [];
-            var what = !installed
-                ? "the request recorder is not installed (InstallRequestRecorderAsync before the first navigation)"
-                : requests.Count == 0 ? "the page sent nothing"
-                : $"the page sent {string.Join(", ", requests.Select(request => $"{request.Method} {request.Url}"))}";
-            throw new TimeoutException($"The page did not request …{pathEnd} with {parameter} matching '{pattern}': {what}.", exception);
-        }
+        await Verify($"the page requested …{pathEnd} with {parameter} matching /{pattern}/", () => PollRequestAsync(pathEnd, parameter, pattern));
     }
 
     // Runs the action (e.g. the click on a download button) and returns the file it downloads, read over the browser's
@@ -164,17 +129,75 @@ public abstract partial class PlatformTest
         return new DownloadedFile(download.SuggestedFilename, content.ToArray());
     }
 
+    // The downloaded file has the name, shown in the recording like the other checks of a file: wrap those in Verify where
+    // the test makes them, e.g. Verify("the file holds …", () => KeyValueExportFiles.ExpectFlatValue(…)).
+    protected Task ExpectFileNameAsync(DownloadedFile file, string name)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return Verify($"the downloaded file is named \"{name}\"", async () => await Assert.That(file.SuggestedFilename).IsEqualTo(name));
+    }
+
+    protected Task ExpectFileNotEmptyAsync(DownloadedFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return Verify($"{file.SuggestedFilename} is not empty", async () => await Assert.That(file.Content.Length).IsGreaterThan(0));
+    }
+
     // A second page in the test's context (the same sign-in, traced with it, closed at the end) with its own App, whose
     // first navigation carries the mock scenario: "another writer" of a deployed target that saves through the UI. On
     // the mock its tab has data of its own (MSW keeps it in sessionStorage), so a concurrent edit there uses MockApi.
     protected async Task<App> OpenSecondPageAsync()
     {
         var page = await Context.NewPageAsync();
-        return new App(page, Target.MockScenario, Target.ApiTimeoutMs, Target.ApiWriteTimeoutMs, Scope.AddSecret);
+        return App.Of(Scope, page, Target);
     }
 
     private static bool HasLoaded(IPage page)
     {
         return Uri.TryCreate(page.Url, UriKind.Absolute, out var url) && url.Scheme is "http" or "https";
+    }
+
+    private async Task PollCopiedTextAsync(string expected)
+    {
+        try
+        {
+            await Page.WaitForFunctionAsync("expected => (window.__copied ?? []).at(-1) === expected", expected, new() { PollingInterval = 100 });
+        }
+        catch (TimeoutException exception)
+        {
+            var copied = await Page.EvaluateAsync<string[]?>("() => window.__copied ?? null");
+            var what = copied is null
+                ? "the clipboard recorder is not installed (InstallClipboardRecorderAsync before the first navigation)"
+                : copied.Length == 0 ? "the page copied nothing"
+                : $"the page copied {string.Join(", ", copied.Select(text => $"'{text}'"))}";
+            throw new TimeoutException($"The page did not copy '{expected}': {what}.", exception);
+        }
+    }
+
+    private async Task PollRequestAsync(string pathEnd, string parameter, string pattern)
+    {
+        try
+        {
+            await Page.WaitForFunctionAsync(
+                """
+                ([pathEnd, parameter, pattern]) => (window.__requests ?? []).some((request) => {
+                  const url = new URL(request.url);
+                  return url.pathname.endsWith(pathEnd) && new RegExp(pattern).test(url.searchParams.get(parameter) ?? '');
+                })
+                """,
+                new[] { pathEnd, parameter, pattern },
+                new() { PollingInterval = 100 });
+        }
+        catch (TimeoutException exception)
+        {
+            var installed = await Page.EvaluateAsync<bool>("() => Array.isArray(window.__requests)");
+            IReadOnlyList<RecordedRequest> requests = installed ? await RecordedRequestsAsync() : [];
+            var what = !installed
+                ? "the request recorder is not installed (InstallRequestRecorderAsync before the first navigation)"
+                : requests.Count == 0 ? "the page sent nothing"
+                : $"the page sent {string.Join(", ", requests.Select(request => $"{request.Method} {request.Url}"))}";
+            throw new TimeoutException($"The page did not request …{pathEnd} with {parameter} matching '{pattern}': {what}.", exception);
+        }
     }
 }

@@ -122,7 +122,15 @@ public sealed partial class ConfigurationEffective(App app, ILocator scope)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(lineText);
         ArgumentException.ThrowIfNullOrWhiteSpace(expected);
+        await app.VerifyAsync($"the gutter marks the line with {lineText} as \"{expected}\"", () => WaitForLineMarkerAsync(lineText, expected));
+    }
 
+    // GetByText's regex sees the text with the spaces of the template around it.
+    [GeneratedRegex(@"^\s*(Line \d+: |Step \d+ · )")]
+    private static partial Regex StatusText();
+
+    private async Task WaitForLineMarkerAsync(string lineText, string expected)
+    {
         var content = await ByStep.Content.ElementHandleAsync();
         try
         {
@@ -137,8 +145,4 @@ public sealed partial class ConfigurationEffective(App app, ILocator scope)
             throw new TimeoutException($"The line with '{lineText}' of the composition is not marked '{expected}'; its marker is '{actual ?? "none"}'.", exception);
         }
     }
-
-    // GetByText's regex sees the text with the spaces of the template around it.
-    [GeneratedRegex(@"^\s*(Line \d+: |Step \d+ · )")]
-    private static partial Regex StatusText();
 }

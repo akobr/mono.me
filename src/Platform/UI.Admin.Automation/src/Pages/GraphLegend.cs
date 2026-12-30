@@ -19,6 +19,9 @@ public sealed partial class GraphLegend(App app)
     // The type codes in the order of their chips.
     private static readonly string[] ChipOrder = ["rst", "unt", "sbt", "usg", "cnt", "exe", "uxe"];
 
+    // The built-in names on the chips, in the same order.
+    private static readonly string[] ChipNames = ["Responsibilities", "Units", "Subjects", "Usages", "Contexts", "Executions", "Units of execution"];
+
     // The legend's group, in the graph or in the open popover of "Types".
     public ILocator Group => app.Page.GetByRole(AriaRole.Group, new() { Name = "Annotation types", Exact = true });
 
@@ -122,7 +125,8 @@ public sealed partial class GraphLegend(App app)
         await Expect(chip).ToHaveAttributeAsync("title", $"{(shown ? "Hide" : "Show")} {plural.ToLowerInvariant()}");
     }
 
-    // Asserts the counts of all seven chips, in the chip order rst, unt, sbt, usg, cnt, exe, uxe.
+    // Asserts that the legend has exactly the seven chips, each with its type's name and count, in the chip order rst, unt,
+    // sbt, usg, cnt, exe, uxe.
     public async Task ExpectCountsAsync(params int[] counts)
     {
         ArgumentNullException.ThrowIfNull(counts);
@@ -131,9 +135,11 @@ public sealed partial class GraphLegend(App app)
             throw new ArgumentException($"The legend has {ChipOrder.Length} chips; {counts.Length} counts were given.", nameof(counts));
         }
 
+        await Expect(Group.Locator("button[aria-pressed]")).ToHaveCountAsync(ChipOrder.Length);
         for (var index = 0; index < ChipOrder.Length; index++)
         {
-            await Expect(Count(ChipOrder[index])).ToHaveTextAsync(counts[index].ToString("N0", CultureInfo.GetCultureInfo("en-US")));
+            var count = counts[index].ToString("N0", CultureInfo.GetCultureInfo("en-US"));
+            await Expect(Chip(ChipOrder[index])).ToHaveTextAsync(new Regex($@"^\s*{ChipNames[index]}\s*{count}\s*$"));
         }
     }
 

@@ -97,7 +97,7 @@ The base class creates `App` once per attempt, with the target's mock scenario, 
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTest.cs#PlatformTest.App -->
 ```csharp
-protected App App => app ??= new App(Page, Target.MockScenario, Target.ApiTimeoutMs, Target.ApiWriteTimeoutMs, Scope.AddSecret);
+protected App App => app ??= App.Of(Scope, Page, Target);
 ```
 
 **What goes wrong.**

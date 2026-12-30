@@ -68,6 +68,8 @@ public sealed partial class BulkCreateDialog(App app)
         {
             throw new PlaywrightException($"Bulk create failed: {await ErrorStates.TextAsync(FailureAlert)}");
         }
+
+        await Expect(Result).ToBeVisibleAsync();
     }
 
     public async Task CloseAsync()

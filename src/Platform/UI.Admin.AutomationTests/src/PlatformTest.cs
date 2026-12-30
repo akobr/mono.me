@@ -23,7 +23,7 @@ public abstract partial class PlatformTest : UiTest
 
     protected PlatformTarget Target => Settings.Bind<PlatformTarget>(PlatformTarget.Section);
 
-    protected App App => app ??= new App(Page, Target.MockScenario, Target.ApiTimeoutMs, Target.ApiWriteTimeoutMs, Scope.AddSecret);
+    protected App App => app ??= App.Of(Scope, Page, Target);
 
     protected PlatformData PlatformData => platformData ??= new PlatformData(Data, Session.RunId, Target.EmailDomain, Placeholders);
 }
