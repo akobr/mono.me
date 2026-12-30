@@ -116,7 +116,9 @@ public sealed class ProgramTests : IDisposable
         var (exitCode, error) = await RunAsync("@missing.rsp");
 
         error.ShouldContain("missing.rsp");
-        exitCode.ShouldBe(ExitCodes.ERROR_INPUT_PARSING);
+
+        // Only Windows has more than one byte for it.
+        ((byte)exitCode).ShouldBe(unchecked((byte)ExitCodes.ERROR_INPUT_PARSING));
     }
 
     [Fact]
