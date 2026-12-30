@@ -34,7 +34,8 @@ public sealed class TriggerHistoryService(
         }
         catch (LibGit2SharpException exception)
         {
-            throw new TriggerException($"The git repository cannot be read: {exception.Message}");
+            // Also git reads some commits that the library refuses, such as one with a malformed e-mail. The message has no hash.
+            throw new TriggerException($"The git repository cannot be read: {exception.Message.TrimEnd('.')}. 'git fsck' finds what is wrong with it.");
         }
     }
 
@@ -219,6 +220,11 @@ public sealed class TriggerHistoryService(
         {
             // An old commit without mrepo.json, or with one that is not valid (any more), is a part of the history too.
             return step with { Errors = exception.Messages };
+        }
+        catch (Exception exception) when (exception is not (LibGit2SharpException or OutOfMemoryException))
+        {
+            // A defect of this tool that only one odd commit shows must not take all the others away.
+            return step with { Errors = [$"mrepo itself failed at this commit, please report it: {exception.GetType().Name}: {exception.Message}"] };
         }
     }
 }
