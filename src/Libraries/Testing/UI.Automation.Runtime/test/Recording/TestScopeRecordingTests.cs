@@ -118,6 +118,34 @@ public sealed partial class TestScopeRecordingTests
         ]);
     }
 
+    // Playwright ends an open group without an error, so a check that hangs would look like a passed one.
+    [Fact]
+    public async Task Verify_IsAFailedCheck_WhenTheTestEndsBeforeIt()
+    {
+        await using var session = await StartAsync(Settings(recording: true));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null)));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Export", 1, TestContext.Current.CancellationToken);
+        await scope.VerifyAsync("the menu is open", () => Task.CompletedTask);
+        calls.Clear();
+
+        var answer = new TaskCompletionSource();
+        var check = scope.VerifyAsync("the page answers", () => answer.Task);
+        await scope.EndAsync(TestOutcome.Timeout);
+
+        calls.Take(5).ShouldBe(
+        [
+            "group Verify: the page answers",
+            "group Failed: the test ended before the check did",
+            "groupEnd",
+            "groupEnd",
+            "groupEnd",
+        ]);
+
+        answer.SetResult();
+        await check;
+    }
+
     // A sentence may quote a whole document, and a secret in it may go over several lines.
     [Fact]
     public async Task Verify_WritesALongTextOnOneLine_AndCutsItOnlyAfterTheSecrets()
