@@ -101,7 +101,7 @@ They are the category `Narration` and `[Unreported]`, so no test run reporter pl
 
 Next to them are the attempt's `input.json` and `output.json`, which every attempt writes with the default settings, recorded or not ([The input and output models](#the-input-and-output-models)).
 
-A verification is one `Expect(…)` of the test. Its text comes from the locator, so `Locator.Describe("…")` in a page object names a locator whose generated text reads badly.
+A verification is one `Expect(…)` of the test, or one check that the test wrapped in `Verify("<what holds>", () => …)`. The text of an `Expect` comes from the locator, so `Locator.Describe("…")` in a page object names a locator whose generated text reads badly. The text of a `Verify` is its sentence ([03, Steps and `Because`](03-browser-tests.md#steps-and-because)).
 
 **Example.** A step of the timeline. `Label` is how the captions and chapters name it:
 
@@ -134,6 +134,7 @@ public string Caption => $"{(Passed ? "✔" : "✘")} {Because ?? Text}";
 - No trace. The recording keeps its video, but the scope warns: `<test>: the recording has no trace, so it gets no timeline or captions.`
 - A long generated value in a caption, such as a key. The captions shorten a quoted value longer than 40 characters in the middle; `timeline.json` keeps it whole.
 - A caption that reads badly, such as a count of 0 that means "no toast". Give it a sentence with `Because("…")` before the `Expect`.
+- A check that the recording does not show. A wait for a condition of the page (`WaitForFunctionAsync`), an assertion of TUnit on a downloaded file or on a request, and a read of the page in C# leave no verification, so the QA review reports the step as a gap although the test checks it. Wrap the check in `Verify`, or end the wait with an `Expect`.
 
 **Reference.** [Recording mode](../readme.md#recording-mode), "The files" and "How the timeline is built".
 

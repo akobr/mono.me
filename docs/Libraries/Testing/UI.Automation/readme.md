@@ -317,7 +317,7 @@ A lease that times out and a browser that is not available make the test **Block
 
 ### Steps
 
-`Step(n, "title")` (`TestScope.StepAsync`) starts step `n` of the case the test links (`[TestCase]`, or a variant's `$case`) and ends the step before; `Step("title")` starts a step that is not one of the case's, numbered by its position. Steps are flat: one call at the start of each step, in the case's order, with the step's action as the title. Each is a tracing group named `Step <n> · <title>`, so the trace viewer shows the steps, and the step that was running names a failure in the report (`Step 4 · Click "Create": <message>`, also in the Testiny comment). In recording mode it is also a chapter of the video. `Because("<sentence>")` gives the next verification the sentence a recording shows instead of the generated one (a tracing group `Because: …`; nothing without a trace). `HideActionsAsync()` hides a recording's action labels until its handle is disposed, around an action that types a secret: a label shows what a fill typed.
+`Step(n, "title")` (`TestScope.StepAsync`) starts step `n` of the case the test links (`[TestCase]`, or a variant's `$case`) and ends the step before; `Step("title")` starts a step that is not one of the case's, numbered by its position. Steps are flat: one call at the start of each step, in the case's order, with the step's action as the title. Each is a tracing group named `Step <n> · <title>`, so the trace viewer shows the steps, and the step that was running names a failure in the report (`Step 4 · Click "Create": <message>`, also in the Testiny comment). In recording mode it is also a chapter of the video. `Because("<sentence>")` gives the next verification the sentence a recording shows instead of the generated one (a tracing group `Because: …`; nothing without a trace). `Verify("<what holds>", check)` (`TestScope.VerifyAsync`) runs a check that is no `Expect(…)` of Playwright and shows it as a verification with that sentence, passed or failed; without it a recording has no sign of the check. `HideActionsAsync()` hides a recording's action labels until its handle is disposed, around an action that types a secret: a label shows what a fill typed.
 
 ```csharp
 await Step(4, "Click \"Create 1 annotation\"");
@@ -377,8 +377,8 @@ The target check is not recorded.
 
 - **Times.** The video's first frame is the end of the traced `Page.screencastStart` call, so every call's time is its trace time minus that. The error is about 50 ms over a whole video. `OnFrame`'s `Timestamp` is a `float` in .NET and useless at today's dates.
 - **Steps.** An event belongs to the step whose tracing group it is nested in (`parentId`).
-- **Verifications.** One per `Expect(…)`: the trace's `Frame.expect` with its selector, expression, expected text and `isNot`.
-- **Actions.** Clicks, fills, typing, presses, navigations (without their query), checks, selections and uploads.
+- **Verifications.** One per `Expect(…)`: the trace's `Frame.expect` with its selector, expression, expected text and `isNot`. And one per `Verify("…", check)`: the tracing group `Verify: <sentence>` around the check, failed when it holds a group `Failed: <the first line of the exception>`. Its sentence is redacted, on one line, and at most 1,000 characters long. The assertions inside the check stay verifications of their own.
+- **Actions.** Clicks, fills, typing, presses, navigations (without their query; the text says when one was left out), checks, selections and uploads.
 - **Targets.** `SelectorText` writes them as people read them, e.g. `dialog "Bulk create annotations" › button "Create 1 annotation"` or `row with text "rst.x" (first)`. A `Locator.Describe("…")` in a page object replaces everything before it, so describe a locator whose generated text reads badly.
 - **Values and errors** pass through the scope's `Redact`. What is typed into a field whose selector names a password is `***`.
 
