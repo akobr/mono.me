@@ -8,13 +8,15 @@ using _42.Monorepo.Cli.Triggers.Planning;
 using _42.Monorepo.Cli.Triggers.Ranges;
 using _42.Monorepo.Cli.Triggers.Snapshots;
 using LibGit2Sharp;
+using Microsoft.Extensions.Logging;
 
 namespace _42.Monorepo.Cli.Triggers.History;
 
 public sealed class TriggerHistoryService(
     IGitRepositoryService repositoryService,
     IChangeDetector changeDetector,
-    IEnumerable<IDependencyProvider> dependencyProviders)
+    IEnumerable<IDependencyProvider> dependencyProviders,
+    ILogger<TriggerHistoryService> logger)
     : ITriggerHistoryService
 {
     public TriggerHistory Replay(HistoryRequest request, CancellationToken cancellationToken = default)
@@ -223,8 +225,9 @@ public sealed class TriggerHistoryService(
         }
         catch (Exception exception) when (exception is not (LibGit2SharpException or OutOfMemoryException))
         {
-            // A defect of this tool that only one odd commit shows must not take all the others away.
-            return step with { Errors = [$"mrepo itself failed at this commit, please report it: {exception.GetType().Name}: {exception.Message}"] };
+            // A defect of this tool that only one odd commit shows must not take all the others away. Only the log has its place.
+            logger.LogError(exception, "The commit {commit} cannot be planned.", range.Head);
+            return step with { Errors = [$"mrepo itself failed at this commit, please report it with the log of mrepo: {exception.GetType().Name}: {exception.Message}"] };
         }
     }
 }

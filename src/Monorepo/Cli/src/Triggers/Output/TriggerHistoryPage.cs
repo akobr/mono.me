@@ -303,8 +303,8 @@ internal static class TriggerHistoryPage
     }
 
     /// <summary>
-    /// Every text shows the characters that nobody sees, such as the ones that turn the direction of the rest of a line. The script
-    /// finds items and files by their paths, so two of them must not become the same text.
+    /// Every text shows what would change it without being seen, such as a character that turns the direction of the rest of a line.
+    /// The script finds items and files by their paths, so two of them must not become the same text.
     /// </summary>
     private sealed class TextConverter : JsonConverter<string>
     {
