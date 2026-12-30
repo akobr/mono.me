@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using _42.Monorepo.Cli.Operations;
 using _42.Monorepo.Cli.Triggers.Dependencies;
 using _42.Monorepo.Cli.Triggers.Planning;
@@ -16,7 +17,7 @@ public sealed class TriggerHistoryService(
     IEnumerable<IDependencyProvider> dependencyProviders)
     : ITriggerHistoryService
 {
-    public TriggerHistory Replay(HistoryRequest request)
+    public TriggerHistory Replay(HistoryRequest request, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -24,7 +25,7 @@ public sealed class TriggerHistoryService(
 
             try
             {
-                return Replay(repository, request);
+                return Replay(repository, request, cancellationToken);
             }
             catch (LibGit2SharpException exception) when (IsPartialClone(repository))
             {
@@ -150,13 +151,23 @@ public sealed class TriggerHistoryService(
             && entry.Value.Equals("true", StringComparison.OrdinalIgnoreCase));
     }
 
-    private TriggerHistory Replay(IRepository repository, HistoryRequest request)
+    private TriggerHistory Replay(IRepository repository, HistoryRequest request, CancellationToken cancellationToken)
     {
         var selection = HistorySelection.Create(repository, request);
         var notes = new List<string>(selection.Notes);
         var context = CreateContext(repository, request, selection, notes);
         var cache = new GitObjectCache(repository);
-        var steps = selection.Steps.Select(range => CreateStep(repository, context with { Range = range }, selection, cache)).ToList();
+        var steps = new List<HistoryStep>();
+
+        foreach (var range in selection.Steps)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var step = CreateStep(repository, context with { Range = range }, selection, cache);
+
+            // Neighbours mostly have the same items. A list for each would be most of the memory that a long history needs.
+            steps.Add(steps.Count > 0 && step.AllItems.SequenceEqual(steps[^1].AllItems) ? step with { AllItems = steps[^1].AllItems } : step);
+        }
+
         notes.AddRange(FindUnknownNames(request.Filter, steps));
 
         return new TriggerHistory

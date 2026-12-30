@@ -7,6 +7,7 @@ using _42.Monorepo.Cli.Triggers.History;
 using _42.Monorepo.Cli.Triggers.Planning;
 using McMaster.Extensions.CommandLineUtils;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Moq;
 using Shouldly;
 using Xunit;
@@ -20,14 +21,15 @@ public class TriggerHistoryCommandTests
     private readonly MockFileSystem _fileSystem = new();
     private readonly StringWriter _output = new();
     private readonly StringWriter _error = new();
+    private readonly CancellationTokenSource _stopping = new();
     private HistoryRequest? _request;
 
     public TriggerHistoryCommandTests()
     {
         _historyService
-            .Setup(service => service.Replay(It.IsAny<HistoryRequest>()))
-            .Callback((HistoryRequest request) => _request = request)
-            .Returns((HistoryRequest request) => new TriggerHistory { Context = new PlanContext(request.Kind) { Branch = "main" }, To = "head", Filter = request.Filter });
+            .Setup(service => service.Replay(It.IsAny<HistoryRequest>(), _stopping.Token))
+            .Callback((HistoryRequest request, CancellationToken _) => _request = request)
+            .Returns((HistoryRequest request, CancellationToken _) => new TriggerHistory { Context = new PlanContext(request.Kind) { Branch = "main" }, To = "head", Filter = request.Filter });
     }
 
     [Fact]
@@ -112,10 +114,22 @@ public class TriggerHistoryCommandTests
     [Fact]
     public async Task AWrongRangeIsAnInputError()
     {
-        _historyService.Setup(service => service.Replay(It.IsAny<HistoryRequest>())).Throws(new TriggerException("no commit"));
+        _historyService.Setup(service => service.Replay(It.IsAny<HistoryRequest>(), _stopping.Token)).Throws(new TriggerException("no commit"));
 
         (await RunAsync("a..b")).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
         _error.ToString().ShouldStartWith("Error: no commit");
+    }
+
+    [Fact]
+    public async Task AStoppedReplayWritesNothing()
+    {
+        _historyService.Setup(service => service.Replay(It.IsAny<HistoryRequest>(), _stopping.Token)).Throws(new OperationCanceledException());
+
+        (await RunAsync("--json", "history.json")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        _output.ToString().ShouldBeEmpty();
+        _error.ToString().ShouldBeEmpty();
+        _fileSystem.AllFiles.ShouldBeEmpty();
     }
 
     [Fact]
@@ -136,6 +150,7 @@ public class TriggerHistoryCommandTests
             .AddSingleton(_historyService.Object)
             .AddSingleton(Mock.Of<IProcessEnvironment>())
             .AddSingleton<IFileSystem>(_fileSystem)
+            .AddSingleton(Mock.Of<IHostApplicationLifetime>(lifetime => lifetime.ApplicationStopping == _stopping.Token))
             .BuildServiceProvider();
 
         using var application = new CommandLineApplication<TriggerHistoryCommand>(console);

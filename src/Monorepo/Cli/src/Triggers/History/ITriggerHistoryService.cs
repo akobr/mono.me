@@ -1,3 +1,6 @@
+using System;
+using System.Threading;
+
 namespace _42.Monorepo.Cli.Triggers.History;
 
 /// <summary>
@@ -6,5 +9,6 @@ namespace _42.Monorepo.Cli.Triggers.History;
 public interface ITriggerHistoryService
 {
     /// <exception cref="TriggerException">The range is not valid, or the repository cannot be read.</exception>
-    TriggerHistory Replay(HistoryRequest request);
+    /// <exception cref="OperationCanceledException">Somebody stopped it before the last commit.</exception>
+    TriggerHistory Replay(HistoryRequest request, CancellationToken cancellationToken = default);
 }

@@ -379,6 +379,36 @@ public sealed class TriggerHistoryServiceTests : IDisposable
         }
     }
 
+    [Fact]
+    public void ItStopsBetweenTwoCommits()
+    {
+        _shop.CommitShop();
+        _shop.AddEmptyCommits(2);
+        using var stopping = new CancellationTokenSource();
+        var detector = new Mock<IChangeDetector>();
+        detector
+            .Setup(changeDetector => changeDetector.Detect(It.IsAny<IRepository>(), It.IsAny<CommitRange>()))
+            .Callback(stopping.Cancel)
+            .Returns((IRepository repository, CommitRange range) => new ChangeDetector().Detect(repository, range));
+
+        Should.Throw<OperationCanceledException>(() => _shop.CreateHistoryService(detector.Object).Replay(new HistoryRequest(), stopping.Token));
+
+        detector.Invocations.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void NeighboursShareTheListOfItems()
+    {
+        _shop.CommitShop();
+        _shop.Change("fix: 1", "src/Shop/Core/a.cs");
+        Git.Commit("feat: another one", ("src/Shop/New/New.csproj", Projects.Referencing()));
+
+        var steps = _shop.Replay().Steps;
+
+        steps.Select(step => step.AllItems.Count).ShouldBe([6, 5, 5]);
+        steps[1].AllItems.ShouldBeSameAs(steps[2].AllItems);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
