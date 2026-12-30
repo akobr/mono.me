@@ -78,6 +78,47 @@ public sealed class ProgramTests : IDisposable
         output.ShouldStartWith("Replayed as pull requests from 'topic' to 'main'");
     }
 
+    [Theory]
+    [InlineData("trigger\nhistory\nHEAD~1..HEAD\n")]
+    [InlineData("# what the last commit starts\nTrigger\nHistory\n", "HEAD~1..HEAD")]
+    [InlineData("trigger\n", "history", "@~1..@")]
+    public async Task TheCommandCanComeFromAFile(string text, params string[] others)
+    {
+        _git.Commit("first", ("mrepo.json", "{}"));
+        _git.Commit("second", ("a.txt", "1"));
+        File.WriteAllText(Path.Combine(_git.Path, "mrepo.json"), "{ broken");
+        File.WriteAllText(Path.Combine(_git.Path, "history.rsp"), text);
+
+        var (exitCode, output, error) = await RunInAsync(_git.Path, ["@history.rsp", .. others]);
+
+        error.ShouldBeEmpty();
+        output.ShouldContain("second");
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+    }
+
+    [Fact]
+    public async Task AFileWithAnotherCommandReadsTheWorkingTree()
+    {
+        _git.Commit("first", ("mrepo.json", "{ broken"));
+        File.WriteAllText(Path.Combine(_git.Path, "plan.rsp"), "trigger\nplan\n");
+
+        var (exitCode, error) = await RunAsync("@plan.rsp");
+
+        error.ShouldContain("Could not parse the JSON file.");
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+    }
+
+    [Fact]
+    public async Task AFileThatIsNotThereIsAnInputError()
+    {
+        _git.Commit("first", ("mrepo.json", "{}"));
+
+        var (exitCode, error) = await RunAsync("@missing.rsp");
+
+        error.ShouldContain("missing.rsp");
+        exitCode.ShouldBe(ExitCodes.ERROR_INPUT_PARSING);
+    }
+
     [Fact]
     public async Task TheHistoryNeedsARepository()
     {
