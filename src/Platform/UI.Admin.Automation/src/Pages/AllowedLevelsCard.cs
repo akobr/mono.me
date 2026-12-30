@@ -66,8 +66,8 @@ public sealed partial class AllowedLevelsCard(App app, AppRoutes routes)
 
     public ConfirmDialog FewerMachinesDialog => new(app, FewerMachinesTitle);
 
-    // The text of the card's error alert (a refused save other than a level in use): the API's message and its hint.
-    // The alert has a description only, unlike the warning of a level in use, which has a title too.
+    // The card's error alert (role alert) of a refused save other than a level in use: its text is the API's message and
+    // its hint.
     public ILocator ErrorText => settings.SecretsPolicyRefusal;
 
     // The text after the title of the warning of a level in use, before its links.

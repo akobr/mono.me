@@ -79,7 +79,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await dialog.CancelAsync();
         await Expect(federated).ToBeCheckedAsync();
         await Expect(levels.SaveButton).ToBeDisabledAsync();
-        await Expect(App.ShownToasts).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await Step(4, "Untick the box, click \"Save secrets policy\" and \"Give them secrets\"");
         await federated.SetCheckedAsync(false);
@@ -145,27 +145,14 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await Expect(levels.InUseTitle(ProtectionLevels.ApiName(level))).ToBeVisibleAsync();
         await Expect(levels.InUseIntro).ToBeVisibleAsync();
         await Expect(levels.InUseLink(1, AppRoutes.DefaultView)).ToBeVisibleAsync();
-        await Expect(App.ShownToasts).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await Step(4, "Click \"1 in default\"");
-
-        // Admin UI bug (424-152 review): key-values.vue reads ?state=All as the Deleted keys, like ?state=Deleted, so
-        // the link (?level=<API level>&state=All) shows "No deleted keys" until Active is picked; once fixed, the link
-        // lists the secret at once. Both are accepted.
         await levels.InUseLink(1, AppRoutes.DefaultView).ClickAsync();
         await App.ExpectAtAsync(project.KeyValues);
         await App.ExpectQueryAsync("level", ProtectionLevels.ApiName(level));
         await App.ExpectQueryAsync("state", "All");
         await Expect(keyValues.LevelFilter).ToHaveTextAsync(level);
-        var noDeletedKeys = keyValues.EmptyState("No deleted keys");
-        await Expect(keyValues.Item(key).Or(noDeletedKeys)).ToBeVisibleAsync();
-        if (await noDeletedKeys.IsVisibleAsync())
-        {
-            await keyValues.ActiveButton.ClickAsync();
-            await App.ExpectQueryAsync("state", null);
-            await App.ExpectQueryAsync("level", ProtectionLevels.ApiName(level));
-        }
-
         await Expect(keyValues.Item(key)).ToBeVisibleAsync();
 
         await Step(5, "Open Settings#secrets again");
@@ -207,7 +194,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await settings.AllowLevelAsync(level);
         await levels.SaveRefusedAsync();
         await Expect(levels.ErrorText).ToHaveTextAsync(refusal);
-        await Expect(App.ShownToasts).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await Step(3, "Reload and fill \"Key URI (versionless)\" and \"Tenant id\"");
         await settings.ReloadAsync("secrets");
@@ -237,7 +224,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await settings.AllowLevelAsync(level);
         await levels.SaveRefusedAsync();
         await Expect(levels.ErrorText).ToHaveTextAsync(refusal);
-        await Expect(App.ShownToasts).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await settings.ReloadAsync("secrets");
         await Expect(levels.Allow(level)).Not.ToBeCheckedAsync();
@@ -277,7 +264,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await settings.AllowLevelAsync(level);
         await levels.SaveRefusedAsync();
         await Expect(levels.ErrorText).ToHaveTextAsync(refusal);
-        await Expect(App.ShownToasts).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await Step(3, "Reload and add a recipient");
         await settings.ReloadAsync("secrets");
@@ -354,8 +341,11 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         {
             // The mock's database is this tab's: the other writer's request goes from this page, unseen by the app.
             var answer = await MockApi.FetchAsync("POST", $"v1/{project.Organization}/{project.Project}/key-values/recipients", new { Id = otherId, Name = otherName, PublicKey = publicKey });
-            await Assert.That(answer.Status).IsEqualTo(200);
-            await Assert.That(answer.Json()?["Id"]?.GetValue<string>()).IsEqualTo(otherId);
+            await Verify($"the other writer's request answered 200 with the recipient \"{otherId}\"", async () =>
+            {
+                await Assert.That(answer.Status).IsEqualTo(200);
+                await Assert.That(answer.Json()?["Id"]?.GetValue<string>()).IsEqualTo(otherId);
+            });
         }
         else
         {
@@ -372,7 +362,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await federated.SetCheckedAsync(true);
         await levels.SaveButton.ClickAsync();
         await Expect(levels.ErrorText).ToHaveTextAsync(AllowedLevelsCard.PolicyChangedMeanwhile);
-        await Expect(App.Toast("Secrets policy saved")).ToHaveCountAsync(0);
+        await App.ExpectNoToastAsync();
 
         await Step(4, "Reload Settings#secrets");
         await OpenUntilPolicyShowsAsync(
