@@ -50,14 +50,18 @@ public sealed class GraphFocusTests : PlatformTest
         await detail.CloseAsync();
         await graph.WaitForCatalogAsync();
 
-        await Step(3, "Click \"Focus\"");
-
         // A view above 5,000 annotations (a grown deployed target) focused itself on the selected key already.
-        if (!await graph.IsLargeViewAsync())
+        var focused = await graph.IsLargeViewAsync();
+        if (!focused)
         {
             await App.ExpectQueryAsync("focus", null);
             await Expect(graph.FocusButton).ToBeVisibleAsync();
             await Expect(graph.DepthInput).ToHaveCountAsync(0);
+        }
+
+        await Step(3, "Click \"Focus\"");
+        if (!focused)
+        {
             await graph.FocusButton.ClickAsync();
         }
 
