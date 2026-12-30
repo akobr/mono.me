@@ -106,8 +106,36 @@ public sealed partial class TriggerHistoryPageTests : IDisposable
 
         var step = GetData(CreatePage()).GetProperty("steps")[0];
 
-        step.GetProperty("title").GetString().ShouldBe("fix:  txt.exe   [31m");
-        step.GetProperty("files")[0].GetString().ShouldBe("src/Shop/Core/ a.cs");
+        step.GetProperty("title").GetString().ShouldBe("fix: \\u202Etxt.exe\\u2066 \\u001B[31m");
+        step.GetProperty("files")[0].GetString().ShouldBe("src/Shop/Core/\\u202Ea.cs");
+    }
+
+    [Fact]
+    public void TwoItemsStayTwo()
+    {
+        // The script finds them by their paths, and only one of them changed.
+        _shop.CommitShop();
+        _shop.Git.Commit("feat: add", ("src/Shop/ A/A.csproj", Projects.Referencing()), ("src/Shop/\u202EA/A.csproj", Projects.Referencing()));
+        _shop.Change("fix: 1", "src/Shop/\u202EA/a.cs");
+
+        var data = GetData(CreatePage());
+        var step = data.GetProperty("steps")[0];
+
+        GetList(data, step.GetProperty("map")).Where(path => path.EndsWith('A')).ShouldBe(["src/Shop/ A", "src/Shop/\\u202EA"]);
+        step.GetProperty("items").EnumerateArray().Single().GetProperty("path").GetString().ShouldBe("src/Shop/\\u202EA");
+    }
+
+    [Fact]
+    public void TheRepositoryIsTheFirstItem()
+    {
+        // Every item of the map is in the ones before it, and '-' is smaller than '.'.
+        _shop.CommitShop(HistorySandbox.CONFIGURATION.Replace("\"items\": [", "\"items\": [{ \"path\": \"-tools\" },", StringComparison.Ordinal));
+        _shop.Change("feat: add tools", "-tools/a.cs");
+
+        var data = GetData(CreatePage());
+
+        GetList(data, data.GetProperty("steps")[0].GetProperty("map"))
+            .ShouldBe([".", "-tools", "src/Shop", "src/Shop/Api", "src/Shop/Core", "src/Shop/Web"]);
     }
 
     [Fact]

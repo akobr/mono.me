@@ -124,7 +124,10 @@ internal static class TriggerHistoryPage
                 .Distinct()
                 .ToList(),
             Ignored = plan.IgnoredFiles,
-            Map = lists.Add(step.AllItems),
+
+            // The script puts every item into the ones before it that contain it. The repository contains them all, but its path is '.',
+            // and '-tools' is smaller.
+            Map = lists.Add([.. step.AllItems.OrderBy(path => path is not RepositoryPath.ROOT)]),
         };
 
         EventData CreateEvent(PlannedEvent planned)
@@ -300,7 +303,8 @@ internal static class TriggerHistoryPage
     }
 
     /// <summary>
-    /// Every text loses the characters that nobody sees, such as the ones that turn the direction of the rest of a line.
+    /// Every text shows the characters that nobody sees, such as the ones that turn the direction of the rest of a line. The script
+    /// finds items and files by their paths, so two of them must not become the same text.
     /// </summary>
     private sealed class TextConverter : JsonConverter<string>
     {
@@ -311,7 +315,7 @@ internal static class TriggerHistoryPage
 
         public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
         {
-            writer.WriteStringValue(LogText.RemoveControls(value));
+            writer.WriteStringValue(LogText.EscapeControls(value));
         }
     }
 }
