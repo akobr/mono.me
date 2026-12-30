@@ -198,7 +198,7 @@ public sealed partial class MyInvitationTests : PlatformTest
             // The hosted page may refuse the made-up token; the test only shows that the sign-in started with it.
             var token = await landing.ContinueToAuthKitAsync();
             await Verify($"the sign-in gives AuthKit the invitation token {model.Token}", async () => await Assert.That(token).IsEqualTo(model.Token));
-            await WaitForHostedPageAsync();
+            await Verify("the browser left the app's host", WaitForHostedPageAsync);
             return;
         }
 

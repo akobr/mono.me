@@ -57,7 +57,7 @@ public sealed partial class SignInTests
         await Page.ReloadAsync();
         await Expect(agreements.Root).ToBeVisibleAsync();
         await Expect(agreements.Root).ToHaveAccessibleNameAsync(AgreementsDialog.ChangedTitle);
-        await Because("the dialog is over the page Organizations");
+        await Because("the page Organizations is still there behind the dialog");
         await Expect(organizations.HeadingBehindDialog).ToBeVisibleAsync();
         await Expect(agreements.Description).ToHaveTextAsync(AgreementsDialog.ChangedDescriptionText);
         await Expect(agreements.Documents).ToHaveCountAsync(BusinessDocuments.Length);
