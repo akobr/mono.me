@@ -323,6 +323,22 @@ describe('graph screen', () => {
     host.unmount()
   })
 
+  // The canvas shows nothing to a test, so its root says how many nodes are drawn faint; the automation reads it.
+  it('says how many nodes the filter dims, none without a filter and in focus mode', async () => {
+    const { host, router } = await mountGraph(keys)
+    const dimmed = () => host.findComponent(GraphCanvas).attributes('data-dimmed')
+    expect(dimmed()).toBe('0')
+
+    await router.replace({ query: { q: 'type:exe' } })
+    await settle()
+    expect(dimmed()).toBe('5')
+
+    await router.replace({ query: { q: 'type:exe', focus: 'sbt.northwind' } })
+    await settle()
+    expect(dimmed()).toBe('0')
+    host.unmount()
+  })
+
   it('opens large views in focus mode on the most connected subject', async () => {
     const many = ['sbt.big', 'sbt.small', 'cnt.small.prod']
     for (let index = 0; index < 5_000; index++) {
