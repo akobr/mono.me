@@ -1,3 +1,4 @@
+using System.Text;
 using LibGit2Sharp;
 using GitCommands = LibGit2Sharp.Commands;
 
@@ -75,6 +76,25 @@ internal sealed class GitSandbox : IDisposable
         Repository.Commit(message, signature, signature);
     }
 
+    /// <summary>
+    /// Commits a file of the workstead many times, each time with the other one of two texts. Git gets only one new object
+    /// for each commit, so this is much faster than one commit after another.
+    /// </summary>
+    public void CommitMany(string message, int count)
+    {
+        var commit = Repository.Head.Tip;
+        var (first, second) = (CreateTree(commit, "first"), CreateTree(commit, "second"));
+
+        for (var i = 1; i <= count; i++)
+        {
+            var signature = new Signature("Test", "test@example.com", commit.Author.When.AddSeconds(1));
+            commit = Repository.ObjectDatabase.CreateCommit(
+                signature, signature, message, commit.Tree.Equals(first) ? second : first, [commit], prettifyMessage: false);
+        }
+
+        Repository.Reset(ResetMode.Hard, commit);
+    }
+
     public void Dispose()
     {
         Repository.Dispose();
@@ -86,5 +106,13 @@ internal sealed class GitSandbox : IDisposable
         }
 
         Directory.Delete(_root, recursive: true);
+    }
+
+    private Tree CreateTree(Commit commit, string text)
+    {
+        using var content = new MemoryStream(Encoding.UTF8.GetBytes(text));
+        var file = Repository.ObjectDatabase.CreateBlob(content);
+        return Repository.ObjectDatabase.CreateTree(
+            TreeDefinition.From(commit).Add("src/Shop/many.txt", file, Mode.NonExecutableFile));
     }
 }

@@ -352,7 +352,6 @@ git push origin --delete Shop/v.1.1.0
 
 ## Limits
 
-- **Old branches.** When a branch that started more than 100 commits before the last release is merged, the next release can list changes that have already been released, and offer a wrong version. Rebase old branches before the merge, and check the notes in the preview.
 - **Fixes of old versions.** In a branch such as `support/1.x` the tool counts from the highest stable version of all branches too. After `2.0.0` on `main` it offers `2.0.1` there. Pick `change version` and type `1.0.1`. A prerelease on `main` does not count there.
 - **Only tags.** Earlier releases are not read from the release commits, so a tag is always needed.
 - **No CI/CD.** `mrepo release` always asks. A release from a pipeline is planned, see the [road map](../42for.net/monorepo/road-map.md).

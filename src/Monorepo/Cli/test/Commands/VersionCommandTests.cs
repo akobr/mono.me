@@ -353,6 +353,55 @@ public class VersionCommandTests
         ShouldBeReleased(git, "2.0.0", "v.2.0.0");
     }
 
+    /// <summary>
+    /// The merged branch starts far behind the stable release, and leads to a breaking change that is already in it.
+    /// </summary>
+    [Theory]
+    [InlineData("v.1.1.0-beta.1", "1.1.0")]
+    [InlineData(null, "1.0.1")]
+    public async Task Release_AfterAMergeOfAnOldBranch_DoesNotListReleasedChanges(string? prereleaseTag, string expectedVersion)
+    {
+        using var git = new GitSandbox("1.0.0");
+        git.Commit("feat!: already released");
+        git.Repository.CreateBranch("next");
+        git.CommitMany("docs: a", 150);
+        git.Repository.ApplyTag("v.1.0.0");
+        LibGit2Sharp.Commands.Checkout(git.Repository, "next");
+        git.Commit("fix: in the old branch");
+
+        if (prereleaseTag is not null)
+        {
+            git.Repository.ApplyTag(prereleaseTag);
+        }
+
+        LibGit2Sharp.Commands.Checkout(git.Repository, "main");
+        MergeTheOtherBranch(git);
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, expectedVersion, $"v.{expectedVersion}");
+        var notes = git.Read($"docs/release-notes/{expectedVersion}.md");
+        notes.ShouldContain("in the old branch");
+        notes.ShouldNotContain("already released");
+    }
+
+    [Fact]
+    public async Task Release_AfterManyUnknownChanges_FindsTheBreakingChangeBehindThem()
+    {
+        using var git = CreateReleased("1.0.0", "v.1.0.0", "feat!: in the first beta");
+        git.Repository.ApplyTag("v.1.1.0-beta.1");
+        git.CommitMany("an unknown change", 1100);
+        git.Repository.ApplyTag("v.1.1.0-beta.2");
+        git.Commit("fix: a");
+        var console = new ScriptedConsole(_releaseIt);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain("unknown (danger changes) [200]");
+        ShouldBeReleased(git, "2.0.0", "v.2.0.0");
+        git.Read("docs/release-notes/2.0.0.md").ShouldContain("in the first beta");
+    }
+
     [Fact]
     public async Task Release_WithOnlyAPrereleaseOfAnotherBranch_AsksForTheFirstVersion()
     {
