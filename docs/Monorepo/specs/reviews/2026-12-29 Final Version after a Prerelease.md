@@ -58,6 +58,13 @@ Done on 2026-12-30. The review of the pull request found one mistake of this cha
 - **An empty beta.** After `2.0.0-beta.1` without a new change, `2.0.0-beta.2` can be typed. The tool now says `There are no changes since 2.0.0-beta.1.`, and still lets you release it.
 - The enum `ReleaseChange` is now in `Versioning`, because `SemVersionExtensions` uses it. The comment about `0.x` in `GetNextStable` says what happens when the final version is too low. `No changes has been detected` is now `No changes have been detected`. In `mrepo-cli.md` the old text stays, because it describes the published version.
 
+**Found by CodeRabbit in the second round, and fixed:**
+
+- **Released changes were listed again after the merge of an old branch.** The tool looked only 100 commits back from the last release. A branch that started before them led to changes that are already released, so `2.0.0` was offered and not `1.1.0`. This limit is older than this change, but this change made it worse for a merged beta: the beta was no longer a place where the reading stops. Now `CreateStopSet` in `GitHistoryService.cs` takes the whole history of the release. This was the first case of [424-581](https://linear.app/424fun/issue/424-581). The second case stays open.
+- **A breaking change behind many unknown changes was missed.** The tool stopped reading after 1,001 unknown changes, without a message. This matters more now, because the final version reads back to the last stable release. The limit is removed. The report still has at most 200 commits without a type.
+- **The check of each commit is much faster.** The limits also kept the tool quick, so it now compares the ids of the folder in two commits (`CommitExtensions.cs`) and does not make a diff. All 2,960 commits of this repository, for the folder `src`, take 0.4 seconds, before 8 to 10 seconds. The list of changes is the same, checked for seven folders.
+- `mrepo update version` uses the same code, so it gets all three.
+
 **Not changed:**
 
 - **The history is read twice after a prerelease.** The second walk stops earlier than the first one, and it happens only after a prerelease.
@@ -66,10 +73,10 @@ Done on 2026-12-30. The review of the pull request found one mistake of this cha
 
 ## Checks
 
-- `dotnet test --project src/Monorepo/Cli/test -c Release`: 633 tests, 630 passed, 3 skipped (POSIX shells on Windows), 0 failed. Before the change there were 573.
+- `dotnet test --project src/Monorepo/Cli/test -c Release`: 637 tests, 634 passed, 3 skipped (POSIX shells on Windows), 0 failed. Before the change there were 573.
 - The built tool was run in a terminal from `1.0.3` over two betas and their tags to `2.0.0` without a new commit, and then to `2.0.1`.
 - Three reviewers read the code, the guides and the tests against the running tool, and a second one checked the findings on the code and the guides. The deviation in part 1 comes from there. For the tests, the code was changed on purpose in several places to see if a test fails.
-- After the code review, three more reviewers did the same for its fixes. They found that the first version of the fix could miss a beta when a commit has a wrong date, and that some tests were too weak. Both are corrected, and eight changes on purpose are now caught.
+- After the code review, three more reviewers did the same for its fixes. They found that the first version of the fix could miss a beta when a commit has a wrong date, and that some tests were too weak. Both are corrected, and eight changes on purpose are now caught. For the findings of CodeRabbit, each new test fails without its fix.
 - The tests run on Linux in the pull request. Not checked: macOS.
 
 ## Not part of this change
