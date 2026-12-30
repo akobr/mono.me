@@ -124,10 +124,10 @@ The cases of the onboarding wizard (ACC-SGN-06 to ACC-SGN-13, and ACC-SGN-15 and
 
 | Reference | Testiny | Title | Priority | Role | Mode | Test |
 |---|---|---|---|---|---|---|
-| ACC-AIA-01 | 586 | A person lets an AI app write in a project for the time they choose | High | Any | M | `AiApps_LinkOfAnApp_AllowedForTheChosenTime` |
+| ACC-AIA-01 | 586 | A person lets an AI app write in a project for the time they choose | High | Any | M | `AiApps_LinkOfAnApp_AllowedForTheChosenTime(eight-hours)` |
 | ACC-AIA-02 | 587 | Revoke ends the write access of an AI app, and the audit of the organization keeps both | High | Any | M | `AiApps_Revoke_EndsTheAccessAndIsAudited` |
-| ACC-AIA-03 | 588 | A code can be typed, a wrong one is refused with the reason, and Don't allow sends nothing | Medium | Any | M | `AiApps_TypedCode_IsCheckedAndCanBeRefused` |
-| ACC-AIA-04 | 589 | Letting an app write needs a recent sign-in, and the chosen time survives it | Medium | Any | M | `AiApps_StaleSignIn_IsConfirmedFirst` |
+| ACC-AIA-03 | 588 | A code can be typed, a wrong one is refused with the reason, and Don't allow sends nothing | Medium | Any | M | `AiApps_TypedCode_IsCheckedAndCanBeRefused(letters-short-unknown-and-spaced)` |
+| ACC-AIA-04 | 589 | Letting an app write needs a recent sign-in, and the chosen time survives it | Medium | Any | M | `AiApps_StaleSignIn_IsConfirmedFirst(seven-days)` |
 | ACC-AIA-05 | 590 | A signed-out person opens an app's link and comes back to the request after the sign-in | Medium | Any | M | `AiApps_SignedOutLink_ReturnsToTheRequest` |
 | ACC-AIA-06 | 591 | A person who may not write in the project can't let an app write there | Medium | Any | M | `AiApps_RoleTooLow_CannotAllow` |
 | ACC-AIA-07 | 592 | No app is let to write in a deleted project, and the page says why | Medium | Any | M | `AiApps_DeletedProject_IsRefusedWithTheReason` |
@@ -659,6 +659,10 @@ Every other test takes its data from the JSON model of its class (`<Class>.json`
 | ACC-MYI-02 | 106 | `MyInvitationTests.MyInvitations_InvitedNewUser_JoinsProject` | It only accepts the one invitation that the mock's invited scenario holds, and the agreements that the app then asks for. |
 | ACC-MCH-03 | 139 | `MachineTests.Machines_Presets_ReplaceScopes` | It only clicks the presets and the scope checkboxes of New machine, which it cancels. |
 | ACC-MCH-08 | 163 | `MachineTests.Machines_Reader_ShowsNoAccess` | It only opens the Machines page as a Reader and looks at its No access state. |
+| ACC-AIA-02 | 587 | `AiAppTests.AiApps_Revoke_EndsTheAccessAndIsAudited` | It only allows the one request that waits in the mock, revokes it on the Account page and reads the audit. |
+| ACC-AIA-05 | 590 | `AiAppTests.AiApps_SignedOutLink_ReturnsToTheRequest` | It only signs out, opens the link of the request that waits in the mock and signs in again. |
+| ACC-AIA-06 | 591 | `AiAppTests.AiApps_RoleTooLow_CannotAllow` | It only opens the link of the request that waits in the mock, whose project the person is taken out of meanwhile, and looks at what the page still offers. |
+| ACC-AIA-07 | 592 | `AiAppTests.AiApps_DeletedProject_IsRefusedWithTheReason` | It only opens the link of the request that waits in the mock, whose project is deleted meanwhile, and looks at the refusal. |
 | ORG-ORG-03 | 510 | `OrganizationTests.Organization_JoinExhibition_OpensItAsReader` | It only joins the exhibition from Organizations and looks at its project. |
 | ORG-PRJ-03 | 28 | `ProjectTests.Project_CreateWithoutOrganizationRole_IsDisabled` | It only opens Organizations and an organization's overview as a member of one project, and looks at them. |
 | ORG-VEW-04 | 37 | `ProjectViewTests.Views_Reader_ListsWithoutManagingActions` | It only opens Views as a Reader, looks at the rows and follows the link of the default view. |

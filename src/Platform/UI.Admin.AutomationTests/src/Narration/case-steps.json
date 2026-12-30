@@ -1,7 +1,7 @@
 {
   "system": "Testiny",
   "project": 1,
-  "readOn": "2026-12-29",
+  "readOn": "2026-12-30",
   "cases": [
     {
       "id": "1",
@@ -2992,7 +2992,7 @@
     },
     {
       "id": "586",
-      "test": "AiAppTests.AiApps_LinkOfAnApp_AllowedForTheChosenTime",
+      "test": "AiAppTests.AiApps_LinkOfAnApp_AllowedForTheChosenTime(eight-hours)",
       "steps": [
         { "number": 1, "action": "Open /orgs, then the app's link /account/ai-apps?code=482-915-037", "expected": "'Let an app write in acme.billing?' with the App 'https://assistant.example.com/.well-known/oauth-client/workspace-connector.json' as plain text (no link), the Project 'acme.billing' with 'Your role: Owner', and the Code '482-915-037'; 'How long may it write?' offers '1 hour', '8 hours', '1 day' and '7 days', with '1 day' chosen; 'Until <date and time>. You can revoke it on your account page at any time.'; \"Don't allow\" and 'Allow'" },
         { "number": 2, "action": "Choose '8 hours'", "expected": "'8 hours' is chosen in place of '1 day', and the time after 'Until' changes" },
@@ -3013,7 +3013,7 @@
     },
     {
       "id": "588",
-      "test": "AiAppTests.AiApps_TypedCode_IsCheckedAndCanBeRefused",
+      "test": "AiAppTests.AiApps_TypedCode_IsCheckedAndCanBeRefused(letters-short-unknown-and-spaced)",
       "steps": [
         { "number": 1, "action": "Open /account/ai-apps", "expected": "The heading 'AI apps', the field 'Code' with the focus, and 'Continue'" },
         { "number": 2, "action": "Type 'BCDF-GHJK' and press Enter", "expected": "Under the field 'This code has only digits, such as 482-915-037. One with letters signs in a device, which gives full access.'" },
@@ -3026,7 +3026,7 @@
     },
     {
       "id": "589",
-      "test": "AiAppTests.AiApps_StaleSignIn_IsConfirmedFirst",
+      "test": "AiAppTests.AiApps_StaleSignIn_IsConfirmedFirst(seven-days)",
       "steps": [
         { "number": 1, "action": "Open the app's link /account/ai-apps?code=482-915-037 with a sign-in that is not recent, choose '7 days' and click 'Allow'", "expected": "The dialog \"Confirm it's you\"" },
         { "number": 2, "action": "Click 'Cancel'", "expected": "The dialog closes; 'Allow' has the focus, '7 days' is still chosen, and the page sent no approval (no POST …/access/write-consents/approve)" },
