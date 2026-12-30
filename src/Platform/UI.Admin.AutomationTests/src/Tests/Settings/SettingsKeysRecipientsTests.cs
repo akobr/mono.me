@@ -59,6 +59,7 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
             () => settings.ReloadAsync("secrets"),
             async () => await Expect(keys.RotateButton(level)).ToBeVisibleAsync());
         await Expect(keys.KeyValue(level, "Key")).ToHaveTextAsync(NotBlank());
+        await Expect(keys.CurrentVersion(level)).ToHaveTextAsync(NotBlank());
         await Expect(keys.KeyValue(level, "Next rotation")).ToHaveTextAsync(NotBlank());
         await Expect(keys.RowText("HSM", KeyEncryptionKeysCard.NoHsmKey)).ToBeVisibleAsync();
 

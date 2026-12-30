@@ -175,18 +175,16 @@ public sealed partial class GraphPage(App app, AppRoutes routes)
         await Expect(Application).ToHaveAccessibleNameAsync(new Regex($"^Annotation graph, {summary}\\. "));
     }
 
-    // The summary of the view as the graph opens without a focus: every annotation of the view, or, in a view above
-    // LargeViewSize, where the graph focuses by itself on a key of its choice, a part of them around that key.
+    // The summary of the view as the graph opens without a focus, the visible text and the start of the graph's name:
+    // every annotation of the view, or, in a view above LargeViewSize, where the graph focuses by itself on a key of its
+    // choice, a part of them around that key.
     public async Task ExpectOpenedSummaryAsync(int total)
     {
-        if (total > LargeViewSize)
-        {
-            await Expect(Application).ToHaveAccessibleNameAsync(new Regex($@"^Annotation graph, {CountPattern()} of {CountPattern(total)} annotations around \S+ \(depth 2\)\. "));
-        }
-        else
-        {
-            await ExpectWholeViewSummaryAsync(total);
-        }
+        var summary = total > LargeViewSize
+            ? $@"{CountPattern()} of {CountPattern(total)} annotations around \S+ \(depth 2\)"
+            : $"{CountPattern(total)} annotations";
+        await Expect(SummaryText).ToHaveTextAsync(new Regex($@"^\s*{summary}\s*$"));
+        await Expect(Application).ToHaveAccessibleNameAsync(new Regex($@"^Annotation graph, {summary}\. "));
     }
 
     // The summary of the whole view: "<shown> annotations"; any number for null.
