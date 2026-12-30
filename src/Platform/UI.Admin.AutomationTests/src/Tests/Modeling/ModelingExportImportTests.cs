@@ -98,17 +98,22 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await Step(2, "Click \"Export\" and wait for the download");
         var export = await ExportAsync(transfer);
         await Expect(transfer.ExportStatus).ToHaveTextAsync($"{export.SuggestedFilename} was downloaded.");
-        await Assert.That(export.SuggestedFilename).Matches(ExportName(git: false));
+        await ExpectExportNameAsync(export, git: false);
 
         await Step(3, "Open the zip");
         using (var zip = OpenArchive(export))
         {
             var manifest = Manifest(zip);
-            await Assert.That(manifest["Organization"]?.GetValue<string>()).IsEqualTo(Routes.Organization);
-            await Assert.That(manifest["Project"]?.GetValue<string>()).IsEqualTo(Routes.Project);
-            await Assert.That(manifest["View"]?.GetValue<string>()).IsEqualTo(Routes.View);
-            await Assert.That(Included(manifest)).IsEquivalentTo(Kinds, CollectionOrdering.Matching);
-            await Assert.That(EntryNames(zip)).Contains($"annotations/{key}.json");
+            await Verify(
+                $"export.json names the Organization {Routes.Organization}, the Project {Routes.Project} and the View {Routes.View}",
+                async () =>
+                {
+                    await Assert.That(manifest["Organization"]?.GetValue<string>()).IsEqualTo(Routes.Organization);
+                    await Assert.That(manifest["Project"]?.GetValue<string>()).IsEqualTo(Routes.Project);
+                    await Assert.That(manifest["View"]?.GetValue<string>()).IsEqualTo(Routes.View);
+                });
+            await ExpectIncludedAsync(manifest, Kinds);
+            await Verify($"the zip holds annotations/{key}.json", async () => await Assert.That(EntryNames(zip)).Contains($"annotations/{key}.json"));
         }
 
         await Step(4, "Choose the downloaded zip and click \"Check\"");
@@ -146,13 +151,16 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         }
 
         var folder = await ExportAsync(transfer, AnnotationsAndTemplatesToast());
-        await Assert.That(folder.SuggestedFilename).Matches(ExportName(git: false));
+        await ExpectExportNameAsync(folder, git: false);
         await Step(2, "Open the zip");
         using (var zip = OpenArchive(folder))
         {
-            await Assert.That(Included(Manifest(zip))).IsEquivalentTo(model.Kinds, CollectionOrdering.Matching);
-            await Assert.That(EntryNames(zip).Where(name => name != "export.json"))
-                .All(name => model.Kinds.Any(kind => name.StartsWith($"{kind.ToLowerInvariant()}/", StringComparison.Ordinal)));
+            await ExpectIncludedAsync(Manifest(zip), model.Kinds);
+            var folders = model.Kinds.Select(kind => $"{kind.ToLowerInvariant()}/").ToArray();
+            var others = EntryNames(zip).Where(name => name != "export.json").ToArray();
+            await Verify(
+                $"each of the {others.Length} other files of the zip is under {string.Join(" or ", folders)}",
+                async () => await Assert.That(others).All(name => folders.Any(start => name.StartsWith(start, StringComparison.Ordinal))));
         }
 
         await Step(3, "Uncheck \"Annotations\" and \"Templates\"");
@@ -173,12 +181,12 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await Expect(transfer.ExportKindError).ToBeHiddenAsync();
         await transfer.ExportFormat(model.Format).CheckAsync();
         var git = await ExportAsync(transfer);
-        await Assert.That(git.SuggestedFilename).Matches(ExportName(git: true));
+        await ExpectExportNameAsync(git, git: true);
         using (var zip = OpenArchive(git))
         {
             var names = EntryNames(zip);
-            await Assert.That(names).Contains(".git/HEAD");
-            await Assert.That(names).DoesNotContain("export.json");
+            await Verify("the zip holds .git/HEAD", async () => await Assert.That(names).Contains(".git/HEAD"));
+            await Verify("the zip has no export.json", async () => await Assert.That(names).DoesNotContain("export.json"));
         }
     }
 
@@ -223,6 +231,7 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await transfer.ImportNowAsync(fileName);
         await Expect(transfer.ResultDescription(fileName)).ToHaveTextAsync($"{fileName}: 1 created, 0 unchanged.");
         await Expect(row.GetByText("Created", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(transfer.DocumentLink(key)).ToHaveAttributeAsync("href", AppRoutes.HrefEndingWith(Routes.Annotation(key)));
 
         await Step(5, "Follow the link of the new responsibility");
         await transfer.DocumentLink(key).ClickAsync();
@@ -447,6 +456,7 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         var title = $"Imported {fileName}";
         await Expect(App.Toast(title)).ToBeVisibleAsync(new() { Timeout = ModelingExportImportPage.TransferTimeoutMs });
         await Expect(App.ToastDescriptionOf(title)).ToHaveTextAsync("1 created, 0 unchanged");
+        await Expect(transfer.ToastShowResult(title)).ToBeVisibleAsync();
 
         await Step(3, "Click \"Show the result\"");
         await transfer.ToastShowResult(title).ClickAsync();
@@ -580,10 +590,19 @@ public sealed partial class ModelingExportImportTests : PlatformTest
     }
 
     // export-<org>-<project>-<view>[-git]-<yyyyMMdd>-<HHmmss>Z.zip of the target view (UTC).
-    private Regex ExportName(bool git)
+    private Task ExpectExportNameAsync(DownloadedFile export, bool git)
     {
-        var view = $"{Regex.Escape(Routes.Organization)}-{Regex.Escape(Routes.Project)}-{Regex.Escape(Routes.View)}";
-        return new Regex($@"^export-{view}{(git ? "-git" : string.Empty)}-\d{{8}}-\d{{6}}Z\.zip$");
+        var start = $"export-{Routes.Organization}-{Routes.Project}-{Routes.View}{(git ? "-git" : string.Empty)}-";
+        return Verify(
+            $"the downloaded file \"{export.SuggestedFilename}\" is named {start}<yyyyMMdd>-<HHmmss>Z.zip",
+            async () => await Assert.That(export.SuggestedFilename).Matches(new Regex($@"^{Regex.Escape(start)}\d{{8}}-\d{{6}}Z\.zip$")));
+    }
+
+    private Task ExpectIncludedAsync(JsonNode manifest, IReadOnlyList<string> kinds)
+    {
+        return Verify(
+            $"the Include of export.json is {string.Join(", ", kinds)}",
+            async () => await Assert.That(Included(manifest)).IsEquivalentTo(kinds, CollectionOrdering.Matching));
     }
 
     // Exports with the card's kinds and format and returns the downloaded zip, after the toast that confirms it. The
