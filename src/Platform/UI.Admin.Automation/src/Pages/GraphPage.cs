@@ -96,9 +96,6 @@ public sealed partial class GraphPage(App app, AppRoutes routes)
 
     public ILocator AllHiddenDescription => Application.GetByText("Turn types back on in the legend.", new() { Exact = true });
 
-    // The error toast of Export PNG without a canvas.
-    public ILocator ExportFailedToast => app.Toast("The graph could not be exported");
-
     public GraphLegend Legend { get; } = new(app);
 
     // The canvas with the number of nodes that it draws faint, because a filter of the whole view does not match them.
@@ -174,16 +171,28 @@ public sealed partial class GraphPage(App app, AppRoutes routes)
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
         var filter = withFilter ? @" \+ filter matches" : string.Empty;
-        var of = total is { } exact ? string.Create(CultureInfo.InvariantCulture, $"{exact:N0}") : @"[\d,]+";
-        var summary = string.Create(CultureInfo.InvariantCulture, $@"{shown:N0} of {of} annotations around {Regex.Escape(key)} \(depth {depth}{filter}\)");
+        var summary = string.Create(CultureInfo.InvariantCulture, $@"{shown:N0} of {CountPattern(total)} annotations around {Regex.Escape(key)} \(depth {depth}{filter}\)");
         await Expect(Application).ToHaveAccessibleNameAsync(new Regex($"^Annotation graph, {summary}\\. "));
+    }
+
+    // The summary of the view as the graph opens without a focus: every annotation of the view, or, in a view above
+    // LargeViewSize, where the graph focuses by itself on a key of its choice, a part of them around that key.
+    public async Task ExpectOpenedSummaryAsync(int total)
+    {
+        if (total > LargeViewSize)
+        {
+            await Expect(Application).ToHaveAccessibleNameAsync(new Regex($@"^Annotation graph, {CountPattern()} of {CountPattern(total)} annotations around \S+ \(depth 2\)\. "));
+        }
+        else
+        {
+            await ExpectWholeViewSummaryAsync(total);
+        }
     }
 
     // The summary of the whole view: "<shown> annotations"; any number for null.
     public async Task ExpectWholeViewSummaryAsync(int? shown = null)
     {
-        var count = shown is { } exact ? string.Create(CultureInfo.InvariantCulture, $"{exact:N0}") : @"[\d,]+";
-        await Expect(Application).ToHaveAccessibleNameAsync(new Regex($"^Annotation graph, {count} annotations\\. "));
+        await Expect(Application).ToHaveAccessibleNameAsync(new Regex($"^Annotation graph, {CountPattern(shown)} annotations\\. "));
     }
 
     // How many of the drawn nodes are dimmed: those that a filter of the whole view does not match, none in focus mode.
@@ -192,18 +201,19 @@ public sealed partial class GraphPage(App app, AppRoutes routes)
         await Expect(Canvas).ToHaveAttributeAsync("data-dimmed", nodes.ToString(CultureInfo.InvariantCulture));
     }
 
-    // The filter's count: the view's total T without a filter (matches null), "<matches> of T" with one, T any number.
-    public async Task ExpectFilterCountAsync(int? matches = null)
+    // The filter's count: the view's total T without a filter (matches null), "<matches> of T" with one, T any number
+    // unless total is given.
+    public async Task ExpectFilterCountAsync(int? matches = null, int? total = null)
     {
-        await Expect(FilterCount).ToHaveTextAsync(FilterCountText(matches));
+        await Expect(FilterCount).ToHaveTextAsync(FilterCountText(matches, total));
     }
 
-    // The text of a filter bar's count (also the annotations page's): "T", or "<matches> of T", T any number.
-    public static Regex FilterCountText(int? matches = null)
+    // The text of a filter bar's count (also the annotations page's): "T", or "<matches> of T", T any number unless total
+    // is given.
+    public static Regex FilterCountText(int? matches = null, int? total = null)
     {
-        return matches is { } count
-            ? new Regex(string.Create(CultureInfo.InvariantCulture, $@"^\s*{count:N0} of [\d,]+\s*$"))
-            : TotalCountText();
+        var of = matches is null ? string.Empty : $"{CountPattern(matches)} of ";
+        return new Regex($@"^\s*{of}{CountPattern(total)}\s*$");
     }
 
     // The view's total from the filter count: "T" without a filter, the T of "N of T" with one.
@@ -277,6 +287,12 @@ public sealed partial class GraphPage(App app, AppRoutes routes)
         await Expect(Application).ToBeFocusedAsync();
     }
 
+    // A count as the graph writes it, "1,234"; any number for null.
+    private static string CountPattern(int? count = null)
+    {
+        return count?.ToString("N0", CultureInfo.InvariantCulture) ?? @"[\d,]+";
+    }
+
     private static int ParseCount(string text)
     {
         return int.Parse(text, NumberStyles.AllowThousands, CultureInfo.GetCultureInfo("en-US"));
@@ -287,9 +303,6 @@ public sealed partial class GraphPage(App app, AppRoutes routes)
 
     [GeneratedRegex(@"^\s*(?:[\d,]+ of )?[\d,]+\s*$")]
     private static partial Regex CountText();
-
-    [GeneratedRegex(@"^\s*[\d,]+\s*$")]
-    private static partial Regex TotalCountText();
 
     [GeneratedRegex(@"^Show all [\d,]+ annotations\?$")]
     private static partial Regex ShowAllTitle();

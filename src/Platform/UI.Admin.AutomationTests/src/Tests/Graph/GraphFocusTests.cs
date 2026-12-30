@@ -97,9 +97,9 @@ public sealed class GraphFocusTests : PlatformTest
 
     // GRA-FOC-02: The filter adds its matches to the focus and keeps every node of the whole view.
     // In focus mode the filter's matches join the neighbourhood (an unconnected responsibility makes it 6, "+ filter
-    // matches", and the legend counts it); in the whole view the filter only dims the nodes that do not match, so the
-    // summary still counts every annotation of the view, the total of the filter's count. The execution, the responsibility
-    // and the filter come from the JSON model (GraphFocusTests.json).
+    // matches", and the legend counts it); in the whole view the filter only dims the nodes that do not match, all but the
+    // one match, so the summary still counts every annotation of the view, the total of the filter's count. The execution,
+    // the responsibility and the filter come from the JSON model (GraphFocusTests.json).
     [Test]
     [MethodDataSource(nameof(FilteredTrees))]
     [TestCase(62)]
@@ -118,8 +118,11 @@ public sealed class GraphFocusTests : PlatformTest
         var graph = new GraphPage(App, Routes);
         await Step(1, "Open the graph focused on the subject");
         await graph.OpenAsync(("focus", tree.Subject));
-        await graph.ExpectFocusSummaryAsync(5, tree.Subject);
-        await graph.ExpectFilterCountAsync();
+
+        // The page reads the catalog only here, so every count of the view that follows is this total.
+        var total = await graph.TotalAsync();
+        await graph.ExpectFocusSummaryAsync(5, tree.Subject, total: total);
+        await graph.ExpectFilterCountAsync(total: total);
 
         await Step(2, "Press \"/\" and type the key filter");
 
@@ -129,23 +132,26 @@ public sealed class GraphFocusTests : PlatformTest
         await Expect(graph.Filter).ToBeFocusedAsync();
         await Page.Keyboard.TypeAsync(query);
         await App.ExpectQueryAsync("q", query);
-        await graph.ExpectFilterCountAsync(1);
-        await graph.ExpectFocusSummaryAsync(6, tree.Subject, withFilter: true);
+        await graph.ExpectFilterCountAsync(1, total);
+        await graph.ExpectFocusSummaryAsync(6, tree.Subject, withFilter: true, total: total);
         await graph.Legend.OpenAsync();
-        await Expect(graph.Legend.Count(PlatformData.Responsibility)).ToHaveTextAsync("2");
+        await Expect(graph.Legend.PressedChips).ToHaveCountAsync(7);
+        await graph.Legend.ExpectCountsAsync(2, 0, 1, 1, 1, 1, 0);
         await graph.Legend.CloseAsync();
 
         await Step(3, "Click \"Show everything\"");
         await graph.ShowEverythingAsync();
         await App.ExpectQueryAsync("q", query);
         await App.ExpectQueryAsync("focus", null);
-        await graph.ExpectFilterCountAsync(1);
-        await graph.ExpectWholeViewSummaryAsync(await graph.TotalAsync());
+        await graph.ExpectFilterCountAsync(1, total);
+        await graph.ExpectWholeViewSummaryAsync(total);
+        await graph.ExpectDimmedAsync(total - 1);
 
         await Step(4, "Click \"Clear the filter\"");
         await graph.ClearFilterButton.ClickAsync();
         await App.ExpectQueryAsync("q", null);
-        await graph.ExpectFilterCountAsync();
-        await graph.ExpectWholeViewSummaryAsync(await graph.TotalAsync());
+        await graph.ExpectFilterCountAsync(total: total);
+        await graph.ExpectWholeViewSummaryAsync(total);
+        await graph.ExpectDimmedAsync(0);
     }
 }
