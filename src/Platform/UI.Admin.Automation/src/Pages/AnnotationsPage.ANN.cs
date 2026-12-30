@@ -94,11 +94,12 @@ public sealed partial class AnnotationsPage
         return app.Page.GetByRole(AriaRole.Button, new() { Name = $"Remove {rawTerm}", Exact = true });
     }
 
-    // The first parse error of the filter, next to the chips ("Unknown type foo.", "type: needs a value.").
-    public ILocator FilterNotice(string message)
+    // The first parse error of the filter ("Unknown type foo.", "type: needs a value."), in the row of the chips: found
+    // from the refused term's own chip, so it is next to it.
+    public ILocator FilterNotice(string rawTerm, string message)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
-        return app.Page.GetByText(message, new() { Exact = true });
+        return FilterChip(rawTerm).Locator("xpath=..").Describe("the row of the filter's chips").GetByText(message, new() { Exact = true });
     }
 
     // An example of the open "Filter syntax" popover ("key:exe.*.payments.*"); a click fills the filter with it.

@@ -3,7 +3,7 @@ using _42.Platform.UI.Admin.Automation.Support;
 namespace _42.Platform.UI.Admin.AutomationTests;
 
 // The Annotations section's checks of the request recorder (InstallRequestRecorderAsync): empty it right before a step,
-// then check what the step sent, e.g. that a Cancel or a refused Save wrote nothing.
+// then check what the step sent, e.g. that a Cancel or a refused Save wrote nothing. A recording shows both checks.
 public abstract partial class PlatformTest
 {
     // Drops the fetches recorded so far, so the next check sees only what follows.
@@ -12,31 +12,37 @@ public abstract partial class PlatformTest
         await Page.EvaluateAsync("() => { if (window.__requests) { window.__requests.length = 0; } }");
     }
 
-    // The recorder holds a request that matches; what names it in the failure.
-    protected async Task ExpectRequestAsync(Func<RecordedRequest, bool> match, string what)
+    // The recorder holds a request that matches; what names it in the recording and in the failure.
+    protected Task ExpectRequestAsync(Func<RecordedRequest, bool> match, string what)
     {
         ArgumentNullException.ThrowIfNull(match);
         ArgumentException.ThrowIfNullOrWhiteSpace(what);
 
-        var requests = await RecordedRequestsAsync();
-        if (!requests.Any(match))
+        return Verify($"the page sent {what}", async () =>
         {
-            Assert.Fail($"The page should have sent {what}; it sent {Describe(requests)}.");
-        }
+            var requests = await RecordedRequestsAsync();
+            if (!requests.Any(match))
+            {
+                Assert.Fail($"The page should have sent {what}; it sent {Describe(requests)}.");
+            }
+        });
     }
 
-    // The recorder holds no request that matches; what names it in the failure.
-    protected async Task ExpectNoRequestAsync(Func<RecordedRequest, bool> match, string what)
+    // The recorder holds no request that matches; what names it in the recording and in the failure.
+    protected Task ExpectNoRequestAsync(Func<RecordedRequest, bool> match, string what)
     {
         ArgumentNullException.ThrowIfNull(match);
         ArgumentException.ThrowIfNullOrWhiteSpace(what);
 
-        var requests = await RecordedRequestsAsync();
-        var matching = requests.Where(match).ToList();
-        if (matching.Count > 0)
+        return Verify($"the page did not send {what}", async () =>
         {
-            Assert.Fail($"The page should not have sent {what}, but it sent {Describe(matching)}.");
-        }
+            var requests = await RecordedRequestsAsync();
+            var matching = requests.Where(match).ToList();
+            if (matching.Count > 0)
+            {
+                Assert.Fail($"The page should not have sent {what}, but it sent {Describe(matching)}.");
+            }
+        });
     }
 
     // The lookup of deleted keys that a create sends before it writes (POST …/annotations/deleted/lookup).

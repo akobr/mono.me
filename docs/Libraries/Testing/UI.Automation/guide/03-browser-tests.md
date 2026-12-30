@@ -169,7 +169,7 @@ public async Task Annotations_CreateResponsibility_AppearsInGrid(AnnotationFilte
     await Because("the result replaces the form");
     await Expect(bulkCreate.Keys).ToHaveCountAsync(0);
     await Because("no toast is shown");
-    await Expect(App.Notifications.Locator("li")).ToHaveCountAsync(0);
+    await App.ExpectNoToastAsync();
 
     await Step(5, "Click \"Done\"");
     await bulkCreate.CloseAsync();
