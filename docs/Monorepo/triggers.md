@@ -402,13 +402,15 @@ Commits 7fd34b6..4b0c9d2: 2 commits, 1 started something.
     src/Monorepo/Cli: src/Monorepo/Cli/src/Cli.csproj uses src/Libraries/CLI/Toolkit; src/Libraries/CLI/Toolkit/src/BaseCommand.cs changed in 9a6653e "fix(toolkit): keep the exit code of a cancelled command"
 ```
 
+It reads the git repository of the current folder, as `git log` does. In a submodule that is the submodule, while `mrepo trigger plan` takes the mono-repository around it.
+
 Every commit is planned as `mrepo trigger plan` does it, with the `mrepo.json` and the project files that it had. An old commit without a valid configuration cannot be planned; the replay says why and goes on.
 
 | Option | Meaning |
 |---|---|
 | `<from>..<to>` | The commits that `<to>` has and `<from>` has not; a missing side is `HEAD`. Without a range: what the default branch does not have. When it is checked out and has nothing new, its last 50 commits |
 | `--as push` | Every commit is a push to the default branch, or to `--branch <name>`. This is the default |
-| `--as pull-request` | Every commit is a pull request to the default branch, or to `--target <name>`. `--source <name>` is its branch; the default is the branch that the range ends with. When that is no branch, the source is unknown, and no event with a condition on it starts |
+| `--as pull-request` | Every commit is a pull request to the default branch, or to `--target <name>`. `--source <name>` is its branch; the default is the branch that the range ends with. When that is no branch, or the target itself as in `main~1..main`, the source is unknown, and no event with a condition on it starts until you name it |
 | `--as-one` | The whole range is one push or one pull request |
 | `-i\|--item <path>` | Only the commits that affected this item, or something in it |
 | `-e\|--event <name>` | Only the commits that started this event. With `--item`: for this item |
@@ -461,7 +463,7 @@ A step has:
 | `plan` | The same as the file of `mrepo trigger plan --json`, with a `schema` of its own; missing when the commit cannot be planned |
 | `errors` | Why the commit cannot be planned; otherwise empty |
 
-The same range and the same version of `mrepo` always give the same file, on every system.
+The same commits, branches and options give the same file with the same version of `mrepo`, on every system. What you leave out comes from the clone: `HEAD`, the default branch, and the source of a pull request, which can be the checked-out branch. Name the commits and the branches when you want to compare two files.
 
 ## Limits
 
