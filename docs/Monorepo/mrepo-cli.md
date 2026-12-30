@@ -277,6 +277,8 @@ Versions and releases:
 - `release` writes a version with two parts to `version.json`, such as `0.1` for `0.1.1`, and then the packages do not have the version of the tag. Type the version with three parts with `change version` in every release. When the file already has two parts, correct it by hand and commit it before the release.
 - `release` does not offer the [final version](releasing.md#prerelease-versions) after a prerelease. After `2.0.0-beta.1` it offers `2.0.1-beta.1` for a fix. Pick `change version` and type `2.0.0`. When nothing has changed since the beta, it ends with `No changes has been detected`: commit a change in the folder of the item first, for the root in `src`. The notes have only the changes since the last beta.
 - `release` counts a [prerelease of another branch](releasing.md#a-prerelease-of-another-branch) too. After `2.0.0-beta.1` in the branch `next` it offers `2.0.1-beta.1` for a fix on `main`. Pick `change version` and type `1.0.4`, not `2.0.0`. The changes from before the start of `next` are missing in the notes, so add them by hand.
+- `release` can list changes that have already been released, and offer a wrong version, after the merge of a branch that started more than 100 commits before the last release. Rebase old branches before the merge, and check the notes in the preview.
+- `release` stops reading after about 1,000 [unknown changes](commit-messages.md#unknown-changes). A breaking change behind them is not in the notes, and the offered version can be too low.
 
 Scripts and errors:
 

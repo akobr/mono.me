@@ -12,8 +12,6 @@ namespace _42.Monorepo.Cli.Git
 {
     public class GitHistoryService : IGitHistoryService
     {
-        private const int DefaultDeepFromStopCommits = 100;
-        private const int MaxDeepWithUnknownChanges = 1000;
         private const int MaxUnknownChangesInReport = 200;
 
         private readonly ReleaseOptions _options;
@@ -71,12 +69,11 @@ namespace _42.Monorepo.Cli.Git
 
         private GitHistoryReport PrepareReport(Repository repo, string targetedRepoRelativePath, IEnumerable<Commit> commitsToStop)
         {
-            var stopCommits = CreateStopSet(commitsToStop);
+            var stopCommits = CreateStopSet(repo, commitsToStop);
             var visitedCommits = new HashSet<ObjectId>();
             var parser = new ConventionalParser(_options.IssueUrlTemplate);
             var changes = new List<(Commit, IConventionalMessage)>();
             var unknownCommits = new List<Commit>();
-            var unknownDeep = 0;
             var knownChangeTypeSet = new HashSet<string>(
                 _options.Changes.Major
                     .Concat(_options.Changes.Minor)
@@ -100,12 +97,6 @@ namespace _42.Monorepo.Cli.Git
                 // flag as visited
                 visitedCommits.Add(commit.Id);
 
-                // too deep with unknown changes
-                if (unknownDeep > MaxDeepWithUnknownChanges)
-                {
-                    continue;
-                }
-
                 // register parents for processing
                 foreach (var parent in commit.Parents)
                 {
@@ -120,13 +111,11 @@ namespace _42.Monorepo.Cli.Git
 
                 if (!parser.TryParseCommitMessage(commit.MessageShort, commit.Message, out var conventionalMessage))
                 {
-                    if (++unknownDeep > MaxUnknownChangesInReport)
+                    // as unknown change, the report has a limited number of them, but the walk goes on to the known changes behind them
+                    if (unknownCommits.Count < MaxUnknownChangesInReport)
                     {
-                        continue;
+                        unknownCommits.Add(commit);
                     }
-
-                    // as unknown change
-                    unknownCommits.Add(commit);
                 }
                 else
                 {
@@ -152,29 +141,22 @@ namespace _42.Monorepo.Cli.Git
             return new GitHistoryReport(changes, unknownCommits);
         }
 
-        private ISet<ObjectId> CreateStopSet(IEnumerable<Commit> commitsToStop)
+        /// <summary>
+        /// Gets the commits with their whole history. A merged branch can start far behind them, so there is no limit.
+        /// </summary>
+        private static ISet<ObjectId> CreateStopSet(Repository repo, IEnumerable<Commit> commitsToStop)
         {
-            var stopCommits = new HashSet<ObjectId>();
-            var toProcess = new Stack<(Commit Commit, int Deep)>(commitsToStop.Select(c => (c, 0)));
+            var commits = commitsToStop.ToList();
 
-            while (toProcess.Count > 0)
+            if (commits.Count < 1)
             {
-                var pair = toProcess.Pop();
-
-                if (!stopCommits.Add(pair.Commit.Id)
-                    || pair.Deep >= DefaultDeepFromStopCommits)
-                {
-                    continue;
-                }
-
-                var nextDeep = pair.Deep + 1;
-                foreach (var parentCommit in pair.Commit.Parents)
-                {
-                    toProcess.Push((parentCommit, nextDeep));
-                }
+                return new HashSet<ObjectId>();
             }
 
-            return stopCommits;
+            return repo.Commits
+                .QueryBy(new CommitFilter { IncludeReachableFrom = commits, SortBy = CommitSortStrategies.None })
+                .Select(commit => commit.Id)
+                .ToHashSet();
         }
     }
 }
