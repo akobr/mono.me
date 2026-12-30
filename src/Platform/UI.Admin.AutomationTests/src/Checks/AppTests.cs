@@ -29,6 +29,18 @@ public sealed class AppTests
         </body></html>
         """;
 
+    // Shows the toast 400 ms after the watch of the toaster began (its MutationObserver), not after the page loaded: on a
+    // busy computer the toast would be gone before the watch.
+    private const string ToastDuringTheWatch = """
+        time => {
+          const observe = MutationObserver.prototype.observe;
+          MutationObserver.prototype.observe = function (...args) {
+            observe.apply(this, args);
+            setTimeout(() => toast('Machine policy saved', time), 400);
+          };
+        }
+        """;
+
     [Test]
     public async Task NoToast_Passes_WhenNoneIsShown()
     {
@@ -53,7 +65,7 @@ public sealed class AppTests
     public async Task NoToast_Fails_ForAToastThatComesLater(int time)
     {
         await using var browser = await StandInPage.OpenAsync(Toaster);
-        await browser.Page.EvaluateAsync("time => setTimeout(() => toast('Machine policy saved', time), 400)", time);
+        await browser.Page.EvaluateAsync(ToastDuringTheWatch, time);
 
         var failure = await FailureOfAsync(AppOf(browser).ExpectNoToastAsync);
 
