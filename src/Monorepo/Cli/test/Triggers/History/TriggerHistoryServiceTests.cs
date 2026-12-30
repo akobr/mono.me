@@ -1,5 +1,6 @@
 using _42.Monorepo.Cli.Operations;
 using _42.Monorepo.Cli.Triggers;
+using _42.Monorepo.Cli.Triggers.Dependencies;
 using _42.Monorepo.Cli.Triggers.History;
 using _42.Monorepo.Cli.Triggers.Output;
 using _42.Monorepo.Cli.Triggers.Planning;
@@ -380,6 +381,42 @@ public sealed class TriggerHistoryServiceTests : IDisposable
     }
 
     [Fact]
+    public void ADefectAtOneCommitDoesNotStopTheReplay()
+    {
+        _shop.CommitShop();
+        _shop.Change("fix: odd", "src/Shop/Core/odd.cs");
+        Git.Commit("fix: right", ("src/Shop/Core/odd.cs", null));
+        var provider = new Mock<IDependencyProvider>();
+        provider
+            .Setup(dependencies => dependencies.AddDependencies(It.Is<DependencySource>(source => source.Snapshot.Files.Contains("src/Shop/Core/odd.cs")), It.IsAny<DependencyGraph>()))
+            .Throws(new InvalidOperationException("no such thing"));
+
+        var history = _shop.CreateHistoryService(null, provider.Object).Replay(new HistoryRequest());
+
+        history.Unplanned.ShouldBe(1);
+        history.Steps.Select(step => step.Plan is not null).ShouldBe([true, false, true]);
+        history.Steps[1].Errors.ShouldBe(["mrepo itself failed at this commit, please report it: InvalidOperationException: no such thing"]);
+    }
+
+    [Fact]
+    public void AFileCanHaveABackslash()
+    {
+        // Git on Windows refuses to check such a name out, so this commit never sees the working tree.
+        var first = _shop.CommitShop();
+        var database = Git.Repository.ObjectDatabase;
+        var tree = TreeDefinition.From(first).Add("src/Shop/Core/Core.csproj", first["src/Shop/Core/Core.csproj"].Target as Blob, Mode.NonExecutableFile);
+        var folder = database.CreateTree(new TreeDefinition().Add("\\x", (Blob)first["mrepo.json"].Target, Mode.NonExecutableFile));
+        var odd = database.CreateCommit(first.Author, first.Author, "fix: odd", database.CreateTree(tree.Add("src/Shop/Odd", folder)), [first], prettifyMessage: false);
+        Git.Repository.Refs.UpdateTarget("refs/heads/main", odd.Sha);
+
+        var step = _shop.Replay("main~1..main").Steps.Single();
+
+        step.Errors.ShouldBeEmpty();
+        step.ChangedFiles.ShouldBe(["src/Shop/Odd//x"]);
+        step.Plan.ShouldNotBeNull().Items.Select(item => item.Path).ShouldBe(["src/Shop/Odd"]);
+    }
+
+    [Fact]
     public void ItStopsBetweenTwoCommits()
     {
         _shop.CommitShop();
@@ -443,7 +480,7 @@ public sealed class TriggerHistoryServiceTests : IDisposable
         repositories.Setup(service => service.DiscoverRepository()).Returns(() => new Repository(Git.Path));
         var service = new TriggerHistoryService(repositories.Object, changes.Object, []);
 
-        Should.Throw<TriggerException>(() => service.Replay(new HistoryRequest())).Message.ShouldBe("The git repository cannot be read: no object");
+        Should.Throw<TriggerException>(() => service.Replay(new HistoryRequest())).Message.ShouldBe("The git repository cannot be read: no object. 'git fsck' finds what is wrong with it.");
 
         // A clone with '--filter' has this in its configuration.
         Git.Repository.Config.Set("remote.origin.promisor", true);
