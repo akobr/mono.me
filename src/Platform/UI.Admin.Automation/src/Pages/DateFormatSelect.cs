@@ -72,31 +72,23 @@ public sealed partial class DateFormatSelect(App app, ILocator combobox)
         return $"{FormatDate(date, format)} {match.Groups["rest"].Value}";
     }
 
-    // Today in the browser's time zone, the date the options show.
-    public async Task<DateOnly> TodayAsync()
-    {
-        var parts = await app.Page.EvaluateAsync<int[]>("() => { const now = new Date(); return [now.getFullYear(), now.getMonth() + 1, now.getDate()]; }");
-        return new DateOnly(parts[0], parts[1], parts[2]);
-    }
-
     // Waits until the select shows the format's item, today in the format and its pattern: "2026-11-02 (yyyy-mm-dd)".
-    // Today is the browser's; a wait that went over midnight expects the new day's text.
+    // Today is the browser's. The app writes the items once, when it sets the page up, so a page that was loaded before
+    // midnight still shows the day of its load: only then either day is right.
     public async Task ExpectFormatAsync(string format)
     {
-        var before = await TodayAsync();
-        try
-        {
-            await Expect(combobox).ToHaveTextAsync(ItemText(before, format));
-        }
-        catch (PlaywrightException)
-        {
-            var after = await TodayAsync();
-            if (after == before)
-            {
-                throw;
-            }
+        var days = await app.Page.EvaluateAsync<int[]>(
+            "() => [new Date(performance.timeOrigin), new Date()].flatMap(day => [day.getFullYear(), day.getMonth() + 1, day.getDate()])");
+        var loaded = ItemText(new DateOnly(days[0], days[1], days[2]), format);
+        var today = ItemText(new DateOnly(days[3], days[4], days[5]), format);
 
-            await Expect(combobox).ToHaveTextAsync(ItemText(after, format));
+        if (loaded == today)
+        {
+            await Expect(combobox).ToHaveTextAsync(today);
+        }
+        else
+        {
+            await Expect(combobox).ToHaveTextAsync(new Regex($@"^\s*(?:{Regex.Escape(loaded)}|{Regex.Escape(today)})\s*$"));
         }
     }
 

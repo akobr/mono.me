@@ -91,6 +91,7 @@ public sealed partial class TestScope : IAsyncDisposable
     private string? videoDirectory;
     private bool tracing;
     private bool stepOpen;
+    private int openChecks;
     private bool clientsDisposed;
     private ScopeRecorder? recorder;
     private TerminalRecorder? terminal;
@@ -407,6 +408,7 @@ public sealed partial class TestScope : IAsyncDisposable
         if (traced is not null)
         {
             await traced.Tracing.GroupAsync(TimelineBuilder.VerifyMarker + shown);
+            Interlocked.Increment(ref openChecks);
         }
 
         try
@@ -419,6 +421,7 @@ public sealed partial class TestScope : IAsyncDisposable
             terminal?.Verification(shown, false, reason);
             if (traced is not null)
             {
+                Interlocked.Decrement(ref openChecks);
                 await EndFailedVerificationAsync(traced, reason);
             }
 
@@ -428,6 +431,7 @@ public sealed partial class TestScope : IAsyncDisposable
         terminal?.Verification(shown, true);
         if (traced is not null)
         {
+            Interlocked.Decrement(ref openChecks);
             await traced.Tracing.GroupEndAsync();
         }
     }
@@ -831,6 +835,16 @@ public sealed partial class TestScope : IAsyncDisposable
         if (recorder is { } recording)
         {
             await TryAsync("holding the last frame of the recording", recording.HoldEndAsync);
+        }
+
+        if (tracing && context is { } unfinished)
+        {
+            // A check that still runs (the test ran into its timeout or was cancelled) did not pass: without a reason, the
+            // trace would end its group like that of a passed one.
+            for (var open = Volatile.Read(ref openChecks); open > 0; open--)
+            {
+                await EndFailedVerificationAsync(unfinished, "the test ended before the check did");
+            }
         }
 
         if (tracing && stepOpen && context is { } grouped)
