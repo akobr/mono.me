@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using TUnit.Core;
 using TUnit.Core.Exceptions;
 
@@ -32,6 +33,15 @@ public sealed class UiTestTests
         RetryPolicy.ShouldRetry(fromHook).ShouldBeFalse();
     }
 
+    // The compiler picks the overload of Verify; an async check given to the one of an Action would run unawaited, so its
+    // failure would be lost.
+    [Fact]
+    public void Verify_TakesACheckToAwait_AsAFunctionOfATask()
+    {
+        VerifyingTest.CheckTypeOf(test => test.VerifyAsyncCheck()).ShouldBe(typeof(Func<Task>));
+        VerifyingTest.CheckTypeOf(test => test.VerifyPlainCheck()).ShouldBe(typeof(Action));
+    }
+
     // The hook's arguments are not read by these tests' overrides, so they get null.
     private sealed class SkippingTest(string? reason) : UiTest
     {
@@ -42,4 +52,23 @@ public sealed class UiTestTests
     }
 
     private sealed class PlainTest : UiTest;
+
+    // The calls as expressions, which are bound like code and run nothing.
+    private sealed class VerifyingTest : UiTest
+    {
+        public static Type CheckTypeOf(Func<VerifyingTest, Expression<Func<Task>>> call)
+        {
+            return ((MethodCallExpression)call(new VerifyingTest()).Body).Method.GetParameters()[1].ParameterType;
+        }
+
+        public Expression<Func<Task>> VerifyAsyncCheck()
+        {
+            return () => Verify("the file is there", () => Task.CompletedTask);
+        }
+
+        public Expression<Func<Task>> VerifyPlainCheck()
+        {
+            return () => Verify("the file is there", () => GC.KeepAlive(null));
+        }
+    }
 }

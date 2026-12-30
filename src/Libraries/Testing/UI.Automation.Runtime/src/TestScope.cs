@@ -65,6 +65,9 @@ public sealed partial class TestScope : IAsyncDisposable
     // The whole record of a terminal recording: commands, input, output with real times, verifications (TerminalLog).
     public const string LogFileName = "recording.log";
 
+    // The longest sentence of a check (VerifyAsync) that a trace and a recording keep.
+    public const int MaxSentenceLength = 1_000;
+
     // The placeholders every scope registers itself: the run's id, the target's address and the leased user.
     internal static readonly IReadOnlyList<string> OwnPlaceholders = ["run", "base-url", "user"];
 
@@ -390,15 +393,16 @@ public sealed partial class TestScope : IAsyncDisposable
     // Runs a check that is no assertion of Playwright (a downloaded file, a recorded request, what the browser keeps) and
     // shows it in the recording as a verification with the sentence, which says what holds: "the file is named
     // \"acme.env\"". In the trace it is a tracing group around the check ("Verify: …"), with a group "Failed: …" in it when
-    // the check throws; in a terminal recording it is a caption. The check's exception goes on as it is. The sentence is
-    // redacted before it is written: register a secret (AddSecret) before a sentence can hold it. The check never starts
-    // a step.
+    // the check throws; in a terminal recording it is a caption. The check's exception goes on as it is. The sentence may
+    // hold a whole text (a copied one, a document): it is written on one line, its end left out after MaxSentenceLength,
+    // and redacted before that, so register a secret (AddSecret) before a sentence can hold it. The check never starts a
+    // step.
     public async Task VerifyAsync(string sentence, Func<Task> check)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sentence);
         ArgumentNullException.ThrowIfNull(check);
 
-        var shown = Redact(sentence.Trim());
+        var shown = ShownSentence(sentence);
         var traced = tracing ? context : null;
         if (traced is not null)
         {
@@ -764,6 +768,13 @@ public sealed partial class TestScope : IAsyncDisposable
         {
             Session.Logger.LogDebug(exception, "{Test}: the trace did not take a failed check.", Test.DisplayName);
         }
+    }
+
+    // Redacted first, like a failure: a line break taken out of a secret or its cut end would leave a part of it.
+    private string ShownSentence(string sentence)
+    {
+        var line = string.Join(' ', RedactFailure(sentence).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return line.Length <= MaxSentenceLength ? line : $"{line.AsSpan(0, MaxSentenceLength)}…";
     }
 
     // The first line of an exception's message that says something, or its type.

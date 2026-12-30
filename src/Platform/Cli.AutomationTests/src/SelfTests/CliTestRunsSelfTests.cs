@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using _42.Platform.Cli.Automation.Running;
 
 namespace _42.Platform.Cli.AutomationTests.SelfTests;
@@ -16,6 +17,15 @@ public sealed class CliTestRunsSelfTests
         probe.Finish("sform story get rst.a");
 
         await Assert.That(probe.Log).IsEqualTo("observed sform story get rst.a | recorded sform story get rst.a");
+    }
+
+    // CliTest has a Verify of its own for a check that throws; one to await must not take it, or nobody would await it.
+    [Test]
+    public async Task Verify_TakesACheckToAwait_AsAFunctionOfATask()
+    {
+        var call = (MethodCallExpression)new Probe().VerifyAsyncCheck().Body;
+
+        await Assert.That(call.Method.GetParameters()[1].ParameterType).IsEqualTo(typeof(Func<Task>));
     }
 
     [Test]
@@ -85,6 +95,12 @@ public sealed class CliTestRunsSelfTests
             var result = new SformResult([], commandLine, 0, string.Empty, string.Empty, [], TimeSpan.Zero, isTerminal: false, "work", "home");
             OnFinished(result);
             return result;
+        }
+
+        // The call as an expression, which is bound like code and runs nothing.
+        public Expression<Func<Task>> VerifyAsyncCheck()
+        {
+            return () => Verify("the list has 3 annotations", () => Task.CompletedTask);
         }
 
         public Task<T> RunUnrecordedAsync<T>(Func<Task<T>> action)

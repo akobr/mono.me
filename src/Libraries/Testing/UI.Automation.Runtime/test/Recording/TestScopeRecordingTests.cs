@@ -118,6 +118,26 @@ public sealed partial class TestScopeRecordingTests
         ]);
     }
 
+    // A sentence may quote a whole document, and a secret in it may go over several lines.
+    [Fact]
+    public async Task Verify_WritesALongTextOnOneLine_AndCutsItOnlyAfterTheSecrets()
+    {
+        await using var session = await StartAsync(Settings(recording: true));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk"));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        scope.AddSecret("-----BEGIN KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END KEY-----");
+        calls.Clear();
+
+        await scope.VerifyAsync(
+            $"the page copied \"{{\n  \"key\": \"-----BEGIN KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END KEY-----\"\n}}{new string('x', 2_000)}\"",
+            () => Task.CompletedTask);
+
+        var title = calls[0];
+        title.ShouldStartWith("group Verify: the page copied \"{ \"key\": \"***\" }xxx");
+        title.ShouldEndWith("x…");
+        title.Length.ShouldBe("group Verify: ".Length + TestScope.MaxSentenceLength + 1);
+    }
+
     [Fact]
     public async Task Verify_OnlyRunsTheCheck_WithoutATrace()
     {

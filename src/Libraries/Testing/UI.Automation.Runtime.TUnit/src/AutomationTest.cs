@@ -249,6 +249,21 @@ public abstract class AutomationTest
         return Scope.VerifyAsync(sentence, check);
     }
 
+    // Verify for a check that throws and has nothing to wait for; await it too, because the verification goes to the
+    // trace. A derived class that hides one of the two overloads hides both: C# looks in the base class only when no
+    // method of the derived one fits, and a check to await fits an Action, which nobody awaits.
+    protected Task Verify(string sentence, Action check)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        return Scope.VerifyAsync(
+            sentence,
+            () =>
+            {
+                check();
+                return Task.CompletedTask;
+            });
+    }
+
     // Hides a recording's action labels until the handle is disposed, around an action that types a secret
     // (TestScope.HideActionsAsync): await using (await HideActionsAsync()) { … }.
     protected Task<IAsyncDisposable> HideActionsAsync()
