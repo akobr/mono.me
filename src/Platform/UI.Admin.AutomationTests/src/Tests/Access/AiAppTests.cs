@@ -11,7 +11,8 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Access;
 // shows, and takes it back with Revoke on the Account page. Mock only: a request comes from an app that is connected
 // through the MCP server, which no test has, and in the mock one waits for acme.billing under a fixed code that never
 // ends. In the default dataset Ada Lovelace is the Owner of acme and acme.billing, and another app may write in
-// acme.shipping since 5 hours. The mock keeps its data in the tab, so nothing is left to restore.
+// acme.shipping since 5 hours. The mock keeps its data in the tab, so nothing is left to restore. What a test types or
+// chooses comes from its JSON model (AiAppTests.json); the mock's request is the same for all of them.
 [Area(Area.Access)]
 public sealed class AiAppTests : PlatformTest
 {
@@ -30,15 +31,30 @@ public sealed class AiAppTests : PlatformTest
     // The project of the request: "acme.billing".
     private string RequestProject => $"{Routes.Organization}.{Routes.Project}";
 
+    // The model of AiApps_LinkOfAnApp_AllowedForTheChosenTime (JsonModels).
+    public static IEnumerable<TestDataRow<ConsentDurationModel>> AllowedDurations()
+        => JsonModels.Read<ConsentDurationModel>(typeof(AiAppTests), nameof(AiApps_LinkOfAnApp_AllowedForTheChosenTime));
+
+    // The model of AiApps_TypedCode_IsCheckedAndCanBeRefused (JsonModels).
+    public static IEnumerable<TestDataRow<TypedCodesModel>> TypedCodes()
+        => JsonModels.Read<TypedCodesModel>(typeof(AiAppTests), nameof(AiApps_TypedCode_IsCheckedAndCanBeRefused));
+
+    // The model of AiApps_StaleSignIn_IsConfirmedFirst (JsonModels).
+    public static IEnumerable<TestDataRow<ConsentDurationModel>> KeptDurations()
+        => JsonModels.Read<ConsentDurationModel>(typeof(AiAppTests), nameof(AiApps_StaleSignIn_IsConfirmedFirst));
+
     // ACC-AIA-01: A person lets an AI app write in a project for the time they choose.
     // The app's link opens the question with what to compare: the app's id, the project with the own role and the code.
     // Of the four durations "1 day" is chosen at first; with "8 hours" Allow opens the Account page, whose card "AI
     // apps" lists the app with its end next to the one that was there. The address with the code is left for good.
     [Test]
+    [MethodDataSource(nameof(AllowedDurations))]
     [TestCase(586)]
     [MockOnly(WaitingRequest)]
-    public async Task AiApps_LinkOfAnApp_AllowedForTheChosenTime()
+    public async Task AiApps_LinkOfAnApp_AllowedForTheChosenTime(ConsentDurationModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var organizations = new OrganizationsPage(App, Routes);
         var page = new AiAppsPage(App, Routes);
         var account = new AccountPage(App, Routes);
@@ -65,7 +81,7 @@ public sealed class AiAppTests : PlatformTest
 
         await Step(2, "Choose \"8 hours\"");
         var dayEnd = await page.End.InnerTextAsync();
-        await page.ChooseDurationAsync("8 hours");
+        await page.ChooseDurationAsync(model.Duration);
         await Expect(page.Duration(AiAppsPage.DefaultDuration)).Not.ToBeCheckedAsync();
 
         // At once: a minute later the time changes by itself.
@@ -79,8 +95,7 @@ public sealed class AiAppTests : PlatformTest
         await Expect(account.AiApps).ToHaveCountAsync(2);
         await Expect(account.AiAppClientId(RequestProject)).ToHaveTextAsync(RequestClientId);
 
-        // Rounded to seconds, then cut to hours: 8 in the first half second after Allow, then 7.
-        await Expect(account.AiAppTimes(RequestProject)).ToHaveTextAsync(new Regex(@"Allowed .+ · ends in [78] hours\s*$"));
+        await Expect(account.AiAppTimes(RequestProject)).ToHaveTextAsync(new Regex($@"Allowed .+ · ends {EndOf(model.Duration)}\s*$"));
         await Expect(account.AiApp(AllowedProject)).ToHaveCountAsync(1);
 
         await Step(4, "Go back in the browser");
@@ -97,6 +112,7 @@ public sealed class AiAppTests : PlatformTest
     // code of the link worked only once.
     [Test]
     [TestCase(587)]
+    [NoInputModel("It only allows the one request that waits in the mock, revokes it on the Account page and reads the audit.")]
     [MockOnly(WaitingRequest)]
     public async Task AiApps_Revoke_EndsTheAccessAndIsAudited()
     {
@@ -151,10 +167,13 @@ public sealed class AiAppTests : PlatformTest
     // from one with too few digits, and one that nobody waits for; the right one finds the request however its digits are
     // grouped. "Don't allow" only leaves: the request still waits, and the app may not write.
     [Test]
+    [MethodDataSource(nameof(TypedCodes))]
     [TestCase(588)]
     [MockOnly(WaitingRequest)]
-    public async Task AiApps_TypedCode_IsCheckedAndCanBeRefused()
+    public async Task AiApps_TypedCode_IsCheckedAndCanBeRefused(TypedCodesModel model)
     {
+        ArgumentNullException.ThrowIfNull(model);
+
         var page = new AiAppsPage(App, Routes);
         var account = new AccountPage(App, Routes);
         await InstallRequestRecorderAsync();
@@ -164,21 +183,21 @@ public sealed class AiAppTests : PlatformTest
         await Expect(page.ContinueButton).ToBeVisibleAsync();
 
         await Step(2, "Type \"BCDF-GHJK\" and press Enter");
-        await page.EnterCodeAsync("BCDF-GHJK");
+        await page.EnterCodeAsync(model.Letters);
         await Expect(page.CodeError).ToHaveTextAsync(AiAppsPage.LettersError);
 
         await Step(3, "Replace the text with \"482-915\" and press Enter");
-        await page.EnterCodeAsync("482-915");
+        await page.EnterCodeAsync(model.TooShort);
         await Expect(page.CodeError).ToHaveTextAsync(AiAppsPage.DigitsError);
 
         await Step(4, "Replace the text with \"111-222-333\" and press Enter");
-        await page.EnterCodeAsync("111-222-333");
+        await page.EnterCodeAsync(model.Unknown);
         await Expect(page.NoRequestAlert).ToBeVisibleAsync();
         await Expect(page.CodeError).ToHaveCountAsync(0);
         await Expect(page.CodeField).ToBeFocusedAsync();
 
         await Step(5, "Replace the text with \"482 915 037\" and press Enter");
-        await page.EnterCodeAsync("482 915 037");
+        await page.EnterCodeAsync(model.Regrouped);
         await Expect(page.Question(RequestProject)).ToBeVisibleAsync();
 
         // The question takes the place of the field, and its focus; the address has the code as the app shows it.
@@ -202,11 +221,13 @@ public sealed class AiAppTests : PlatformTest
     // the sign-in again comes back to the request with the chosen duration, and nothing is allowed until the person
     // clicks Allow once more.
     [Test]
+    [MethodDataSource(nameof(KeptDurations))]
     [TestCase(589)]
     [MockOnly(WaitingRequest)]
-    public async Task AiApps_StaleSignIn_IsConfirmedFirst()
+    public async Task AiApps_StaleSignIn_IsConfirmedFirst(ConsentDurationModel model)
     {
-        const string duration = "7 days";
+        ArgumentNullException.ThrowIfNull(model);
+
         var page = new AiAppsPage(App, Routes);
         var account = new AccountPage(App, Routes);
         var confirmation = new StepUpDialog(App);
@@ -215,14 +236,14 @@ public sealed class AiAppTests : PlatformTest
         await Step(1, "Open the link of the app with a sign-in that is not recent, choose \"7 days\" and click \"Allow\"");
         await page.OpenRequestAsync(RequestCode, RequestProject);
         await MockApi.MakeSignInStaleAsync();
-        await page.ChooseDurationAsync(duration);
+        await page.ChooseDurationAsync(model.Duration);
         await page.AllowButton.ClickAsync();
         await Expect(confirmation.Root).ToBeVisibleAsync();
 
         await Step(2, "Click \"Cancel\"");
         await confirmation.CancelAsync();
         await Expect(page.AllowButton).ToBeFocusedAsync();
-        await Expect(page.Duration(duration)).ToBeCheckedAsync();
+        await Expect(page.Duration(model.Duration)).ToBeCheckedAsync();
         await ExpectNothingAllowedAsync();
 
         await Step(3, "Click \"Allow\" again, then \"Sign in again\"");
@@ -234,7 +255,7 @@ public sealed class AiAppTests : PlatformTest
         await ExpectSignedInThroughCallbackAsync(navigations);
         await ExpectAddressOfTheRequestAsync();
         await Expect(page.Question(RequestProject)).ToBeVisibleAsync();
-        await Expect(page.Duration(duration)).ToBeCheckedAsync();
+        await Expect(page.Duration(model.Duration)).ToBeCheckedAsync();
         await ExpectNothingAllowedAsync();
 
         await Step(4, "Click \"Allow\"");
@@ -242,13 +263,13 @@ public sealed class AiAppTests : PlatformTest
         await App.ExpectAtAsync(Routes.Account);
         await Expect(account.AiApp(RequestProject)).ToContainTextAsync(RequestProject);
 
-        // Seven days as the browser words them: "next week", or "in 6 days" once a moment has passed.
-        await Expect(account.AiAppTimes(RequestProject)).ToHaveTextAsync(new Regex(@"ends (next week|in 6 days)\s*$"));
+        await Expect(account.AiAppTimes(RequestProject)).ToHaveTextAsync(new Regex($@"ends {EndOf(model.Duration)}\s*$"));
     }
 
     // ACC-AIA-05: A signed-out person opens an app's link and comes back to the request after the sign-in.
     [Test]
     [TestCase(590)]
+    [NoInputModel("It only signs out, opens the link of the request that waits in the mock and signs in again.")]
     [MockOnly(WaitingRequest)]
     public async Task AiApps_SignedOutLink_ReturnsToTheRequest()
     {
@@ -274,6 +295,7 @@ public sealed class AiAppTests : PlatformTest
     // role it needs in place of the durations and of Allow. A page load reads the role again and says the same at once.
     [Test]
     [TestCase(591)]
+    [NoInputModel("It only opens the link of the request that waits in the mock, whose project the person is taken out of meanwhile, and looks at what the page still offers.")]
     [MockOnly(WaitingRequest)]
     public async Task AiApps_RoleTooLow_CannotAllow()
     {
@@ -305,6 +327,7 @@ public sealed class AiAppTests : PlatformTest
     // and until when it can be restored), the page stays, and Allow keeps the focus.
     [Test]
     [TestCase(592)]
+    [NoInputModel("It only opens the link of the request that waits in the mock, whose project is deleted meanwhile, and looks at the refusal.")]
     [MockOnly(WaitingRequest)]
     public async Task AiApps_DeletedProject_IsRefusedWithTheReason()
     {
@@ -328,6 +351,17 @@ public sealed class AiAppTests : PlatformTest
         await Expect(account.AiApp(AllowedProject)).ToHaveCountAsync(1);
         await Expect(account.AiApp(RequestProject)).ToHaveCountAsync(0);
     }
+
+    // How the Account page words the end of a consent that was just given for the duration, as a pattern: rounded to seconds
+    // and then cut to the largest unit that fits, so the whole duration in the first half second, and one unit less after it.
+    private static string EndOf(string duration) => duration switch
+    {
+        "1 hour" => "in (1 hour|59 minutes)",
+        "8 hours" => "in [78] hours",
+        "1 day" => "(tomorrow|in 23 hours)",
+        "7 days" => "(next week|in 6 days)",
+        _ => throw new ArgumentOutOfRangeException(nameof(duration), duration, "The page offers no such duration."),
+    };
 
     // The page's address with the code of the request, as the app shows it. An assertion of its own, not
     // App.ExpectQueryAsync: a recording counts only these as a check of what the case promises.

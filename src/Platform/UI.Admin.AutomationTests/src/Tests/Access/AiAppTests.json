@@ -1,0 +1,29 @@
+{
+  // ACC-AIA-01 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The request itself, with its app, project and code,
+  // is the one that waits in the mock's data, so it is in no model.
+  "AiApps_LinkOfAnApp_AllowedForTheChosenTime": [
+    {
+      "$name": "eight-hours",
+      "duration": "8 hours"
+    }
+  ],
+
+  // ACC-AIA-03. None is a secret: the first three are made up, the last is the fixed code of the mock's request.
+  "AiApps_TypedCode_IsCheckedAndCanBeRefused": [
+    {
+      "$name": "letters-short-unknown-and-spaced",
+      "letters": "BCDF-GHJK",
+      "tooShort": "482-915",
+      "unknown": "111-222-333",
+      "regrouped": "482 915 037"
+    }
+  ],
+
+  // ACC-AIA-04
+  "AiApps_StaleSignIn_IsConfirmedFirst": [
+    {
+      "$name": "seven-days",
+      "duration": "7 days"
+    }
+  ]
+}
