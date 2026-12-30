@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using _42.Monorepo.Cli.ConventionalCommits;
 using LibGit2Sharp;
 
@@ -10,7 +11,7 @@ public sealed class ChangeDetector : IChangeDetector
 {
     private readonly ConventionalParser _parser = new(null);
 
-    public ChangeSet Detect(IRepository repository, CommitRange range)
+    public ChangeSet Detect(IRepository repository, CommitRange range, CancellationToken cancellationToken = default)
     {
         var head = GetCommit(repository, range.Head);
         var lastCommit = GetCommit(repository, range.LastCommit);
@@ -31,7 +32,11 @@ public sealed class ChangeDetector : IChangeDetector
                 ExcludeReachableFrom = GetCommit(repository, range.KnownCommit ?? range.Base),
                 SortBy = CommitSortStrategies.Topological | CommitSortStrategies.Time,
             })
-            .Select(commit => ReadCommit(repository, commit))
+            .Select(commit =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return ReadCommit(repository, commit);
+            })
             .ToList();
 
         return new ChangeSet(files, commits);

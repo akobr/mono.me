@@ -162,8 +162,8 @@ public sealed class TriggerHistoryService(
 
         foreach (var range in selection.Steps)
         {
+            var step = CreateStep(repository, context with { Range = range }, selection, cache, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            var step = CreateStep(repository, context with { Range = range }, selection, cache);
 
             // Neighbours mostly have the same items. A list for each would be most of the memory that a long history needs.
             steps.Add(steps.Count > 0 && step.AllItems.SequenceEqual(steps[^1].AllItems) ? step with { AllItems = steps[^1].AllItems } : step);
@@ -185,11 +185,11 @@ public sealed class TriggerHistoryService(
         };
     }
 
-    private HistoryStep CreateStep(IRepository repository, TriggerContext context, HistorySelection selection, GitObjectCache cache)
+    private HistoryStep CreateStep(IRepository repository, TriggerContext context, HistorySelection selection, GitObjectCache cache, CancellationToken cancellationToken)
     {
         cache.StartCommit();
         var range = context.Range;
-        var (changes, knownNotes) = RemoveKnownCommits(changeDetector.Detect(repository, range), selection);
+        var (changes, knownNotes) = RemoveKnownCommits(changeDetector.Detect(repository, range, cancellationToken), selection);
         var notes = new List<string>(knownNotes);
         var snapshot = new GitCommitSnapshot(repository.Lookup<Commit>(range.Head), cache);
 

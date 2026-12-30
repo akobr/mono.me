@@ -109,6 +109,20 @@ public sealed class ProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task AFileWithNonsenseEndsAsWithoutAFile()
+    {
+        // The parser cannot read an option without a name.
+        _git.Commit("first", ("mrepo.json", "{}"));
+        File.WriteAllText(Path.Combine(_git.Path, "nonsense.rsp"), "-=x\n");
+
+        var (exitCode, error) = await RunAsync("@nonsense.rsp");
+
+        error.ShouldNotContain("Unhandled exception");
+        exitCode.ShouldBe(ExitCodes.ERROR_CRASH);
+        (await RunAsync("-=x")).ShouldBe((exitCode, error));
+    }
+
+    [Fact]
     public async Task AFileThatIsNotThereIsAnInputError()
     {
         _git.Commit("first", ("mrepo.json", "{}"));
