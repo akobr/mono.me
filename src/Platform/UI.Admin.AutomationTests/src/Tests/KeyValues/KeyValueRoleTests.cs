@@ -46,8 +46,8 @@ public sealed class KeyValueRoleTests : PlatformTest
 
         await Step(3, "Click \"Key/value document (JSON)\"");
         var file = await DownloadAsync(() => export.Format(KeyValueExportMenu.Document).ClickAsync(), 30_000);
-        ExpectFileName(file, $"{Routes.Organization}-{Routes.Project}-{Routes.View}.key-values.json");
-        ExpectNoSecretValues(DocumentItems(file));
+        await ExpectFileNameAsync(file, $"{Routes.Organization}-{Routes.Project}-{Routes.View}.key-values.json");
+        await Verify($"the document has the format \"{DocumentFormat}\", and no item of a secret level has a value", () => ExpectNoSecretValues(DocumentItems(file)));
     }
 
     // KV-ROL-02: A Contributor creates and edits only public keys.
