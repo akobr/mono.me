@@ -141,11 +141,15 @@ The Standard and HSM keys carry a Key Vault rotation policy (`RotationInterval`,
 
 `KeyValueProtectionTimer` (hourly) runs `IKeyValueMaintenanceService.RunAsync`: for every project with a stored policy, the daily key check (at most once per 20 hours) and then the pending re-wrap. A project gets a stored policy with its first Standard secret at the latest. The check makes sure of the free Standard key (a Standard key the policy does not know yet is recorded at the next run, however recently the other keys were checked), reads the current version of the HSM key once the level was enabled, records the customer key's health, and starts a re-wrap when a version changed. Timer triggers need `AzureWebJobsStorage`; the Functions host keeps serving HTTP when that storage is missing locally, and only the timers fail to listen.
 
-**A former key.** When the provider names another key for a level than the policy records, in the same vault, the recorded key is a former one: the level got another `KeyNamePrefix`. The next hourly run then creates the key of the new name, records it and starts the re-wrap that moves every stored version, without waiting for the 20 hours. It does so also in a project that no longer allows the level, because older versions keep it until they expire. It waits while the deployment has turned the level off, while a re-wrap of another level is open, and in a deleted project. An Administrator who allows the level again in the meantime changes nothing: the former key stays recorded until the run replaces it together with the re-wrap. While it waits for another re-wrap, the API logs a warning that names the project and the other level. **Rotate now** creates and records the new key at once, and the stored versions move with the next hourly run. A recorded key in another vault (an organization that got its own Managed HSM) is not a former key, and nothing moves by itself.
+**A former key.** When the provider names another key for a level than the policy records, in the same vault, the recorded key is a former one: the level got another `KeyNamePrefix`. The next hourly run then creates the key of the new name, records it and starts the re-wrap that moves every stored version, without waiting for the 20 hours. It does so also in a project that no longer allows the level, because older versions keep it until they expire. It waits while the deployment has turned the level off, while a re-wrap of another level is open, and in a deleted project. An Administrator who allows the level again in the meantime changes nothing: the former key stays recorded until the run replaces it together with the re-wrap. While it waits for another re-wrap, the API logs a warning that names the project and the other level; when it replaces the key, another warning names the project and both keys. **Rotate now** creates and records the new key at once, and the stored versions move with the next hourly run. A recorded key in another vault (an organization that got its own Managed HSM) is not a former key, and nothing moves by itself.
+
+**So never change a `KeyNamePrefix` without a reason.** It holds for both levels and for the whole deployment: the next hourly run gives every project that uses the level a new key and re-wraps all its versions, and a prefix that is changed back moves them again. Each new HSM key costs money. The former keys stay in the vault, and the purge of a project deletes only those that it can still name: the recorded keys, the names of the present prefixes, and the former `kek-` names of the HSM level.
 
 **One re-wrap at a time.** A rotation replaces an open re-wrap of the other level, whose versions then stay under their former key until that level's next rotation. So don't rotate the other key of a project before its re-wrap is complete (`KeyValuePolicy.Rewrap`, **Settings → Secrets**).
 
 **One key doesn't stop the others.** A Standard or HSM key whose check fails (a missing right, a timeout, a software key under the HSM name) keeps its record, and the API logs `The key/value maintenance of {Organization}.{Project} failed for the {Protection} key` as an error; the check of the other keys and an open re-wrap go on. A customer's key whose check fails, for whatever reason, gets `Health = Unavailable` with the error, and doesn't stop the others either. A former key or a Standard key that the policy doesn't know yet is tried again at every hourly run, any other key at the next daily check.
+
+**One version doesn't stop the others.** A version that can't be moved keeps the re-wrap open with `LastError`, and the next hourly run tries it again. The log has a warning for each such version. When the reason is not one that the platform knows (a missing right on the key, a timeout, a defect), it also has one error per run, `The re-wrap of the {Protection} secrets of {Organization}.{Project} is not complete: a stored version failed unexpectedly`, which [error reporting](error-reporting.md) sends on.
 
 ## Secret delivery
 
@@ -294,14 +298,14 @@ The identity needs the right to delete keys: **Key Vault Crypto Officer** on the
       "CacheSizeLimit": 67108864,
       "Standard": {
         "VaultName": "default",          // a key of AzureKeyVaults
-        "KeyNamePrefix": "kek-",         // never the prefix of the HSM level in the same vault: the API doesn't start
+        "KeyNamePrefix": "kek-",         // never the prefix of the HSM level in the same vault: the API doesn't start; a change moves every project to a new key
         "KeySize": 2048,
         "RotationInterval": "365.00:00:00",
         "CacheDuration": "00:10:00"      // since the last read of a value; 00:00:00 turns the cache off
       },
       "Hsm": {
         "VaultName": "premium",          // a Key Vault Premium vault in AzureKeyVaults, also the one of "default"
-        "KeyNamePrefix": "hsm-",
+        "KeyNamePrefix": "hsm-",         // a change moves every project to a new key, which costs money
         "KeySize": 2048,
         "RotationInterval": "365.00:00:00",
         "CacheDuration": "00:05:00"

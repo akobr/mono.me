@@ -45,11 +45,11 @@ Four things go beyond the plan. The first three come from the review of the code
 
 | Suite | Result |
 | --- | --- |
-| `KeyValues.Azure.KeyVault/test` (`FakeKeyVault` keeps the type of every key version) | 36 passed |
+| `KeyValues.Azure.KeyVault/test` (`FakeKeyVault` keeps the type of every key version) | 36 passed, 38 after section 10 |
 | `KeyValues.Azure.KeyVault/testint` (Lowkey Vault) | 21 passed |
 | `Backend.Core/test` | 2132 passed |
 | `Api.Functions/test` | 9689 passed |
-| `Backend.CosmosDb/test` | 1278 passed, 8 skipped (they need the classic emulator), in two halves on fresh vNext emulators |
+| `Backend.CosmosDb/test` | 1278 passed, 8 skipped (they need the classic emulator), in two halves on fresh vNext emulators. After section 10, which adds one test, the 366 tests of the key/value, audit and deletion classes ran again and passed |
 | `DbCreator/test` | 236 passed |
 | `Cli/test`, and the self tests and coverage checks of the CLI suite | 3012 and 151 passed |
 | Checks and narration of the admin UI suite | 308 passed |
@@ -75,6 +75,22 @@ A review by several agents looked at the provider, the maintenance, the tests an
 - A failed key check comes back the next day, and every hour only for a key that has to be created or replaced, or a re-wrap that can't finish.
 - The vault's audit log is off in production at present, so the runbook names other ways to find out who made a key.
 - Deployments whose HSM level has a vault of its own get new key names too. They keep the old ones by setting the prefix `kek-` before the upgrade.
+
+### 10. After the Grok review
+
+The review of pull request #310 found nothing that blocks it. Each finding was checked against the code, and what was right was fixed.
+
+- **One error per run for a re-wrap that fails unexpectedly.** Section 5 made one failed version a warning instead of the end of the project's run. That also took the error away that reached Sentry before, which takes errors only. `RewrapAsync` now logs one error per run when a version failed with an exception that the platform doesn't know (a missing right, a timeout, a defect), however many versions failed. The warnings per version stay.
+- **A replaced key is logged.** `CheckLevelAsync` logs a warning with the project and both keys. Before, only the provider's line of a created key showed it, without the project.
+- **What a changed prefix does** is now said plainly in `key-values.md`: every project that uses the level gets a new key and a re-wrap.
+- **The runbook** has the two new log lines, says that only errors reach Sentry, and puts the public security texts after the proof of the rollout.
+- **New tests:** `VersionsThatAllFail_LogOneErrorPerRun` and `TheKeyThatTheProviderRecorded_IsNoFormerKey` (both levels, with and without an instance); `AVersionThatFails_…` and `AFormerKey_IsReplacedAtTheNextRun_…` also check the log. With the two log lines taken out, 6 of the 38 former-key tests fail.
+- **Not changed:**
+  - A former key is still any other name in the same vault, not only `kek-` at the HSM level. With that restriction a changed prefix would still create the keys at the next write, and the daily check of every other project would fail with `404`. Whether the name should come from the setting at all is 424-602.
+  - No alert for a re-wrap that stays open for days: a re-wrap of a level that is turned off waits on purpose, and the deployment has no alerts on logs. One re-wrap per project is 424-447.
+  - Vaults are still compared by host, as in the whole provider. The start is refused by mistake only for two emulators on one host whose prefixes somebody made equal, and the message says what to do.
+  - `FormerHsmKeyNamePrefix` stays a constant: it names keys that exist. Taken from today's default, it would miss them once the default changes.
+  - The extra reads of a key right after its rotation (at most 8 at once), and the hourly warning of a former key that waits: the runbook's query finds that project only by the warning.
 
 ## Known Limits
 
