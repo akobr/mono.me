@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { usePreferencesStore, type DocumentFormat } from '@/stores/preferences'
 
 type ValueType = 'string' | 'number' | 'boolean' | 'null' | 'object' | 'array'
@@ -22,6 +22,8 @@ withDefaults(defineProps<{ disabled?: boolean }>(), { disabled: false })
 // inside, so the field's label names and toggles the switch (424-596). An own id of the switch would not help, because
 // the label follows it.
 const { ariaAttrs } = useFormField(undefined, { bind: false })
+const fieldMessageId = computed<string | undefined>(() => ariaAttrs.value?.['aria-describedby'])
+const duplicatesId = useId()
 
 const preferences = usePreferencesStore()
 const types: ValueType[] = ['string', 'number', 'boolean', 'null', 'object', 'array']
@@ -64,11 +66,20 @@ const duplicates = computed(() => {
   }
   return result
 })
+const duplicatesText = computed(() => [...duplicates.value].join(', '))
 
 /** An empty or duplicate key: only this key is marked, not every control of the field. */
 function isWrongKey(row: Row): boolean {
   const key = row.key.trim()
   return !key || duplicates.value.has(key)
+}
+
+/** The message that says why a key is wrong: the field's error for an empty key, "Duplicate keys" for a duplicate. */
+function keyMessageId(row: Row): string | undefined {
+  if (!isWrongKey(row)) {
+    return undefined
+  }
+  return row.key.trim() ? duplicatesId : fieldMessageId.value
 }
 
 function emit() {
@@ -115,7 +126,7 @@ const preview = (value: unknown) => {
 </script>
 
 <template>
-  <div class="space-y-2" role="group" aria-label="Values" :aria-describedby="ariaAttrs?.['aria-describedby']">
+  <div class="space-y-2" role="group" aria-label="Values" :aria-describedby="fieldMessageId">
     <div class="flex items-center justify-between gap-2">
       <USwitch v-model="asDocument" size="sm" label="Edit all as JSON/YAML" :disabled="disabled" />
       <UButton
@@ -160,6 +171,7 @@ const preview = (value: unknown) => {
           aria-label="Value key"
           :disabled="disabled"
           :aria-invalid="isWrongKey(row)"
+          :aria-describedby="keyMessageId(row)"
           :color="isWrongKey(row) ? 'error' : 'primary'"
           :highlight="isWrongKey(row)"
           @update:model-value="emit"
@@ -231,7 +243,7 @@ const preview = (value: unknown) => {
           @click="remove(row)"
         />
       </div>
-      <p v-if="duplicates.size" class="text-xs text-error">Duplicate keys: {{ [...duplicates].join(', ') }}</p>
+      <p v-if="duplicates.size" :id="duplicatesId" class="text-xs text-error">Duplicate keys: {{ duplicatesText }}</p>
     </template>
   </div>
 </template>
