@@ -35,8 +35,14 @@ internal sealed class ChildProcess : IDisposable
         {
             // Before the start, so that no signal ends sform and leaves the child alone.
             child.HandleSignals();
-            child._process.Start();
-            child._job = OperatingSystem.IsWindows() ? KillOnCloseJob.TryHold(child._process) : null;
+
+            // A terminal that is closed meanwhile waits for the job, to release it.
+            lock (child._lock)
+            {
+                child._process.Start();
+                child._job = OperatingSystem.IsWindows() ? KillOnCloseJob.TryHold(child._process) : null;
+            }
+
             child.SendEarlySignals();
             return child;
         }

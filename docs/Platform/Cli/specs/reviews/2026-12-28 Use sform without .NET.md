@@ -47,7 +47,7 @@ As planned, in `Platform.Cli-release.yml`. A package that npm has already is ski
 
 | Suite | Result on 2026-12-28 |
 |---|---|
-| CLI unit and process tests, Windows | 3,168 passed, 7 skipped (signals, and names and execute bits of Unix); 3,272 passed, 7 skipped on 2026-12-31 |
+| CLI unit and process tests, Windows | 3,168 passed, 7 skipped (signals, and names and execute bits of Unix); 3,273 passed, 7 skipped on 2026-12-31 |
 | CLI unit and process tests, Linux container without `libsecret` | 3,171 passed, 4 skipped (batch files, and the execute bits, which passed as a user other than root) |
 | CLI process tests, Linux container with `libsecret` and no keyring | 33 passed, 1 skipped |
 | Scripts and launcher (`npm test`), Windows and Linux | passed |
@@ -154,6 +154,8 @@ Grok's points hold as the table above says, but four of the fixes had gaps, whic
 - The steps to npm's trusted publishing in the README missed three rules of npm: a new trusted publisher ends after two days without a release, it may only stage a package unless `npm publish` is allowed, and a token needs the bypass of the second factor, which npm plans to end for publishing on 2027-02-28.
 
 These checks found two more. A copied expression with a letter, a digit or `_` right behind the call, such as `@[@config("/name")_db]`, was not found, and the app started with it. It is found now where the call has a plain path. Behind a filter or a computed path `sform` cannot know what was copied, and a search for every expression refused a mail address at `acmecorp.com` next to the pair `@acme`, so the limit stays there. The binding engine resolved 80,000 random configurations for a comparison with the search as it was: it finds 4,436 more expressions, all of them right, and has lost none. And the documentation did not say that a word in `ENV` may still be the name of a file in the current folder.
+
+CodeRabbit read these fixes and had three small comments, all done: an expression inside JSON text that `uppercase()` changed was not found, the new self test failed with an apostrophe in the path of the temporary folder, and a terminal closed in the milliseconds of the start could miss the job object.
 
 ### Left for later
 
