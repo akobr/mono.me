@@ -47,13 +47,13 @@ As planned, in `Platform.Cli-release.yml`. A package that npm has already is ski
 
 | Suite | Result on 2026-12-28 |
 |---|---|
-| CLI unit and process tests, Windows | 3,168 passed, 7 skipped (signals, and names and execute bits of Unix); 3,256 passed, 7 skipped on 2026-12-30 |
+| CLI unit and process tests, Windows | 3,168 passed, 7 skipped (signals, and names and execute bits of Unix); 3,272 passed, 7 skipped on 2026-12-31 |
 | CLI unit and process tests, Linux container without `libsecret` | 3,171 passed, 4 skipped (batch files, and the execute bits, which passed as a user other than root) |
 | CLI process tests, Linux container with `libsecret` and no keyring | 33 passed, 1 skipped |
 | Scripts and launcher (`npm test`), Windows and Linux | passed |
 | Smoke test of the build and of the installed npm package | `win-x64` (the build), `linux-x64` (both, with and without OpenSSL) passed |
 | The dotnet tool over https, by hand | the .NET of Nix and of Alpine passed; Alpine without its OpenSSL got the message |
-| Self tests and coverage checks of the CLI automation tests | 153 passed |
+| Self tests and coverage checks of the CLI automation tests | 153 passed; 155 on 2026-12-31 |
 | Checks of the journeys, and of the admin UI's tests and the guide | 53 and 122 passed |
 
 The eight automation cases `CFG-RUN-01` to `CFG-RUN-08` were case files only at first, as planned, because creating them in Testiny was the owner's step. The owner asked for it on 2026-12-29: they are the cases 578 to 585 of project `2SC` (the folder Run of Configurations), the case files name them, and the tests link these ids. They have **not** run against a platform: that needs the passwords of the CLI pool.
@@ -136,6 +136,24 @@ Grok's review of the pull request read the commit `cb9b124`. Its points were che
 | A variable `CD` in the configuration and the `%cd:~,%` of `BatchCommandLine` | tried with an empty value, a plain one and one with `%`, `"` and `&`: the arguments arrive as they are; the comment says so |
 
 CodeRabbit answered that the process test with the variable `MODE` had only got another name that a machine may have. It was right, and not only for that test: with all the names of the tests set on the machine, five process tests failed. `SformProcess` takes these names out of the environment now.
+
+On 2026-12-31 CodeRabbit had four new comments, and every point of Grok's review was checked once more against the code: agents tried each one, and another agent tried to refute what they found.
+
+| CodeRabbit's comment | Verdict |
+|---|---|
+| The check for `--help` in `Program` takes the word after any option for its value, so `run <key> --override node --help` counts as the help of `sform` | right, fixed: only `--prefix`, `-p`, `--projectKey`, `-v` and `--view` take the next word, and a test compares them with the options of the command. The app always got its arguments; only the message of an `sform` that could not start itself went to the standard output |
+| `cmd.exe` drops inherited variables of more than 8,191 characters, so `sform run` should refuse them for a batch file | not done, the claim is wrong for today's Windows: on Windows 11 a program behind a batch file, `npm run` and `npm exec` got values of up to 32,759 characters whole, and environments of 500 KB. Microsoft's article, written for Windows 7 and Server 2012 R2, says otherwise. Only what `cmd` itself writes for `%NAME%` and `!NAME!` is empty, which the documentation says now |
+| The failed jobs of a release can run again for 30 days, but the builds are kept for 7 | right, fixed: a release keeps them for 30 days |
+| `CLAUDE.md` says that the check of a pull request runs the unit tests of the CLI | right, fixed: they have their own workflow |
+
+Grok's points hold as the table above says, but four of the fixes had gaps, which are closed now:
+
+- The job object also ended what has no part in the terminal. When somebody closed the terminal window, Windows ended `sform` before it could lift the limit, and a browser or an editor that the app had opened was ended with it. `ChildProcess` lifts the limit when Windows tells it of the closed window. A self test closes a pseudo console with `sform run` in it, and fails without the fix.
+- Ruby has more names for the same: `BUNDLER_SETUP` names a file that every start of Ruby runs, `BUNDLE_CONFIG` comes before `BUNDLE_USER_CONFIG`, and `RUBYGEMS_GEMDEPS` names the Gemfile that the command of an installed gem, such as `rake`, runs without `BUNDLE_GEMFILE`. With `BUNDLE_USER_PLUGIN`, `GEMRC` and `BUNDLE_MIRROR__*`, which decide what an installation of gems loads and from where, they are refused now. Each was tried with Ruby 3.4.
+- The tests that a release calls still had actions with movable tags. They have no secret, but run in the run that publishes. They are pinned too.
+- The steps to npm's trusted publishing in the README missed three rules of npm: a new trusted publisher ends after two days without a release, it may only stage a package unless `npm publish` is allowed, and a token needs the bypass of the second factor, which npm plans to end for publishing on 2027-02-28.
+
+These checks found two more. A copied expression with a letter, a digit or `_` right behind the call, such as `@[@config("/name")_db]`, was not found, and the app started with it. It is found now where the call has a plain path. Behind a filter or a computed path `sform` cannot know what was copied, and a search for every expression refused a mail address at `acmecorp.com` next to the pair `@acme`, so the limit stays there. The binding engine resolved 80,000 random configurations for a comparison with the search as it was: it finds 4,436 more expressions, all of them right, and has lost none. And the documentation did not say that a word in `ENV` may still be the name of a file in the current folder.
 
 ### Left for later
 
