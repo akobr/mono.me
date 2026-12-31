@@ -41,10 +41,10 @@ Before the first release, the owner of the repository:
 
 1. Releases the dotnet tool (424-330), so that all three ways to install `sform` start with one version.
 2. Creates the environment `prod.42.Platform.Cli` in the settings of the repository, limited to `main`.
-3. Creates a granular access token on npm that may write packages of the scope `@42for.net`, and stores it as the secret `NPM_TOKEN` of that environment.
+3. Creates a granular access token on npm that may write packages of the scope `@42for.net`, with **Bypass two-factor authentication** turned on, and stores it as the secret `NPM_TOKEN` of that environment. npm plans to [end publishing with such tokens](https://blog.github.com/changelog/2026-12-14-npm-ending-bypass-2fa-direct-publishing-feb-28-2027-whats-next-ga/) on February 28, 2027. After that, the job has to stage the first version of each package (`npm stage publish`) for a maintainer to approve, or somebody publishes the files of the artifact `sform-release` by hand.
 4. Runs the workflow without `publish`, then with it.
 
-The first release needs the token, as npm takes a [trusted publisher](https://docs.npmjs.com/trusted-publishers) only for a package that exists. After it, name the workflow and its environment as the trusted publisher of all seven packages, take `NPM_TOKEN` out of the job `publish-npm` (it stops without one today), and delete the token: the job has the permission `id-token: write` already.
+The first release needs the token, as npm takes a [trusted publisher](https://docs.npmjs.com/trusted-publishers) only for a package that exists. Right before the next release, name the workflow and its environment as the trusted publisher of all seven packages, and allow `npm publish` for each: npm drops a new one that has not published within two days, and allows it only `npm stage publish` otherwise. Take `NPM_TOKEN` out of the job `publish-npm` (it stops without one today); it has the permission `id-token: write` already. Delete the token when that release is out.
 
 When a release fails half-way, run its failed jobs again: they publish the files that the run has built, and skip the packages that npm has already. GitHub allows it for 30 days. A new run would build other files, so it stops at a version that npm has; after the 30 days only a new version helps.
 
