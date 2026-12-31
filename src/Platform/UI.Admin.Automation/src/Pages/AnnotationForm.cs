@@ -87,10 +87,7 @@ public sealed partial class AnnotationForm(App app, string section = AnnotationD
     public ILocator ValueKeys => Panel.Root.GetByRole(AriaRole.Textbox, new() { Name = "Value key", Exact = true });
 
     // The switch "Edit all as JSON/YAML" of Values.
-    // Admin UI bug (424-152 review): the UFormField "Values" names the switch "Values" instead of its label "Edit all
-    // as JSON/YAML" (ValuesEditor.vue: the USwitch is the field's first control); both names are accepted.
-    public ILocator ValuesEditAllSwitch => Panel.Root.GetByRole(AriaRole.Switch, new() { Name = "Values", Exact = true })
-        .Or(Panel.Root.GetByRole(AriaRole.Switch, new() { Name = "Edit all as JSON/YAML", Exact = true }));
+    public ILocator ValuesEditAllSwitch => Panel.Root.GetByRole(AriaRole.Switch, new() { Name = "Edit all as JSON/YAML", Exact = true });
 
     // The visible label of ValuesEditAllSwitch.
     public ILocator ValuesEditAllLabel => Panel.Root.GetByText("Edit all as JSON/YAML", new() { Exact = true });
