@@ -54,8 +54,9 @@ public class KeyValueProtectionOptions
 
     public KeyVaultKeyOptions Standard { get; set; } = new();
 
-    // The HSM level: a Key Vault Premium vault shared by the projects, with RSA-HSM keys.
-    public KeyVaultKeyOptions Hsm { get; set; } = new() { VaultName = "premium", CacheDuration = TimeSpan.FromMinutes(5) };
+    // The HSM level: a Key Vault Premium vault shared by the projects, with RSA-HSM keys. Its key names have a prefix of
+    // their own, because the vault can be the one of the Standard level, whose software key must never be taken for it.
+    public KeyVaultKeyOptions Hsm { get; set; } = new() { VaultName = "premium", KeyNamePrefix = "hsm-", CacheDuration = TimeSpan.FromMinutes(5) };
 
     // Organizations with a dedicated Managed HSM: organization -> pool URI.
     public Dictionary<string, string> OrganizationManagedHsms { get; set; } = new(StringComparer.OrdinalIgnoreCase);

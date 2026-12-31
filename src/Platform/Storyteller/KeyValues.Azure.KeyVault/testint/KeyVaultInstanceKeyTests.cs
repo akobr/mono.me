@@ -36,6 +36,7 @@ public class KeyVaultInstanceKeyTests(LowkeyVaultFixture vault)
 
         stored.Encrypted!.KeyId.Should().Contain($"/keys/{KeyVaultKeyProvider.GetKeyName(Standard().KeyNamePrefix, scope)}/");
         storedHsm.Encrypted!.KeyId.Should().Contain($"/keys/{KeyVaultKeyProvider.GetKeyName(Hsm().KeyNamePrefix, scope)}/");
+        KeyVaultKeyProvider.GetKeyName(Hsm().KeyNamePrefix, scope).Should().NotBe(KeyVaultKeyProvider.GetKeyName(Standard().KeyNamePrefix, scope), "the levels have a key each, also in one vault");
         (await protector.UnprotectAsync(identity, stored)).Should().Be("hunter2");
         (await protector.UnprotectAsync(identity with { Version = 2 }, storedHsm)).Should().Be("hunter3");
 

@@ -21,6 +21,9 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
 {
     public const string WrapAlgorithmName = "RSA-OAEP-256";
 
+    // The prefix the HSM keys had before they got one of their own (424-597): the names of the Standard level.
+    public const string FormerHsmKeyNamePrefix = "kek-";
+
     private readonly KeyClient? _defaultClient;
     private readonly IReadOnlyDictionary<string, KeyClient> _organizationClients;
     private readonly KeyVaultKeyOptions _keyOptions;
@@ -106,7 +109,7 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
         ArgumentNullException.ThrowIfNull(scope);
         var client = GetClient(scope);
         var name = GetKeyName(_keyOptions.KeyNamePrefix, scope);
-        var cacheKey = $"{client.VaultUri}|{name}";
+        var cacheKey = GetCacheKey(client, name);
         // the creation is shared by every caller, so it runs without a caller's token; a cancelled caller only stops waiting
         var lazy = _ensuredKeys.GetOrAdd(cacheKey, _ => new Lazy<Task<ProtectionKeyInfo>>(() => CreateIfMissingAsync(client, name, CancellationToken.None)));
 
@@ -135,13 +138,14 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
     public async Task<WrappedDataKey> WrapAsync(KeyValueScope scope, KeyValuePolicy policy, ReadOnlyMemory<byte> dataKey, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        await EnsureKeyAsync(scope, policy, cancellationToken);
+        var ensured = await EnsureKeyAsync(scope, policy, cancellationToken);
         var client = GetClient(scope);
         var name = GetKeyName(_keyOptions.KeyNamePrefix, scope);
 
         // without a version the latest one is used, and the result carries the versioned key id
         var cryptography = client.GetCryptographyClient(name);
         var result = await RunAsync(() => cryptography.WrapKeyAsync(KeyWrapAlgorithm.RsaOaep256, dataKey.ToArray(), cancellationToken), cancellationToken);
+        await EnsureExpectedVersionAsync(client, name, ensured, result.KeyId, cancellationToken);
 
         return new WrappedDataKey(result.KeyId, WrapAlgorithmName, result.EncryptedKey);
     }
@@ -178,7 +182,14 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
         var client = GetClient(scope);
         var name = GetKeyName(_keyOptions.KeyNamePrefix, scope);
         var key = await RunAsync(() => client.GetKeyAsync(name, cancellationToken: cancellationToken), cancellationToken);
+        EnsureExpectedType(client, key.Value);
         return ToInfo(client, key.Value);
+    }
+
+    public string? GetKeyId(KeyValueScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return TryGetClient(scope) is { } client ? ToKeyId(client, GetKeyName(_keyOptions.KeyNamePrefix, scope)) : null;
     }
 
     public async Task<ProtectionKeyInfo> RotateAsync(KeyValueScope scope, KeyValuePolicy policy, CancellationToken cancellationToken = default)
@@ -188,15 +199,18 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
         var client = GetClient(scope);
         var name = GetKeyName(_keyOptions.KeyNamePrefix, scope);
         var rotated = await RunAsync(() => client.RotateKeyAsync(name, cancellationToken), cancellationToken);
+        EnsureExpectedType(client, rotated.Value);
         _logger.LogInformation("Rotated the {Protection} key-encryption key {KeyName} to version {Version}", Protection, name, rotated.Value.Properties.Version);
         return ToInfo(client, rotated.Value);
     }
 
     // Deletes the project's keys at this level: the keys its policy recorded (policy.Standard, policy.Hsm.Key) when they
     // live in a vault of this provider, and the names derived from the scope, with and without its instance, on the
-    // scope's vault (the organization's Managed HSM when it has one). Each vault and name once; a key that is gone already
-    // (404) or being deleted (409) is not counted. The customer's key of Byok is never deleted. Deleting starts the soft
-    // delete only; the vault's purge protection keeps the key recoverable for its retention.
+    // scope's vault (the organization's Managed HSM when it has one). The HSM level also deletes the names it used before
+    // it had a prefix of its own; in a vault shared with the Standard level these are that level's keys, which the purge
+    // deletes too. Each vault and name once; a key that is gone already (404) or being deleted (409) is not counted. The
+    // customer's key of Byok is never deleted. Deleting starts the soft delete only; the vault's purge protection keeps
+    // the key recoverable for its retention.
     public async Task<int> DeleteProjectKeysAsync(KeyValueScope scope, KeyValuePolicy? policy, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -230,15 +244,22 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
 
         if (TryGetClient(scope) is { } client)
         {
-            Add(client, GetKeyName(_keyOptions.KeyNamePrefix, scope));
-            Add(client, GetKeyName(_keyOptions.KeyNamePrefix, scope with { Instance = null }));
+            string[] prefixes = Protection == KeyValueProtection.Hsm
+                ? [_keyOptions.KeyNamePrefix, FormerHsmKeyNamePrefix]
+                : [_keyOptions.KeyNamePrefix];
+
+            foreach (var prefix in prefixes)
+            {
+                Add(client, GetKeyName(prefix, scope));
+                Add(client, GetKeyName(prefix, scope with { Instance = null }));
+            }
         }
 
         var deleted = 0;
 
         foreach (var (owner, name) in candidates)
         {
-            var cacheKey = $"{owner.VaultUri}|{name}";
+            var cacheKey = GetCacheKey(owner, name);
             _ensuredKeys.TryRemove(cacheKey, out _);
 
             try
@@ -278,6 +299,10 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
             return null;
         }
     }
+
+    private static string GetCacheKey(KeyClient client, string name) => $"{client.VaultUri}|{name}";
+
+    private static string ToKeyId(KeyClient client, string name) => new Uri(client.VaultUri, $"keys/{name}").ToString();
 
     private static TimeSpan? GetRetryAfter(RequestFailedException exception)
     {
@@ -326,7 +351,7 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
 
         return new ProtectionKeyInfo
         {
-            KeyId = new Uri(client.VaultUri, $"keys/{key.Name}").ToString(),
+            KeyId = ToKeyId(client, key.Name),
             CurrentKeyVersion = key.Properties.Version,
             NextRotationAt = created + _keyOptions.RotationInterval,
             CheckedAt = DateTimeOffset.UtcNow,
@@ -338,6 +363,7 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
         try
         {
             var existing = await RunAsync(() => client.GetKeyAsync(name, cancellationToken: cancellationToken), cancellationToken);
+            EnsureExpectedType(client, existing.Value);
             return ToInfo(client, existing.Value);
         }
         catch (RequestFailedException exception) when (exception.Status == 404)
@@ -374,9 +400,67 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
                 ErrorCodes.Conflict);
         }
 
-        _logger.LogInformation("Created the {Protection} key-encryption key {KeyName} in {Vault}", Protection, name, client.VaultUri);
+        // the platform of an HSM key: 2 is the one validated for FIPS 140-3 Level 3
+        _logger.LogInformation(
+            "Created the {Protection} key-encryption key {KeyName} in {Vault}: type {KeyType}, HSM platform {HsmPlatform}",
+            Protection,
+            name,
+            client.VaultUri,
+            created.Value.KeyType,
+            created.Value.Properties.HsmPlatform ?? "none");
+        EnsureExpectedType(client, created.Value);
         await TrySetRotationPolicyAsync(client, name, cancellationToken);
         return ToInfo(client, created.Value);
+    }
+
+    // An HSM key must live in a hardware module. Whatever else has the level's key name (a key that an operator made, one
+    // of another level in the same vault) is refused, so no secret is locked with it; what it locked before still opens,
+    // because UnwrapAsync doesn't check. The key is forgotten as ensured, so the next write asks the vault again.
+    private void EnsureExpectedType(KeyClient client, KeyVaultKey key)
+    {
+        if (!HardwareProtected || key.KeyType == KeyType.RsaHsm)
+        {
+            return;
+        }
+
+        _ensuredKeys.TryRemove(GetCacheKey(client, key.Name), out _);
+        _logger.LogError(
+            "The {Protection} key-encryption key {KeyName} in {Vault} is refused: version {Version} has the type {KeyType}, not {ExpectedKeyType}",
+            Protection,
+            key.Name,
+            client.VaultUri,
+            key.Properties.Version,
+            key.KeyType,
+            KeyType.RsaHsm);
+        throw KeyValueErrors.KeyNotHardwareProtected();
+    }
+
+    // The vault wraps with the newest version, which can be newer than the checked one: a rotation, or a version that
+    // somebody added under the name. Such a version is read and checked once, before anything it wrapped is used.
+    private async Task EnsureExpectedVersionAsync(KeyClient client, string name, ProtectionKeyInfo ensured, string usedKeyId, CancellationToken cancellationToken)
+    {
+        if (!HardwareProtected)
+        {
+            return;
+        }
+
+        var version = new KeyVaultKeyIdentifier(new Uri(usedKeyId)).Version;
+
+        if (string.Equals(version, ensured.CurrentKeyVersion, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var used = await RunAsync(() => client.GetKeyAsync(name, version, cancellationToken), cancellationToken);
+        EnsureExpectedType(client, used.Value);
+
+        // the checked version from now on; a key that the purge or a failed check removed meanwhile stays removed
+        var cacheKey = GetCacheKey(client, name);
+
+        if (_ensuredKeys.TryGetValue(cacheKey, out var current))
+        {
+            _ensuredKeys.TryUpdate(cacheKey, new Lazy<Task<ProtectionKeyInfo>>(Task.FromResult(ToInfo(client, used.Value))), current);
+        }
     }
 
     private async Task TrySetRotationPolicyAsync(KeyClient client, string name, CancellationToken cancellationToken)

@@ -45,6 +45,15 @@ public static class KeyValueErrors
             ErrorCodes.ProtectionNotConfigured);
     }
 
+    // The vault has a key under the name of the level's key, but not one that lives in a hardware module. The caller can't
+    // do anything about it, so the answer names no key; the provider logs which one it is.
+    public static FeatureNotConfiguredException KeyNotHardwareProtected()
+    {
+        return new FeatureNotConfiguredException(
+            $"The protection level '{KeyValueProtection.Hsm}' is not set up correctly in this deployment: its key is not protected by hardware.",
+            ErrorCodes.ProtectionNotConfigured);
+    }
+
     public static ServiceUnavailableException KeyEncryptionUnavailable(KeyValueProtection protection, TimeSpan? retryAfter, Exception cause)
     {
         return new ServiceUnavailableException(
