@@ -17,8 +17,8 @@ The numbers are the ones of the plan. A section without a remark was built as pl
 - `@`, `@~1` and `@^` are `HEAD`, as in git. LibGit2Sharp does not know them.
 - A revision that is no range is looked up first, so a misspelled name is "no commit of this repository", and `<commit>~1..<commit>` is offered only when the commit has a parent.
 - `--branch`, `--target` and `--source` also take the long name of a branch (`origin/main`, `refs/heads/main`). The conditions of the events know only `main`.
-- Ctrl+C stops the command within a tenth of a second, and the exit code is 40, as of an aborted command. A file is written as a whole or not at all. The host of the tool catches Ctrl+C, so without this the command went on to its last commit and ended with 0. The other commands of `mrepo` still do.
-- `report.json` and `Report.json` are the same file for `--json` and `--html` on Windows and macOS, and two files on Linux. A folder of Windows that is mounted in Linux is not recognised: the page then replaces the JSON.
+- Ctrl+C stops the command within a tenth of a second, and the exit code is 40, as of an aborted command. A file is written as a whole or not at all. The host of the tool catches Ctrl+C, so without this the command went on to its last commit and ended with 0. `trigger plan` still does. Most other commands stop at once, but with 0 too: [424-598](https://linear.app/424fun/issue/424-598).
+- `report.json` and `Report.json` are the same file for `--json` and `--html` on Windows and macOS, and two files on Linux, but not in a folder of Windows that is mounted there. Only the file system knows it, so on Linux the command creates a folder for a moment and looks for it in the other case. It does so only for two names that differ in nothing but their case, and before the replay.
 
 ### 2. The steps of the replay
 
@@ -90,7 +90,7 @@ Neighbours with the same items share one list of them. 1,000 commits with 2,000 
 
 ### 11. Tests
 
-All cases of the plan have a test. The test project has 764 tests now: on Windows all pass but 3, which need the shell of Linux and are skipped; on Linux (`mcr.microsoft.com/dotnet/sdk:10.0.401`, a clean clone) 757 of 758 pass and one is skipped. The JSON and the page of the same 50 commits are the same on both systems, byte by byte, but for the version of `mrepo` in them.
+All cases of the plan have a test. The test project has 767 tests now: on Windows all pass but 3, which need the shell of Linux and are skipped; on Linux (`mcr.microsoft.com/dotnet/sdk:10.0.401`, a clean clone) 760 of 761 pass and one is skipped. The two files that differ in case were also tried there with a real folder of Windows. The JSON and the page of the same 50 commits are the same on both systems, byte by byte, but for the version of `mrepo` in them.
 
 **Against real runs.** The `mrepo-plan` artifacts of six runs of `Monorepo-triggers` were compared with the replay of the same range:
 
@@ -119,7 +119,7 @@ A second round looked only at these fixes and at the documentation. It found nin
 
 CodeRabbit and Grok read the pull request. Every finding was tried out before it was believed, and two more reviewers tried to break the fixes (2026-12-30).
 
-All seven findings of CodeRabbit were right and are fixed: the response file, the two files that differ in case, the two of the page (section 8), two sentences of the guide (the source of `main~1..main --as pull-request` is unknown, and the same file needs the same clone or all names), and a test that also passed without a plan.
+All seven findings of CodeRabbit were right and are fixed: the response file, the two files that differ in case (at first by the operating system only, since 2026-12-31 also in a mounted folder of Windows), the two of the page (section 8), two sentences of the guide (the source of `main~1..main --as pull-request` is unknown, and the same file needs the same clone or all names), and a test that also passed without a plan.
 
 Of the twelve of Grok, five led to a change: the one about the two files, which CodeRabbit had too, and these:
 
