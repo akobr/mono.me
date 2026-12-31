@@ -1,8 +1,9 @@
 name: Platform.Storyteller-backend
 
 # The suites of the Storyteller backend that no other workflow runs: the unit tests of Backend.Core (the domain logic,
-# the deletion's options, state, stages, backoff and pacer among them) and of the three identity providers' machine
-# access (Access.AzureAd, Access.Keycloak, Access.AuthKit), which need nothing but the .NET SDK, and two integration
+# the deletion's options, state, stages, backoff and pacer among them), of the three identity providers' machine access
+# (Access.AzureAd, Access.Keycloak, Access.AuthKit) and of KeyValues.Azure.KeyVault (a key of its own per secret level and
+# the type of the HSM level's key, on a fake vault), which need nothing but the .NET SDK, and two integration
 # suites on Testcontainers: KeyValues.Azure.KeyVault/testint on Lowkey Vault (the key-encryption keys: create, rotate,
 # the instance in their names, and their delete after a purge) and Backend.AzureStorage/testint on Azurite (the export
 # and import archives, and their delete by prefix). The suites pin their images (Azurite by digest, Lowkey Vault by tag in
@@ -75,6 +76,8 @@ jobs:
             project: src/Platform/Storyteller/Access.Keycloak/test/Access.Keycloak.UnitTests.csproj
           - suite: Access.AuthKit
             project: src/Platform/Storyteller/Access.AuthKit/test/Access.AuthKit.UnitTests.csproj
+          - suite: KeyValues.Azure.KeyVault
+            project: src/Platform/Storyteller/KeyValues.Azure.KeyVault/test/KeyValues.Azure.KeyVault.UnitTests.csproj
     steps:
       # The whole history: the versioning of the build fails on a shallow clone.
       - uses: actions/checkout@v4

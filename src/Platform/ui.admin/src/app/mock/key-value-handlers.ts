@@ -270,7 +270,7 @@ const projectHandlers: HttpHandler[] = [
         if (allowed.includes('Hsm') && !policy.Hsm) {
           policy.Hsm = {
             Backend: 'KeyVaultPremium',
-            Key: { KeyId: `https://st-premium.vault.azure.net/keys/kek-${projectKey.replace('.', '-')}`, CurrentKeyVersion: '0f1e2d3c', NextRotationAt: new Date(Date.now() + 365 * 86_400_000).toISOString() },
+            Key: { KeyId: `https://st-premium.vault.azure.net/keys/hsm-${projectKey.replace('.', '-')}`, CurrentKeyVersion: '0f1e2d3c', NextRotationAt: new Date(Date.now() + 365 * 86_400_000).toISOString() },
             RotationInterval: '365.00:00:00',
           }
         }

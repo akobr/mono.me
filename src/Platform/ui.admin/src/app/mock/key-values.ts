@@ -286,7 +286,7 @@ export function policyOf(db: MockDb, projectKey: string): KeyValuePolicy {
         ? {
             Backend: 'KeyVaultPremium',
             Key: {
-              KeyId: `https://st-premium.vault.azure.net/keys/kek-${keyVersion(projectKey)}${keyVersion(`${projectKey}/x`)}`,
+              KeyId: `https://st-premium.vault.azure.net/keys/hsm-${keyVersion(projectKey)}${keyVersion(`${projectKey}/x`)}`,
               CurrentKeyVersion: keyVersion(`${projectKey}/hsm/1`),
               NextRotationAt: at(200),
               CheckedAt: at(-0.1),

@@ -219,7 +219,7 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
 
         // The mock creates a Key Vault Premium key named after the project, at version 0f1e2d3c.
         await Expect(keys.RowText(level, Target.IsMock ? MockHsmBackend() : HsmBackend())).ToBeVisibleAsync();
-        await Expect(keys.KeyValue(level, "Key")).ToHaveTextAsync(Target.IsMock ? new Regex($"^kek-{project.Organization}-{project.Project}$") : NotBlank());
+        await Expect(keys.KeyValue(level, "Key")).ToHaveTextAsync(Target.IsMock ? new Regex($"^hsm-{project.Organization}-{project.Project}$") : NotBlank());
         await Expect(keys.CurrentVersion(level)).ToHaveTextAsync(Target.IsMock ? MockHsmVersion() : NotBlank());
         await Expect(keys.KeyValue(level, "Next rotation")).ToHaveTextAsync(NotBlank());
         await Expect(keys.RotateButton(level)).ToBeVisibleAsync();
