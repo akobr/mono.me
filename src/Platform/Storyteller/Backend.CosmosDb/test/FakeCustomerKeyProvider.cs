@@ -22,6 +22,13 @@ internal sealed class FakeCustomerKeyProvider : ICustomerKeyProvider
         set => _inner.IsRevoked = value;
     }
 
+    // Thrown by GetKeyInfoAsync only, e.g. a vault whose name doesn't resolve.
+    public Exception? KeyInfoFailure
+    {
+        get => _inner.KeyInfoFailure;
+        set => _inner.KeyInfoFailure = value;
+    }
+
     public int UnwrapCount => _inner.UnwrapCount;
 
     public ByokSetupInfo GetSetupInfo() => new()
