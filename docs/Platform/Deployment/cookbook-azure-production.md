@@ -201,7 +201,7 @@ Shared key access stays **on** until step 8 is finished: `az functionapp create`
 
 ## 7. Key Vault (once, irreversible)
 
-One Premium vault for both the Standard keys (software) and the HSM keys of the projects. A Premium vault has no base fee; software keys cost the same as in Standard, and HSM keys cost only when a project allows the HSM level.
+One Premium vault for both the Standard keys (software) and the HSM keys of the projects. A Premium vault has no base fee; software keys cost the same as in Standard, and HSM keys cost only when a project allows the HSM level. The names keep the two kinds apart: `kek-…` for the Standard keys, `hsm-…` for the HSM keys (`KeyValues__Protection__Hsm__KeyNamePrefix` in step 8).
 
 ```sh
 az keyvault create --resource-group "$RG" --name "$KV" --location "$LOCATION" \
@@ -314,6 +314,7 @@ az functionapp config appsettings set -g "$RG" -n "$FUNC" --settings \
   MachineAuth__Federation__PublicBaseUrl="https://$API_HOST/api" \
   AzureKeyVaults__default="$KV_URI" \
   AzureKeyVaults__premium="$KV_URI" \
+  KeyValues__Protection__Hsm__KeyNamePrefix=hsm- \
   KeyValues__Protection__Emulator=false \
   KeyValues__Protection__Byok__ClientId="$BYOK_CLIENT_ID" \
   KeyValues__Protection__Byok__ManagedIdentityClientId="$MI_CLIENT_ID" \
@@ -341,6 +342,7 @@ az functionapp config appsettings set -g "$RG" -n "$FUNC" --settings \
 | `MachineAuth__IsCertificateHeaderFromClientAllowed=false` | the API never reads `X-ARR-ClientCert`, so nobody can fake a certificate with it |
 | `MachineAuth__TrustDomain`, `__Federation__PublicBaseUrl` | the issuer and audience of Storyteller tokens, and the token endpoint that federation rules pin; **final** (decisions 1 and 2) |
 | `AzureKeyVaults__default`, `__premium` | both vault names of the API point at the one Premium vault |
+| `KeyValues__Protection__Hsm__KeyNamePrefix=hsm-` | the HSM keys need names of their own in that one vault; with the prefix `kek-` of the Standard keys, the HSM level would take the project's software key. It is the default since [424-597](https://linear.app/424fun/issue/424-597), and stays set for a rollback to an older build, whose default is `kek-`: **never remove it** ([key-values](../Storyteller/key-values.md#the-hsm-level)) |
 | `Sentry__Dsn` | the API reports its errors to the Sentry project `2s-api` (step 14), next to Application Insights; without it, nothing is sent ([error reporting](../Storyteller/error-reporting.md)) |
 | `Exhibition__Organization`, `__Project`, `__Owner` | not set at first, so the deployment has no exhibition; added together after the seed of the exhibition (below) |
 | `Legal__CustomerLicenseVersion`, `__CustomerLicenseUrl`, `__DataProcessingVersion`, `__DataProcessingUrl` | the [agreements](../Storyteller/access.md#agreements) a new account accepts, and an existing one is asked once: the versions of the published Customer License Agreement and Data Processing Agreement, and their URLs. All four or none: the API stops at its start with one to three of them, and asks for no agreements without them. `Legal__CustomerLicenseEffectiveFrom` and `Legal__DataProcessingEffectiveFrom` (`yyyy-MM-dd`, optional) say from when a version applies; a new version follows the runbook's [Publishing a new version of an agreement](runbook-azure-production.md#publishing-a-new-version-of-an-agreement) |
@@ -628,6 +630,7 @@ The UI's `staticwebapp.config.json` gives the SPA fallback and the headers, with
 | Containers | `az cosmosdb sql container list -g "$RG" -a "$COSMOS" -d 42.Platform.2S --query "[].name" -o tsv` | exactly `core` and `organizations` |
 | Free tier | Cost Management after a day | Cosmos DB at 0 |
 | Secrets | in the UI, create a project and a Standard secret | **Settings → Secrets** shows the project's key; `az keyvault key list --vault-name "$KV"` lists a `kek-…` key |
+| HSM secrets | in the same project, after the Standard secret, allow HSM and create an HSM secret | **Settings → Secrets** shows two keys, `kek-…` and `hsm-…`; `az keyvault key show --vault-name "$KV" --name <hsm-…> --query "{type:key.kty, platform:attributes.hsmPlatform}"` answers `RSA-HSM` and `2` |
 | Step-up | more than 10 minutes after signing in, reveal the secret in the UI; then `sform story kv get <key> --reveal` with a session older than 10 minutes | the UI asks to **Confirm it's you** and shows the value after the new sign-in; `sform` ends with `44` and `StepUpRequired` |
 | MFA | once MFA is **Required** (step 13), sign in to the UI with Magic Auth | WorkOS asks for the second factor |
 | Certificate kinds off | in **Settings → Machines**, enable `Certificate` | `400` "… is turned off in this deployment." |
