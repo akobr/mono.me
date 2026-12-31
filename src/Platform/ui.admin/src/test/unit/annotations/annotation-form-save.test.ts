@@ -241,3 +241,21 @@ describe('AnnotationForm: what a save is the difference from', () => {
     screen.host.unmount()
   })
 })
+
+describe('AnnotationForm: the field Values', () => {
+  it('names the switch of the values editor by its label, and its own label "Values" does not toggle it', async () => {
+    const screen = await mountForm(await seed({ Values: { plan: 'basic' } }))
+    const switches = () => screen.host.findAll('[role="switch"]').map((element) => element.attributes('aria-label'))
+    const editAll = () => screen.host.find('[role="switch"][aria-label="Edit all as JSON/YAML"]')
+    const label = screen.host.findAll('label').find((candidate) => candidate.text() === 'Values')!
+
+    expect(switches()).toEqual(['Disabled', 'Edit all as JSON/YAML'])
+
+    ;(label.element as HTMLLabelElement).click()
+    await settle()
+
+    expect(editAll().attributes('aria-checked')).toBe('false')
+    expect(screen.host.find('input[aria-label="Value key"]').exists()).toBe(true)
+    screen.host.unmount()
+  })
+})
