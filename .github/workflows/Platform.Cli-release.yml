@@ -118,7 +118,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sform $version" >> "$GITHUB_STEP_SUMMARY"
 
-  # A pull request runs this workflow by itself.
+  # A pull request starts this workflow by itself, when it touches the paths of it.
   tests:
     name: Tests
     if: github.event_name != 'pull_request'
@@ -181,7 +181,8 @@ jobs:
           overwrite: true
           include-hidden-files: true
           compression-level: 0
-          retention-days: 7
+          # The failed jobs of a release can run again for 30 days, and pack needs all six.
+          retention-days: ${{ inputs.publish && 30 || 7 }}
 
   pack:
     name: Pack
