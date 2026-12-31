@@ -197,8 +197,9 @@ public class ConfigurationMasksTests
         unresolved.Count.ShouldBe(expected ? 1 : 0);
     }
 
-    // The API evaluates a result that starts with @, and leaves it when nothing has that name. In a longer text, and for a
-    // key of one word, what follows the expression has to be a text that the $definition writes behind a value.
+    // The API evaluates a result that starts with @, and leaves it when nothing has that name. In a longer text, what follows
+    // the expression has to be a text that the $definition writes behind a value, or it puts values together. For a key of one
+    // word only such a text counts.
     [Theory]
     [InlineData("\"${pw}_db\"", "@db.password_db", true)]
     [InlineData("\"${pw}1\"", "@db.password1", true)]
@@ -208,6 +209,12 @@ public class ConfigurationMasksTests
     [InlineData("""{ "$eval": "uppercase('to ' + pw + '_db')" }""", "TO @DB.PASSWORD_DB", true)]
     [InlineData("""{ "cat": ["to ", { "var": "pw" }, "_db"] }""", "to @db.password_db", true)]
     [InlineData("\"to ${company}_db\"", "to @acme_db", true)]
+    [InlineData("\"to ${pw}${user}\"", "to @db.passwordapp", true)]
+    [InlineData("""{ "$eval": "'to ' + pw + user" }""", "to @db.passwordapp", true)]
+    [InlineData("""{ "cat": ["to ", { "var": "pw" }, { "var": "user" }] }""", "to @db.passwordapp", true)]
+    [InlineData("""{ "cat": ["to ", { "var": "pw" }, "", { "var": "user" }] }""", "to @db.passwordapp", true)]
+    [InlineData("\"${c}${host}\"", "noreply@acmecorp.com", false)]
+    [InlineData("""{ "cat": [{ "var": "user" }, "@", { "var": "host" }] }""", "app@db.passwords.example.com", false)]
     [InlineData("\"app@${host}\"", "app@db.passwords.example.com", false)]
     [InlineData("\"postgres://${user}:${pw}@db.passwords.example.com\"", "postgres://app:s3cr3t@db.passwords.example.com", false)]
     [InlineData("\"noreply@${host}\"", "noreply@acmecorp.com", false)]
