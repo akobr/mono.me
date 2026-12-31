@@ -1,4 +1,8 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using _42.Platform.Cli.Automation.Running;
+using _42.Platform.Cli.Automation.Running.Processes;
 using _42.Platform.Cli.AutomationTests.Probing;
 
 namespace _42.Platform.Cli.AutomationTests.SelfTests;
@@ -63,6 +67,52 @@ public sealed class RunThroughSformSelfTests
             .ShouldContain("These values are binding expressions that were not resolved: $.token.", SformStream.StdErr)
             .ShouldNotContain("a value", SformStream.StdErr);
         await Assert.That(run.PlainStdOut.Trim()).IsEmpty();
+    }
+
+    // The program opens another one with a console of its own, as npm run dev opens the browser, and somebody closes the
+    // terminal. Windows ends sform and the program, and the job object of sform must leave the other one alone.
+    [Test]
+    [Category(CliCategories.Terminal)]
+    public async Task Run_TerminalClosed_LeavesWhatTheProgramOpened()
+    {
+        if (!OperatingSystem.IsWindows() || TerminalSupport.Reason() is not null)
+        {
+            Skip.Test("Needs a Windows pseudo console: Linux and macOS have no job objects.");
+        }
+
+        await using var api = Api("""{ "a": "1" }""");
+        using var sandbox = new SelfTestSandbox(timeout: TimeSpan.FromSeconds(90));
+        var ready = sandbox.FileSystem.Path.Combine(sandbox.WorkingDirectory, "ready");
+        var probe = TestProbe.Command("--wait", ready);
+        var open = $"Start-Process -WindowStyle Hidden -FilePath '{probe[0]}' -ArgumentList '{string.Join(' ', probe[1..].Select(argument => $"\"{argument}\""))}'; Start-Sleep 60";
+
+        await using var terminal = await sandbox.Runner.StartAsync(
+            ["run", Key, "--", "powershell.exe", "-NoProfile", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(open))],
+            new SformRunOptions { Terminal = true, Machine = SelfTestScope.MachineOf(api.Url, "default"), Home = sandbox.Home });
+
+        while (!sandbox.FileSystem.File.Exists(ready) && !terminal.HasExited)
+        {
+            await Task.Delay(50);
+        }
+
+        if (!sandbox.FileSystem.File.Exists(ready))
+        {
+            throw (await terminal.WaitForExitAsync()).Fail("ended before the program opened the other one");
+        }
+
+        using var opened = Process.GetProcessById(int.Parse(await sandbox.FileSystem.File.ReadAllTextAsync(ready), CultureInfo.InvariantCulture));
+
+        try
+        {
+            terminal.CloseTerminal();
+            await terminal.WaitForExitAsync();
+
+            await Assert.That(opened.WaitForExit(TimeSpan.FromSeconds(1))).IsFalse();
+        }
+        finally
+        {
+            opened.Kill();
+        }
     }
 
     // The resolved and the effective read of the configuration: one version with the same content.

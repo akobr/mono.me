@@ -206,6 +206,11 @@ internal sealed class ConPtyChild : ChildProcess
     {
     }
 
+    public override void CloseTerminal()
+    {
+        ClosePseudoConsole();
+    }
+
     public override void KillTree()
     {
         try

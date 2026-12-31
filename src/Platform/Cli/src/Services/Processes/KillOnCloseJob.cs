@@ -37,7 +37,7 @@ internal sealed class KillOnCloseJob : IDisposable
         return null;
     }
 
-    // Lets the processes go on: a program may leave another one running when it ends.
+    // Lets the processes go on: a program may leave another one running when it ends. A second call does nothing.
     public void Dispose()
     {
         if (!_handle.IsClosed)
