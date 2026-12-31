@@ -1,5 +1,6 @@
 // Cookbook, step 7 (once, irreversible): one Premium vault for the projects' Standard (software) and HSM keys, and the
-// secrets of the app settings. Purge protection can never be turned off, and every project's secrets depend on its key
+// secrets of the app settings. Only the names keep the two kinds of keys apart: kek-… for Standard, hsm-… for HSM
+// (KeyValues__Protection__Hsm__KeyNamePrefix in functions.bicep). Purge protection can never be turned off, and every project's secrets depend on its key
 // in this vault: never delete or purge the vault or one of its keys by hand. The API deletes the keys of a project
 // itself once the project is purged (docs/Platform/Storyteller/key-values.md, "Deleting the keys of a purged project"):
 // the soft delete and purge protection keep such a key recoverable for 90 days, and a project created again under the

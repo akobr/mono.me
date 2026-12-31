@@ -231,9 +231,11 @@ var baseSettings = {
   MachineAuth__Authority__Kind: 'Cosmos'
   MachineAuth__Federation__PublicBaseUrl: 'https://${apiHostName}/api'
 
-  // Both vault names of the API point at the one Premium vault.
+  // Both vault names of the API point at the one Premium vault, so the HSM level needs key names of its own: with the
+  // prefix of the Standard level it would take that level's software key. Never remove it, also not for a rollback.
   AzureKeyVaults__default: keyVaultUri
   AzureKeyVaults__premium: keyVaultUri
+  KeyValues__Protection__Hsm__KeyNamePrefix: 'hsm-'
 
   KeyValues__Protection__Emulator: 'false'
   KeyValues__Protection__Byok__ManagedIdentityClientId: identityClientId
