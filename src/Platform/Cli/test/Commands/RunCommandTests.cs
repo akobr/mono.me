@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Abstractions;
+using System.IO.Abstractions.TestingHelpers;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,6 +33,7 @@ public class RunCommandTests
     private readonly AnnotationCommandFixture _fixture = new();
     private readonly Mock<IConfigurationsApiClient> _api = new(MockBehavior.Strict);
     private readonly Mock<ICommandLauncher> _launcher = new(MockBehavior.Strict);
+    private readonly MockFileSystem _fileSystem = new();
     private readonly StringWriter _out = new();
     private readonly StringWriter _error = new();
     private readonly ProcessStartInfo _command = new("node");
@@ -373,6 +376,30 @@ public class RunCommandTests
         (await Execute(Key, "--prefix", "APP_", "--", "sh")).ShouldBe(ExitCodes.SUCCESS);
     }
 
+    // The name of an environment, unless the folder has a file of that name: the shell needs no ./ in front of it.
+    [Fact]
+    public async Task Env_WithTheNameOfAFileOfTheFolder_IsRefused()
+    {
+        SetupResolved("""{ "env": "deploy" }""");
+        _fileSystem.AddFile("deploy", new MockFileData("echo x"));
+
+        var exitCode = await Execute(Key, "--", "sh");
+
+        ShouldHaveRefused(exitCode, "An interactive sh would run a file of the current folder, as its name is the value of this variable: ENV ($.env). Start the command in another folder, or give the variables other names with --prefix.");
+        (await Execute(Key, "--prefix", "APP_", "--", "sh")).ShouldBe(ExitCodes.SUCCESS);
+    }
+
+    [Fact]
+    public async Task Env_WithTheNameOfAFolder_IsAVariable()
+    {
+        SetupResolved("""{ "env": "production" }""");
+        _fileSystem.AddDirectory("production");
+
+        (await Execute(Key, "--", "sh")).ShouldBe(ExitCodes.SUCCESS);
+
+        Variables()["ENV"].ShouldBe("production");
+    }
+
     // They mean something to the runner of GitHub Actions only, and an app may well have them, as env with a plain word.
     [Fact]
     public async Task TheNamesOfTheRunner_AreVariables()
@@ -533,6 +560,7 @@ public class RunCommandTests
             .AddSingleton(_fixture.Context.Object)
             .AddSingleton(_api.Object)
             .AddSingleton(_launcher.Object)
+            .AddSingleton<IFileSystem>(_fileSystem)
             .BuildServiceProvider();
         var app = new CommandLineApplication<PlatformCommand>(NullConsole.Singleton);
         app.Conventions.UseDefaultConventions().UseConstructorInjection(services);

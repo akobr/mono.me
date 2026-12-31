@@ -137,13 +137,13 @@ internal static partial class ConfigurationMasks
     // put into a longer one, and the API evaluates the bindings that its $definition writes.
     private static bool IsLeftBy(ObjectBinding binding, string value)
     {
-        return HoldsExpressionOf(value, binding.Texts, binding.SureCopies)
+        return HoldsExpressionOf(value, binding.Texts, binding.SureCopies, binding.Endings)
             || binding.Starts.Any(start => value.StartsWith(start, StringComparison.Ordinal));
     }
 
     // Every object binding of the effective document: its path, the expressions of its $context, these with the texts of the
-    // binding and what @config copies in it, those of the copies that are sure, and how the expressions that its $definition
-    // writes start.
+    // binding and what @config copies in it, those of the copies that are sure, how the expressions that its $definition
+    // writes start, and the texts it writes right behind a value.
     private static List<ObjectBinding> FindObjectBindings(IReadOnlyDictionary<string, string> effective)
     {
         return effective
@@ -161,7 +161,8 @@ internal static partial class ConfigurationMasks
                         .Concat(copies.SelectMany(copy => copy.Texts))
                         .ToHashSet(StringComparer.Ordinal),
                     copies.SelectMany(copy => copy.Sure).ToHashSet(StringComparer.Ordinal),
-                    stored[false].SelectMany(ExpressionStarts).ToList());
+                    stored[false].SelectMany(ExpressionStarts).ToList(),
+                    effective.Where(value => IsWithin(value.Key, path) && !IsOfContext(value.Key)).SelectMany(value => TextsBehindAValue(value.Key, value.Value)).ToList());
             })
             .ToList();
     }
@@ -289,6 +290,20 @@ internal static partial class ConfigurationMasks
         }
     }
 
+    // _db in "${name}_db", in {"$eval": "name + '_db'"} and in {"cat": [{"var": "name"}, "_db"]}. Only a text that a longer
+    // name could go on with: what starts with another character ends the name anyway.
+    private static IEnumerable<string> TextsBehindAValue(string path, string text)
+    {
+        var texts = TextBehindAValue().Matches(text).Select(match => match.Groups["text"].Value);
+        return text.Length > 0 && IsNameCharacter(text[0]) && ItemOfCat().IsMatch(path) ? texts.Prepend(text) : texts;
+    }
+
+    [GeneratedRegex("""[}'"](?<text>[\p{L}\p{Nd}_][^'"$]*)""", RegexOptions.CultureInvariant)]
+    private static partial Regex TextBehindAValue();
+
+    [GeneratedRegex("""\.cat\[[0-9]+\]\z""", RegexOptions.CultureInvariant)]
+    private static partial Regex ItemOfCat();
+
     private static bool IsWithin(string path, string parent)
     {
         return path.StartsWith(parent, StringComparison.Ordinal)
@@ -297,23 +312,26 @@ internal static partial class ConfigurationMasks
 
     // One of the expressions, unless the value is one of the texts next to them. Behind a sure copy may be any text, a letter
     // too: @[@config("/name")_db]. Another expression that a letter follows may be a part of a text that only looks like it.
-    private static bool HoldsExpressionOf(string value, IReadOnlySet<string> strings, IReadOnlySet<string> sureCopies)
+    // endings: of an object binding, the texts that its $definition writes behind a value.
+    private static bool HoldsExpressionOf(string value, IReadOnlySet<string> strings, IReadOnlySet<string> sureCopies, IReadOnlyList<string>? endings = null)
     {
         return (IsExpression(value) || !strings.Contains(value))
-            && strings.Any(text => IsExpression(text) && HoldsExpression(value, text, isWholeName: !sureCopies.Contains(text)));
+            && strings.Any(text => IsExpression(text) && HoldsExpression(value, text, isWholeName: !sureCopies.Contains(text), endings));
     }
 
     // The expression as it is or as a part of JSON (a section in a longer text, $json), also in the case that uppercase() and
     // lowercase() give it. What an engine made of a part of it looks like any text.
-    private static bool HoldsExpression(string value, string expression, bool isWholeName)
+    private static bool HoldsExpression(string value, string expression, bool isWholeName, IReadOnlyList<string>? endings)
     {
         return new[] { expression, JsonConvert.ToString(expression)[1..^1] }
             .SelectMany(text => new[] { text, text.ToUpperInvariant(), text.ToLowerInvariant() })
-            .Any(text => HoldsText(value, text, isWholeName));
+            .Any(text => HoldsText(value, text, isWholeName, endings));
     }
 
-    // isWholeName: not the start of a longer name, as @db.pass is no part of @db.password.
-    private static bool HoldsText(string value, string text, bool isWholeName)
+    // isWholeName: not the start of a longer name, as @db.pass is no part of @db.password, unless an object binding made that
+    // name. It did when its $definition writes what follows, or when the value starts with @db.pass: the API evaluates such
+    // a result, and leaves it only when nothing has that name. A single word, as in @acmecorp, may be a text that a pair holds.
+    private static bool HoldsText(string value, string text, bool isWholeName, IReadOnlyList<string>? endings)
     {
         if (!isWholeName)
         {
@@ -325,6 +343,12 @@ internal static partial class ConfigurationMasks
             var end = index + text.Length;
 
             if (end == value.Length || !IsNameCharacter(text[^1]) || !IsNameCharacter(value[end]))
+            {
+                return true;
+            }
+
+            if (endings is not null
+                && ((index == 0 && !text.Skip(1).All(IsNameCharacter)) || endings.Any(ending => value.AsSpan(end).StartsWith(ending, StringComparison.OrdinalIgnoreCase))))
             {
                 return true;
             }
@@ -398,5 +422,5 @@ internal static partial class ConfigurationMasks
         return text == value || text == JsonConvert.ToString(value)[1..^1] ? null : text;
     }
 
-    private sealed record ObjectBinding(string Path, IReadOnlyList<string> Given, IReadOnlySet<string> Texts, IReadOnlySet<string> SureCopies, IReadOnlyList<string> Starts);
+    private sealed record ObjectBinding(string Path, IReadOnlyList<string> Given, IReadOnlySet<string> Texts, IReadOnlySet<string> SureCopies, IReadOnlyList<string> Starts, IReadOnlyList<string> Endings);
 }

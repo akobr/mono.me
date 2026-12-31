@@ -13,10 +13,12 @@ namespace _42.Platform.Cli.UnitTests.GitHubActions;
 public class GitHubEnvironmentFileTests
 {
     // The names and prefixes of the spec, section 7, step 3, and those found since: files that a program or its runtime
-    // loads, such as the .zshenv of ZDOTDIR, which every zsh runs first, and the DLL of COR_PROFILER_PATH.
+    // loads, such as the .zshenv of ZDOTDIR, which every zsh runs first, the commands in a prompt (PS1), which an interactive
+    // shell runs, and the DLL of COR_PROFILER_PATH.
     private static readonly string[] Names =
     [
-        "NODE_OPTIONS", "PATH", "HOME", "SHELL", "ENV", "BASH_ENV", "ZDOTDIR", "CDPATH", "IFS", "PS4", "PROMPT_COMMAND",
+        "NODE_OPTIONS", "PATH", "HOME", "SHELL", "ENV", "BASH_ENV", "ZDOTDIR", "XDG_CONFIG_HOME", "CDPATH", "IFS", "PS0",
+        "PS1", "PS2", "PS4", "PROMPT_COMMAND",
         "SHELLOPTS", "BASHOPTS", "GLOBIGNORE", "CLASSPATH", "CC", "CXX", "MAKEFLAGS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS",
         "JDK_JAVA_OPTIONS", "JAVA_OPTS", "MAVEN_OPTS", "GRADLE_OPTS", "SBT_OPTS", "PYTHONPATH", "PYTHONSTARTUP",
         "PYTHONHOME", "PERL5OPT", "PERL5LIB", "PERLLIB", "RUBYOPT", "RUBYLIB", "NODE_PATH", "NODE_EXTRA_CA_CERTS",

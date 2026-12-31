@@ -36,7 +36,7 @@ internal sealed class ChildProcess : IDisposable
             // Before the start, so that no signal ends sform and leaves the child alone.
             child.HandleSignals();
 
-            // A terminal that is closed meanwhile waits for the job, to release it.
+            // A terminal that is closed meanwhile waits for the job, which then ends the child with sform.
             lock (child._lock)
             {
                 child._process.Start();
@@ -82,7 +82,8 @@ internal sealed class ChildProcess : IDisposable
     // twice, they would end a program that takes the second one as "now". A signal that came from no terminal, and SIGTERM
     // and SIGHUP, which a container or a supervisor sends to sform alone, go on to the child. On Windows, SIGHUP is a closed
     // terminal: Windows tells the child too and then ends sform, whose job must not end what has no part in the terminal,
-    // such as a browser that the child has opened.
+    // such as a browser that the child has opened. A child that is only starting is not in the terminal yet, so nobody tells
+    // it, and the job is what ends it.
     private void HandleSignals()
     {
         var isInTerminal = !Console.IsInputRedirected || !Console.IsOutputRedirected || !Console.IsErrorRedirected;
@@ -101,7 +102,10 @@ internal sealed class ChildProcess : IDisposable
             {
                 lock (_lock)
                 {
-                    ReleaseJob();
+                    if (_isStarted)
+                    {
+                        ReleaseJob();
+                    }
                 }
             }));
         }
