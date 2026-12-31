@@ -274,7 +274,7 @@ Runs the script of one event of the plan.
 | `1` | The tool crashed |
 | `2` | Wrong input: an unknown script, a package that is not on nuget.org, a mistake in `mrepo.json` |
 | `3` | Wrong place: outside of a mono-repository, a branch that cannot be released, nothing to build |
-| `40` | You ended the command by an answer, or `mrepo release` has found no changes |
+| `40` | You ended the command by an answer, `trigger history` with Ctrl+C, or `mrepo release` has found no changes |
 | `42` | Nothing to do, for example the release already has its tag |
 | `-1` | The command or an option is not known, or the value of an option is missing or wrong. It is `255` on Linux and macOS |
 
