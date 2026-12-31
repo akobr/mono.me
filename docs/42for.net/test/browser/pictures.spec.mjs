@@ -46,6 +46,13 @@ function moving(all, fromMs, toMs) {
 const row = (view, index) => view.locator('#compare-steps > li').nth(index)
 const found = view => view.locator('#compare-pictures')
 
+// Until both stills of a step are drawn, a click on one opens nothing. The page shows them and marks them as being drawn
+// at once, so the marks say something only after the stills are there.
+async function stillsAreDrawn(view) {
+  await expect(view.locator('#picture-text')).toBeVisible()
+  await expect(view.locator('.still.drawing')).toHaveCount(0)
+}
+
 // Each frame takes a moment longer, so the reading lasts while the test does something.
 const readSlowly = view => view.addInitScript(() => {
   const { copyTo } = VideoFrame.prototype
@@ -127,7 +134,7 @@ test.describe('the picture at the end of a step', () => {
   test('is shown large, and the arrows change between the sides', async ({ page: view, testinySite, video }) => {
     const url = await testinySite({ cases, sets: await setsOf(video, Changed) })
     await view.goto(`${url}${Link}/step-2`)
-    await expect(view.locator('#still-newer')).not.toHaveClass(/drawing/)
+    await stillsAreDrawn(view)
     await view.getByRole('button', { name: 'Show the newer picture large' }).click()
     const dialog = view.getByRole('dialog', { name: 'Step 2 · Choose a machine' })
     await expect(dialog.getByRole('img', { name: 'Picture of the newer recording' })).toBeVisible()
@@ -146,15 +153,14 @@ test.describe('the picture at the end of a step', () => {
   test('is not shown large before it is drawn, while the one of the step before is still there', async ({ page: view, testinySite, video }) => {
     const url = await testinySite({ cases, sets: await setsOf(video, Changed) })
     await view.goto(`${url}${Link}/step-2`)
-    await expect(view.locator('#picture-text')).toBeVisible()
-    await expect(view.locator('.still.drawing')).toHaveCount(0)
+    await stillsAreDrawn(view)
     const isOpen = await view.evaluate(() => {
       document.querySelector('#compare-steps [data-row="3"] button').click()
       document.querySelector('#still-newer').click()
       return document.querySelector('#picture-large').open
     })
     expect(isOpen).toBe(false)
-    await expect(view.locator('.still.drawing')).toHaveCount(0)
+    await stillsAreDrawn(view)
     await view.locator('#still-newer').click()
     await expect(view.getByRole('dialog', { name: 'Step 3 · Close it' })).toBeVisible()
   })
