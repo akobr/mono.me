@@ -40,3 +40,13 @@ This review covers the fix of [424-596](https://linear.app/424fun/issue/424-596/
 8. **Corrections to the spec.** The controls of a row were at lines 145–187 of `ValuesEditor.vue`, not 142–186.
 
 9. **Left as it is, as planned.** The date and the time in `ZonedDateTimeInput` still share one `id`. Their names are right.
+
+10. **After the bot review of the pull request.** Each finding was checked against the code and the installed Nuxt UI 4.11.3, and two reviewers checked them again.
+   - **Fixed:** two empty keys showed the line "Duplicate keys: " with no name behind it. This is older than this change. An empty key no longer counts as a duplicate (`duplicates` in `ValuesEditor.vue`). A new unit test covers it and failed before the fix.
+   - **Refused: name the group by `labelId`.** `useFormField` of 4.11.3 does not return it, and the label of `UFormField` has no `id`.
+   - **Refused: an empty key can get the wrong reason.** While a key is empty, "Value keys cannot be empty." is the only error that the field can have. The limit of 100 keys that the review names exists only as an example text in a unit test.
+   - **Refused: find the switch in the tests by its name.** The first test checks this name, so it would then check nothing.
+   - **Left:** `unmount()` at the end of a test, as in many other test files, and the wording of a comment.
+   - **Found on the way, not fixed:** the API accepts an empty value key. An annotation stored with one opens with a red key and no text that says why, until a value is edited or the form is saved. The form did this before too.
+
+   With the fix, all 3814 unit tests, the lint, the build, the `annotations` flows, the `accessibility` tests of annotations and the 8 `AnnotationFormTests` pass.
