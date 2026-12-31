@@ -19,6 +19,11 @@ public interface IKeyEncryptionProvider
 
     // Creates a new key version now (Standard, Hsm). Byok throws: the customer rotates.
     Task<ProtectionKeyInfo> RotateAsync(KeyValueScope scope, KeyValuePolicy policy, CancellationToken cancellationToken = default);
+
+    // The versionless id of the key the provider uses for the scope now, as ProtectionKeyInfo.KeyId records it; null when
+    // the platform doesn't choose the key (Byok) or the level has no vault for the organization. It asks no vault and
+    // never throws.
+    string? GetKeyId(KeyValueScope scope) => null;
 }
 
 // The HSM provider reports which backend an organization uses: the shared Premium vault or its own Managed HSM.

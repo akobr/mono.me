@@ -108,13 +108,19 @@ public class KeyVaultKeyEraserTests(LowkeyVaultFixture vault)
             Options());
         var recorded = await dedicated.EnsureKeyAsync(scope, new KeyValuePolicy());
 
+        // the key the level used before it had a prefix of its own (424-597), which no policy names any more
+        var formerName = KeyVaultKeyProvider.GetKeyName(KeyVaultKeyProvider.FormerHsmKeyNamePrefix, scope);
+        await client.CreateRsaKeyAsync(new CreateRsaKeyOptions(formerName) { KeySize = 2048 }, TestContext.Current.CancellationToken);
+
         var deleted = await dedicated.DeleteProjectKeysAsync(
             scope,
             new KeyValuePolicy { Hsm = new HsmSettings { Backend = HsmBackend.ManagedHsm, Key = recorded } },
             TestContext.Current.CancellationToken);
 
-        deleted.Should().Be(1);
-        await ShouldBeGoneAsync(client, KeyVaultKeyProvider.GetKeyName("kek-", scope));
+        deleted.Should().Be(2);
+        recorded.KeyId.Should().EndWith($"/keys/{KeyVaultKeyProvider.GetKeyName("hsm-", scope)}");
+        await ShouldBeGoneAsync(client, KeyVaultKeyProvider.GetKeyName("hsm-", scope));
+        await ShouldBeGoneAsync(client, formerName);
 
         // an organization without a vault of this level has nothing to delete
         var other = scope with { Organization = "org-without-hsm" };

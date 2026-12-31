@@ -49,6 +49,7 @@ public static class KeyValueProtectionEntryPoint
         }
 
         var premiumUri = vaults[protection.Hsm.VaultName];
+        EnsureKeysOfTheirOwn(protection, standardUri, premiumUri);
         var managedHsms = protection.OrganizationManagedHsms
             .Where(entry => !string.IsNullOrWhiteSpace(entry.Value))
             .ToDictionary(
@@ -77,6 +78,35 @@ public static class KeyValueProtectionEntryPoint
         }
 
         return @this;
+    }
+
+    // The name of a key is the level's prefix and a hash of the project. With one vault and one prefix, both levels of a
+    // project would share the key of whichever came first, a software key for the HSM level or the other way round, and
+    // nobody would notice. Key Vault compares names without case. It holds for the emulator too, so the mistake shows on a
+    // developer's machine.
+    private static void EnsureKeysOfTheirOwn(KeyValueProtectionOptions protection, string? standardUri, string? premiumUri)
+    {
+        if (string.IsNullOrWhiteSpace(standardUri)
+            || !string.Equals(protection.Standard.KeyNamePrefix, protection.Hsm.KeyNamePrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var standardHost = new Uri(standardUri).Host;
+        var hsmVaults = protection.OrganizationManagedHsms
+            .Select(entry => (Setting: $"KeyValues:Protection:OrganizationManagedHsms:{entry.Key}", Uri: (string?)entry.Value))
+            .Prepend((Setting: $"AzureKeyVaults:{protection.Hsm.VaultName}", Uri: premiumUri));
+
+        foreach (var (setting, uri) in hsmVaults)
+        {
+            if (!string.IsNullOrWhiteSpace(uri) && string.Equals(new Uri(uri).Host, standardHost, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"The Standard and the HSM level would share their keys: AzureKeyVaults:{protection.Standard.VaultName} and {setting} are the same vault ({standardHost}), "
+                    + $"and KeyValues:Protection:Standard:KeyNamePrefix and KeyValues:Protection:Hsm:KeyNamePrefix are both '{protection.Hsm.KeyNamePrefix}'. "
+                    + "Give the levels different prefixes ('kek-' and 'hsm-' by default) or different vaults.");
+            }
+        }
     }
 
     // One provider per level, which is both the level's key-encryption provider and the eraser of its keys for the purge
