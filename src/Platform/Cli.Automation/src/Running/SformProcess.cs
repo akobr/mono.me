@@ -246,6 +246,12 @@ public sealed class SformProcess : IAsyncDisposable
         child.CloseInput();
     }
 
+    // Closes the terminal's window with sform in it (Windows only).
+    internal void CloseTerminal()
+    {
+        child.CloseTerminal();
+    }
+
     // The result once sform ended; throws an SformTimeoutException when the run's timeout (or this one) passed first, after
     // killing the process tree.
     public async Task<SformResult> WaitForExitAsync(TimeSpan? timeout = null)

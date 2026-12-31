@@ -18,6 +18,12 @@ internal abstract class ChildProcess : IDisposable
     // Closes the standard input (a pseudo terminal keeps its keyboard until the end).
     public abstract void CloseInput();
 
+    // Closes the window of the terminal, as a person does. Only a Windows pseudo console has one.
+    public virtual void CloseTerminal()
+    {
+        throw new NotSupportedException("Only a Windows pseudo console can be closed.");
+    }
+
     // Kills the process and everything it started; never throws.
     public abstract void KillTree();
 

@@ -61,11 +61,7 @@ internal sealed class ChildProcess : IDisposable
         lock (_lock)
         {
             _isDisposed = true;
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            _job?.Dispose();
+            ReleaseJob();
         }
 
         foreach (var signal in _signals)
@@ -78,8 +74,9 @@ internal sealed class ChildProcess : IDisposable
 
     // Ctrl+C and Ctrl+Break (Ctrl+\) reach every process of the terminal, the child too, so sform only outlives them; sent
     // twice, they would end a program that takes the second one as "now". A signal that came from no terminal, and SIGTERM
-    // and SIGHUP, which a container or a supervisor sends to sform alone, go on to the child. Windows has only the first
-    // two, and ends the processes of a closed terminal itself.
+    // and SIGHUP, which a container or a supervisor sends to sform alone, go on to the child. On Windows, SIGHUP is a closed
+    // terminal: Windows tells the child too and then ends sform, whose job must not end what has no part in the terminal,
+    // such as a browser that the child has opened.
     private void HandleSignals()
     {
         var isInTerminal = !Console.IsInputRedirected || !Console.IsOutputRedirected || !Console.IsErrorRedirected;
@@ -91,6 +88,24 @@ internal sealed class ChildProcess : IDisposable
         {
             Handle(PosixSignal.SIGTERM, NativeMethods.SIGTERM, isForwarded: true);
             Handle(PosixSignal.SIGHUP, NativeMethods.SIGHUP, isForwarded: true);
+        }
+        else
+        {
+            _signals.Add(PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ =>
+            {
+                lock (_lock)
+                {
+                    ReleaseJob();
+                }
+            }));
+        }
+    }
+
+    private void ReleaseJob()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            _job?.Dispose();
         }
     }
 
