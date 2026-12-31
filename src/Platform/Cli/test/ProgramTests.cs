@@ -2,12 +2,15 @@ using System;
 using System.IO;
 using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
+using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
+using _42.Platform.Cli.Commands;
 using _42.Platform.Cli.Commands.Configuration;
 using _42.Platform.Cli.GitHubActions;
 using _42.Platform.Cli.Output.Exceptions;
 using _42.Platform.Cli.UnitTests.Commands;
+using _42.Platform.Cli.UnitTests.Telemetry;
 using _42.Platform.Storyteller.Sdk;
 using McMaster.Extensions.CommandLineUtils;
 using Microsoft.Extensions.DependencyInjection;
@@ -159,6 +162,10 @@ public class ProgramTests
     [InlineData("run -p org.proj exe.a.b.c node -h", true, false)]
     [InlineData("run -p org.proj exe.a.b.c --help", true, true)]
     [InlineData("run exe.a.b.c --prefix APP_ -h", true, true)]
+    [InlineData("run exe.a.b.c --override node --help", true, false)]
+    [InlineData("run exe.a.b.c --override --help", true, true)]
+    [InlineData("run exe.a.b.c --prefix=APP_ psql -h localhost", true, false)]
+    [InlineData("run -porg.proj exe.a.b.c node -?", true, false)]
     [InlineData("story run", false, false)]
     [InlineData("--version", false, false)]
     [InlineData("RUN exe.a.b.c", true, false)]
@@ -167,6 +174,23 @@ public class ProgramTests
     {
         Program.IsRunCommand(commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries), out var isHelp).ShouldBe(expected);
         isHelp.ShouldBe(isHelpRequested);
+    }
+
+    // Program knows by itself which options of sform run take the next word: --help after one of them is its value.
+    [Fact]
+    public void IsRunCommand_KnowsTheOptionsWithAValue()
+    {
+        var options = SformApplication.Create().Commands.Single(command => command.Name == CommandNames.RUN).GetOptions().ToList();
+        options.Count.ShouldBeGreaterThan(4);
+
+        foreach (var option in options)
+        {
+            foreach (var name in new[] { $"--{option.LongName}", $"-{option.ShortName}", $"-{option.SymbolName}" }.Where(name => name.Trim('-').Length > 0))
+            {
+                Program.IsRunCommand([CommandNames.RUN, "exe.a.b.c", name, "--help"], out var isHelp).ShouldBeTrue();
+                isHelp.ShouldBe(option.OptionType == CommandOptionType.NoValue, name);
+            }
+        }
     }
 
     // The command line of sform story config and its subcommands, as the host builds it.
