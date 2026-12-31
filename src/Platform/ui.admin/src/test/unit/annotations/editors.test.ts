@@ -224,4 +224,20 @@ describe('ValuesEditor in its form field', () => {
     expect(keys().map(reasonOf)).toEqual(['Duplicate keys: region', 'Duplicate keys: region', undefined])
     host.unmount()
   })
+
+  it('does not call two empty keys a duplicate', async () => {
+    const { host, keys, reasonOf } = await mountField(
+      { region: 'eu', tier: 'gold', plan: 'pro' },
+      'Value keys cannot be empty.',
+    )
+
+    await keys()[0]!.setValue('')
+    await keys()[1]!.setValue(' ')
+    await settle()
+
+    expect(host.text()).not.toContain('Duplicate keys')
+    expect(keys().map((key) => key.attributes('aria-invalid'))).toEqual(['true', 'true', 'false'])
+    expect(keys().map(reasonOf)).toEqual(['Value keys cannot be empty.', 'Value keys cannot be empty.', undefined])
+    host.unmount()
+  })
 })

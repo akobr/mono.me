@@ -54,12 +54,13 @@ const asDocument = ref(false)
 const documentFormat = ref<DocumentFormat>(preferences.state.editorFormat)
 let lastEmitted = JSON.stringify(model.value ?? {})
 
+// Two empty keys are not duplicates: there is no name to list, and each is marked as empty.
 const duplicates = computed(() => {
   const seen = new Set<string>()
   const result = new Set<string>()
   for (const row of rows.value) {
     const key = row.key.trim()
-    if (seen.has(key)) {
+    if (key && seen.has(key)) {
       result.add(key)
     }
     seen.add(key)
