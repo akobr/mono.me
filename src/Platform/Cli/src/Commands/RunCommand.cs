@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO.Abstractions;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
@@ -61,18 +62,21 @@ public class RunCommand : BaseContextCommand
     private readonly CommandLineApplication _application;
     private readonly IConfigurationsApiClient _configurationApi;
     private readonly ICommandLauncher _launcher;
+    private readonly IFileSystem _fileSystem;
 
     public RunCommand(
         IExtendedConsole console,
         ICommandContext context,
         CommandLineApplication application,
         IConfigurationsApiClient configurationApi,
-        ICommandLauncher launcher)
+        ICommandLauncher launcher,
+        IFileSystem fileSystem)
         : base(console, context)
     {
         _application = application;
         _configurationApi = configurationApi;
         _launcher = launcher;
+        _fileSystem = fileSystem;
     }
 
     [Argument(0, Description = "An annotation key to start the command with the resolved configuration of.")]
@@ -184,7 +188,7 @@ public class RunCommand : BaseContextCommand
         return ExitCodes.SUCCESS;
     }
 
-    private static List<string> FindRefusals(IReadOnlyList<EnvironmentVariable> variables)
+    private List<string> FindRefusals(IReadOnlyList<EnvironmentVariable> variables)
     {
         var refusals = new List<string>();
         var reserved = variables.Where(variable => VariableRules.IsReserved(variable.Name) || VariableRules.IsShellStartupFile(variable)).ToList();
@@ -192,6 +196,13 @@ public class RunCommand : BaseContextCommand
         if (reserved.Count > 0)
         {
             refusals.Add($"These names would change how programs start or what they load, and are never set: {VariableRules.Describe(reserved)}. --prefix gives the variables other names.");
+        }
+
+        var startupFiles = variables.Where(variable => VariableRules.IsShellStartupFileHere(variable, _fileSystem)).ToList();
+
+        if (startupFiles.Count > 0)
+        {
+            refusals.Add($"An interactive sh would run a file of the current folder, as its name is the value of this variable: {VariableRules.Describe(startupFiles)}. Start the command in another folder, or give the variables other names with --prefix.");
         }
 
         refusals.AddRange(VariableRules.FindInvalidValues(variables));

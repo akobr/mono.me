@@ -2,6 +2,7 @@ using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO.Abstractions;
 using System.Linq;
 using _42.Platform.Storyteller.ConfigurationFormats;
 
@@ -22,11 +23,11 @@ internal static class VariableRules
 
     private static readonly FrozenSet<string> Names = new[]
     {
-        "NODE_OPTIONS", "PATH", "HOME", "SHELL", "BASH_ENV", "ZDOTDIR", "CDPATH", "IFS", "PS4", "PROMPT_COMMAND",
-        "SHELLOPTS", "BASHOPTS", "GLOBIGNORE", "CLASSPATH", "CC", "CXX", "MAKEFLAGS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS",
-        "JDK_JAVA_OPTIONS", "JAVA_OPTS", "MAVEN_OPTS", "GRADLE_OPTS", "SBT_OPTS", "PYTHONPATH", "PYTHONSTARTUP",
-        "PYTHONHOME", "PERL5OPT", "PERL5LIB", "PERLLIB", "RUBYOPT", "RUBYLIB", "NODE_PATH", "NODE_EXTRA_CA_CERTS",
-        "NODE_TLS_REJECT_UNAUTHORIZED", "LUA_INIT", "RUSTC_WRAPPER", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+        "NODE_OPTIONS", "PATH", "HOME", "SHELL", "BASH_ENV", "ZDOTDIR", "XDG_CONFIG_HOME", "CDPATH", "IFS", "PS0", "PS1",
+        "PS2", "PS4", "PROMPT_COMMAND", "SHELLOPTS", "BASHOPTS", "GLOBIGNORE", "CLASSPATH", "CC", "CXX", "MAKEFLAGS",
+        "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "JAVA_OPTS", "MAVEN_OPTS", "GRADLE_OPTS", "SBT_OPTS",
+        "PYTHONPATH", "PYTHONSTARTUP", "PYTHONHOME", "PERL5OPT", "PERL5LIB", "PERLLIB", "RUBYOPT", "RUBYLIB",
+        "NODE_PATH", "NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED", "LUA_INIT", "RUSTC_WRAPPER", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
         "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "GOFLAGS", "GOPROXY", "GONOSUMDB",
         "GOSUMDB", "GOINSECURE", "RESTORESOURCES", "KUBECONFIG", "PATHEXT", "COMSPEC", "PSMODULEPATH", "GCONV_PATH",
         "LOCPATH", "HOSTALIASES", "OPENSSL_CONF", "OPENSSL_ENGINES", "OPENSSL_MODULES", "PYTHONUSERBASE",
@@ -55,6 +56,15 @@ internal static class VariableRules
     {
         return variable.Name.Equals(ShellStartupFile, StringComparison.OrdinalIgnoreCase)
             && variable.Value.Any(character => !char.IsLetterOrDigit(character) && character is not ('-' or '_'));
+    }
+
+    // A plain word is a file too when the folder has one, such as deploy or Makefile: the shell needs no ./ in front of it. The
+    // command starts in the folder of sform. A folder named production is none.
+    public static bool IsShellStartupFileHere(EnvironmentVariable variable, IFileSystem fileSystem)
+    {
+        return variable.Name.Equals(ShellStartupFile, StringComparison.OrdinalIgnoreCase)
+            && !IsShellStartupFile(variable)
+            && fileSystem.File.Exists(variable.Value);
     }
 
     // The values no variable can hold, one message per reason, by names and paths only.

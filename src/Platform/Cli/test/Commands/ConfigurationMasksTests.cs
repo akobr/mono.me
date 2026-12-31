@@ -197,6 +197,39 @@ public class ConfigurationMasksTests
         unresolved.Count.ShouldBe(expected ? 1 : 0);
     }
 
+    // The API evaluates a result that starts with @, and leaves it when nothing has that name. In a longer text, and for a
+    // key of one word, what follows the expression has to be a text that the $definition writes behind a value.
+    [Theory]
+    [InlineData("\"${pw}_db\"", "@db.password_db", true)]
+    [InlineData("\"${pw}1\"", "@db.password1", true)]
+    [InlineData("\"${pw}${user}\"", "@db.passwordapp", true)]
+    [InlineData("\"https://${pw}prod.example.com/${user}\"", "https://@db.passwordprod.example.com/app", true)]
+    [InlineData("""{ "$eval": "'to ' + pw + '_db'" }""", "to @db.password_db", true)]
+    [InlineData("""{ "$eval": "uppercase('to ' + pw + '_db')" }""", "TO @DB.PASSWORD_DB", true)]
+    [InlineData("""{ "cat": ["to ", { "var": "pw" }, "_db"] }""", "to @db.password_db", true)]
+    [InlineData("\"to ${company}_db\"", "to @acme_db", true)]
+    [InlineData("\"app@${host}\"", "app@db.passwords.example.com", false)]
+    [InlineData("\"postgres://${user}:${pw}@db.passwords.example.com\"", "postgres://app:s3cr3t@db.passwords.example.com", false)]
+    [InlineData("\"noreply@${host}\"", "noreply@acmecorp.com", false)]
+    [InlineData("""{ "$eval": "handle" }""", "@acmecorp", false)]
+    [InlineData("""{ "cat": [{ "var": "c" }, "@", { "var": "host" }] }""", "noreply@acmecorp.com", false)]
+    public void FindUnresolved_BelowAnObjectBinding_FindsAnExpressionThatGotLonger(string definition, string value, bool expected)
+    {
+        var effective = ConfigurationMasks.ByPath(ConfigurationMasks.ReadValues(new JObject
+        {
+            ["value"] = new JObject
+            {
+                ["$binding"] = "jsone",
+                ["$definition"] = JToken.Parse(definition),
+                ["$context"] = new JObject { ["user"] = "app", ["pw"] = "@db.password", ["company"] = "@acme", ["host"] = "@mail.host", ["handle"] = "@npm.scope", ["c"] = "noreply" },
+            },
+        }));
+
+        var unresolved = ConfigurationMasks.FindUnresolved(ConfigurationMasks.ReadValues(new JObject { ["value"] = value }), effective);
+
+        unresolved.Count.ShouldBe(expected ? 1 : 0);
+    }
+
     [Theory]
     [InlineData("""{ "a": "@db.password", "b": { "c": "d" } }""", false)]
     [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "1 + x" }, "$context": { "x": 1, "mail": "a@b.c" } } }""", false)]

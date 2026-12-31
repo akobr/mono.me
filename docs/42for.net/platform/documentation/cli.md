@@ -85,4 +85,4 @@ The whole story, including [secrets](/cli/github-action#secrets-need-more-than-a
 
 Scripts can tell "fix it" (`2`, `44`) from "retry it" (`3`) without parsing a word of output.
 
-`sform run` is the exception: it ends with the code of the app it started, and that may be a `3` too. When `sform` started nothing, the code is one of the table and standard error says "Nothing was started." An app that calls `sform run` itself can pass that text on, though. So don't retry a `3` without looking, or the app may run twice.
+`sform run` is the exception: it ends with the code of the app it started, and that may be a `3` too. When `sform` started nothing, the code is one of [its own](/cli/sform#start-an-app-with-its-configuration), and standard error says "Nothing was started." An app that calls `sform run` itself can pass that text on, though. So don't retry a `3` without looking, or the app may run twice.
