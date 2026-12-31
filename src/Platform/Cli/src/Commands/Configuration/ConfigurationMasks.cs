@@ -67,8 +67,9 @@ internal static partial class ConfigurationMasks
             {
                 if (IsWithin(value.Path, path))
                 {
+                    var (copied, sure) = FindCopied(expression, effective);
                     return string.Equals(value.Value, expression, StringComparison.Ordinal)
-                        || HoldsExpressionOf(value.Value, FindCopied(expression, effective));
+                        || HoldsExpressionOf(value.Value, copied, sure);
                 }
             }
 
@@ -136,12 +137,13 @@ internal static partial class ConfigurationMasks
     // put into a longer one, and the API evaluates the bindings that its $definition writes.
     private static bool IsLeftBy(ObjectBinding binding, string value)
     {
-        return HoldsExpressionOf(value, binding.Texts)
+        return HoldsExpressionOf(value, binding.Texts, binding.SureCopies)
             || binding.Starts.Any(start => value.StartsWith(start, StringComparison.Ordinal));
     }
 
     // Every object binding of the effective document: its path, the expressions of its $context, these with the texts of the
-    // binding and what @config copies in it, and how the expressions that its $definition writes start.
+    // binding and what @config copies in it, those of the copies that are sure, and how the expressions that its $definition
+    // writes start.
     private static List<ObjectBinding> FindObjectBindings(IReadOnlyDictionary<string, string> effective)
     {
         return effective
@@ -151,12 +153,14 @@ internal static partial class ConfigurationMasks
             {
                 var stored = effective.Where(value => value.Value.Contains('@', StringComparison.Ordinal) && IsWithin(value.Key, path)).ToLookup(value => IsOfContext(value.Key), value => value.Value);
                 var given = stored[true].Where(IsExpression).ToList();
+                var copies = given.Concat(stored[false]).Select(text => FindCopied(text, effective)).ToList();
                 return new ObjectBinding(
                     path,
                     given,
                     stored[true].Concat(stored[false].Where(text => !IsExpression(text)))
-                        .Concat(given.Concat(stored[false]).SelectMany(text => FindCopied(text, effective)))
+                        .Concat(copies.SelectMany(copy => copy.Texts))
                         .ToHashSet(StringComparer.Ordinal),
+                    copies.SelectMany(copy => copy.Sure).ToHashSet(StringComparer.Ordinal),
                     stored[false].SelectMany(ExpressionStarts).ToList());
             })
             .ToList();
@@ -168,29 +172,39 @@ internal static partial class ConfigurationMasks
     }
 
     // The strings with an @ that the calls of @config in the text can copy, expressions and texts: those at or below the path
-    // of each, and what these expressions copy themselves. A path that is computed, or not in the document, may be any.
-    private static HashSet<string> FindCopied(string text, IReadOnlyDictionary<string, string> effective)
+    // of each, and what these expressions copy themselves. A path that is computed, a filter, or not in the document, may be
+    // any; Sure are the strings that a plain path copies.
+    private static (IReadOnlySet<string> Texts, IReadOnlySet<string> Sure) FindCopied(string text, IReadOnlyDictionary<string, string> effective)
     {
         var copied = new HashSet<string>(StringComparer.Ordinal);
-        var texts = new Queue<string>([text]);
+        var sure = new HashSet<string>(StringComparer.Ordinal);
+        var texts = new Queue<(string Text, bool IsSure)>([(text, true)]);
 
         while (texts.TryDequeue(out var next))
         {
-            foreach (Match call in ConfigCall().Matches(next))
+            foreach (Match call in ConfigCall().Matches(next.Text))
             {
                 var path = call.Groups["query"] is { Success: true } query ? FindPath(query.Value, effective) : null;
+                var isSure = next.IsSure && path is not null;
 
                 foreach (var (valuePath, value) in effective)
                 {
-                    if (value.Contains('@', StringComparison.Ordinal) && (path is null || IsWithin(valuePath, path)) && copied.Add(value) && IsExpression(value))
+                    if (!value.Contains('@', StringComparison.Ordinal) || (path is not null && !IsWithin(valuePath, path)))
                     {
-                        texts.Enqueue(value);
+                        continue;
+                    }
+
+                    var isNew = copied.Add(value);
+
+                    if (((isSure && sure.Add(value)) || isNew) && IsExpression(value))
+                    {
+                        texts.Enqueue((value, isSure));
                     }
                 }
             }
         }
 
-        return copied;
+        return (copied, sure);
     }
 
     // The path of a JSON Pointer or a plain JSONPath as the values have it; null when the document has none there.
@@ -246,7 +260,7 @@ internal static partial class ConfigurationMasks
     // Anything else may be a pair, whose level the expression does not say.
     private static bool MayNeedSecret(string expression, IReadOnlyDictionary<string, string> effective)
     {
-        return !CallWithoutPair().IsMatch(expression) || FindCopied(expression, effective).Any(IsExpression);
+        return !CallWithoutPair().IsMatch(expression) || FindCopied(expression, effective).Texts.Any(IsExpression);
     }
 
     // @annotation("/tier"), @annotation("/tier", "Subject") or @config("/db/host") alone, without a binding in it.
@@ -281,26 +295,32 @@ internal static partial class ConfigurationMasks
             && (path.Length == parent.Length || path[parent.Length] is '.' or '[');
     }
 
-    // One of the expressions, unless the value is one of the texts next to them.
-    private static bool HoldsExpressionOf(string value, IReadOnlySet<string> strings)
+    // One of the expressions, unless the value is one of the texts next to them. Behind a sure copy may be any text, a letter
+    // too: @[@config("/name")_db]. Another expression that a letter follows may be a part of a text that only looks like it.
+    private static bool HoldsExpressionOf(string value, IReadOnlySet<string> strings, IReadOnlySet<string> sureCopies)
     {
         return (IsExpression(value) || !strings.Contains(value))
-            && strings.Any(text => IsExpression(text) && HoldsExpression(value, text));
+            && strings.Any(text => IsExpression(text) && HoldsExpression(value, text, isWholeName: !sureCopies.Contains(text)));
     }
 
     // The expression as it is, as a part of JSON (a section in a longer text, $json), or in the case that uppercase() and
     // lowercase() give it. What an engine made of a part of it looks like any text.
-    private static bool HoldsExpression(string value, string expression)
+    private static bool HoldsExpression(string value, string expression, bool isWholeName)
     {
-        return HoldsText(value, expression)
-            || HoldsText(value, JsonConvert.ToString(expression)[1..^1])
-            || HoldsText(value, expression.ToUpperInvariant())
-            || HoldsText(value, expression.ToLowerInvariant());
+        return HoldsText(value, expression, isWholeName)
+            || HoldsText(value, JsonConvert.ToString(expression)[1..^1], isWholeName)
+            || HoldsText(value, expression.ToUpperInvariant(), isWholeName)
+            || HoldsText(value, expression.ToLowerInvariant(), isWholeName);
     }
 
-    // Not the start of a longer name: @db.pass is no part of @db.password.
-    private static bool HoldsText(string value, string text)
+    // isWholeName: not the start of a longer name, as @db.pass is no part of @db.password.
+    private static bool HoldsText(string value, string text, bool isWholeName)
     {
+        if (!isWholeName)
+        {
+            return value.Contains(text, StringComparison.Ordinal);
+        }
+
         for (var index = value.IndexOf(text, StringComparison.Ordinal); index >= 0; index = value.IndexOf(text, index + 1, StringComparison.Ordinal))
         {
             var end = index + text.Length;
@@ -379,5 +399,5 @@ internal static partial class ConfigurationMasks
         return text == value || text == JsonConvert.ToString(value)[1..^1] ? null : text;
     }
 
-    private sealed record ObjectBinding(string Path, IReadOnlyList<string> Given, IReadOnlySet<string> Texts, IReadOnlyList<string> Starts);
+    private sealed record ObjectBinding(string Path, IReadOnlyList<string> Given, IReadOnlySet<string> Texts, IReadOnlySet<string> SureCopies, IReadOnlyList<string> Starts);
 }
