@@ -97,6 +97,28 @@ public class TriggerHistoryCommandTests
         _fileSystem.AllFiles.Count().ShouldBe(areTheSame ? 0 : 2);
     }
 
+    [Theory]
+    [InlineData("out/a.txt", "out/A.txt")]
+    [InlineData("new/Folder/a.txt", "new/folder/a.txt")]
+    [InlineData("out/a.txt", "OUT/a.txt")]
+    public async Task AFolderOfWindowsInLinuxDoesNotKnowTheCaseOfAFile(string jsonFile, string htmlFile)
+    {
+        _fileSystem.Directory.CreateDirectory("out");
+        var folders = _fileSystem.AllDirectories.ToList();
+        var directory = new Mock<IDirectory>();
+        directory.Setup(d => d.Exists(It.IsAny<string>())).Returns((string path) => _fileSystem.AllDirectories.Contains(path, StringComparer.OrdinalIgnoreCase));
+        directory.Setup(d => d.CreateDirectory(It.IsAny<string>())).Returns((string path) => _fileSystem.Directory.CreateDirectory(path));
+        directory.Setup(d => d.Delete(It.IsAny<string>())).Callback((string path) => _fileSystem.Directory.Delete(path));
+        var fileSystem = Mock.Of<IFileSystem>(f => f.Path == _fileSystem.Path && f.File == _fileSystem.File && f.Directory == directory.Object);
+
+        (await RunAsync(fileSystem, "--json", jsonFile, "--html", htmlFile)).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+
+        _error.ToString().ShouldStartWith("Error: --json and --html are the same file.");
+        _request.ShouldBeNull();
+        _fileSystem.AllFiles.ShouldBeEmpty();
+        _fileSystem.AllDirectories.ShouldBe(folders);
+    }
+
     [Fact]
     public async Task ItWritesOnlyTheFilesThatSomebodyAsksFor()
     {
@@ -152,7 +174,12 @@ public class TriggerHistoryCommandTests
         (await RunAsync()).ShouldBe(ExitCodes.SUCCESS);
     }
 
-    private async Task<int> RunAsync(params string[] arguments)
+    private Task<int> RunAsync(params string[] arguments)
+    {
+        return RunAsync(_fileSystem, arguments);
+    }
+
+    private async Task<int> RunAsync(IFileSystem fileSystem, params string[] arguments)
     {
         // Through the parser, because the names of the options are what people and scripts use.
         var console = Mock.Of<IConsole>(c => c.Out == _output && c.Error == _error);
@@ -161,7 +188,7 @@ public class TriggerHistoryCommandTests
             .AddSingleton(_context.Object)
             .AddSingleton(_historyService.Object)
             .AddSingleton(Mock.Of<IProcessEnvironment>())
-            .AddSingleton<IFileSystem>(_fileSystem)
+            .AddSingleton(fileSystem)
             .AddSingleton(Mock.Of<IHostApplicationLifetime>(lifetime => lifetime.ApplicationStopping == _stopping.Token))
             .BuildServiceProvider();
 
