@@ -48,6 +48,8 @@ To run the platform on your computer, follow [Local development](docs/Platform/A
 
 - [2S Platform](#2s-platform): configuration that knows your business
 - [Monorepo](docs/Monorepo/README.md): suggestions around a mono-repository approach + some helpful tooling
+- [Crumble](docs/Crumble/concept.md): event-driven and scheduled jobs as plain C# methods, which run on Orleans; not released yet
+- [c0ded0c](src/c0ded0c): documentation and diagrams from the code of a .NET solution; an early prototype of [codedoc](https://42for.net/codedoc/introduction)
 - [Texo](src/Texo): universal text-based user interface for any type of application
 - [Cetris](src/Games/Cetris): a Tetris game for command-lines
 - [Packages](#packages): reusable .NET libraries
