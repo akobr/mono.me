@@ -277,22 +277,25 @@ public sealed class KeyValuePolicyTests : CliTest
         await CreateDisposableProjectAsync();
         await SetPolicyAsync("--byok-key", keyUri, "--byok-tenant", tenant);
         (await Sform(InProject("story", "kv", "policy", "byok-verify"))).ShouldSucceed().ShouldContain(" is Healthy (version ");
+        var standard = await StoreStandardSecretAsync();
 
         await Step(1, "Run sform story kv policy set --allow byok --default byok");
         var policy = await PolicyAsync(await SetPolicyAsync("--allow", "public", "--allow", "standard", "--allow", "byok", "--default", "byok"));
         await Assert.That(Levels(policy["AllowedProtections"])).IsEquivalentTo(new[] { "Public", "Standard", "Byok" });
         await Assert.That(policy["DefaultSecretProtection"]?.GetValue<string>()).IsEqualTo("Byok");
 
-        await StoresAndMovesAsync("byok", "Byok");
+        await StoresAndMovesAsync("byok", "Byok", standard);
     }
 
     // KV-POL-08: HSM: --allow hsm --default hsm, and kv set, protect, import, rotate, the list and the export at level hsm.
-    // In a disposable project with a standard secret <k2>: kv policy set --allow public --allow standard --allow hsm
-    // --default hsm (the allowed levels replace the stored ones); kv set <k> --protection hsm, kv protect <k2> --protection
-    // hsm and kv import h.env --format env --secret '<group>.H_*' --protection hsm -y store the three secrets at level
-    // hsm; kv policy rotate --protection hsm says "The Hsm key is at version N; the re-wrap of the stored values has
-    // started." and the values stay readable with --reveal; kv --protection hsm and kv export --protection hsm hold only
-    // them; kv audit --operation reprotect lists the Reprotect of <k2> and no other operation.
+    // In a disposable project with a standard secret <k2>, stored before the level is allowed, so the project's Standard key
+    // is the older one: kv policy set --allow public --allow standard --allow hsm --default hsm (the allowed levels replace
+    // the stored ones) gives the project a second key, and kv policy names another one for hsm than for standard, also where
+    // one vault keeps both; kv set <k> --protection hsm, kv protect <k2> --protection hsm and kv import h.env --format env
+    // --secret '<group>.H_*' --protection hsm -y store the three secrets at level hsm; kv policy rotate --protection hsm says
+    // "The Hsm key is at version N; the re-wrap of the stored values has started." and the values stay readable with
+    // --reveal; kv --protection hsm and kv export --protection hsm hold only them; kv audit --operation reprotect lists the
+    // Reprotect of <k2> and no other operation.
     [Test]
     [TestCase(449)]
     [UserRole(Role.Owner)]
@@ -307,13 +310,21 @@ public sealed class KeyValuePolicyTests : CliTest
     public async Task Kv_Hsm_StoresMovesRotates()
     {
         await CreateDisposableProjectAsync();
+        var standard = await StoreStandardSecretAsync();
 
         await Step(1, "Run sform story kv policy set --allow hsm --default hsm");
         var policy = await PolicyAsync(await SetPolicyAsync("--allow", "public", "--allow", "standard", "--allow", "hsm", "--default", "hsm"));
         await Assert.That(Levels(policy["AllowedProtections"])).IsEquivalentTo(new[] { "Public", "Standard", "Hsm" });
         await Assert.That(policy["DefaultSecretProtection"]?.GetValue<string>()).IsEqualTo("Hsm");
 
-        await StoresAndMovesAsync("hsm", "Hsm");
+        // the key of the level, not the project's software key under the same name
+        var standardKey = policy["Standard"]?["KeyId"]?.GetValue<string>();
+        var hsmKey = policy["Hsm"]?["Key"]?["KeyId"]?.GetValue<string>();
+        await Assert.That(standardKey).IsNotNull();
+        await Assert.That(hsmKey).IsNotNull();
+        await Assert.That(SameKey(hsmKey, standardKey!)).IsFalse().Because($"the standard and the hsm secrets of a project have a key each: {standardKey}, {hsmKey}");
+
+        await StoresAndMovesAsync("hsm", "Hsm", standard);
     }
 
     private static IReadOnlyList<string> Levels(JsonNode? levels)
@@ -339,25 +350,31 @@ public sealed class KeyValuePolicyTests : CliTest
         return EventuallyAsync(() => Sform(options, arguments), result => result.Succeeded, KeyValuesSupportA.PolicyCacheWait);
     }
 
-    // The steps KV-POL-07 and KV-POL-08 share once the level is allowed and the default: a secret set at the level, a
-    // standard secret moved to it, a secret imported at it (with a public pair beside it), [hsm: the key rotated,] each
-    // readable; the list and the export of the level hold only the three; the audit's reprotect lists the move only.
-    private async Task StoresAndMovesAsync(string level, string levelName)
+    // The standard secret <k2> of KV-POL-07 and KV-POL-08, stored before their level is allowed; its group, key and value.
+    private async Task<(string Group, string Key, string Value)> StoreStandardSecretAsync()
     {
         var group = CliData.KeyValueKey();
+        var key = $"{group}.moved";
+        var value = CliData.SecretValue();
+        AddSecret(value);
+        (await Sform(new SformRunOptions { Secrets = [value] }, InProject("story", "kv", "set", key, value, "--protection", "standard"))).ShouldSucceed();
+        return (group, key, value);
+    }
+
+    // The steps KV-POL-07 and KV-POL-08 share once the level is allowed and the default: a secret set at the level, the
+    // standard secret moved to it, a secret imported at it (with a public pair beside it), [hsm: the key rotated,] each
+    // readable; the list and the export of the level hold only the three; the audit's reprotect lists the move only.
+    private async Task StoresAndMovesAsync(string level, string levelName, (string Group, string Key, string Value) standard)
+    {
+        var (group, moved, movedValue) = standard;
         var set = $"{group}.set";
-        var moved = $"{group}.moved";
         var imported = $"{group}.{level[0]}_secret";
         var plain = $"{group}.plain";
         var setValue = CliData.SecretValue();
-        var movedValue = CliData.SecretValue();
         var importedValue = CliData.SecretValue();
         AddSecret(setValue);
-        AddSecret(movedValue);
         AddSecret(importedValue);
         string[] secrets = [setValue, movedValue, importedValue];
-
-        (await Sform(new SformRunOptions { Secrets = secrets }, InProject("story", "kv", "set", moved, movedValue, "--protection", "standard"))).ShouldSucceed();
 
         await Step(2, $"Run sform story kv set --protection {level}");
         // the set, the protect and the import at the level just allowed check the API's cached policy (a minute on each

@@ -1,7 +1,7 @@
 {
   "system": "Testiny",
   "project": 1,
-  "readOn": "2026-12-30",
+  "readOn": "2026-12-31",
   "cases": [
     {
       "id": "1",
@@ -2536,7 +2536,7 @@
       "steps": [
         { "number": 1, "action": "Open the new project's Settings#secrets.", "expected": "Switch 'Allow HSM' is off, with 'Needs: An HSM provider is configured in the deployment.'; in card 'Key-encryption keys' the HSM row shows 'Created when the HSM level is allowed.' and has no 'Rotate now'." },
         { "number": 2, "action": "Turn 'Allow HSM' on and click 'Save secrets policy'.", "expected": "Toast 'Secrets policy saved'; 'Save secrets policy' is disabled. (Where the deployment has no HSM provider, the Allowed levels card shows the error alert \"The protection level 'Hsm' is not configured in this deployment.\" instead, and the test is skipped with that text.)" },
-        { "number": 3, "action": "Look at the HSM row of 'Key-encryption keys'.", "expected": "It shows 'Key Vault Premium' (live: 'Key Vault Premium' or 'Managed HSM'), 'Key' (mock 'kek-{organization}-{project}'), 'Current version' (mock '0f1e2d3c') and 'Next rotation', with its own 'Rotate now'." },
+        { "number": 3, "action": "Look at the HSM row of 'Key-encryption keys'.", "expected": "It shows 'Key Vault Premium' (live: 'Key Vault Premium' or 'Managed HSM'), 'Key' (mock 'hsm-{organization}-{project}'), 'Current version' (mock '0f1e2d3c') and 'Next rotation', with its own 'Rotate now'." },
         { "number": 4, "action": "Note the HSM 'Current version' and click the HSM row's 'Rotate now'.", "expected": "Dialog 'Rotate the HSM key now?' with 'New values use the new key version at once; the stored values are re-wrapped in the background. The old version stays usable until the re-wrap is complete.'" },
         { "number": 5, "action": "Click 'Rotate'.", "expected": "Toast 'HSM key rotated'; the HSM 'Current version' differs from the noted one; an alert 'Re-wrap of the Hsm values complete' (mock) or 'Re-wrapping the Hsm values' (live) whose text ends with 'target key version {new}.'" },
         { "number": 6, "action": "Reload Settings#secrets.", "expected": "'Allow HSM' is on; the HSM row's 'Current version' shows the new version." }
