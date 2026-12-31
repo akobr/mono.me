@@ -21,8 +21,9 @@ using Newtonsoft.Json;
 namespace _42.Platform.Storyteller.KeyValues;
 
 // Re-wraps move the data keys of stored envelopes to the current key version after a rotation; the ciphertext
-// itself does not change. The daily checks notice new key versions and the health of the customer's key. Neither touches a
-// level that the deployment turned off: its keys are left alone, and a pending re-wrap of it waits.
+// itself does not change. The daily checks notice new key versions, a level's former key (its key has another name now)
+// and the health of the customer's key; both start a re-wrap, which covers every stored version of the level. Neither
+// touches a level that the deployment turned off: its keys are left alone, and a pending re-wrap of it waits.
 public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(20);
@@ -59,6 +60,13 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
         _deletionState = deletionState ?? DeletionStateReader.None;
     }
 
+    private enum RewrapOutcome
+    {
+        Moved,
+        Changed,
+        Gone,
+    }
+
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
         // the list leaves out deleted projects and the projects of deleted organizations; a project deleted during the run
@@ -82,8 +90,9 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             {
                 _logger.LogInformation("The key/value maintenance skipped {Organization}.{Project}: it was purged during the run", organization, project);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                // also a timeout of the vault, which can be an OperationCanceledException: the other projects go on
                 _logger.LogError(exception, "The key/value maintenance of {Organization}.{Project} failed", organization, project);
             }
         }
@@ -92,99 +101,27 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
     public async Task<KeyValuePolicy> CheckKeysAsync(string organization, string project, bool force = false, CancellationToken cancellationToken = default)
     {
         var policy = await _policies.GetAsync(organization, project, cancellationToken);
-        var now = _timeProvider.GetUtcNow();
-        var lastCheck = new[] { policy.Standard?.CheckedAt, policy.Hsm?.Key?.CheckedAt, policy.Byok?.LastCheckedAt }.Max();
-
-        // a Standard key the policy does not know yet is recorded at once, whenever the other keys were checked (424-167)
-        var standardMissing = policy.Standard is null
-            && policy.AllowedProtections.Contains(KeyValueProtection.Standard)
-            && _providers.ContainsKey(KeyValueProtection.Standard);
-
-        if (!force && !standardMissing && lastCheck is not null && now - lastCheck.Value < CheckInterval)
-        {
-            return policy;
-        }
 
         // from the same cached read of the access point as the policy: the keys of the project's instance
         var scope = await _policies.GetScopeAsync(organization, project, cancellationToken);
+        var now = _timeProvider.GetUtcNow();
+        var lastCheck = new[] { policy.Standard?.CheckedAt, policy.Hsm?.Key?.CheckedAt, policy.Byok?.LastCheckedAt }.Max();
+        var isDue = force || lastCheck is null || now - lastCheck.Value >= CheckInterval;
         var updated = policy;
 
         foreach (var level in new[] { KeyValueProtection.Standard, KeyValueProtection.Hsm })
         {
-            var known = level == KeyValueProtection.Standard ? updated.Standard : updated.Hsm?.Key;
-
-            if (!updated.AllowedProtections.Contains(level)
-                || !_providers.TryGetValue(level, out var provider)
-                || !await IsOfferedAsync(level, cancellationToken))
+            // Two keys don't wait for the interval: a Standard key the policy does not know yet (424-167), and a former
+            // key. Such a run touches that key alone, so one that keeps failing is tried every hour and saves nothing.
+            if (isDue || IsStandardKeyMissing(policy, level) || IsFormerKey(scope, policy, level))
             {
-                continue;
-            }
-
-            // the Standard key is free and is made sure of; an HSM key costs money and is only checked once it exists
-            if (known is null && level == KeyValueProtection.Hsm)
-            {
-                continue;
-            }
-
-            if (known is null)
-            {
-                // no key is created for a deleted target
-                await EnsureActiveAsync(organization, project, cancellationToken);
-            }
-
-            var info = known is null
-                ? await provider.EnsureKeyAsync(scope, updated, cancellationToken)
-                : await provider.GetKeyInfoAsync(scope, updated, cancellationToken);
-            var isNewVersion = known is not null && !string.Equals(info.CurrentKeyVersion, known.CurrentKeyVersion, StringComparison.Ordinal);
-
-            if (isNewVersion && IsRewrappingAnother(updated, level))
-            {
-                info = known!;
-                isNewVersion = false;
-            }
-
-            updated = CosmosKeyValuePolicyService.WithKeyInfo(updated, level, info with { CheckedAt = now });
-
-            if (isNewVersion && updated.Rewrap is null or { CompletedAt: not null })
-            {
-                updated = updated with { Rewrap = new RewrapStatus { Protection = level, TargetKeyVersion = info.CurrentKeyVersion, StartedAt = now, Remaining = -1 } };
+                updated = await CheckLevelAsync(scope, updated, level, now, cancellationToken);
             }
         }
 
-        if (updated.Byok is { } byok
-            && _providers.TryGetValue(KeyValueProtection.Byok, out var customer)
-            && await IsOfferedAsync(KeyValueProtection.Byok, cancellationToken))
+        if (isDue)
         {
-            try
-            {
-                var info = await customer.GetKeyInfoAsync(scope, updated, cancellationToken);
-                var versionChanged = byok.CurrentKeyVersion is not null && !string.Equals(info.CurrentKeyVersion, byok.CurrentKeyVersion, StringComparison.Ordinal);
-
-                if (versionChanged && IsRewrappingAnother(updated, KeyValueProtection.Byok))
-                {
-                    info = info with { CurrentKeyVersion = byok.CurrentKeyVersion! };
-                    versionChanged = false;
-                }
-
-                updated = updated with
-                {
-                    Byok = byok with { Health = CustomerKeyHealth.Healthy, CurrentKeyVersion = info.CurrentKeyVersion, LastCheckedAt = now, LastError = null },
-                };
-
-                if (versionChanged && updated.Rewrap is null or { CompletedAt: not null })
-                {
-                    updated = updated with { Rewrap = new RewrapStatus { Protection = KeyValueProtection.Byok, TargetKeyVersion = info.CurrentKeyVersion, StartedAt = now, Remaining = -1 } };
-                }
-            }
-            catch (StorytellerException exception)
-            {
-                updated = updated with { Byok = byok with { Health = CustomerKeyHealth.Unavailable, LastCheckedAt = now, LastError = exception.Message } };
-
-                if (byok.Health != CustomerKeyHealth.Unavailable)
-                {
-                    await AuditAsync(organization, project, KeyValueAuditOperation.ByokUnavailable, exception.Message, cancellationToken);
-                }
-            }
+            updated = await CheckCustomerKeyAsync(scope, updated, now, cancellationToken);
         }
 
         if (updated == policy)
@@ -275,6 +212,7 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             .WithParameter("@versionSuffix", $"/{info.CurrentKeyVersion}"));
 
         long processed = 0;
+        long skipped = 0;
         string? lastError = null;
         using var throttler = new SemaphoreSlim(Math.Max(1, _options.Protection.MaxConcurrentKeyOperations));
         using var iterator = repository.Container.GetItemQueryIterator<RewrapRow>(query, requestOptions: repository.QueryOptions(maxItemCount: 100));
@@ -291,14 +229,24 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
 
                 try
                 {
-                    if (await RewrapOneAsync(repository, provider, scope, policy, row, cancellationToken))
+                    switch (await RewrapOneAsync(repository, provider, scope, policy, row, cancellationToken))
                     {
-                        Interlocked.Increment(ref processed);
+                        case RewrapOutcome.Moved:
+                            Interlocked.Increment(ref processed);
+                            break;
+
+                        case RewrapOutcome.Changed:
+                            Interlocked.Increment(ref skipped);
+                            break;
                     }
                 }
-                catch (Exception exception) when (exception is StorytellerException or KeyValueIntegrityException or CosmosException)
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
                 {
-                    lastError = exception.Message;
+                    // An Administrator reads the error in the policy. The texts of the vault name resources and identities of
+                    // the deployment, so they are only logged.
+                    lastError = exception is StorytellerException or KeyValueIntegrityException or CosmosException
+                        ? exception.Message
+                        : $"The {protection} key could not be used for a stored version.";
                     _logger.LogWarning(exception, "Could not re-wrap {Id} of {Project}", row.Id, project);
                 }
                 finally
@@ -308,11 +256,13 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             }));
         }
 
+        // An item that changed under the re-wrap still has its former envelope, in the history when the pair was written: the
+        // re-wrap stays open, and the next run finds it.
         status = status with
         {
             Processed = status.Processed + processed,
-            Remaining = lastError is null ? 0 : -1,
-            CompletedAt = lastError is null ? _timeProvider.GetUtcNow() : null,
+            Remaining = lastError is null ? skipped : -1,
+            CompletedAt = lastError is null && skipped == 0 ? _timeProvider.GetUtcNow() : null,
             LastError = lastError,
         };
 
@@ -323,8 +273,13 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             && current != policy.Rewrap
             && (current.Protection != protection || !string.Equals(current.TargetKeyVersion, info.CurrentKeyVersion, StringComparison.Ordinal));
         await SaveAsync(organization, project, latest with { Rewrap = newerPending ? latest.Rewrap : status }, cancellationToken);
-        await AuditAsync(organization, project, KeyValueAuditOperation.Rewrap, $"{protection} -> {info.CurrentKeyVersion}: {processed} envelope(s){(lastError is null ? string.Empty : $", last error: {lastError}")}", cancellationToken);
+        await AuditAsync(organization, project, KeyValueAuditOperation.Rewrap, $"{protection} -> {info.CurrentKeyVersion}: {processed} envelope(s){(skipped == 0 ? string.Empty : $", {skipped} changed meanwhile")}{(lastError is null ? string.Empty : $", last error: {lastError}")}", cancellationToken);
         return status;
+    }
+
+    private static ProtectionKeyInfo? GetRecordedKey(KeyValuePolicy policy, KeyValueProtection level)
+    {
+        return level == KeyValueProtection.Standard ? policy.Standard : policy.Hsm?.Key;
     }
 
     // A policy has one re-wrap at a time, and that of a level that is turned off stays open until the level is on again. A
@@ -332,6 +287,36 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
     private static bool IsRewrappingAnother(KeyValuePolicy policy, KeyValueProtection level)
     {
         return policy.Rewrap is { CompletedAt: null } open && open.Protection != level;
+    }
+
+    // An open re-wrap of the same level stays: its run moves to the newest version anyway.
+    private static KeyValuePolicy WithRewrap(KeyValuePolicy policy, KeyValueProtection level, string targetKeyVersion, DateTimeOffset now)
+    {
+        return policy.Rewrap is { CompletedAt: null }
+            ? policy
+            : policy with { Rewrap = new RewrapStatus { Protection = level, TargetKeyVersion = targetKeyVersion, StartedAt = now, Remaining = -1 } };
+    }
+
+    // The customer's key as an Administrator left it, with the result of our check when that was of the same key and later
+    // than the last one of the stored key.
+    private static ByokSettings? WithNewerCheck(ByokSettings? stored, ByokSettings? ours)
+    {
+        if (stored is null
+            || ours?.LastCheckedAt is not { } checkedAt
+            || checkedAt <= stored.LastCheckedAt
+            || !string.Equals(stored.KeyUri, ours.KeyUri, StringComparison.Ordinal)
+            || !string.Equals(stored.TenantId, ours.TenantId, StringComparison.Ordinal))
+        {
+            return stored;
+        }
+
+        return stored with
+        {
+            Health = ours.Health,
+            CurrentKeyVersion = ours.CurrentKeyVersion,
+            LastCheckedAt = checkedAt,
+            LastError = ours.LastError,
+        };
     }
 
     private static int? GetRemainingLifetime(RewrapRow row, DateTimeOffset now)
@@ -345,12 +330,148 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
         return (int)Math.Max(1, (expires - now).TotalSeconds);
     }
 
+    private bool IsStandardKeyMissing(KeyValuePolicy policy, KeyValueProtection level)
+    {
+        return level == KeyValueProtection.Standard
+            && policy.Standard is null
+            && policy.AllowedProtections.Contains(level)
+            && _providers.ContainsKey(level);
+    }
+
+    private bool IsFormerKey(KeyValueScope scope, KeyValuePolicy policy, KeyValueProtection level)
+    {
+        return _providers.TryGetValue(level, out var provider) && provider.IsFormerKey(scope, GetRecordedKey(policy, level));
+    }
+
+    // The check of one key of the platform. A key that fails keeps its record and is logged, and the checks of the other
+    // keys and an open re-wrap go on; only the end of the target or of the run ends the check of the project.
+    private async Task<KeyValuePolicy> CheckLevelAsync(KeyValueScope scope, KeyValuePolicy policy, KeyValueProtection level, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var known = GetRecordedKey(policy, level);
+        var isFormer = IsFormerKey(scope, policy, level);
+
+        // a former key is also moved in a project that doesn't allow the level any more: older versions of its secrets keep
+        // the level, and the key, until they expire
+        if ((!isFormer && !policy.AllowedProtections.Contains(level))
+            || !_providers.TryGetValue(level, out var provider)
+            || !await IsOfferedAsync(level, cancellationToken))
+        {
+            return policy;
+        }
+
+        // the Standard key is free and is made sure of; an HSM key costs money and is only checked once it exists
+        if (known is null && level == KeyValueProtection.Hsm)
+        {
+            return policy;
+        }
+
+        // The key that replaces a former one is recorded only together with its re-wrap, so it waits for an open one of
+        // another level. It may not exist until then: reading it would fail.
+        if (isFormer && IsRewrappingAnother(policy, level))
+        {
+            _logger.LogWarning(
+                "The former {Protection} key of {Organization}.{Project} is not replaced yet: it waits for the open re-wrap of the {Other} level",
+                level,
+                scope.Organization,
+                scope.Project,
+                policy.Rewrap!.Protection);
+            return policy;
+        }
+
+        if (known is null || isFormer)
+        {
+            // no key is created for a deleted target
+            await EnsureActiveAsync(scope.Organization, scope.Project, cancellationToken);
+        }
+
+        ProtectionKeyInfo info;
+
+        try
+        {
+            if (known is null)
+            {
+                info = await provider.EnsureKeyAsync(scope, policy, cancellationToken);
+            }
+            else
+            {
+                if (isFormer)
+                {
+                    await provider.EnsureKeyAsync(scope, policy, cancellationToken);
+                }
+
+                // past the provider's ensured keys, which can be older than a rotation: a re-wrap moves to this version
+                info = await provider.GetKeyInfoAsync(scope, policy, cancellationToken);
+            }
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogError(exception, "The key/value maintenance of {Organization}.{Project} failed for the {Protection} key", scope.Organization, scope.Project, level);
+            return policy;
+        }
+
+        var isNewVersion = known is not null && (isFormer || !string.Equals(info.CurrentKeyVersion, known.CurrentKeyVersion, StringComparison.Ordinal));
+
+        if (isNewVersion && IsRewrappingAnother(policy, level))
+        {
+            info = known!;
+            isNewVersion = false;
+        }
+
+        var updated = CosmosKeyValuePolicyService.WithKeyInfo(policy, level, info with { CheckedAt = now });
+        return isNewVersion ? WithRewrap(updated, level, info.CurrentKeyVersion, now) : updated;
+    }
+
+    private async Task<KeyValuePolicy> CheckCustomerKeyAsync(KeyValueScope scope, KeyValuePolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (policy.Byok is not { } byok
+            || !_providers.TryGetValue(KeyValueProtection.Byok, out var customer)
+            || !await IsOfferedAsync(KeyValueProtection.Byok, cancellationToken))
+        {
+            return policy;
+        }
+
+        try
+        {
+            var info = await customer.GetKeyInfoAsync(scope, policy, cancellationToken);
+            var versionChanged = byok.CurrentKeyVersion is not null && !string.Equals(info.CurrentKeyVersion, byok.CurrentKeyVersion, StringComparison.Ordinal);
+
+            if (versionChanged && IsRewrappingAnother(policy, KeyValueProtection.Byok))
+            {
+                info = info with { CurrentKeyVersion = byok.CurrentKeyVersion! };
+                versionChanged = false;
+            }
+
+            var updated = policy with
+            {
+                Byok = byok with { Health = CustomerKeyHealth.Healthy, CurrentKeyVersion = info.CurrentKeyVersion, LastCheckedAt = now, LastError = null },
+            };
+
+            return versionChanged ? WithRewrap(updated, KeyValueProtection.Byok, info.CurrentKeyVersion, now) : updated;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Every failure is the customer key's alone, also one that the provider doesn't translate: the SDK answers a vault
+            // name that doesn't resolve with an AggregateException. The checks of the platform's keys are saved either way.
+            var error = exception is StorytellerException
+                ? exception.Message
+                : KeyValueErrors.CustomerKeyUnavailable("the vault did not answer as expected").Message;
+            _logger.LogWarning(exception, "The customer's key of {Organization}.{Project} is not available", scope.Organization, scope.Project);
+
+            if (byok.Health != CustomerKeyHealth.Unavailable)
+            {
+                await AuditAsync(scope.Organization, scope.Project, KeyValueAuditOperation.ByokUnavailable, error, cancellationToken);
+            }
+
+            return policy with { Byok = byok with { Health = CustomerKeyHealth.Unavailable, LastCheckedAt = now, LastError = error } };
+        }
+    }
+
     private async ValueTask<bool> IsOfferedAsync(KeyValueProtection protection, CancellationToken cancellationToken)
     {
         return (await _availability.GetForAsync(protection, cancellationToken)).IsOffered(protection);
     }
 
-    private async Task<bool> RewrapOneAsync(OrganizationContainer repository, IKeyEncryptionProvider provider, KeyValueScope scope, KeyValuePolicy policy, RewrapRow row, CancellationToken cancellationToken)
+    private async Task<RewrapOutcome> RewrapOneAsync(OrganizationContainer repository, IKeyEncryptionProvider provider, KeyValueScope scope, KeyValuePolicy policy, RewrapRow row, CancellationToken cancellationToken)
     {
         var encrypted = row.Content.Encrypted!;
         var dataKey = await provider.UnwrapAsync(scope, policy, encrypted, cancellationToken);
@@ -382,12 +503,16 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
                     operations,
                     new PatchItemRequestOptions { IfMatchEtag = row.ETag },
                     cancellationToken);
-                return true;
+                return RewrapOutcome.Moved;
             }
-            catch (CosmosException exception) when (exception.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound)
+            catch (CosmosException exception) when (exception.StatusCode is HttpStatusCode.PreconditionFailed)
             {
-                // changed or expired meanwhile; the next run sees the new state
-                return false;
+                return RewrapOutcome.Changed;
+            }
+            catch (CosmosException exception) when (exception.StatusCode is HttpStatusCode.NotFound)
+            {
+                // expired or purged meanwhile
+                return RewrapOutcome.Gone;
             }
         }
         finally
@@ -413,11 +538,17 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             }
             catch (ConflictException exception) when (exception.ErrorCode == ErrorCodes.PolicyVersionMismatch && attempt < 2)
             {
-                // a user or a first Standard write changed the policy meanwhile: take their version and keep our key
-                // state, but never replace a key recorded meanwhile with the unknown key of an older copy
+                // a user or a first Standard write changed the policy meanwhile: take their version, with their settings of
+                // the HSM level and of the customer's key, and keep our key state, but never replace a key recorded meanwhile
+                // with the unknown key of an older copy
                 var latest = await _policies.GetCurrentAsync(organization, project, cancellationToken);
-                var hsm = policy.Hsm is null ? latest.Hsm : policy.Hsm with { Key = policy.Hsm.Key ?? latest.Hsm?.Key };
-                policy = latest with { Standard = policy.Standard ?? latest.Standard, Hsm = hsm, Byok = policy.Byok, Rewrap = policy.Rewrap };
+                policy = latest with
+                {
+                    Standard = policy.Standard ?? latest.Standard,
+                    Hsm = latest.Hsm is null ? policy.Hsm : latest.Hsm with { Key = policy.Hsm?.Key ?? latest.Hsm.Key },
+                    Byok = WithNewerCheck(latest.Byok, policy.Byok),
+                    Rewrap = policy.Rewrap,
+                };
             }
         }
 

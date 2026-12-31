@@ -11,7 +11,8 @@ public interface IKeyValueMaintenanceService
     Task<RewrapStatus?> RewrapAsync(string organization, string project, KeyValueProtection protection, CancellationToken cancellationToken = default);
 
     // The daily checks of one project: new key versions start a re-wrap, the customer's key health is recorded.
-    // A missing Standard key is recorded whenever the other keys were checked last.
+    // A missing Standard key is recorded, and a former key of a level is replaced, whenever the other keys were checked
+    // last. A key of the platform that fails is logged and doesn't stop the checks of the others.
     Task<KeyValuePolicy> CheckKeysAsync(string organization, string project, bool force = false, CancellationToken cancellationToken = default);
 
     // Records the project's Standard key in its policy when the policy does not know it yet (the first Standard write).

@@ -469,7 +469,13 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
             case KeyValueProtection.Hsm:
                 var provider = GetProvider(level);
                 var info = await provider.EnsureKeyAsync(scope, policy, cancellationToken);
-                policy = WithKeyInfo(policy, level, info);
+
+                // A former key stays recorded: older versions of the project's secrets can still be locked with it. The
+                // next hourly check replaces it together with the re-wrap that moves them.
+                if (!provider.IsFormerKey(scope, level == KeyValueProtection.Standard ? policy.Standard : policy.Hsm?.Key))
+                {
+                    policy = WithKeyInfo(policy, level, info);
+                }
 
                 if (level == KeyValueProtection.Hsm && provider is IHsmBackendProvider backendAware)
                 {
