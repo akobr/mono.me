@@ -16,14 +16,14 @@ param regionCode = 'eusec'
 
 param apiHostName = 'api.2s.42for.net'
 
-// The master switch: true from 5 December 2026. After the credit period (7 December 2026) only Defender stays on;
-// enabled = false once it goes off too.
-param enabled = true
+// The master switch: true from 5 December 2026, false since the end of Defender's free trial (4 January 2027). Setting
+// it back to true switches on every service whose own switch below is true.
+param enabled = false
 
 param availabilityTestEnabled = false
-// The plans' 30-day trial is free (malware scanning, left off, would not be), so Defender stays on after the credit
-// period, until about 4 January 2027; switch it off before then (enabled = false).
-param defenderEnabled = true
+// The plans' free 30-day trial ran until 4 January 2027; from then on they are charged, so this stays false also when
+// enabled goes back to true for another service.
+param defenderEnabled = false
 param keyVaultAuditLogsEnabled = false
 param cosmosRequestLogsEnabled = false
 param storageLogsEnabled = false
