@@ -559,11 +559,11 @@ az lock list -g prod-2s-eusec-rg -o table                               # the ac
 **By hand:**
 
 - Open `https://app.2s.42for.net` and sign in with your production account: the organization `42dotnet` is listed.
-- Create a **test** organization and project (never a customer's), and a Standard secret: **Settings → Secrets** shows the project's key, and `az keyvault key list --vault-name prod-2s-42fornet-kv --query "[].name" -o tsv` lists a `kek-…` key.
+- Create a **test** organization and project (never a customer's), and a Standard secret: **Settings → Secrets** shows the project's key, and `az keyvault key list --vault-name prod-2s-42fornet-kv --query "[].name" -o tsv` lists a `kek-…` key. An HSM secret in the same project gets a second key, `hsm-…` ([A key of its own for the HSM level](#a-key-of-its-own-for-the-hsm-level), step 3).
 - **Settings → Machines**: enabling `Certificate` answers `400` "… is turned off in this deployment."
 - **The step-up**: more than 10 minutes after you signed in, reveal the test secret. The UI asks you to **Confirm it's you**, signs you in again (with the second factor once MFA is required) and shows the value. `sform story kv get <key> --reveal` with a session older than 10 minutes ends with `44` and `StepUpRequired`, and its hint says how to sign in again.
 - **MFA**, once it is required (phase 5): a sign-in with Magic Auth asks for the second factor.
-- Application Insights (`prod-2s-api-appi`), **Logs**: `requests | where name == "KeyValueProtectionTimer" | summarize runs = sum(itemCount), failed = sumif(itemCount, success == false) by bin(timestamp, 1h)` shows a run every hour and none failed. The run succeeds even when the maintenance of a project fails, which `union traces, exceptions | where severityLevel >= 2 and tostring(customDimensions.CategoryName) endswith "CosmosKeyValueMaintenanceService"` shows: it finds nothing. Look over a whole day: the keys are checked only once a day, and a failure comes back every hour until it is solved. The [sampling](../Storyteller/telemetry.md) doesn't hide it: each run starts an instance of its own, which sends everything for its first 2 minutes. Only the daily cap can. A failure is also an event in Sentry (`timer KeyValueProtectionTimer`).
+- Application Insights (`prod-2s-api-appi`), **Logs**: `requests | where name == "KeyValueProtectionTimer" | summarize runs = sum(itemCount), failed = sumif(itemCount, success == false) by bin(timestamp, 1h)` shows a run every hour and none failed. The run succeeds even when the maintenance of a project fails, which `union traces, exceptions | where severityLevel >= 2 and tostring(customDimensions.CategoryName) endswith "CosmosKeyValueMaintenanceService"` shows: it finds nothing. Look over a whole day: the keys are checked only once a day. A failed check comes back the next day, and every hour only for a key that has to be created or replaced and for a re-wrap that can't finish. The [sampling](../Storyteller/telemetry.md) doesn't hide it: each run starts an instance of its own, which sends everything for its first 2 minutes. Only the daily cap can. A failure is also an event in Sentry (`timer KeyValueProtectionTimer`).
 - Sentry: the uptime monitor is green.
 - WorkOS dashboard, as an Admin, Production and Staging: user impersonation is off, the members and their roles are the named ones, and each member has MFA. If SSO stands in for it, check that the identity provider enforces MFA; SSO alone does not count. Record the date, the reviewer and the result in the ISO 27001 supplier notes ([decisions](decisions.md#who-can-sign-in-as-a-user-the-workos-trust-boundary)). Don't turn impersonation on to try the refusal: the API's tests cover it.
 - Application Insights, **Logs → traces**: `traces | where message startswith "An AuthKit user token of" or message startswith "The user name of the elevated account"` finds nothing you can't explain: refused impersonation tokens, and changed user names of Administrators and Owners ([Changed user names](../Storyteller/authentication.md#changed-user-names)).
@@ -590,6 +590,7 @@ A rollback changes the code only. Before you go back past a change, check what i
 
 - **The app settings** belong to `main.bicep` and stay: the older build ignores a setting it doesn't know, and misses one it needs that the template no longer sets. An unknown value of a setting it does know can stop its start (the write consents below).
 - **The API's own configuration**: a build from before 424-449 refuses `OwnConfiguration__Enabled=true` on Azure, and the exhibition's pins without a project: its start stops. Before such a rollback set `ownConfigurationEnabled = false` and all three exhibition parameters, and run `main.bicep` ([The API's own configuration](#the-apis-own-configuration), "Turning it off").
+- **The keys of the HSM level**: a build from before 424-597 looks for them under the prefix `kek-`, unless the app setting `KeyValues__Protection__Hsm__KeyNamePrefix` = `hsm-` is there. With it, the older build keeps using the `hsm-` keys, and nothing changes. Without it, the HSM level finds the project's software key again and moves its secrets back to it. So the setting stays, and `main.bicep` is never run from a checkout that doesn't have it. The older build doesn't check the type of the key ([A key of its own for the HSM level](#a-key-of-its-own-for-the-hsm-level)).
 - **The MCP server**: a build from before 424-302 ignores the client lists of the token exchange; turn the exchange off first (`mcpEnabled = false`, [runbook of the MCP server](runbook-mcp-server.md#10-rolling-back), "The API rolled back past 424-302").
 - **The write consents**: a build from before 424-335 doesn't know the restriction `ReadOnlyWithoutConsent`, and its start stops with it. While `mcpUntrustedClientRestrictions` names it, set the parameter back to `['ReadOnly', 'NoSecretReveal']` and run `main.bicep` before the rollback ([runbook of the MCP server](runbook-mcp-server.md#let-people-allow-an-app-to-write), "Turning it off"). The workflow's automatic rollback changes no app setting either, so switch the consents on only after a green deployment of a build that knows them. The older build also can't read the [access audit](../Storyteller/access-audit.md) records of a consent (`WriteConsentGiven`, `WriteConsentRevoked`): a page of the trail with one fails until the next upgrade.
 - **Which machines get secrets**: a build from before 424-480 knows only `RequireMtlsForSecretDelivery`. Where **Only these machines get secrets** has a box ticked, whichever it is, it gives the secrets to machines with a certificate and to no other machine. Production offers no certificates, so nothing opens by that, but federated machines get no secrets while it runs. In a project that never stored a key/value policy, no machine in production gets any. The smoke check still passes, because its project stored `--secrets-for any`.
@@ -940,6 +941,40 @@ Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Re
 
 **Turning it off.** Set `ownConfigurationEnabled = false` and all three exhibition values, and run `main.bicep`. The machine, the issuer and the assignment can stay. Do this before any rollback of the API to a build from before 424-449 ([Rolling back the API](#rolling-back-the-api)), and set the admin UI's telemetry variables of step 5 back first if the API's answer is to stay `{}` for a while.
 
+## A key of its own for the HSM level
+
+Tracked in [424-597](https://linear.app/424fun/issue/424-597) ([the HSM level](../Storyteller/key-values.md#the-hsm-level), [spec](../Storyteller/specs/2026-12-31%20A%20Key%20of%20Its%20Own%20for%20the%20HSM%20Level.md)). Both secret levels keep their keys in the one Premium vault. Before 424-597 they also used the same names, so the HSM level took the software key of the Standard level when that one came first. Since then the HSM keys have names of their own (`hsm-…`), and the API refuses an HSM key that is not in hardware. No project used the level before the change, so production had no secret to move.
+
+**The order matters: the setting first, then the code.** The setting makes a rollback safe, because an older build has the prefix `kek-` as its default.
+
+1. **The setting.** After the merge, before you approve the deployment of the API: `what-if` and `create` of `main.bicep` from an up-to-date `main`, as in [phase 2](#2-first-run-of-mainbicep-c2c9). **Expect** only `+ KeyValues__Protection__Hsm__KeyNamePrefix` in `prod-2s-api-fa/appsettings`. The Function App restarts.
+2. **The code.** Approve the deployment (phase 11.1).
+3. **Prove it**, in a test project (never a customer's): store a Standard secret, then allow HSM, then store an HSM secret. **Settings → Secrets** shows two keys, `kek-…` and `hsm-…`. Their types:
+
+   ```powershell
+   az keyvault key show --vault-name prod-2s-42fornet-kv --name <kek-…> --query "{type:key.kty, platform:attributes.hsmPlatform}" -o table   # RSA
+   az keyvault key show --vault-name prod-2s-42fornet-kv --name <hsm-…> --query "{type:key.kty, platform:attributes.hsmPlatform}" -o table   # RSA-HSM  2
+   ```
+
+4. **After the next full run of the hourly timer**, no stored version of the level names another key. In the Data Explorer, container `organizations`:
+
+   ```sql
+   SELECT c.Organization, c.PartitionKey, COUNT(1) AS Versions FROM c
+   WHERE c.Content.Protection = "Hsm" AND NOT CONTAINS(c.Content.Encrypted.KeyId, "/keys/hsm-")
+   GROUP BY c.Organization, c.PartitionKey
+   ```
+
+   **Expect** nothing. Secrets of a deleted project may show until its purge removes them, or until the next hourly run moves them after a restore. For any other project, choose **Rotate now** for HSM there, wait for the hourly run and query again. Don't rotate the Standard key of that project before the re-wrap is complete: a rotation replaces the open re-wrap of the other level.
+
+**When it goes wrong**, the log says so (`union traces, exceptions | where severityLevel >= 2`):
+
+| The log | What it means |
+| --- | --- |
+| `The Hsm key-encryption key … is refused: version … has the type RSA, not RSA-HSM` | Something other than the API made a key, or a version of it, under the name. New HSM secrets of the project answer `501 ProtectionNotConfigured`; the existing ones stay readable. Find out what it is and who could make it: `az keyvault key list-versions --vault-name prod-2s-42fornet-kv --name <hsm-…>` shows when each version was created, and `az role assignment list --scope <the vault's id> --include-inherited -o table` who may create keys. The vault's audit log names the caller, but only while it is on (`keyVaultAuditLogsEnabled` in `prod.trial.bicepparam`, off at present). **Rotate now** doesn't help, because a rotation keeps the type of the newest version. Add a version of the right type: `az keyvault key create --vault-name prod-2s-42fornet-kv --name <hsm-…> --kty RSA-HSM --size 2048 --ops wrapKey unwrapKey` (not tried against Azure yet), then choose **Rotate now** for HSM in the project, which re-wraps its secrets. Never delete the key: older versions of secrets may be locked with it |
+| `The key/value maintenance of … failed for the Hsm key` | The check of that project's HSM key failed (the exception says why); its other keys and an open re-wrap went on. A key that still has to be replaced is tried again every hour, any other at the next daily check |
+| `The former Hsm key of … is not replaced yet: it waits for the open re-wrap of the … level` (a warning) | Normal for an hour. When it stays, the other level's re-wrap can't finish: look for `Could not re-wrap` in the log, or for a level that the deployment turned off. **Rotate now** for HSM gives up on the other re-wrap and moves the HSM secrets first |
+| The API doesn't start: `The Standard and the HSM level would share their keys: …` | The two prefixes are the same. Put `KeyValues__Protection__Hsm__KeyNamePrefix` back to `hsm-` with `main.bicep` |
+
 ## Turning a machine kind or a secret level off
 
 Tracked in [424-458](https://linear.app/424fun/issue/424-458) (why two switches: [decisions](decisions.md#what-the-deployment-and-a-plan-offer)). Both turn a feature off for every organization. Nothing is deleted: the machines, the values and the keys stay, and all of it works again once the feature is on.
@@ -1213,7 +1248,7 @@ Only read there: every change of a job, an access point or a tombstone goes thro
 3. The next run of the purge logs `The name of the purged … is released: no Managed HSM binding holds it anymore.`, and the name is free 6 minutes later.
 4. The pool stays: the purge deleted the organization's keys in it (with **Managed HSM Crypto User**), and its soft delete keeps them recoverable for its retention. Decommission the pool by hand when the customer has left.
 
-**Keys.** The purge deletes the key-encryption keys of a purged project in the vault (`kek-…`, the vault's **Keys → Manage deleted keys** lists them); a customer's key (BYOK) is never touched. Purge protection keeps a deleted key for 90 days, and nothing purges it sooner. Recovering one is of no use: the project's secrets are gone with its data. Never purge or delete a key by hand ([key-values](../Storyteller/key-values.md#deleting-the-keys-of-a-purged-project)).
+**Keys.** The purge deletes the key-encryption keys of a purged project in the vault (`kek-…` and `hsm-…`, the vault's **Keys → Manage deleted keys** lists them); a customer's key (BYOK) is never touched. Purge protection keeps a deleted key for 90 days, and nothing purges it sooner. Recovering one is of no use: the project's secrets are gone with its data. Never purge or delete a key by hand ([key-values](../Storyteller/key-values.md#deleting-the-keys-of-a-purged-project)).
 
 ## Later
 
