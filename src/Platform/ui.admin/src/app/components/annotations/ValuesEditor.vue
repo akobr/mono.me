@@ -18,6 +18,11 @@ interface Row {
 const model = defineModel<Record<string, unknown>>({ default: () => ({}) })
 withDefaults(defineProps<{ disabled?: boolean }>(), { disabled: false })
 
+// The form field around the editor is about the whole group: without this, Nuxt UI gives the field's id to every control
+// inside, so the field's label names and toggles the switch (424-596). An own id of the switch would not help, because
+// the label follows it.
+const { ariaAttrs } = useFormField(undefined, { bind: false })
+
 const preferences = usePreferencesStore()
 const types: ValueType[] = ['string', 'number', 'boolean', 'null', 'object', 'array']
 const defaults: Record<ValueType, () => unknown> = {
@@ -59,6 +64,12 @@ const duplicates = computed(() => {
   }
   return result
 })
+
+/** An empty or duplicate key: only this key is marked, not every control of the field. */
+function isWrongKey(row: Row): boolean {
+  const key = row.key.trim()
+  return !key || duplicates.value.has(key)
+}
 
 function emit() {
   const record = Object.fromEntries(rows.value.map((row) => [row.key.trim(), row.value]))
@@ -104,7 +115,7 @@ const preview = (value: unknown) => {
 </script>
 
 <template>
-  <div class="space-y-2">
+  <div class="space-y-2" role="group" aria-label="Values" :aria-describedby="ariaAttrs?.['aria-describedby']">
     <div class="flex items-center justify-between gap-2">
       <USwitch v-model="asDocument" size="sm" label="Edit all as JSON/YAML" :disabled="disabled" />
       <UButton
@@ -148,8 +159,9 @@ const preview = (value: unknown) => {
           class="font-mono"
           aria-label="Value key"
           :disabled="disabled"
-          :color="duplicates.has(row.key.trim()) || !row.key.trim() ? 'error' : 'primary'"
-          :highlight="duplicates.has(row.key.trim()) || !row.key.trim()"
+          :aria-invalid="isWrongKey(row)"
+          :color="isWrongKey(row) ? 'error' : 'primary'"
+          :highlight="isWrongKey(row)"
           @update:model-value="emit"
         />
         <USelect
