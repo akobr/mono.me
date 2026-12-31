@@ -130,13 +130,19 @@ public class TriggerHistoryCommandTests
     }
 
     [Fact]
-    public async Task WithoutTheRightToTryItTheSystemDecides()
+    public async Task WithoutTheRightToTryItNoFileIsReplaced()
     {
-        var areTheSame = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
-        var fileSystem = CreateFileSystem(StringComparer.Ordinal);
-        Mock.Get(fileSystem.Directory).Setup(d => d.CreateDirectory(It.Is<string>(path => path.Contains(".mrepo-")))).Throws(new UnauthorizedAccessException());
+        // The files of such a folder can still be writable.
+        _fileSystem.File.WriteAllText("a.txt", "old");
+        var fileSystem = CreateFileSystem(StringComparer.OrdinalIgnoreCase);
+        Mock.Get(fileSystem.Directory).Setup(d => d.CreateDirectory(It.Is<string>(path => path.Contains(".mrepo-")))).Throws(new UnauthorizedAccessException("No access."));
 
-        (await RunAsync(fileSystem, "--json", "a.txt", "--html", "A.txt")).ShouldBe(areTheSame ? ExitCodes.ERROR_WRONG_INPUT : ExitCodes.SUCCESS);
+        (await RunAsync(fileSystem, "--json", "a.txt", "--html", "A.txt")).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+
+        _error.ToString().ShouldStartWith("Error: --json and --html differ only in case, and '");
+        _error.ToString().ShouldContain("does not let mrepo find out whether they are the same file: No access. Choose names that differ in more.");
+        _request.ShouldBeNull();
+        _fileSystem.File.ReadAllText("a.txt").ShouldBe("old");
     }
 
     [Fact]

@@ -18,7 +18,7 @@ The numbers are the ones of the plan. A section without a remark was built as pl
 - A revision that is no range is looked up first, so a misspelled name is "no commit of this repository", and `<commit>~1..<commit>` is offered only when the commit has a parent.
 - `--branch`, `--target` and `--source` also take the long name of a branch (`origin/main`, `refs/heads/main`). The conditions of the events know only `main`.
 - Ctrl+C stops the command within a tenth of a second, and the exit code is 40, as of an aborted command. A file is written as a whole or not at all. The host of the tool catches Ctrl+C, so without this the command went on to its last commit and ended with 0. `trigger plan` still does. Most other commands stop at once, but with 0 too: [424-598](https://linear.app/424fun/issue/424-598).
-- `report.json` and `Report.json` can be one file or two for `--json` and `--html`. It depends on the folder and not only on the system: a folder of Windows that is mounted in Linux ignores the case, and a volume of macOS can know it. So the command creates a folder for a moment and looks for it in the other case. It does so only for two names that differ in nothing but their case, and before the replay.
+- `report.json` and `Report.json` can be one file or two for `--json` and `--html`. It depends on the folder and not only on the system: a folder of Windows that is mounted in Linux ignores the case, and a volume of macOS can know it. So the command creates a folder for a moment and looks for it in the other case. It does so only for two names that differ in nothing but their case, and before the replay. Where it cannot create the folder, it asks for other names: a file that exists already could be replaced there.
 
 ### 2. The steps of the replay
 

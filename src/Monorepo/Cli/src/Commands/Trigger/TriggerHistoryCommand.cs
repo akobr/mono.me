@@ -183,12 +183,10 @@ public class TriggerHistoryCommand : BaseTriggerCommand
             folder = FileSystem.Path.GetDirectoryName(folder);
         }
 
-        // As .NET compares paths.
-        var isIgnoredBySystem = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
-
         if (folder is null)
         {
-            return isIgnoredBySystem;
+            // Without a root there is nothing to replace, and writing has its own message.
+            return false;
         }
 
         var name = $".mrepo-{Guid.NewGuid():N}";
@@ -211,8 +209,8 @@ public class TriggerHistoryCommand : BaseTriggerCommand
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Nothing new can be written there, and that has its own message. Only files that exist already can still be replaced.
-            return isIgnoredBySystem;
+            // Files that exist already could still be replaced there, so a guess is not enough.
+            throw new TriggerException($"--json and --html differ only in case, and '{folder}' does not let mrepo find out whether they are the same file: {exception.Message} Choose names that differ in more.");
         }
     }
 
