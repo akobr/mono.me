@@ -214,6 +214,7 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
         long processed = 0;
         long skipped = 0;
         string? lastError = null;
+        Exception? unexpected = null;
         using var throttler = new SemaphoreSlim(Math.Max(1, _options.Protection.MaxConcurrentKeyOperations));
         using var iterator = repository.Container.GetItemQueryIterator<RewrapRow>(query, requestOptions: repository.QueryOptions(maxItemCount: 100));
 
@@ -242,11 +243,18 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
                 }
                 catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
                 {
-                    // An Administrator reads the error in the policy. The texts of the vault name resources and identities of
-                    // the deployment, so they are only logged.
-                    lastError = exception is StorytellerException or KeyValueIntegrityException or CosmosException
-                        ? exception.Message
-                        : $"The {protection} key could not be used for a stored version.";
+                    if (exception is StorytellerException or KeyValueIntegrityException or CosmosException)
+                    {
+                        lastError = exception.Message;
+                    }
+                    else
+                    {
+                        // An Administrator reads the error in the policy. The texts of the vault name resources and identities
+                        // of the deployment, so they are only logged.
+                        lastError = $"The {protection} key could not be used for a stored version.";
+                        Interlocked.CompareExchange(ref unexpected, exception, null);
+                    }
+
                     _logger.LogWarning(exception, "Could not re-wrap {Id} of {Project}", row.Id, project);
                 }
                 finally
@@ -254,6 +262,18 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
                     throttler.Release();
                 }
             }));
+        }
+
+        // Somebody may have to look at such a failure (a missing right, a timeout, a defect), and error reporting takes
+        // errors only. One error per run: a vault that refuses every version would send thousands.
+        if (unexpected is not null)
+        {
+            _logger.LogError(
+                unexpected,
+                "The re-wrap of the {Protection} secrets of {Organization}.{Project} is not complete: a stored version failed unexpectedly",
+                protection,
+                organization,
+                project);
         }
 
         // An item that changed under the re-wrap still has its former envelope, in the history when the pair was written: the
@@ -407,6 +427,19 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
         {
             _logger.LogError(exception, "The key/value maintenance of {Organization}.{Project} failed for the {Protection} key", scope.Organization, scope.Project, level);
             return policy;
+        }
+
+        if (isFormer)
+        {
+            // Only a changed setting does this, and it moves every project that uses the level, also when it is a mistake: a
+            // warning, so that the operator's query finds it.
+            _logger.LogWarning(
+                "The former {Protection} key of {Organization}.{Project} is being replaced: a re-wrap moves the stored versions from {FormerKeyId} to {KeyId}",
+                level,
+                scope.Organization,
+                scope.Project,
+                known!.KeyId,
+                info.KeyId);
         }
 
         var isNewVersion = known is not null && (isFormer || !string.Equals(info.CurrentKeyVersion, known.CurrentKeyVersion, StringComparison.Ordinal));

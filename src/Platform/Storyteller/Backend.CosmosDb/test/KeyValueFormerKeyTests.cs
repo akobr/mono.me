@@ -101,6 +101,8 @@ public sealed class KeyValueFormerKeyTests : BaseTestsClass, IDisposable
         await RunAsync(project);
         (await Store.GetCurrentAsync(Org, project)).Version.Should().Be(moved.Version);
         _logger.Errors.Should().BeEmpty();
+        _logger.Warnings.Should().Equal(
+            $"The former Hsm key of {Org}.{project} is being replaced: a re-wrap moves the stored versions from {before.Hsm.Key!.KeyId} to {_hsm.KeyId}");
     }
 
     [Fact]
@@ -477,9 +479,36 @@ public sealed class KeyValueFormerKeyTests : BaseTestsClass, IDisposable
         open.Processed.Should().Be(1);
         open.LastError.Should().Be(failure is StorytellerException ? failure.Message : "The Hsm key could not be used for a stored version.");
 
+        // error reporting takes errors only, and the refusals of the platform itself are no failure to look into
+        string[] errors = failure is StorytellerException ? [] : [UnexpectedFailureOf(project)];
+        _logger.Errors.Should().Equal(errors);
+
         await RunAsync(project);
         (await Store.GetCurrentAsync(Org, project)).Rewrap!.CompletedAt.Should().NotBeNull();
         (await CountFormerAsync(project)).Should().Be(0);
+        _logger.Errors.Should().Equal(errors);
+    }
+
+    // A vault that refuses a project refuses all its versions, and a defect meets every one of them: one error for the run.
+    [Fact]
+    public async Task VersionsThatAllFail_LogOneErrorPerRun()
+    {
+        var project = await CreateProjectAsync("defect");
+        await SetAsync(project, "a", "a1");
+        await SetAsync(project, "b", "b1");
+        await SetAsync(project, "c", "c1");
+        _hsm.UseKeyName(NewName);
+        _hsm.BeforeUnwrap = () => throw new InvalidOperationException("A defect.");
+
+        await RunAsync(project);
+
+        _logger.Errors.Should().Equal(UnexpectedFailureOf(project));
+        _logger.Warnings.Where(message => message.StartsWith("Could not re-wrap ", StringComparison.Ordinal)).Should().HaveCount(3);
+
+        await RunAsync(project);
+
+        _logger.Errors.Should().Equal(UnexpectedFailureOf(project), UnexpectedFailureOf(project));
+        (await Store.GetCurrentAsync(Org, project)).Rewrap!.CompletedAt.Should().BeNull();
     }
 
     // A timeout can look like the end of the run, which it is not: only the run's own token ends it.
@@ -515,6 +544,11 @@ public sealed class KeyValueFormerKeyTests : BaseTestsClass, IDisposable
         _standard.EnsureFailure = null;
         await RunAsync(project);
         (await Store.GetCurrentAsync(Org, project)).Standard!.KeyId.Should().Be(_standard.KeyId);
+    }
+
+    private static string UnexpectedFailureOf(string project)
+    {
+        return $"The re-wrap of the Hsm secrets of {Org}.{project} is not complete: a stored version failed unexpectedly";
     }
 
     // The hourly run, for this project only: the suite's other projects have keys of other providers.

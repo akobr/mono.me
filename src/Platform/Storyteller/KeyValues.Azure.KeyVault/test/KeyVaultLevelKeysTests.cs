@@ -219,6 +219,22 @@ public class KeyVaultLevelKeysTests
         hsm.IsFormerKey(_scope, null).Should().BeFalse();
     }
 
+    // With unchanged settings nothing moves, at either level, also in a project created before instances.
+    [Theory]
+    [InlineData("0a1b2c3d4e5f")]
+    [InlineData(null)]
+    public async Task TheKeyThatTheProviderRecorded_IsNoFormerKey(string? instance)
+    {
+        var scope = _scope with { Instance = instance };
+
+        foreach (var provider in new[] { Standard(), Hsm() })
+        {
+            provider.IsFormerKey(scope, await provider.EnsureKeyAsync(scope, Policy, Cancellation)).Should().BeFalse();
+            provider.IsFormerKey(scope, await provider.GetKeyInfoAsync(scope, Policy, Cancellation)).Should().BeFalse();
+            provider.IsFormerKey(scope, await provider.RotateAsync(scope, Policy, Cancellation)).Should().BeFalse("a rotation keeps the name");
+        }
+    }
+
     // A project of the time when both levels had one name: the former key, and the one of its first HSM write since.
     [Fact]
     public async Task Purge_InTheSharedVault_DeletesTheKeysOfBothLevels()
