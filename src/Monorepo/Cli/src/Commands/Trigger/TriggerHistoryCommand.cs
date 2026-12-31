@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.IO.Abstractions;
 using System.Reflection;
 using System.Threading;
@@ -139,11 +140,7 @@ public class TriggerHistoryCommand : BaseTriggerCommand
         Refuse(kind is TriggerKind.PullRequest && Branch is not null, "--branch is the branch of a push. A pull request has --source and --target.");
         Refuse(kind is TriggerKind.Push && (Source ?? Target) is not null, "--source and --target are the branches of a pull request: add '--as pull-request'. A push has --branch.");
 
-        // As .NET compares paths. A folder of Windows in Linux is an exception, and there the second file replaces the first one.
-        var pathComparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        Refuse(
-            JsonFile is not null && HtmlFile is not null && FileSystem.Path.GetFullPath(JsonFile).Equals(FileSystem.Path.GetFullPath(HtmlFile), pathComparison),
-            "--json and --html are the same file.");
+        Refuse(JsonFile is not null && HtmlFile is not null && IsSameFile(JsonFile, HtmlFile), "--json and --html are the same file.");
 
         return new HistoryRequest
         {
@@ -159,6 +156,67 @@ public class TriggerHistoryCommand : BaseTriggerCommand
                 Event = EventName,
             },
         };
+    }
+
+    private bool IsSameFile(string firstPath, string secondPath)
+    {
+        var first = FileSystem.Path.GetFullPath(firstPath);
+        var second = FileSystem.Path.GetFullPath(secondPath);
+
+        if (!first.Equals(second, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return first.Equals(second, StringComparison.Ordinal)
+               || OperatingSystem.IsWindows()
+               || OperatingSystem.IsMacOS()
+               || IsCaseIgnored(first, second);
+    }
+
+    /// <summary>
+    /// In Linux the case of a name counts, but not in a folder of Windows that is mounted there. Only a try tells it.
+    /// </summary>
+    /// <param name="first">A full path.</param>
+    /// <param name="second">The same path with other cases of its letters.</param>
+    private bool IsCaseIgnored(string first, string second)
+    {
+        var folder = FileSystem.Path.GetDirectoryName(first);
+
+        // What does not exist yet will be like the folder that it is created in.
+        while (folder is not null && !FileSystem.Directory.Exists(folder))
+        {
+            folder = FileSystem.Path.GetDirectoryName(folder);
+        }
+
+        if (folder is null)
+        {
+            return false;
+        }
+
+        var name = $".mrepo-{Guid.NewGuid():N}";
+        var probe = FileSystem.Path.Combine(folder, name);
+
+        try
+        {
+            // A folder, because the root of the Windows drive allows no files.
+            FileSystem.Directory.CreateDirectory(probe);
+
+            try
+            {
+                // The paths differ only in case, so the folder is as long in the second one.
+                return FileSystem.Directory.Exists(FileSystem.Path.Combine(second[..folder.Length], name.ToUpperInvariant()));
+            }
+            finally
+            {
+                FileSystem.Directory.Delete(probe);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // New files cannot be written there either, and that has its own message.
+            return false;
+        }
     }
 
     // The parser knows only the names of an enum, and they have no dash.
