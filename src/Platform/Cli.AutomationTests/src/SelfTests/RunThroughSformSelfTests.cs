@@ -84,7 +84,7 @@ public sealed class RunThroughSformSelfTests
         using var sandbox = new SelfTestSandbox(timeout: TimeSpan.FromSeconds(90));
         var ready = sandbox.FileSystem.Path.Combine(sandbox.WorkingDirectory, "ready");
         var probe = TestProbe.Command("--wait", ready);
-        var open = $"Start-Process -WindowStyle Hidden -FilePath '{probe[0]}' -ArgumentList '{string.Join(' ', probe[1..].Select(argument => $"\"{argument}\""))}'; Start-Sleep 60";
+        var open = $"Start-Process -WindowStyle Hidden -FilePath {Quoted(probe[0])} -ArgumentList {Quoted(string.Join(' ', probe[1..].Select(argument => $"\"{argument}\"")))}; Start-Sleep 60";
 
         await using var terminal = await sandbox.Runner.StartAsync(
             ["run", Key, "--", "powershell.exe", "-NoProfile", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(open))],
@@ -112,6 +112,11 @@ public sealed class RunThroughSformSelfTests
         finally
         {
             opened.Kill();
+        }
+
+        static string Quoted(string text)
+        {
+            return $"'{text.Replace("'", "''", StringComparison.Ordinal)}'";
         }
     }
 

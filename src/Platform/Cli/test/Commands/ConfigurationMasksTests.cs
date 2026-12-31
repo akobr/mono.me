@@ -117,6 +117,7 @@ public class ConfigurationMasksTests
     [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "'@config(\"/db/' + k + '\")'" }, "$context": { "k": "password" } } }""", """{ "b": "@db.password" }""", "$.b")]
     [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "x": "@[@config(\"/db/password\")_old]" } } }""", """{ "b": { "x": "@db.password_old" } }""", "$.b.x")]
     [InlineData("""{ "b": { "$binding": "jsone", "$definition": { "$eval": "x" }, "$context": { "x": "@[@config(\"/db/password\")_old]" } } }""", """{ "b": "@db.password_old" }""", "$.b")]
+    [InlineData("""{ "refs": { "tier": "@annotation(\"/tier\")" }, "b": { "$binding": "jsone", "$definition": { "$eval": "uppercase(x)" }, "$context": { "x": "@[@config(\"/refs\")]" } } }""", """{ "refs": { "tier": "gold" }, "b": "{\"TIER\":\"@ANNOTATION(\\\"/TIER\\\")\"}" }""", "$.b")]
     [InlineData("""{ "copy": "@[postgres://app:@config(\"/db/password\")\\@sql/x]", "example": "postgres://app:@db.password@sql/x" }""", """{ "copy": "postgres://app:@db.password@sql/x", "example": "postgres://app:@db.password@sql/x" }""", "$.copy")]
     [InlineData("""{ "example": "app:@db.password@sql", "b": { "$binding": "jsone", "$definition": { "url": "app:${pw}@sql" }, "$context": { "pw": "@db.password" } } }""", """{ "example": "app:@db.password@sql", "b": { "url": "app:@db.password@sql" } }""", "$.b.url")]
     public void FindUnresolved_FindsTheExpressionThatConfigCopied(string effective, string resolved, string expected)

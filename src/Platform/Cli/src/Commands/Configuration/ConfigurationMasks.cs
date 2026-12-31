@@ -303,14 +303,13 @@ internal static partial class ConfigurationMasks
             && strings.Any(text => IsExpression(text) && HoldsExpression(value, text, isWholeName: !sureCopies.Contains(text)));
     }
 
-    // The expression as it is, as a part of JSON (a section in a longer text, $json), or in the case that uppercase() and
+    // The expression as it is or as a part of JSON (a section in a longer text, $json), also in the case that uppercase() and
     // lowercase() give it. What an engine made of a part of it looks like any text.
     private static bool HoldsExpression(string value, string expression, bool isWholeName)
     {
-        return HoldsText(value, expression, isWholeName)
-            || HoldsText(value, JsonConvert.ToString(expression)[1..^1], isWholeName)
-            || HoldsText(value, expression.ToUpperInvariant(), isWholeName)
-            || HoldsText(value, expression.ToLowerInvariant(), isWholeName);
+        return new[] { expression, JsonConvert.ToString(expression)[1..^1] }
+            .SelectMany(text => new[] { text, text.ToUpperInvariant(), text.ToLowerInvariant() })
+            .Any(text => HoldsText(value, text, isWholeName));
     }
 
     // isWholeName: not the start of a longer name, as @db.pass is no part of @db.password.
