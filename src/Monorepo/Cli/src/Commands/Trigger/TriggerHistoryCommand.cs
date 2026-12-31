@@ -163,19 +163,13 @@ public class TriggerHistoryCommand : BaseTriggerCommand
         var first = FileSystem.Path.GetFullPath(firstPath);
         var second = FileSystem.Path.GetFullPath(secondPath);
 
-        if (!first.Equals(second, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
         return first.Equals(second, StringComparison.Ordinal)
-               || OperatingSystem.IsWindows()
-               || OperatingSystem.IsMacOS()
-               || IsCaseIgnored(first, second);
+               || (first.Equals(second, StringComparison.OrdinalIgnoreCase) && IsCaseIgnored(first, second));
     }
 
     /// <summary>
-    /// In Linux the case of a name counts, but not in a folder of Windows that is mounted there. Only a try tells it.
+    /// Not every folder is like its system: a folder of Windows that is mounted in Linux ignores the case of a name, and a volume of
+    /// macOS can know it. Only a try tells it.
     /// </summary>
     /// <param name="first">A full path.</param>
     /// <param name="second">The same path with other cases of its letters.</param>
@@ -189,9 +183,12 @@ public class TriggerHistoryCommand : BaseTriggerCommand
             folder = FileSystem.Path.GetDirectoryName(folder);
         }
 
+        // As .NET compares paths.
+        var isIgnoredBySystem = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
         if (folder is null)
         {
-            return false;
+            return isIgnoredBySystem;
         }
 
         var name = $".mrepo-{Guid.NewGuid():N}";
@@ -214,8 +211,8 @@ public class TriggerHistoryCommand : BaseTriggerCommand
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // New files cannot be written there either, and that has its own message.
-            return false;
+            // Nothing new can be written there, and that has its own message. Only files that exist already can still be replaced.
+            return isIgnoredBySystem;
         }
     }
 

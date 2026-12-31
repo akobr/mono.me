@@ -88,35 +88,55 @@ public class TriggerHistoryCommandTests
     }
 
     [Fact]
-    public async Task OnlySomeSystemsKnowTheCaseOfAFile()
+    public async Task TwoNamesThatDifferInCaseAreTwoFilesOnlyInSomeFolders()
     {
-        var areTheSame = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+        // The file system of the test ignores the case only on Windows.
+        var areTheSame = OperatingSystem.IsWindows();
 
         (await RunAsync("--json", "out/a.txt", "--html", "out/A.txt")).ShouldBe(areTheSame ? ExitCodes.ERROR_WRONG_INPUT : ExitCodes.SUCCESS);
 
         _fileSystem.AllFiles.Count().ShouldBe(areTheSame ? 0 : 2);
+        _fileSystem.AllDirectories.ShouldNotContain(path => path.Contains(".mrepo-"));
     }
 
     [Theory]
     [InlineData("out/a.txt", "out/A.txt")]
     [InlineData("new/Folder/a.txt", "new/folder/a.txt")]
     [InlineData("out/a.txt", "OUT/a.txt")]
-    public async Task AFolderOfWindowsInLinuxDoesNotKnowTheCaseOfAFile(string jsonFile, string htmlFile)
+    public async Task AFolderThatIgnoresTheCaseHasOneFile(string jsonFile, string htmlFile)
     {
         _fileSystem.Directory.CreateDirectory("out");
         var folders = _fileSystem.AllDirectories.ToList();
-        var directory = new Mock<IDirectory>();
-        directory.Setup(d => d.Exists(It.IsAny<string>())).Returns((string path) => _fileSystem.AllDirectories.Contains(path, StringComparer.OrdinalIgnoreCase));
-        directory.Setup(d => d.CreateDirectory(It.IsAny<string>())).Returns((string path) => _fileSystem.Directory.CreateDirectory(path));
-        directory.Setup(d => d.Delete(It.IsAny<string>())).Callback((string path) => _fileSystem.Directory.Delete(path));
-        var fileSystem = Mock.Of<IFileSystem>(f => f.Path == _fileSystem.Path && f.File == _fileSystem.File && f.Directory == directory.Object);
 
-        (await RunAsync(fileSystem, "--json", jsonFile, "--html", htmlFile)).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        (await RunAsync(CreateFileSystem(StringComparer.OrdinalIgnoreCase), "--json", jsonFile, "--html", htmlFile)).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
 
         _error.ToString().ShouldStartWith("Error: --json and --html are the same file.");
         _request.ShouldBeNull();
         _fileSystem.AllFiles.ShouldBeEmpty();
         _fileSystem.AllDirectories.ShouldBe(folders);
+    }
+
+    [Theory]
+    [InlineData("out/a.txt", "out/A.txt")]
+    [InlineData("new/Folder/a.txt", "new/folder/a.txt")]
+    [InlineData("out/a.txt", "OUT/a.txt")]
+    public async Task AFolderThatKnowsTheCaseHasTwoFiles(string jsonFile, string htmlFile)
+    {
+        _fileSystem.Directory.CreateDirectory("out");
+
+        (await RunAsync(CreateFileSystem(StringComparer.Ordinal), "--json", jsonFile, "--html", htmlFile)).ShouldBe(ExitCodes.SUCCESS);
+
+        _fileSystem.AllDirectories.ShouldNotContain(path => path.Contains(".mrepo-"));
+    }
+
+    [Fact]
+    public async Task WithoutTheRightToTryItTheSystemDecides()
+    {
+        var areTheSame = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+        var fileSystem = CreateFileSystem(StringComparer.Ordinal);
+        Mock.Get(fileSystem.Directory).Setup(d => d.CreateDirectory(It.Is<string>(path => path.Contains(".mrepo-")))).Throws(new UnauthorizedAccessException());
+
+        (await RunAsync(fileSystem, "--json", "a.txt", "--html", "A.txt")).ShouldBe(areTheSame ? ExitCodes.ERROR_WRONG_INPUT : ExitCodes.SUCCESS);
     }
 
     [Fact]
@@ -172,6 +192,15 @@ public class TriggerHistoryCommandTests
         _context.Setup(context => context.TryFailedIfInvalid()).Throws(new InvalidOperationException());
 
         (await RunAsync()).ShouldBe(ExitCodes.SUCCESS);
+    }
+
+    private IFileSystem CreateFileSystem(StringComparer folderNames)
+    {
+        var directory = new Mock<IDirectory>();
+        directory.Setup(d => d.Exists(It.IsAny<string>())).Returns((string path) => _fileSystem.AllDirectories.Contains(path, folderNames));
+        directory.Setup(d => d.CreateDirectory(It.IsAny<string>())).Returns((string path) => _fileSystem.Directory.CreateDirectory(path));
+        directory.Setup(d => d.Delete(It.IsAny<string>())).Callback((string path) => _fileSystem.Directory.Delete(path));
+        return Mock.Of<IFileSystem>(f => f.Path == _fileSystem.Path && f.File == _fileSystem.File && f.Directory == directory.Object);
     }
 
     private Task<int> RunAsync(params string[] arguments)
