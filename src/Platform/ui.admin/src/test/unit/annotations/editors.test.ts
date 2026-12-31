@@ -136,9 +136,14 @@ describe('ValuesEditor in its form field', () => {
     const label = (text: string) => host.findAll('label').find((candidate) => candidate.text() === text)!
     return {
       host,
-      model,
       label,
       editAll: () => host.findAll('[role="switch"]')[0]!,
+      keys: () => host.findAll('input[aria-label="Value key"]'),
+      /** The text that aria-describedby of the element points to. */
+      reasonOf: (element: { attributes: (name: string) => string | undefined }) => {
+        const id = element.attributes('aria-describedby')
+        return id ? host.find(`[id="${id}"]`).text() : undefined
+      },
       // the element's own click, which activates the control of the label as a browser does
       clickLabel: async (text: string) => {
         ;(label(text).element as HTMLLabelElement).click()
@@ -186,28 +191,37 @@ describe('ValuesEditor in its form field', () => {
   })
 
   it('names the group of values and describes it by the error of the field', async () => {
-    const { host } = await mountField({ region: 'eu' }, 'Values must have at most 100 keys.')
-    const group = host.find('[role="group"][aria-label="Values"]')
+    const { host, reasonOf } = await mountField({ region: 'eu' }, 'Values must have at most 100 keys.')
 
-    expect(group.exists()).toBe(true)
-    expect(host.find(`[id="${group.attributes('aria-describedby')}"]`).text()).toBe(
-      'Values must have at most 100 keys.',
-    )
+    expect(reasonOf(host.get('[role="group"][aria-label="Values"]'))).toBe('Values must have at most 100 keys.')
+    expect(host.findAll('[aria-invalid="true"]')).toHaveLength(0)
     host.unmount()
   })
 
   it('has no description without an error', async () => {
-    const { host } = await mountField({ region: 'eu' })
+    const { host, reasonOf } = await mountField({ region: 'eu' })
 
-    expect(host.find('[role="group"][aria-label="Values"]').attributes('aria-describedby')).toBeUndefined()
+    expect(reasonOf(host.get('[role="group"][aria-label="Values"]'))).toBeUndefined()
     host.unmount()
   })
 
-  it('marks only the wrong key as invalid, not every control', async () => {
-    const { host } = await mountField({ region: 'eu', '': 'x' }, 'Value keys cannot be empty.')
+  it('marks only the empty key as invalid, with the error of the field as its reason', async () => {
+    const { host, keys, reasonOf } = await mountField({ region: 'eu', '': 'x' }, 'Value keys cannot be empty.')
 
     const invalid = host.findAll('[aria-invalid="true"]').map((element) => element.element)
-    expect(invalid).toEqual([host.findAll('input[aria-label="Value key"]')[1]!.element])
+    expect(invalid).toEqual([keys()[1]!.element])
+    expect(keys().map(reasonOf)).toEqual([undefined, 'Value keys cannot be empty.'])
+    host.unmount()
+  })
+
+  it('marks both keys of a duplicate as invalid, with the duplicate as their reason', async () => {
+    const { host, keys, reasonOf } = await mountField({ region: 'eu', tier: 'gold', plan: 'pro' })
+
+    await keys()[1]!.setValue('region')
+    await settle()
+
+    expect(keys().map((key) => key.attributes('aria-invalid'))).toEqual(['true', 'true', 'false'])
+    expect(keys().map(reasonOf)).toEqual(['Duplicate keys: region', 'Duplicate keys: region', undefined])
     host.unmount()
   })
 })
