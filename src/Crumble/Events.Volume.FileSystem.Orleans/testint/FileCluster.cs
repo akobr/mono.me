@@ -30,6 +30,9 @@ internal sealed class FileCluster : IAsyncDisposable
 
     public IFileSystem FileSystem => Temporary.FileSystem;
 
+    /// <summary>Gets or sets what the silos that start from now on have in addition.</summary>
+    public Action<IServiceCollection> Configure { get; set; } = static _ => { };
+
     public InProcessTestCluster Silos => _cluster ?? throw new InvalidOperationException("The cluster is not started.");
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -61,6 +64,7 @@ internal sealed class FileCluster : IAsyncDisposable
                 });
 
             Array.ForEach(Volumes, volume => silo.Services.AddFileVolume(volume, GetPath(volume)));
+            Configure(silo.Services);
         });
 
         _cluster = builder.Build();

@@ -223,13 +223,29 @@ public class FoundFileTests
         polling.Folder.Write("in/ends with a dot.");
         polling.Folder.Write("in/nul.txt");
         polling.Folder.Write("in/aux/a");
+        polling.Folder.Write("in/more/con");
         polling.Folder.Write("other/nul");
+        polling.Folder.Write("nul");
         polling.Folder.Write("in/" + FileStorage.CreatePartialName());
 
         await polling.PassAndSweepAsync();
 
         polling.Started.ShouldBe(["crumb in/fine"]);
-        polling.Warnings.ShouldHaveSingleItem().ShouldStartWith("The volume 'documents' has 3 files or folders with names that no path can have, such as 'in/");
+        polling.Warnings.ShouldHaveSingleItem().ShouldStartWith("The volume 'documents' has 4 files or folders with names that no path can have, such as 'in/");
+    }
+
+    /// <summary>Nothing in the folder of the filter can start a crumb, and only the log can say why.</summary>
+    [Fact]
+    public async Task A_name_that_no_path_can_have_is_a_warning_above_the_folder_of_a_filter_too()
+    {
+        var polling = await CreateStartedAsync(On("aux/in/**"));
+        polling.Folder.Write("aux/in/a");
+        polling.Folder.Write("nul/a");
+
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBeEmpty();
+        polling.Warnings.ShouldBe(["The volume 'documents' has 1 files or folders with names that no path can have, such as 'aux'. They start no crumb."]);
     }
 
     [Fact]
@@ -240,6 +256,7 @@ public class FoundFileTests
         polling.Folder.CreateFolder("link", isLink: true);
         polling.Folder.CreateFolder("in", isLink: false);
         polling.Folder.CreateFolder("in/link", isLink: true);
+        polling.Folder.File.CreateSymbolicLink(polling.Folder.Path.Join(polling.Folder.Root, "in", "file"), polling.Folder.Path.GetFullPath("/other/a"));
 
         await polling.PassAndSweepAsync();
 

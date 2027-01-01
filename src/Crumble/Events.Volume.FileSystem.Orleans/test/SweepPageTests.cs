@@ -212,23 +212,34 @@ public class SweepPageTests
         polling.Started.Skip(3).ShouldBe(["crumb in/d"]);
     }
 
-    /// <summary>A file that came while nothing could be stored must not become an old one.</summary>
+    /// <summary>A sweep that only forgets remembers no file of a new part. If the part counted as listed then, all its old files would be new.</summary>
     [Fact]
     public async Task A_part_is_not_listed_while_the_state_cannot_be_stored()
     {
-        var polling = await CreateStartedAsync(On("in/**"));
-        polling.Folder.Write("in/a");
-        polling.OnWrite = static () => throw new TimeoutException();
-        await polling.PassAndSweepAsync();
+        var polling = await CreateStartedAsync(On("other/**"));
+        polling.Folder.Write("in/old");
+        polling.Folder.Write("other/new");
+        polling.Pass(polling.Settings.PoolingInterval);
+        polling.Settings.PageSize = 1;
+        var writes = 0;
+        polling.OnWrite = () => ++writes <= 2 ? throw new TimeoutException() : Task.CompletedTask;
+        polling.Restart(On("in/**"), On("other/**"));
 
-        polling.Folder.Write("other/old");
-        await polling.StartAndSweepAsync("other/");
-        polling.HasNextTurn.ShouldBeFalse();
-        polling.OnWrite = static () => Task.CompletedTask;
+        // the crumb has started before the sweep comes to the new part, and the state after it cannot be stored
+        await polling.StartAndSweepAsync();
+        writes.ShouldBe(1);
+        polling.Folder.Listings.ShouldNotContain("in/");
+
+        // neither can it now, so this sweep only forgets
+        await polling.PassAndSweepAsync();
+        writes.ShouldBe(2);
+        polling.Folder.Listings.ShouldContain("in/");
+
+        await polling.PassAndSweepAsync();
         await polling.PassAndSweepAsync();
 
         polling.Stored.Parts.ShouldBe(["in/", "other/"]);
-        polling.Started.ShouldBe(["crumb in/a"]);
+        polling.Started.ShouldBe(["crumb other/new"]);
     }
 
     /// <summary>Another activation has written the state, and Orleans has to end this one.</summary>

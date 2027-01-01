@@ -27,8 +27,17 @@ internal sealed class TestFolder : MockFileSystem
         names.Setup(static it => it.EnumerateFileSystemEntries(It.IsAny<string>())).Returns((string path) => ListNames(path));
         names.Setup(static it => it.EnumerateDirectories(It.IsAny<string>())).Returns((string path) => ListFolders(path));
 
+        var streams = new Mock<IFileStreamFactory>();
+        streams
+            .Setup(static it => it.New(It.IsAny<string>(), It.IsAny<FileMode>(), It.IsAny<FileAccess>(), It.IsAny<FileShare>(), It.IsAny<int>(), It.IsAny<bool>()))
+            .Returns((string path, FileMode mode, FileAccess access, FileShare share, int size, bool isAsync) =>
+            {
+                CheckRights(GetName(path).TrimEnd('/'));
+                return FileStream.New(path, mode, access, share, size, isAsync);
+            });
+
         View = Mock.Of<IFileSystem>(it =>
-            it.Path == Path && it.FileInfo == FileInfo && it.FileStream == FileStream && it.Directory == names.Object && it.DirectoryInfo == folders.Object);
+            it.Path == Path && it.FileInfo == FileInfo && it.FileStream == streams.Object && it.Directory == names.Object && it.DirectoryInfo == folders.Object);
     }
 
     /// <summary>Gets the full path of the folder.</summary>
@@ -122,7 +131,7 @@ internal sealed class TestFolder : MockFileSystem
         }
     }
 
-    /// <summary>The application has no right to list the folder.</summary>
+    /// <summary>The application has no right to list the folder, or to read the file.</summary>
     public void Deny(string path, bool isDenied = true)
     {
         _ = isDenied ? _denied.Add(path) : _denied.Remove(path);

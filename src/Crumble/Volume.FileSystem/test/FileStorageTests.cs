@@ -62,6 +62,7 @@ public class FileStorageTests
     [InlineData("COM9.txt")]
     [InlineData("lpt1")]
     [InlineData("COM\u00B9.txt")]
+    [InlineData("com\u00B2")]
     [InlineData("LPT\u00B3")]
     [InlineData(".0123456789abcdef0123456789abcdef.partial")]
     [InlineData(".0123456789ABCDEF0123456789abcdef.PARTIAL")]

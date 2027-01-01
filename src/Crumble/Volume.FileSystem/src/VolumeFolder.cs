@@ -107,7 +107,7 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
         {
             var listing = List(path, prefixes);
 
-            foreach (var child in listing.Folders.Where(child => prefixes.Any(prefix => child.StartsWith(prefix, StringComparison.Ordinal) || prefix.StartsWith(child, StringComparison.Ordinal))))
+            foreach (var child in listing.Folders.Where(child => prefixes.Any(prefix => IsNeeded(child, prefix))))
             {
                 left.Push(child);
             }
@@ -155,7 +155,7 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
             var name = path + file.Name;
 
             // the name comes first: .NET cannot read anything of a file whose name it cannot write
-            if (prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)) && IsUsable(file.Name) && !IsLink(file) && ReadFile(file) is { } entry)
+            if (prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)) && IsUsable(file.Name, name) && !IsLink(file) && ReadFile(file) is { } entry)
             {
                 files.Add(entry);
             }
@@ -168,7 +168,7 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
             isEmpty = false;
             var name = fileSystem.Path.GetFileName(folder);
 
-            if (IsUsable(name))
+            if (IsUsable(name, $"{path}{name}/"))
             {
                 folders.Add($"{path}{name}/");
             }
@@ -182,17 +182,23 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
 
         return new FolderListing(path, [.. files], [.. folders]) { IsEmpty = isEmpty, Refused = [.. refused] };
 
-        bool IsUsable(string name)
+        bool IsUsable(string name, string entry)
         {
             var isName = FileStorage.IsName(name);
 
-            if (!isName && !FileStorage.IsPartial(name) && prefixes.Any(prefix => (path + name).StartsWith(prefix, StringComparison.Ordinal)))
+            if (!isName && !FileStorage.IsPartial(name) && prefixes.Any(prefix => IsNeeded(entry, prefix)))
             {
                 refused.Add(path + name);
             }
 
             return isName;
         }
+    }
+
+    /// <summary>Whether an entry starts with the prefix, or is a folder that leads to it.</summary>
+    private static bool IsNeeded(string entry, string prefix)
+    {
+        return entry.StartsWith(prefix, StringComparison.Ordinal) || (entry.EndsWith('/') && prefix.StartsWith(entry, StringComparison.Ordinal));
     }
 
     private static FileEntry? ReadFile(IFileInfo file)

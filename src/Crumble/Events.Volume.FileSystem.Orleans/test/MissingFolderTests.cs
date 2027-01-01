@@ -109,6 +109,34 @@ public class MissingFolderTests
         polling.Started.Skip(2).ShouldBe(["crumb a", "crumb b"], ignoreOrder: true);
     }
 
+    /// <summary>The sweep has read all files, but not all of their crumbs have started.</summary>
+    [Fact]
+    public async Task The_mark_of_an_empty_volume_stays_when_the_silo_stops_in_the_last_page()
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("a");
+        polling.Folder.Write("b");
+        await polling.PassAndSweepAsync();
+        polling.Folder.Delete("a");
+        polling.Folder.Delete("b");
+        await polling.PassAndSweepAsync();
+        polling.Folder.Write("a", "another");
+        polling.Folder.Write("b", "another");
+        polling.OnStart = _ =>
+        {
+            polling.Stop();
+            return Task.CompletedTask;
+        };
+
+        await polling.PassAndSweepAsync();
+        polling.Started.Count().ShouldBe(3);
+        polling.Restart(On(null));
+        polling.OnStart = static _ => Task.CompletedTask;
+        await polling.PassAndSweepAsync();
+
+        polling.Started.Skip(2).ShouldBe(["crumb a", "crumb b"], ignoreOrder: true);
+    }
+
     /// <summary>The program that fills the volume gives the right to its folder a moment later.</summary>
     [Fact]
     public async Task The_mark_of_an_empty_volume_stays_for_a_folder_that_cannot_be_read()
@@ -198,6 +226,33 @@ public class MissingFolderTests
         polling.Folder.Write("in/a");
         polling.Folder.Write("lost+found/x");
         await polling.PassAndSweepAsync();
+
+        polling.Folder.Delete("in/");
+        await polling.PassAndSweepAsync();
+
+        polling.Warnings.ShouldBeEmpty();
+        new KnownFiles(polling.Stored.Files).Count.ShouldBe(0);
+    }
+
+    /// <summary>A sweep skips them, but a disk that is not mounted does not have them.</summary>
+    [Theory]
+    [InlineData("nul", false)]
+    [InlineData("nul/", false)]
+    [InlineData("link/", true)]
+    public async Task A_volume_with_something_that_no_path_can_have_is_not_empty(string path, bool isLink)
+    {
+        var polling = await CreateStartedAsync(On("in/**"));
+        polling.Folder.Write("in/a");
+        await polling.PassAndSweepAsync();
+
+        if (path.EndsWith('/'))
+        {
+            polling.Folder.CreateFolder(path, isLink);
+        }
+        else
+        {
+            polling.Folder.Write(path);
+        }
 
         polling.Folder.Delete("in/");
         await polling.PassAndSweepAsync();

@@ -55,24 +55,41 @@ public class SettlingTests
         polling.Started.Any().ShouldBe(starts);
     }
 
+    /// <summary>It is normal that a program still writes it. To open it would also be in the way of this program.</summary>
     [Fact]
-    public async Task A_file_that_nobody_can_open_starts_in_the_first_sweep_that_can()
+    public async Task A_file_that_is_too_young_is_not_opened()
     {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("a");
+        polling.Folder.Lock("a");
+
+        await polling.SweepAsync();
+
+        polling.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>Another program has it for itself alone, or the application has no right to read it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_file_that_nobody_can_open_starts_in_the_first_sweep_that_can(bool isLocked)
+    {
+        Action<TestFolder, string, bool> block = isLocked ? static (folder, path, isOn) => folder.Lock(path, isOn) : static (folder, path, isOn) => folder.Deny(path, isOn);
         var polling = await CreateStartedAsync(On(null, "once"), On(null, "each", synchronized: true));
         polling.Folder.Write("in/new");
         polling.Folder.Write("in/changed");
-        polling.Folder.Lock("in/new");
+        block(polling.Folder, "in/new", true);
         await polling.PassAndSweepAsync();
         polling.Started.ShouldBe(["once in/changed", "each in/changed"]);
         polling.Warnings.ShouldBe(["The file 'in/new' of the volume 'documents' cannot be opened. Its crumbs start in the first sweep that can open it."]);
 
         polling.Folder.Write("in/changed", "changed");
-        polling.Folder.Lock("in/changed");
+        block(polling.Folder, "in/changed", true);
         await polling.PassAndSweepAsync();
         polling.Started.Count().ShouldBe(2);
 
-        polling.Folder.Lock("in/changed", isLocked: false);
-        polling.Folder.Lock("in/new", isLocked: false);
+        block(polling.Folder, "in/changed", false);
+        block(polling.Folder, "in/new", false);
         await polling.PassAndSweepAsync();
         polling.Started.Skip(2).ShouldBe(["each in/changed", "once in/new", "each in/new"], ignoreOrder: true);
     }

@@ -128,10 +128,41 @@ public abstract class FileClientTests
     public async Task Content_that_cannot_be_read_to_its_end_changes_nothing()
     {
         await WriteAsync("in/a.txt", "before");
+        using var content = new SlowStream(static () => throw new InvalidDataException("broken"));
 
-        (await Should.ThrowAsync<InvalidDataException>(() => Client.WriteContent("in/a.txt", new BrokenStream(), Cancellation))).Message.ShouldBe("broken");
+        (await Should.ThrowAsync<InvalidDataException>(() => Client.WriteContent("in/a.txt", content, Cancellation))).Message.ShouldBe("broken");
 
         (await ReadAsync("in/a.txt")).ShouldBe("before");
+        GetNames("in").ShouldBe(["a.txt"]);
+    }
+
+    [Fact]
+    public async Task A_write_that_is_cancelled_changes_nothing()
+    {
+        await WriteAsync("in/a.txt", "before");
+        using var cancellation = new CancellationTokenSource();
+        using var content = new SlowStream(cancellation.Cancel);
+
+        await Should.ThrowAsync<OperationCanceledException>(() => Client.WriteContent("in/a.txt", content, cancellation.Token));
+
+        (await ReadAsync("in/a.txt")).ShouldBe("before");
+        GetNames("in").ShouldBe(["a.txt"]);
+    }
+
+    /// <summary>Only inside one folder, and so on one disk, the new file takes the place of the old one in a single step.</summary>
+    [Fact]
+    public async Task Content_is_written_next_to_its_file_and_nobody_sees_it_before_its_end()
+    {
+        await WriteAsync("in/a.txt", "before");
+        string?[] names = [];
+        using var content = new SlowStream(() => names = GetNames("in"));
+
+        await Client.WriteContent("in/a.txt", content, Cancellation);
+
+        names.Length.ShouldBe(2);
+        names.ShouldContain("a.txt");
+        names.ShouldContain(static name => FileStorage.IsPartial(name!));
+        (await ReadAsync("in/a.txt")).ShouldBe("xx");
         GetNames("in").ShouldBe(["a.txt"]);
     }
 
@@ -225,14 +256,18 @@ public abstract class FileClientTests
         await WriteAsync("a.txt", "a");
         await WriteAsync("b.txt", "b");
         using var cancellation = new CancellationTokenSource();
+        var listed = 0;
 
         await Should.ThrowAsync<OperationCanceledException>(async () =>
         {
             await foreach (var path in Client.GetItems(string.Empty, cancellation.Token))
             {
+                listed++;
                 await cancellation.CancelAsync();
             }
         });
+
+        listed.ShouldBe(1);
     }
 
     [Fact]
@@ -370,10 +405,10 @@ public abstract class FileClientTests
         public Type Model => typeof(Broken);
     }
 
-    /// <summary>Gives some content and then fails, as a download can.</summary>
-    private sealed class BrokenStream : Stream
+    /// <summary>Gives two letters one after the other, as a download can. Something happens between them.</summary>
+    private sealed class SlowStream(Action between) : Stream
     {
-        private bool _isRead;
+        private int _count;
 
         public override bool CanRead => true;
 
@@ -387,14 +422,13 @@ public abstract class FileClientTests
 
         public override int Read(byte[] buffer, int offset, int count)
         {
-            if (_isRead)
+            if (_count == 1)
             {
-                throw new InvalidDataException("broken");
+                between();
             }
 
-            _isRead = true;
             buffer[offset] = (byte)'x';
-            return 1;
+            return _count++ < 2 ? 1 : 0;
         }
 
         public override void Flush() => throw new NotSupportedException();

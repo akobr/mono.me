@@ -38,6 +38,17 @@ public class EntryPointTests
         services.GetRequiredService<IFileSystem>().ShouldBeOfType<System.IO.Abstractions.FileSystem>();
     }
 
+    [Fact]
+    public void A_volume_in_another_store_needs_no_folder()
+    {
+        using var services = CreateServices()
+            .AddFileVolume("scans", Folder)
+            .Configure<VolumeMap>(static map => map.Add(new VolumeRegistration("archive", "another store")))
+            .BuildServiceProvider();
+
+        Should.NotThrow(() => services.GetRequiredService<IStartupValidator>().Validate());
+    }
+
     /// <summary>A volume must not depend on the current directory, and Windows does not resolve the names of a device path.</summary>
     [Theory]
     [InlineData("scans")]

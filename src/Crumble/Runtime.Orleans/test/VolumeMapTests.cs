@@ -122,6 +122,23 @@ public class VolumeMapTests
             .Failures.ShouldHaveSingleItem().ShouldStartWith("The volume 'scans' is in more than one place: files (/a) and files (/b). Register");
     }
 
+    /// <summary>An event without a key is one of the default volume, and the message names its crumb too.</summary>
+    [Fact]
+    public void The_crumbs_of_the_default_volume_are_named()
+    {
+        var services = new ServiceCollection().AddLogging().AddCrumble();
+        services.AddVolumeMap().Configure(static map =>
+        {
+            map.Add(new VolumeRegistration("default", "files", "/a"));
+            map.Add(new VolumeRegistration("default", "files", "/b"));
+        });
+        services.Configure<EventRegistryOptions>(static registry => registry.RegisterEvent(CreateEvent("Tests.One", volume: null, filter: null)));
+        using var provider = services.BuildServiceProvider(Strict);
+
+        Should.Throw<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate())
+            .Message.ShouldContain("It is the volume of an event of 'Tests.One'.");
+    }
+
     /// <summary>For example in a client of the cluster, which runs no crumbs.</summary>
     [Fact]
     public void A_host_without_crumbs_checks_its_volumes_too()

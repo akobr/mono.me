@@ -94,6 +94,33 @@ public class PollingStartTests
         polling.Stored.Parts.ShouldBe(["in/", "other/"]);
     }
 
+    /// <summary>The state in the middle of a sweep has files that have started, but the new part is not complete yet.</summary>
+    [Fact]
+    public async Task A_crash_before_a_new_part_is_listed_leaves_its_files_old()
+    {
+        var polling = await CreateStartedAsync(On("other/**"));
+        polling.Folder.Write("in/old");
+        polling.Folder.Write("other/new");
+        polling.Pass(polling.Settings.PoolingInterval);
+        polling.Settings.PageSize = 1;
+        polling.Restart(On("in/**"), On("other/**"));
+        await polling.StartAsync();
+
+        while (!polling.Started.Any())
+        {
+            await polling.TurnAsync();
+        }
+
+        polling.Folder.Listings.ShouldNotContain("in/");
+        polling.Stored.Parts.ShouldBe(["other/"]);
+        polling.Restart(On("in/**"), On("other/**"));
+        await polling.PassAndSweepAsync();
+        await polling.PassAndSweepAsync();
+
+        polling.Stored.Parts.ShouldBe(["in/", "other/"]);
+        polling.Started.ShouldBe(["crumb other/new"]);
+    }
+
     /// <summary>During an update the old and the new version take turns, and must not forget the files of each other.</summary>
     [Fact]
     public async Task A_part_that_no_filter_needs_any_more_keeps_its_files()
@@ -160,6 +187,24 @@ public class PollingStartTests
         await polling.PassAndSweepAsync();
         polling.Started.ShouldBeEmpty();
         polling.Restart(On("in/**"), On("other/**"));
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe(["crumb other/new"]);
+    }
+
+    /// <summary>The new silo says all folders that it needs. The old one must not sweep a listed one whose crumb it does not have.</summary>
+    [Fact]
+    public async Task A_part_that_another_silo_asks_for_and_that_is_listed_is_left_alone()
+    {
+        var polling = await CreateStartedAsync(On("in/**"), On("other/**"));
+        polling.Restart(On("in/**"));
+        polling.Folder.Write("other/new");
+        polling.Folder.Write("third/old");
+        polling.Pass(polling.Settings.PoolingInterval);
+
+        await polling.StartAndSweepAsync("in/", "other/", "third/");
+        polling.Stored.Parts.ShouldBe(["in/", "other/", "third/"]);
+        polling.Restart(On("in/**"), On("other/**"), On("third/**"));
         await polling.PassAndSweepAsync();
 
         polling.Started.ShouldBe(["crumb other/new"]);
@@ -252,13 +297,15 @@ public class PollingStartTests
     [InlineData(true, false)]
     public async Task A_silo_that_does_not_have_the_folder_lists_nothing(bool hasVolume, bool hasFileSystem)
     {
-        var polling = await CreateStartedAsync(On(null));
-        polling.Folder.Write("a");
+        var polling = await CreateStartedAsync(On("in/**"));
+        polling.Folder.Write("in/a");
         polling.Folder.Listings.Clear();
         polling.Map = hasVolume ? polling.Map : new VolumeMap();
-        polling.Restart(hasFileSystem ? polling.Folder.View : null, On(null));
+        polling.Restart(hasFileSystem ? polling.Folder.View : null, On("in/**"));
 
-        await polling.StartAndSweepAsync();
+        // also when a silo that has the folder asks for a part that nobody has listed yet
+        await polling.StartAsync("in/", "other/");
+        polling.HasNextTurn.ShouldBeFalse();
         await polling.PassAndSweepAsync();
 
         polling.Folder.Listings.ShouldBeEmpty();

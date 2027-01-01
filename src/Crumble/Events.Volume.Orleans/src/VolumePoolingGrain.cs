@@ -272,7 +272,7 @@ internal abstract class VolumePoolingGrain<TState>(
         catch (Exception exception) when (exception is not InconsistentStateException)
         {
             // An InconsistentStateException is not caught: another activation has written the state, and Orleans ends this one.
-            logger.LogWarning(exception, "Unable to finish a page of the volume '{VolumeKey}'. The next tick goes on from there.", VolumeKey);
+            logger.LogWarning(exception, "Unable to finish a page of the volume '{VolumeKey}'. The next tick tries again.", VolumeKey);
         }
         finally
         {

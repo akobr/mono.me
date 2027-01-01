@@ -25,6 +25,11 @@ internal sealed class TestTimers : ITimerRegistry
             throw new InvalidOperationException("The grain has a timer already.");
         }
 
+        if (!options.KeepAlive)
+        {
+            throw new InvalidOperationException("Orleans can end the activation between two turns of this timer.");
+        }
+
         return _timer = new Timer(() => callback(state, CancellationToken.None)) { IsDue = options.DueTime == TimeSpan.Zero };
     }
 

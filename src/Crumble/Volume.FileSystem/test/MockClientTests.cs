@@ -25,32 +25,150 @@ public class MockClientTests : FileClientTests
     [Fact]
     public async Task A_folder_that_does_not_answer_is_an_exception_only_for_a_listing_that_needs_it()
     {
-        var files = new DeadMountFileSystem(Folder, "dead");
+        var files = new ListedFileSystem(Folder, "dead", static () => throw new IOException("Transport endpoint is not connected"));
         files.AddFile(files.Path.Join(Folder, "in", "a.txt"), new MockFileData("a"));
         files.AddFile(files.Path.Join(Folder, "b.txt"), new MockFileData("b"));
-        files.AddDirectory(files.Path.Join(Folder, "dead"));
-        await using var services = new ServiceCollection().AddLogging().AddSingleton<IFileSystem>(files).AddCrumble().AddFileVolume("default", Folder).BuildServiceProvider();
-        var client = services.GetRequiredService<IVolumeClientFactory>().CreateClient(new OrleansCrumbExecutionContext());
-        var cancellation = TestContext.Current.CancellationToken;
+        await using var services = CreateServices(files);
+        var client = CreateClient(services);
 
-        (await client.GetItems("in/", cancellation).ToArrayAsync(cancellation)).ShouldBe(["in/a.txt"]);
-        (await client.GetItems("b", cancellation).ToArrayAsync(cancellation)).ShouldBe(["b.txt"]);
-        (await Should.ThrowAsync<IOException>(async () => await client.GetItems(string.Empty, cancellation).ToArrayAsync(cancellation)))
+        (await client.GetItems("in/", Cancellation).ToArrayAsync(Cancellation)).ShouldBe(["in/a.txt"]);
+        (await client.GetItems("b", Cancellation).ToArrayAsync(Cancellation)).ShouldBe(["b.txt"]);
+        (await Should.ThrowAsync<IOException>(async () => await client.GetItems(string.Empty, Cancellation).ToArrayAsync(Cancellation)))
             .Message.ShouldBe("The folder 'dead/' of the volume cannot be read: Transport endpoint is not connected");
     }
 
-    private sealed class DeadMountFileSystem : MockFileSystem
+    /// <summary>An account of Windows may not create a link to a file, so the tests on real files cannot have one everywhere.</summary>
+    [Fact]
+    public async Task A_link_is_refused_and_not_listed()
     {
-        public DeadMountFileSystem(string root, string name)
+        var outside = _files.Path.GetFullPath("/data/outside");
+        _files.AddFile(_files.Path.Join(outside, "secret.txt"), new MockFileData("secret"));
+        _files.File.CreateSymbolicLink(PathOf("link.txt"), _files.Path.Join(outside, "secret.txt"));
+        _files.Directory.CreateSymbolicLink(PathOf("link"), outside);
+        await WriteAsync("a.txt", "a");
+
+        foreach (var path in new[] { "link.txt", "link/secret.txt", "link/new.txt" })
         {
-            var dead = new Mock<IDirectoryInfo>();
-            dead.Setup(static it => it.EnumerateFiles()).Throws(static () => new IOException("Transport endpoint is not connected"));
+            await Should.ThrowAsync<ArgumentException>(() => Client.GetContent(path, Cancellation));
+            await Should.ThrowAsync<ArgumentException>(() => WriteAsync(path, "text"));
+        }
+
+        (await ListAsync(string.Empty)).ShouldBe(["a.txt"]);
+        _files.File.ReadAllText(_files.Path.Join(outside, "secret.txt")).ShouldBe("secret");
+    }
+
+    /// <summary>A file in a cloud folder or on a volume with deduplication has the attribute of a link on Windows, and is none.</summary>
+    [Fact]
+    public async Task A_listing_has_a_file_that_only_looks_like_a_link_and_not_one_that_is_deleted_meanwhile()
+    {
+        var files = new ListedFileSystem(Folder, string.Empty, static () =>
+        [
+            Mock.Of<IFileInfo>(static file => file.Name == "cloud.txt" && file.Attributes == FileAttributes.ReparsePoint && file.Length == 1),
+            CreateDeleted("deleted.txt"),
+            Mock.Of<IFileInfo>(static file => file.Name == "last.txt" && file.Length == 1),
+        ]);
+        files.AddFile(files.Path.Join(Folder, "cloud.txt"), new MockFileData("a"));
+        await using var services = CreateServices(files);
+
+        (await CreateClient(services).GetItems(string.Empty, Cancellation).ToArrayAsync(Cancellation)).ShouldBe(["cloud.txt", "last.txt"]);
+
+        static IFileInfo CreateDeleted(string name)
+        {
+            var file = new Mock<IFileInfo>();
+            file.Setup(static it => it.Name).Returns(name);
+            file.Setup(static it => it.Length).Throws(static () => new FileNotFoundException());
+            return file.Object;
+        }
+    }
+
+    /// <summary>
+    /// The constructor of a crumb can hold the turn of its grain while it waits. A client that needs this turn would never
+    /// finish, and one that uses files in it would hold the grain as long as the disk takes.
+    /// </summary>
+    [Fact]
+    public async Task No_call_needs_or_holds_the_turn_of_a_grain()
+    {
+        var grain = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
+        var files = new WatchedFileSystem(grain);
+        files.AddFile(files.Path.Join(Folder, "a.json"), new MockFileData("1"));
+        await using var services = CreateServices(files);
+        var client = CreateClient(services);
+        using var content = new MemoryStream([1]);
+        (string Name, Func<Task> Start)[] calls =
+        [
+            ("GetContent", () => client.GetContent("a.json", Cancellation)),
+            ("GetModel", () => client.GetModel<int>("a.json", Cancellation)),
+            ("WriteContent", () => client.WriteContent("b", content, Cancellation)),
+            ("WriteModel", () => client.WriteModel("c", 1, Cancellation)),
+            ("GetItems", () => ListAsync(client.GetItems(string.Empty, Cancellation))),
+        ];
+
+        foreach (var (name, start) in calls)
+        {
+            (await Task.Factory.StartNew(() => start().Wait(TimeSpan.FromSeconds(10)), Cancellation, TaskCreationOptions.None, grain)).ShouldBeTrue(name);
+
+            // the file of a model can be open before anybody waits for it, and then it is closed in the turn, as by a caller of GetContent()
+            (files.IsUsedInTurn && name != "GetModel").ShouldBeFalse(name);
+            files.IsUsedInTurn = false;
+        }
+
+        // not with ToArrayAsync(), which needs the turn itself
+        static async Task ListAsync(IAsyncEnumerable<string> items)
+        {
+            await foreach (var _ in items.ConfigureAwait(false))
+            {
+            }
+        }
+    }
+
+    private static ServiceProvider CreateServices(IFileSystem files, string folder)
+    {
+        return new ServiceCollection().AddLogging().AddSingleton(files).AddCrumble().AddFileVolume("default", folder).BuildServiceProvider();
+    }
+
+    private static IVolumeClient CreateClient(IServiceProvider services)
+    {
+        return services.GetRequiredService<IVolumeClientFactory>().CreateClient(new OrleansCrumbExecutionContext());
+    }
+
+    private ServiceProvider CreateServices(IFileSystem files) => CreateServices(files, Folder);
+
+    /// <summary>One of the folders has the files that the test says.</summary>
+    private sealed class ListedFileSystem : MockFileSystem
+    {
+        public ListedFileSystem(string root, string name, Func<IEnumerable<IFileInfo>> list)
+        {
+            AddDirectory(Path.Join(root, name));
+            var folder = new Mock<IDirectoryInfo>();
+            folder.Setup(static it => it.EnumerateFiles()).Returns(list);
             var folders = new Mock<IDirectoryInfoFactory>();
-            folders.Setup(static it => it.New(It.IsAny<string>())).Returns((string path) => base.DirectoryInfo.New(path));
-            folders.Setup(it => it.New(Path.Join(root, name + Path.DirectorySeparatorChar))).Returns(dead.Object);
+            folders.Setup(static it => it.New(It.IsAny<string>())).Returns((string path) =>
+                path.TrimEnd(Path.DirectorySeparatorChar) == Path.Join(root, name).TrimEnd(Path.DirectorySeparatorChar) ? folder.Object : base.DirectoryInfo.New(path));
             DirectoryInfo = folders.Object;
         }
 
         public override IDirectoryInfoFactory DirectoryInfo { get; }
+    }
+
+    /// <summary>Knows whether somebody has used it in the turn of a grain.</summary>
+    private sealed class WatchedFileSystem(TaskScheduler grain) : MockFileSystem
+    {
+        public bool IsUsedInTurn { get; set; }
+
+        public override IFile File => Watch(base.File);
+
+        public override IFileInfoFactory FileInfo => Watch(base.FileInfo);
+
+        public override IFileStreamFactory FileStream => Watch(base.FileStream);
+
+        public override IDirectory Directory => Watch(base.Directory);
+
+        public override IDirectoryInfoFactory DirectoryInfo => Watch(base.DirectoryInfo);
+
+        private T Watch<T>(T part)
+        {
+            IsUsedInTurn |= TaskScheduler.Current == grain;
+            return part;
+        }
     }
 }
