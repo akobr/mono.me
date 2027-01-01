@@ -76,6 +76,10 @@ describe('loadAppConfig', () => {
     [{}, { VITE_SHOW_NOT_OFFERED: '' }, undefined],
     [{ showNotOffered: 'no' }, {}, undefined],
     [{ showNotOffered: null }, {}, undefined],
+    // neither a boolean nor a text: the next source counts
+    [{ showNotOffered: [false] }, {}, undefined],
+    [{ showNotOffered: [false] }, { VITE_SHOW_NOT_OFFERED: 'true' }, true],
+    [{ showNotOffered: { toString: null } }, { VITE_SHOW_NOT_OFFERED: 'false' }, false],
   ])('reads whether to show what is not offered from %j and %j', async (file, variables, expected) => {
     const config = await loadAppConfig(
       json({ apiBaseUrl: 'https://api.test/api', ...file }),

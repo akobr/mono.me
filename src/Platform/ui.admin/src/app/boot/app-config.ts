@@ -44,7 +44,10 @@ const telemetrySetting = (...values: unknown[]): string | undefined =>
 
 /** A switch: the first value that is a boolean, or its text as a variable has it; anything else is not set. */
 function switchSetting(...values: unknown[]): boolean | undefined {
-  const text = values.map((value) => String(value).trim().toLowerCase()).find((value) => /^(true|false)$/.test(value))
+  const text = values
+    .filter((value) => typeof value === 'boolean' || typeof value === 'string')
+    .map((value) => String(value).trim().toLowerCase())
+    .find((value) => /^(true|false)$/.test(value))
   return text === undefined ? undefined : text === 'true'
 }
 
