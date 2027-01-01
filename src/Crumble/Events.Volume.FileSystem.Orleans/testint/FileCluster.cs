@@ -15,7 +15,8 @@ namespace _42.Crumble.Events.Volume.FileSystem.Orleans.IntegrationTests;
 /// A cluster that polls folders every second, set up as an application does it. Its folders, its reminders and the states
 /// of its grains stay when it is started again. Each test has one of its own, and uses the volume of its crumbs.
 /// </summary>
-internal sealed class FileCluster : IAsyncDisposable
+/// <param name="parent">Where its folders are, or <see langword="null"/> for the usual place.</param>
+internal sealed class FileCluster(string? parent = null) : IAsyncDisposable
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
 
@@ -27,7 +28,7 @@ internal sealed class FileCluster : IAsyncDisposable
     private readonly KeptStates _states = new();
     private InProcessTestCluster? _cluster;
 
-    public TemporaryFolder Temporary { get; init; } = new();
+    public TemporaryFolder Temporary { get; } = new(parent);
 
     public IFileSystem FileSystem => Temporary.FileSystem;
 

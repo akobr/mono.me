@@ -11,7 +11,7 @@ public class LateTimeTests
     [Fact]
     public async Task A_time_that_is_too_late_for_DotNet_stops_nothing()
     {
-        await using var cluster = new FileCluster { Temporary = new TemporaryFolder(LateTimes.Root) };
+        await using var cluster = new FileCluster(LateTimes.Root);
         await cluster.StartAsync("times");
         cluster.Write("times", "late");
         cluster.FileSystem.SetLateTime(cluster.GetPath("times", "late"));
