@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.Events.Volume.AzureStorageBlobs.TickerQ</AssemblyName>
+    <RootNamespace>_42.Crumble</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>true</IsPackable>
+    <Description>Volume events of Crumble for standalone applications on TickerQ: starts the crumbs for the new blobs in their Azure Storage containers.</Description>
+    <PackageTags>$(PackageTags);crumble;tickerq;events;azure-storage;blobs</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Events.Volume.AzureStorageBlobs\src\Events.Volume.AzureStorageBlobs.csproj" />
+    <ProjectReference Include="..\..\Runtime.TickerQ\src\Runtime.TickerQ.csproj" />
+  </ItemGroup>
+
+</Project>

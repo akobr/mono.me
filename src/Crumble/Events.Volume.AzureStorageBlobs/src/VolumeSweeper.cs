@@ -21,6 +21,7 @@ namespace _42.Crumble;
 /// <param name="start">Calls the executor of an event for a path, with the services that the host has for it.</param>
 /// <param name="clock">The clock of the host. It counts only when the storage does not give its own time.</param>
 /// <param name="logger">The logger of the host.</param>
+/// <param name="host">Says whether the host takes calls now. Orleans needs none: a silo takes calls until it stops.</param>
 internal sealed class VolumeSweeper(
     string volumeKey,
     IEnumerable<VolumeCrumb> crumbs,
@@ -29,10 +30,11 @@ internal sealed class VolumeSweeper(
     IOptionsMonitor<VolumePoolingSettings> settings,
     Func<EventModel<VolumeEventAttribute, string>, string, Task> start,
     TimeProvider clock,
-    ILogger logger)
+    ILogger logger,
+    ICrumbHostState? host = null)
 {
     /// <summary>The client of Azure would try a storage that does not answer for ten minutes.</summary>
-    private static readonly TimeSpan StorageTimeout = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan StorageTimeout = TimeSpan.FromMinutes(1);
 
     private readonly VolumeCrumb[] _crumbs = [.. crumbs];
 
@@ -44,12 +46,14 @@ internal sealed class VolumeSweeper(
 
     public bool HasCrumbs => _crumbs.Length > 0;
 
+    private bool TakesCalls => host is not { TakesCalls: false };
+
     /// <summary>What is in the volume at this time is not new.</summary>
     public Task BeginAsync(DateTimeOffset time) => StoreAsync(new VolumePosition(GetWholeSecond(time)));
 
-    public void LogLostState()
+    public void LogLostState(Exception? exception = null)
     {
-        logger.LogWarning("The state of the volume '{VolumeKey}' is lost. Its crumbs start for the entities from now on.", volumeKey);
+        logger.LogWarning(exception, "The state of the volume '{VolumeKey}' is lost. Its crumbs start for the entities from now on.", volumeKey);
     }
 
     public void LogFailure(Exception exception)
@@ -58,10 +62,12 @@ internal sealed class VolumeSweeper(
     }
 
     /// <summary>Starts the crumbs of one page and stores the position behind it.</summary>
-    /// <param name="stopping">
-    /// Gives the page up, because a host that stops can still write a position when it can no longer start crumbs.
-    /// </param>
+    /// <param name="stopping">The stop of the host.</param>
     /// <returns>Whether the sweep has another page.</returns>
+    /// <exception cref="OperationCanceledException">
+    /// The host takes no calls any more, and the page is given up. The position does not move then, because it can still be
+    /// written when no crumb can start, and the crumbs of the page would be lost.
+    /// </exception>
     public async Task<bool> HandlePageAsync(CancellationToken stopping)
     {
         if (!IsStored)
@@ -178,6 +184,12 @@ internal sealed class VolumeSweeper(
                 if ((crumb.Event.IsSingleAndSynchronized ? isNewOrChanged : isNew) && crumb.Matches(blob.Name))
                 {
                     stopping.ThrowIfCancellationRequested();
+
+                    if (!TakesCalls)
+                    {
+                        throw new OperationCanceledException("The host takes no calls of crumbs now.");
+                    }
+
                     await StartCrumbAsync(crumb.Event, blob.Name, stopping);
                 }
             }
@@ -215,7 +227,7 @@ internal sealed class VolumeSweeper(
             _count.Started++;
             outcome = "success";
         }
-        catch (Exception exception) when (!stopping.IsCancellationRequested)
+        catch (Exception exception) when (TakesCalls && !stopping.IsCancellationRequested)
         {
             logger.LogError(exception, "Unable to start crumb of key '{CrumbKey}' for '{BlobPath}' of the volume '{VolumeKey}'.", model.CrumbKey, blobPath, volumeKey);
             activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
