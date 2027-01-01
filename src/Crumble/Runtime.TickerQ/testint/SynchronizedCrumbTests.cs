@@ -223,6 +223,11 @@ public sealed class SynchronizedCrumbTests : IAsyncDisposable
         await log.Arrived.Task.WaitAsync(Limit);
         (await Should.ThrowAsync<InvalidOperationException>(() => application.Flow.StartCrumbAsync(CrumbKeys.SynchronizedCrumbs.Work, 8))).Message.ShouldContain("stops");
 
+        using (RunningCrumbContext.Enter(new CrumbExecutionContext { ContextKey = "tenant" }))
+        {
+            await Should.ThrowAsync<InvalidOperationException>(() => application.Flow.StartCrumbAsync(CrumbKeys.SynchronizedCrumbs.Work, 9));
+        }
+
         log.Gate.SetResult();
         await stop.WaitAsync(Limit);
         log.Done.ShouldBe([7]);
@@ -271,7 +276,9 @@ public sealed class SynchronizedCrumbTests : IAsyncDisposable
         {
             await Task.Delay(Timeout.Infinite, sources.Stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             await Task.Delay(TimeSpan.FromMilliseconds(200));
-            using var running = RunningCrumbContext.Enter(new CrumbExecutionContext());
+            var context = new CrumbExecutionContext();
+            context.SetEvent("slow", "source", "1");
+            using var running = RunningCrumbContext.Enter(context);
             await flow.ExecuteCrumbAsync(CrumbKeys.SynchronizedCrumbs.WorkDuringTheStop, 7);
         }
     }

@@ -44,6 +44,7 @@ public sealed class EventSourcesTests : IDisposable
     {
         var sourcesKnew = new TaskCompletionSource<bool>();
         using var gate = new ManualResetEventSlim();
+        _sources.Add(Task.CompletedTask);
         _lifetime.Setup(static lifetime => lifetime.StopApplication()).Callback(() =>
         {
             sourcesKnew.SetResult(_sources.Stopping.IsCancellationRequested);
@@ -53,15 +54,22 @@ public sealed class EventSourcesTests : IDisposable
         await _sources.BeginStopAsync().WaitAsync(Limit, Cancellation);
 
         (await sourcesKnew.Task.WaitAsync(Limit, Cancellation)).ShouldBeTrue();
+
+        // the host would block its thread here
+        var stop = _sources.StopAsync(Cancellation);
+        await Task.Delay(TimeSpan.FromMilliseconds(100), Cancellation);
+        stop.IsCompleted.ShouldBeFalse();
         gate.Set();
+        await stop.WaitAsync(Limit, Cancellation);
     }
 
     [Fact]
     public async Task An_application_that_stops_gets_no_second_signal()
     {
+        _sources.Add(Task.CompletedTask);
         await _application.CancelAsync();
 
-        await _sources.BeginStopAsync();
+        await _sources.StopAsync(Cancellation);
 
         _lifetime.Verify(static lifetime => lifetime.StopApplication(), Times.Never);
     }
@@ -97,6 +105,9 @@ public sealed class EventSourcesTests : IDisposable
     {
         _sources.StopAsync(Cancellation).IsCompletedSuccessfully.ShouldBeTrue();
         _sources.Stopping.IsCancellationRequested.ShouldBeTrue();
+
+        // a desktop application can need its own thread for what listens to the signal
+        _lifetime.Verify(static lifetime => lifetime.StopApplication(), Times.Never);
     }
 
     [Fact]

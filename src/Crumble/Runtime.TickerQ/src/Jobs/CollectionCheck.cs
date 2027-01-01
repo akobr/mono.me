@@ -54,9 +54,11 @@ internal static class CollectionCheck
         }
 
         // One that implements the interface itself has to keep its items somewhere. A public member is more than that, and a
-        // second one with an [Id] can be: nobody sees whether it has only the items too.
+        // second one with an [Id] can be: nobody sees whether it has only the items too. The members of a query say how to get its
+        // items, and also the collections of some libraries for databases are queries.
         var hasMore = current == typeof(object)
-            ? members.Any(member => IsPublicValue(member, type)) || members.Count(CarriedMembers.HasId) > 1
+            ? !typeof(IQueryable).IsAssignableFrom(type)
+                && (members.Any(member => IsPublicValue(member, type)) || members.Count(CarriedMembers.HasId) > 1)
             : members.Any(static member => member is FieldInfo);
 
         if (hasMore)
@@ -66,14 +68,13 @@ internal static class CollectionCheck
     }
 
     /// <summary>
-    /// Whether it is a query, a method with <c>yield return</c> or a collection expression. Their members say how to get the items.
+    /// Whether it is a method with <c>yield return</c> or a collection expression. Their members say how to get the items.
     /// The class of a method with <c>yield return</c> has the attribute of the compiler only when nothing around it has it, so the
     /// field for its state tells it. Nobody can write a field with such a name.
     /// </summary>
     private static bool OnlyMakesItems(Type type)
     {
-        return typeof(IQueryable).IsAssignableFrom(type)
-            || type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+        return type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
             || type.GetField("<>1__state", OwnMembers) is not null;
     }
 
@@ -96,7 +97,7 @@ internal static class CollectionCheck
         return property.Name == nameof(ICollection.SyncRoot)
             || GetComparer(collection)?.Name == property.Name
             || collection.GetInterfaces().Any(contract => contract.Namespace?.StartsWith("System.Collections", StringComparison.Ordinal) == true
-                && contract.GetProperty(property.Name) is not null);
+                && contract.GetProperty(property.Name)?.GetIndexParameters().Length == 0); // an indexer has the name Item
     }
 
     /// <summary>Whether it is a property like <c>Name { get; }</c>, and not one that can have its value from the items.</summary>

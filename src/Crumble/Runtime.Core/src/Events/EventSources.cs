@@ -11,6 +11,7 @@ public sealed class EventSources(IHostApplicationLifetime lifetime) : IDisposabl
 {
     private readonly CancellationTokenSource _stopping = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
     private readonly ConcurrentQueue<Task> _work = new();
+    private Task? _signalOfApplication;
 
     /// <summary>
     /// The signal to take nothing more. It comes with the one of the application, with the stop of the first source, and when the
@@ -20,23 +21,24 @@ public sealed class EventSources(IHostApplicationLifetime lifetime) : IDisposabl
 
     /// <summary>Adds what a source does from its start until it has settled all that it took.</summary>
     /// <param name="work">
-    /// It has to end soon after <see cref="Stopping"/>. Until it has, it may still call crumbs, inside of
-    /// <see cref="RunningCrumbContext.Enter"/>.
+    /// It has to end soon after <see cref="Stopping"/>. Until it has, it may still call crumbs, under a context that names the
+    /// event, see <see cref="EventKeys.SetEvent"/>.
     /// </param>
     public void Add(Task work) => _work.Enqueue(work);
 
     /// <summary>
     /// Gives the signal to all sources, and then the one of the application. <see cref="IHost.StopAsync"/> gives it only after the
-    /// step in which the sources wait for their crumbs, so a crumb that listens to it would hold up the stop. Nobody waits for the
-    /// code that listens to it, because it can take long.
+    /// step in which the sources wait for their crumbs, so a crumb that listens to it would hold up the stop. This does not wait
+    /// for the code that listens to it, because it can take long.
     /// </summary>
+    /// <remarks>Without work nothing waits, and the host gives its signal itself, on the thread of its caller.</remarks>
     public async Task BeginStopAsync()
     {
         await _stopping.CancelAsync();
 
-        if (!lifetime.ApplicationStopping.IsCancellationRequested)
+        if (!_work.IsEmpty && !lifetime.ApplicationStopping.IsCancellationRequested)
         {
-            _ = Task.Run(lifetime.StopApplication, CancellationToken.None);
+            _signalOfApplication ??= Task.Run(lifetime.StopApplication, CancellationToken.None);
         }
     }
 
@@ -53,6 +55,9 @@ public sealed class EventSources(IHostApplicationLifetime lifetime) : IDisposabl
         if (!_work.IsEmpty)
         {
             await Task.WhenAll([signal, .. _work]).WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+            // the host gives its signal next, and would block its thread until the code that listens to this one has ended
+            await (_signalOfApplication ?? Task.CompletedTask).WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 

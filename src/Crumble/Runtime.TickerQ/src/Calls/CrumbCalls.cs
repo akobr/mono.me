@@ -150,8 +150,14 @@ internal sealed class CrumbCalls(int maxRunningStarts)
         }
     }
 
-    /// <summary>An event starts its crumbs under a context of its own. Other code outside of a crumb seldom has one.</summary>
-    private bool IsOfSettlingEvent() => _eventsSettle && RunningCrumbContext.Current is not null;
+    /// <summary>
+    /// An event starts its crumbs under a context that has its name. Other code outside of a crumb can have a context too, for
+    /// its key. What a crumb of an event has left running keeps the name, so its calls are taken as well.
+    /// </summary>
+    private bool IsOfSettlingEvent()
+    {
+        return _eventsSettle && RunningCrumbContext.Current?.Properties.ContainsKey(EventKeys.TypePropertyName) == true;
+    }
 
     /// <summary>Waits until no call is left.</summary>
     private async Task WaitForAll(CancellationToken cancellationToken)

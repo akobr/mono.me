@@ -183,6 +183,8 @@ public partial class CrumbValuesTests
         ShouldFail<IEnumerable<int>>(new Page(50)).ShouldContain(nameof(Page));
         ShouldFail<IEnumerable<int>>(new Chart("x")).ShouldContain(nameof(Chart));
         ShouldFail(new Lockable { IsReadOnly = true }).ShouldContain(nameof(Lockable));
+        ShouldFail<IReadOnlyList<int>>(new Movements("bolt")).ShouldContain(nameof(Movements));
+        ShouldFail(new QueryList { Total = 50 }).ShouldContain(nameof(QueryList));
         ShouldFail(new NamedNumbers()).ShouldContain(nameof(NamedNumbers));
         ShouldFail(new Basket(new Order("A-1", 4), new OrderList { Customer = "a" }));
         ShouldFail(new Basket(new UrgentOrder("A-1", 4, "late"), [])).ShouldContain(nameof(UrgentOrder));

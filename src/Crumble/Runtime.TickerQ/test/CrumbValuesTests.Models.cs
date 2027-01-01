@@ -164,6 +164,31 @@ public partial class CrumbValuesTests
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    /// <summary>The indexer of a list has the name of this property.</summary>
+    private sealed class Movements(string item) : IReadOnlyList<int>
+    {
+        public string Item { get; } = item;
+
+        public int Count => 3;
+
+        int IReadOnlyList<int>.this[int index] => index;
+
+        public IEnumerator<int> GetEnumerator() => Enumerable.Range(0, Count).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class QueryList : List<int>, IQueryable<int>
+    {
+        public int Total { get; set; }
+
+        Type IQueryable.ElementType => typeof(int);
+
+        Expression IQueryable.Expression => Expression.Constant(this);
+
+        IQueryProvider IQueryable.Provider => throw new NotSupportedException();
+    }
+
     private sealed class Query(int[] items) : IQueryable<int>
     {
         public Type ElementType { get; } = typeof(int);
