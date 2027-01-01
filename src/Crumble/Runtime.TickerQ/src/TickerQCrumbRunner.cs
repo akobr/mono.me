@@ -290,12 +290,15 @@ public sealed class TickerQCrumbRunner(
         try
         {
             await call.Turn.WaitAsync(call.TurnLimit);
+
+            // a turn that has come already is not late, but the job can be, when all threads are busy
+            call.TurnLimit.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException)
         {
-            activity?.SetStatus(ActivityStatusCode.Error, "The turn of the crumb has not come in time.");
+            activity?.SetStatus(ActivityStatusCode.Error, "The crumb could not begin in time.");
             Complete(call, () => call.Fail(new TimeoutException(
-                $"The crumb '{call.CrumbKey}' does not run for this call. It runs once at a time under the context key '{call.ContextKey}', and its turn has not come in time.")));
+                $"The crumb '{call.CrumbKey}' does not run for this call, because it could not begin in time under the context key '{call.ContextKey}'. Other runs of it, or other jobs, held it up.")));
             return;
         }
 

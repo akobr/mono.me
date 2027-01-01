@@ -185,6 +185,27 @@ public sealed class TickerQCrumbRunnerTests : IAsyncDisposable
         (await _runner.StopAsync(CancellationToken.None)).ShouldBe(0);
     }
 
+    /// <summary>All threads can be busy, so that TickerQ starts the job late, although nothing else holds the crumb up.</summary>
+    [Fact]
+    public async Task A_call_whose_job_starts_after_the_limit_never_runs()
+    {
+        using var limit = new CancellationTokenSource();
+        _gate.SetResult();
+        Task<int> call;
+
+        using (RunningCrumbContext.Enter(new CrumbExecutionContext { TurnLimit = limit.Token }))
+        {
+            call = Flow.ExecuteCrumbAsync<int>(Key);
+        }
+
+        await limit.CancelAsync();
+        await _runner.RunAsync(Key, _added.Id);
+
+        await Should.ThrowAsync<TimeoutException>(() => call.WaitAsync(Limit));
+        _runs.ShouldBe(0);
+        (await _runner.StopAsync(CancellationToken.None)).ShouldBe(0);
+    }
+
     [Fact]
     public async Task A_crumb_that_has_begun_goes_on_after_the_limit_of_its_turn()
     {
