@@ -7,8 +7,8 @@ using static Microsoft.Playwright.Assertions;
 namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 
 // A test that needs a credential kind or a secret level that the deployment doesn't offer, or that the plan of the
-// organization doesn't include, is skipped with the reason and never fails for it (424-458): the real page objects
-// against a stand-in of the settings, of New machine and of New organization, with the markup of
+// organization doesn't include, is skipped with the reason and never fails for it (424-458), also where the settings
+// leave out what the deployment doesn't offer (424-607): the real page objects against a stand-in of the settings, of New machine and of New organization, with the markup of
 // CredentialKindsField.vue, SecretsPolicyCard.vue, MachineCreateDialog.vue and OrganizationCreateDialog.vue and the
 // messages of the API, in a headless Chromium (StandInPage). The page may know the reason before the test looks, while
 // it clicks, or only once the API refused the save.
@@ -45,6 +45,73 @@ public sealed class FeatureLimitsTests
         var skip = await SkipOfAsync(() => LevelsOf(browser).AllowLevelOrSkipAsync("HSM"));
 
         await Assert.That(skip).IsEqualTo($"The test needs the secret level HSM. {NotInPlan}");
+    }
+
+    // Without the control there is no reason to read.
+    [Test]
+    public async Task ALeftOutKind_SkipsTheTest()
+    {
+        await using var browser = await StandInPage.OpenAsync(Settings(Control("checkbox", "ApiKey")));
+
+        var skip = await SkipOfAsync(() => SettingsOf(browser).EnableCredentialKindAsync("Federated"));
+
+        await Assert.That(skip).IsEqualTo("The test needs the credential kind Federated. The settings leave it out, so this deployment doesn't offer it.");
+    }
+
+    [Test]
+    public async Task ALeftOutLevel_SkipsTheTest()
+    {
+        await using var browser = await StandInPage.OpenAsync(Settings(level: Control("switch", "Allow Standard")));
+        var levels = LevelsOf(browser);
+
+        const string expected = "The test needs the secret level HSM. The settings leave it out, so this deployment doesn't offer it.";
+        await Assert.That(await SkipOfAsync(() => levels.AllowLevelOrSkipAsync("HSM"))).IsEqualTo(expected);
+        await Assert.That(await SkipOfAsync(() => levels.SkipWithoutLevelAsync("Hsm"))).IsEqualTo(expected);
+        await levels.SkipWithoutLevelAsync("Standard");
+    }
+
+    // With all five on the page nothing is left out: the label changed, which a skip would hide.
+    [Test]
+    public async Task AKindWithAnotherName_FailsTheTest()
+    {
+        var kinds = string.Concat(new[] { "ApiKey", "Certificate", "CertificateAndApiKey", "ClientCredentials", "Workload identity" }.Select(kind => Control("checkbox", kind)));
+        await using var browser = await StandInPage.OpenAsync(Settings(kinds));
+
+        await Assert.That(await FailureOfAsync(() => SettingsOf(browser).EnableCredentialKindAsync("Federated"))).IsTypeOf<System.TimeoutException>();
+    }
+
+    // Before the card has loaded, nothing says that a kind is left out.
+    [Test]
+    public async Task ACardThatDoesNotLoad_FailsTheTest()
+    {
+        await using var browser = await StandInPage.OpenAsync(Settings());
+        await browser.Page.EvaluateAsync("document.querySelectorAll('button').forEach(button => button.remove())");
+
+        await Assert.That(await FailureOfAsync(() => SettingsOf(browser).EnableCredentialKindAsync("Federated"))).IsTypeOf<PlaywrightException>();
+    }
+
+    // What belongs to machines with a certificate: for an Administrator by the kinds, for others by the box.
+    [Test]
+    [Arguments("ApiKey", false)]
+    [Arguments("Certificate", true)]
+    [Arguments("CertificateAndApiKey", true)]
+    public async Task TheKindsOfAnAdministrator_TellAboutTheCertificates(string kind, bool shown)
+    {
+        await using var browser = await StandInPage.OpenAsync(Settings(Control("checkbox", kind)));
+
+        await Assert.That(await SettingsOf(browser).ShowsCertificateMachinesAsync()).IsEqualTo(shown);
+    }
+
+    [Test]
+    [Arguments("Federated machines", false)]
+    [Arguments("Machines with a certificate", true)]
+    public async Task TheBoxesOfAReader_TellAboutTheCertificates(string box, bool shown)
+    {
+        var group = $"""<fieldset role="group" aria-label="Only these machines get secrets">{Control("checkbox", box)}</fieldset>""";
+        await using var browser = await StandInPage.OpenAsync(Settings("<p>The policy is visible and editable for Administrators.</p>", group));
+        await browser.Page.EvaluateAsync("[...document.querySelectorAll('button')].find(button => button.textContent === 'Save machine policy').remove()");
+
+        await Assert.That(await SettingsOf(browser).ShowsCertificateMachinesAsync()).IsEqualTo(shown);
     }
 
     // The click waits for an enabled control until its timeout, and the reason is there by then.
@@ -230,6 +297,7 @@ public sealed class FeatureLimitsTests
             </div>
             <div data-slot="root">
               <h3>Allowed levels</h3>
+              <button role="switch" aria-label="Allow Public" aria-checked="true" disabled></button>
               {{level}}
               <div id="alert"></div>
               <button onclick="{{refused}} ? refuse({{refused}}) : toast('Secrets policy saved')">Save secrets policy</button>

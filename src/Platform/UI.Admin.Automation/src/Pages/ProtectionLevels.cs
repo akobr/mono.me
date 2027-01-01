@@ -15,6 +15,8 @@ public static class ProtectionLevels
         ("HYOK", "Hyok"),
     ];
 
+    public static int Count => Levels.Length;
+
     // The label of a level ("HSM"), by its label or its API name, in any case.
     public static string Label(string levelOrApiName)
     {

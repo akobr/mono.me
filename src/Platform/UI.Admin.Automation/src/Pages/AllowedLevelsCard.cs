@@ -13,7 +13,8 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 // with the API's message (and its hint). A save in another card of the section refetches the policy, which resets what
 // was not saved.
 // A level that the deployment doesn't offer, or that the plan of the organization doesn't include, has a disabled switch
-// with the reason under the level (424-458). A test that allows it is skipped with the reason (FeatureLimits).
+// with the reason under the level (424-458). A test that allows it is skipped with the reason (FeatureLimits), also where
+// the deployment leaves out the levels that it doesn't offer (424-607), and the box of machines that it can't have.
 // "Only these machines get secrets" (424-480): no box is ticked in a new project, and every machine with a Secrets scope
 // gets secrets. A box is disabled until the project enables a credential kind of its machines, so a test first enables
 // one in Machine authentication, in a disposable project. "Federated machines" fits every target; a deployment may offer
@@ -128,6 +129,13 @@ public sealed partial class AllowedLevelsCard(App app, AppRoutes routes)
         await Expect(option).ToBeVisibleAsync();
         await option.ClickAsync();
         await Expect(DefaultSecretLevel).ToHaveTextAsync(label);
+    }
+
+    // Skips the test when the card leaves the level out, because the deployment doesn't offer it: for a test that looks at
+    // the level, its card or its key before it allows it.
+    public async Task SkipWithoutLevelAsync(string level)
+    {
+        await settings.SkipWithoutLevelAsync(level);
     }
 
     // Saves and waits for the toast "Secrets policy saved".

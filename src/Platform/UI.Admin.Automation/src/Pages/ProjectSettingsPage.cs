@@ -21,7 +21,9 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 //   "Machine policy saved"). A new project enables ApiKey only. Turning off the last kind of the machines that the
 //   Secrets section limits the secrets to asks first (SecretDeliveryDialog). A kind that the deployment doesn't offer, or
 //   that the plan of the organization doesn't include, has a disabled checkbox with the reason under it (424-458); a test
-//   that enables it is skipped with the reason (FeatureLimits).
+//   that enables it is skipped with the reason (FeatureLimits). A deployment can leave out what it doesn't offer and the
+//   project doesn't use (424-607): the kind, the level and the box of Allowed levels, and the cards and rows that only
+//   belong to them (ShowsCertificateMachinesAsync, ShowsLevelAsync); such a test is skipped too.
 // - Certificate authority: "Download CA certificate (PEM)" (storyteller-ca.pem), for every role.
 // - Secrets (Administrator and up change them): a switch "Allow <level>" per level (Public always on), "Default secret
 //   level", "Only these machines get secrets" (AllowedLevelsCard), "Save secrets policy" (the toast "Secrets policy
@@ -32,6 +34,9 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 // disposable project.
 public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
 {
+    // The credential kinds that the admin UI knows; a card with fewer leaves some out.
+    private const int CredentialKindCount = 5;
+
     public ILocator ProjectHeading => app.Page.GetByRole(AriaRole.Heading, new() { Name = "Project", Exact = true, Level = 2 });
 
     public ILocator Description => app.Page.GetByRole(AriaRole.Textbox, new() { Name = "Description", Exact = true });
@@ -78,6 +83,11 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
 
     public ILocator AddButton => RecipientsCard.GetByRole(AriaRole.Button, new() { Name = "Add", Exact = true });
 
+    // The checkboxes of "Enabled credential kinds" and the switches "Allow <level>" that the page shows.
+    private ILocator KindBoxes => MachineAuthenticationCard.GetByRole(AriaRole.Checkbox);
+
+    private ILocator LevelSwitches => AllowedLevelsCard.GetByRole(AriaRole.Switch);
+
     // A checkbox of "Enabled credential kinds", by the kind's API name: ApiKey, Certificate, CertificateAndApiKey,
     // ClientCredentials or Federated.
     public ILocator CredentialKind(string kind)
@@ -91,6 +101,33 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
     public ILocator AllowLevel(string level)
     {
         return AllowedLevelsCard.GetByRole(AriaRole.Switch, new() { Name = $"Allow {ProtectionLevels.Label(level)}", Exact = true });
+    }
+
+    // Whether "Enabled credential kinds" leaves the kind out, for an Administrator: the deployment doesn't offer it, and the
+    // project doesn't enable it.
+    public Task<bool> LeavesOutCredentialKindAsync(string kind)
+    {
+        return FeatureLimits.IsLeftOutAsync(CredentialKind(kind), KindBoxes, CredentialKindCount, SaveMachinePolicyButton);
+    }
+
+    // Whether the settings show what belongs to machines with a certificate: a kind of them for an Administrator, and below
+    // it, who can't see the kinds, their box of "Only these machines get secrets". A deployment can leave out what it
+    // doesn't offer (424-607), and the card "Certificate authority" goes with these kinds.
+    public async Task<bool> ShowsCertificateMachinesAsync()
+    {
+        await Expect(AllowLevel("Public")).ToBeVisibleAsync();
+        await Expect(SaveMachinePolicyButton.Or(MachinePolicyAdministratorsOnly)).ToBeVisibleAsync();
+        var shown = await SaveMachinePolicyButton.IsVisibleAsync()
+            ? CredentialKind("Certificate").Or(CredentialKind("CertificateAndApiKey"))
+            : new AllowedLevelsCard(app, routes).SecretMachine(Pages.AllowedLevelsCard.CertificateMachines);
+        return await shown.CountAsync() > 0;
+    }
+
+    // Whether Allowed levels shows the level: a deployment can leave out one that it doesn't offer (424-607), and with it
+    // its card ("Bring your own key", "Recipients (HYOK)") or its row of "Key-encryption keys" (HSM).
+    public async Task<bool> ShowsLevelAsync(string level)
+    {
+        return !await FeatureLimits.IsLeftOutAsync(AllowLevel(level), LevelSwitches, ProtectionLevels.Count, AllowLevel("Public"));
     }
 
     // The row of a recipient in the Recipients table, by its exact id.
@@ -126,7 +163,9 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
     // SaveMachinePolicyAsync. Skips the test when the deployment or the plan keeps the kind from the project.
     public async Task EnableCredentialKindAsync(string kind)
     {
-        await FeatureLimits.TurnOnAsync(CredentialKind(kind), $"the credential kind {kind}");
+        var (control, what) = (CredentialKind(kind), $"the credential kind {kind}");
+        await FeatureLimits.SkipWhenLeftOutAsync(control, KindBoxes, CredentialKindCount, SaveMachinePolicyButton, what);
+        await FeatureLimits.TurnOnAsync(control, what);
     }
 
     // Saves the machine policy and waits for the toast "Machine policy saved". A save that asks about the secrets first
@@ -155,12 +194,20 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
     {
         if (allowed)
         {
-            await FeatureLimits.TurnOnAsync(AllowLevel(level), $"the secret level {ProtectionLevels.Label(level)}");
+            await SkipWithoutLevelAsync(level);
+            await FeatureLimits.TurnOnAsync(AllowLevel(level), WhatLevel(level));
         }
         else
         {
             await AllowLevel(level).SetCheckedAsync(false);
         }
+    }
+
+    // Skips the test when Allowed levels leaves the level out, because the deployment doesn't offer it: for a test that
+    // looks at the level before it allows it.
+    public async Task SkipWithoutLevelAsync(string level)
+    {
+        await FeatureLimits.SkipWhenLeftOutAsync(AllowLevel(level), LevelSwitches, ProtectionLevels.Count, AllowLevel("Public"), WhatLevel(level));
     }
 
     // Saves Allowed levels, the default level and the machines that get secrets, and waits for the toast "Secrets policy
@@ -194,6 +241,11 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
         await AddButton.ClickAsync();
         await Expect(id is null ? app.Toast(RecipientAdded()) : app.Toast($"Recipient {id} added")).ToBeVisibleAsync();
         await Expect(AddButton).ToBeHiddenAsync();
+    }
+
+    private static string WhatLevel(string level)
+    {
+        return $"the secret level {ProtectionLevels.Label(level)}";
     }
 
     // A card of the page by its heading (level 2, or 3 inside Secrets).

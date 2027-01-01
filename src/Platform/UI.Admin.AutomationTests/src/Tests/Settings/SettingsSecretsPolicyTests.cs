@@ -185,6 +185,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         var levels = new AllowedLevelsCard(App, project);
         var byok = new ByokCard(App, project);
         await settings.OpenAsync("secrets");
+        await levels.SkipWithoutLevelAsync(level);
         await Expect(levels.Requirement(level)).ToHaveTextAsync("Needs: A verified customer key.");
         await Expect(levels.Allow(level)).Not.ToBeCheckedAsync();
         await Expect(byok.SaveTheKeyFirst).ToBeVisibleAsync();
@@ -256,6 +257,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         var levels = new AllowedLevelsCard(App, project);
         var recipients = new RecipientsCard(App, project);
         await settings.OpenAsync("secrets");
+        await levels.SkipWithoutLevelAsync(level);
         await Expect(levels.Allow(level)).Not.ToBeCheckedAsync();
         await Expect(levels.Requirement(level)).ToHaveTextAsync("Needs: At least one enabled recipient.");
         await Expect(recipients.NoRecipients).ToBeVisibleAsync();
