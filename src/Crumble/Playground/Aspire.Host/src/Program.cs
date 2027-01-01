@@ -57,4 +57,18 @@ var testing = builder
     .WaitFor(files)
     .WithExternalHttpEndpoints();
 
+// The same crumbs in one process, without Redis and Orleans. The storage is its own: both take the messages of a queue.
+var standaloneStorage = builder
+    .AddAzureStorage("standalone-storage")
+    .RunAsEmulator();
+
+builder
+    .AddProject<Projects.TickerQ_Application>("standalone")
+    .WithReference(standaloneStorage.AddQueues("standalone-queues"), connectionName: "queues")
+    .WithReference(standaloneStorage.AddBlobs("standalone-blobs"), connectionName: "blobs")
+    .WithReference(standaloneStorage.AddTables("standalone-tables"), connectionName: "tables")
+    .WaitFor(standaloneStorage.AddQueue("standalone-messages", queueName: "messages"))
+    .WaitFor(standaloneStorage.AddQueue("standalone-failing-messages", queueName: "failing-messages"))
+    .WaitFor(standaloneStorage.AddBlobContainer("standalone-files", blobContainerName: "default"));
+
 await builder.Build().RunAsync();
