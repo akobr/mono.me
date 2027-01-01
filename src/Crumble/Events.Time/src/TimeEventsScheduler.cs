@@ -13,7 +13,7 @@ internal sealed class TimeEventsScheduler(
     ICrumbHostState host,
     IServiceProvider services,
     TimeProvider clock,
-    ILogger<TimeEventsScheduler> logger) : IHostedLifecycleService
+    ILogger<TimeEventsScheduler> logger) : IHostedLifecycleService, IDisposable
 {
     /// <summary>
     /// The longest time between two looks at the clock. A timer does not see that somebody sets the clock, or that the computer
@@ -39,6 +39,7 @@ internal sealed class TimeEventsScheduler(
     private TimeEventSchedule[] _schedules = [];
     private DateTime _lastLook;
     private Task _scheduling = Task.CompletedTask;
+    private volatile bool _isStartingCrumbs;
 
     /// <summary>Reads the events once, so that one with a problem is in the log once.</summary>
     public Task StartingAsync(CancellationToken cancellationToken)
@@ -70,7 +71,8 @@ internal sealed class TimeEventsScheduler(
         await _stop.CancelAsync();
         await _scheduling.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-        if (!_scheduling.IsCompleted)
+        // a stop that may not wait comes back before the schedule has ended, also when no crumb is left
+        if (_isStartingCrumbs)
         {
             logger.LogWarning("The application stops before all crumbs that are due have started. Those that are left are lost.");
         }
@@ -79,6 +81,9 @@ internal sealed class TimeEventsScheduler(
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Ends the schedule also when the host is disposed without a stop, as after a start that failed.</summary>
+    public void Dispose() => _stop.Cancel();
 
     private async Task RunAsync()
     {
@@ -133,7 +138,16 @@ internal sealed class TimeEventsScheduler(
         }
 
         _lastLook = now;
-        await _starter.StartCrumbsAsync(_schedules, start, now);
+        _isStartingCrumbs = true;
+
+        try
+        {
+            await _starter.StartCrumbsAsync(_schedules, start, now);
+        }
+        finally
+        {
+            _isStartingCrumbs = false;
+        }
     }
 
     /// <summary>

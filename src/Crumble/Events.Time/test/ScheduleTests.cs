@@ -46,6 +46,17 @@ public class ScheduleTests
         scheduler.Started.ShouldBe(["12-24 12:01"]);
     }
 
+    /// <summary>The other services of the application can need some time for their start.</summary>
+    [Fact]
+    public async Task What_is_due_while_the_application_starts_is_not_lost()
+    {
+        await using var scheduler = new TestScheduler("2026-12-24 11:59:50", "* * * * *");
+
+        await scheduler.StartAsync(startedAt: "2026-12-24 12:01:15");
+
+        scheduler.Started.ShouldBe(["12-24 12:00", "12-24 12:01"]);
+    }
+
     /// <summary>On these days the clocks of New York go from 02:00 to 03:00, and from 02:00 to 01:00.</summary>
     [Theory]
     [InlineData("2026-03-08 06:00:10", "30 2 * * *", "03-08 07:00")]

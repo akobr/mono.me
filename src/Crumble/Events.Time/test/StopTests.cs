@@ -50,6 +50,38 @@ public class StopTests
         gate.SetResult();
     }
 
+    /// <summary>
+    /// Another service can use up the time of the shutdown. The schedule ends on another thread, a moment after the stop, so a
+    /// single stop could miss a wrong warning.
+    /// </summary>
+    [Fact]
+    public async Task A_stop_without_time_logs_nothing_when_no_crumb_is_left()
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            await using var scheduler = new TestScheduler("2026-12-24 12:00:10", "0 18 * * *");
+            await scheduler.StartAsync();
+            await scheduler.Clock.PassPauseAsync();
+
+            await scheduler.StopAsync(new CancellationToken(canceled: true)).WaitAsync(Limit, TestContext.Current.CancellationToken);
+
+            scheduler.Log.Entries.ShouldBeEmpty();
+        }
+    }
+
+    [Fact]
+    public async Task After_a_dispose_without_a_stop_it_does_not_look_at_the_clock_again()
+    {
+        var looks = 0;
+        await using var scheduler = new TestScheduler("2026-12-24 11:59:50", "* * * * *") { OnTakesCalls = () => ++looks > 0 };
+        await scheduler.StartAsync();
+
+        await scheduler.DisposeServicesAsync();
+        scheduler.Clock.Advance(TimeSpan.FromMinutes(5)); // fires the timers itself, before it returns
+
+        looks.ShouldBe(1);
+    }
+
     /// <summary>Starts the scheduler, and lets its next look begin at <paramref name="time"/> and wait for a crumb.</summary>
     private static async Task StartLookAt(string time, TestScheduler scheduler)
     {

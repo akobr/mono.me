@@ -35,7 +35,7 @@ internal sealed class TestScheduler : ICrumbHostState, IAsyncDisposable
             .AddSingleton<ICrumbHostState>(this)
             .AddSingleton<TimeProvider>(Clock)
             .AddSingleton<ILogger<TimeEventsScheduler>>(Log)
-            .AddScoped<object>()
+            .AddScoped<ScopedService>()
             .AddCrumbleCore()
             .AddTimeEventsScheduler()
             .BuildServiceProvider(validateScopes: true);
@@ -66,10 +66,17 @@ internal sealed class TestScheduler : ICrumbHostState, IAsyncDisposable
     public IEnumerable<TimeSpan> Delays => _starts.Select(static start => start.Time - start.Occurrence);
 
     /// <summary>Starts the scheduler as a host does it, and waits until it has looked at the clock for the first time.</summary>
-    public async Task StartAsync()
+    /// <param name="startedAt">The time when all services of the application have started, if that takes a while.</param>
+    public async Task StartAsync(string? startedAt = null)
     {
         await _scheduler.StartingAsync(CancellationToken.None);
         await _scheduler.StartAsync(CancellationToken.None);
+
+        if (startedAt is not null)
+        {
+            Clock.SetUtcNow(TestClock.Utc(startedAt));
+        }
+
         await _scheduler.StartedAsync(CancellationToken.None);
         await Clock.WaitForPauseAsync();
     }
@@ -81,10 +88,13 @@ internal sealed class TestScheduler : ICrumbHostState, IAsyncDisposable
         await _scheduler.StoppedAsync(cancellationToken);
     }
 
+    /// <summary>Disposes the services without a stop, as a host does it after a start that failed.</summary>
+    public ValueTask DisposeServicesAsync() => _services.DisposeAsync();
+
     public async ValueTask DisposeAsync()
     {
         await StopAsync().WaitAsync(TimeSpan.FromSeconds(30));
-        await _services.DisposeAsync();
+        await DisposeServicesAsync();
     }
 
     private EventModel<TimeEventAttribute, DateTime> CreateModel(TimeEventAttribute timeEvent)
@@ -99,5 +109,12 @@ internal sealed class TestScheduler : ICrumbHostState, IAsyncDisposable
                 return OnStart(timeEvent.Cron, services);
             },
         };
+    }
+
+    public sealed class ScopedService : IDisposable
+    {
+        public bool IsDisposed { get; private set; }
+
+        public void Dispose() => IsDisposed = true;
     }
 }

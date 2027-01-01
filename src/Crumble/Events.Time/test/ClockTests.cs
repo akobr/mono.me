@@ -90,14 +90,15 @@ public class ClockTests
         scheduler.Log.Entries.ShouldBe([SkippedBetween("2026-12-24 12:00:10Z", "2026-12-24 12:21:30Z")]);
     }
 
+    /// <summary>After the pause of 30 seconds, the last look is 9 minutes and 59 seconds ahead.</summary>
     [Fact]
-    public async Task A_clock_that_goes_back_a_little_starts_nothing_twice()
+    public async Task A_clock_that_goes_back_by_less_than_ten_minutes_starts_nothing_twice()
     {
         await using var scheduler = new TestScheduler("2026-12-24 12:00:10", EveryMinute);
         await scheduler.StartAsync();
         await scheduler.Clock.RunUntilAsync("2026-12-24 12:02:30");
 
-        scheduler.Clock.Set("2026-12-24 12:00:45");
+        scheduler.Clock.Set("2026-12-24 11:52:01");
         await scheduler.Clock.PassPauseAsync();
         await scheduler.Clock.RunUntilAsync("2026-12-24 12:04:00");
 
@@ -106,19 +107,20 @@ public class ClockTests
         scheduler.Log.Entries.ShouldBeEmpty();
     }
 
+    /// <summary>After the pause of 30 seconds, the last look is 10 minutes and 1 second ahead.</summary>
     [Fact]
-    public async Task A_clock_that_was_far_ahead_does_not_stop_the_schedule()
+    public async Task A_clock_that_was_more_than_ten_minutes_ahead_does_not_stop_the_schedule()
     {
-        await using var scheduler = new TestScheduler("2027-12-24 12:00:10", EveryMinute);
+        await using var scheduler = new TestScheduler("2026-12-24 12:10:41", EveryMinute);
         await scheduler.StartAsync();
 
-        scheduler.Clock.Set("2026-12-24 12:00:10");
+        scheduler.Clock.Set("2026-12-24 12:00:21");
         await scheduler.Clock.PassPauseAsync();
         await scheduler.Clock.RunUntilAsync("2026-12-24 12:02:00");
 
         scheduler.Started.ShouldBe(["12-24 12:01", "12-24 12:02"]);
         scheduler.Log.Entries.ShouldBe(
-            ["Warning: The last look at the time events was at 2027-12-24 12:00:10Z, which is after 2026-12-24 12:00:40Z. A clock was wrong, and the schedule goes on from now."]);
+            ["Warning: The last look at the time events was at 2026-12-24 12:10:41Z, which is after 2026-12-24 12:00:40Z. A clock was wrong, and the schedule goes on from now."]);
     }
 
     private static string SkippedBetween(string start, string end)

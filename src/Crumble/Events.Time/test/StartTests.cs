@@ -15,7 +15,7 @@ public class StartTests
     public async Task Each_start_has_a_context_and_services_of_its_own()
     {
         var events = new List<object>();
-        var scoped = new List<object>();
+        var scoped = new List<TestScheduler.ScopedService>();
         await using var scheduler = new TestScheduler("2026-12-24 11:59:50", "* * * * *")
         {
             OnStart = (_, services) =>
@@ -23,7 +23,7 @@ public class StartTests
                 var context = RunningCrumbContext.Current.ShouldNotBeNull();
                 context.ContextKey.ShouldBe(CrumbExecutionContext.DefaultContextKey);
                 events.Add($"{context.Properties[EventKeys.TypePropertyName]} {context.Properties[EventKeys.IdPropertyName]}");
-                scoped.Add(services.GetRequiredService<object>());
+                scoped.Add(services.GetRequiredService<TestScheduler.ScopedService>());
                 return Task.CompletedTask;
             },
         };
@@ -32,7 +32,8 @@ public class StartTests
         await scheduler.Clock.RunUntilAsync("2026-12-24 12:01:00");
 
         events.ShouldBe(["time * * * * */2026-12-24T12:00:00.0000000Z", "time * * * * */2026-12-24T12:01:00.0000000Z"]);
-        scoped.Distinct(ReferenceEqualityComparer.Instance).Count().ShouldBe(2);
+        scoped.Distinct().Count().ShouldBe(2);
+        scoped.ShouldAllBe(static service => service.IsDisposed);
         scheduler.Log.Entries.ShouldBeEmpty();
     }
 
