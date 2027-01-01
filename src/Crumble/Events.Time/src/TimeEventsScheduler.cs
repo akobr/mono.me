@@ -12,9 +12,9 @@ internal sealed class TimeEventsScheduler(
     IEventRegistry registry,
     ICrumbHostState host,
     IServiceProvider services,
-    IHostApplicationLifetime lifetime,
+    EventSources sources,
     TimeProvider clock,
-    ILogger<TimeEventsScheduler> logger) : IHostedLifecycleService, IDisposable
+    ILogger<TimeEventsScheduler> logger) : IHostedLifecycleService
 {
     /// <summary>
     /// The longest time between two looks at the clock. A timer does not see that somebody sets the clock, or that the computer
@@ -36,7 +36,7 @@ internal sealed class TimeEventsScheduler(
         },
         logger);
 
-    private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
+    private readonly CancellationToken _stop = sources.Stopping;
     private TimeEventSchedule[] _schedules = [];
     private DateTime _lastLook;
     private Task _scheduling = Task.CompletedTask;
@@ -61,6 +61,8 @@ internal sealed class TimeEventsScheduler(
             {
                 _scheduling = Task.Run(RunAsync, CancellationToken.None);
             }
+
+            sources.Add(_scheduling);
         }
 
         return Task.CompletedTask;
@@ -69,7 +71,7 @@ internal sealed class TimeEventsScheduler(
     /// <summary>Waits until the crumbs that are due have started, as long as the shutdown of the application allows.</summary>
     public async Task StoppingAsync(CancellationToken cancellationToken)
     {
-        await _stop.CancelAsync();
+        await sources.BeginStopAsync();
         await _scheduling.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
         // a stop that may not wait comes back before the schedule has ended, also when no crumb is left
@@ -83,15 +85,12 @@ internal sealed class TimeEventsScheduler(
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Ends the schedule also when the host is disposed without a stop, as after a start that failed.</summary>
-    public void Dispose() => _stop.Cancel();
-
     private async Task RunAsync()
     {
         while (!_stop.IsCancellationRequested)
         {
             var pause = await LookAsync();
-            await Task.Delay(pause, clock, _stop.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.Delay(pause, clock, _stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 

@@ -1,3 +1,7 @@
+using Azure.Core;
+using Azure.Storage.Queues;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Shouldly;
 using Xunit;
 
@@ -25,6 +29,37 @@ public class ApplicationTests(AzuriteFixture azurite) : QueueTest, IClassFixture
         (await CountOf(queue)).ShouldBe(0);
         RunsOf(nameof(QueueCrumbs.Uninterrupted)).ShouldBe(["text"]);
         RunsOf(nameof(QueueCrumbs.Interrupted)).ShouldBe(["text"]);
+    }
+
+    /// <summary>This is its only delivery. A crumb that is refused would count as failed, and the message would be poison.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_message_that_is_on_its_way_when_the_stop_begins_runs_its_crumb(bool servicesStopAtOnce)
+    {
+        var queue = azurite.Queues.GetQueueClient("answered");
+        await queue.CreateIfNotExistsAsync(cancellationToken: Cancellation);
+        var text = $"stop at once: {servicesStopAtOnce}";
+        await queue.SendMessageAsync(text, Cancellation);
+        var answer = new LateAnswer();
+        var options = new QueueClientOptions();
+        options.AddPolicy(answer, HttpPipelinePosition.PerCall);
+
+        await using var application = await QueueApplication.StartAsync(
+            azurite,
+            static settings => settings.MaxDequeueCount = 1,
+            services => services
+                .AddSingleton(new QueueServiceClient(azurite.ConnectionString, options))
+                .Configure<HostOptions>(host => host.ServicesStopConcurrently = servicesStopAtOnce));
+        await answer.Sent.WaitAsync(TimeSpan.FromSeconds(30), Cancellation);
+        var stop = application.StopAsync();
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Cancellation);
+        answer.Arrive();
+        await stop;
+
+        RunsOf(nameof(AnsweredCrumbs.Answered)).ShouldContain(text);
+        (await CountOf(queue)).ShouldBe(0);
+        (await azurite.Queues.GetQueueClient("answered-poison").ExistsAsync(Cancellation)).Value.ShouldBeFalse();
     }
 
     [Fact]

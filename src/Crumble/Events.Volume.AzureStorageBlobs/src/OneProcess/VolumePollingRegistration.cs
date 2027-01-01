@@ -22,6 +22,7 @@ internal static class VolumePollingRegistration
         }
 
         @this.TryAddSingleton(TimeProvider.System);
+        @this.TryAddSingleton<EventSources>();
         @this.TryAddEnumerable(
         [
             ServiceDescriptor.Singleton<IValidateOptions<VolumePoolingSettings>, VolumePoolingSettingsValidator>(),

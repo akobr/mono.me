@@ -16,12 +16,11 @@ internal sealed class VolumeEventsService(
     ICrumbHostState host,
     IServiceProvider services,
     IHostEnvironment environment,
-    IHostApplicationLifetime lifetime,
+    EventSources sources,
     IOptionsMonitor<VolumePoolingSettings> settings,
     TimeProvider clock,
-    ILogger<VolumeEventsService> logger) : IHostedLifecycleService, IDisposable
+    ILogger<VolumeEventsService> logger) : IHostedLifecycleService
 {
-    private readonly CancellationTokenSource _stopping = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
     private VolumePolling[] _pollings = [];
     private Task[] _loops = [];
 
@@ -47,8 +46,10 @@ internal sealed class VolumeEventsService(
         // an activity of the start would be the parent of all events, as long as the application runs
         using (ExecutionContext.SuppressFlow())
         {
-            _loops = [.. _pollings.Select(polling => Task.Run(() => polling.RunAsync(_stopping.Token), CancellationToken.None))];
+            _loops = [.. _pollings.Select(polling => Task.Run(() => polling.RunAsync(sources.Stopping), CancellationToken.None))];
         }
+
+        Array.ForEach(_loops, sources.Add);
 
         return Task.CompletedTask;
     }
@@ -59,7 +60,7 @@ internal sealed class VolumeEventsService(
     /// </summary>
     public async Task StoppingAsync(CancellationToken cancellationToken)
     {
-        await _stopping.CancelAsync();
+        await sources.BeginStopAsync();
         await Task.WhenAll(_loops).WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
         if (_loops.Count(static loop => !loop.IsCompleted) is > 0 and var left)
@@ -71,9 +72,6 @@ internal sealed class VolumeEventsService(
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    /// <summary>Ends the polling also when the host is disposed without a stop, as after a start that failed.</summary>
-    public void Dispose() => _stopping.Cancel();
 
     private VolumePolling CreatePolling(string volumeKey, IEnumerable<VolumeCrumb> crumbs, BlobServiceClient account, DateTimeOffset start)
     {

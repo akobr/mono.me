@@ -191,6 +191,58 @@ public sealed class SynchronizedCrumbTests : IAsyncDisposable
         log.Done.ShouldBe(servicesStopAtOnce ? [] : [7]);
     }
 
+    /// <summary>An event that the source took before the stop is not lost, also when all services stop at once.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task During_the_stop_a_source_of_events_can_call_crumbs_until_it_has_settled(bool servicesStopAtOnce)
+    {
+        await using var application = new Application(services => services
+            .AddSingleton<WorkLog>()
+            .AddHostedService<SlowSource>()
+            .Configure<HostOptions>(options => options.ServicesStopConcurrently = servicesStopAtOnce));
+        var log = application.Get<WorkLog>();
+        log.Gate.SetResult();
+
+        await application.StopAsync().WaitAsync(Limit);
+
+        log.Done.ShouldBe([7]);
+    }
+
+    /// <summary>Calls a crumb a while after the signal of the stop, for what it has taken before.</summary>
+    private sealed class SlowSource(EventSources sources, IFlowClient flow) : IHostedLifecycleService
+    {
+        private Task _work = Task.CompletedTask;
+
+        public Task StartingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StartedAsync(CancellationToken cancellationToken)
+        {
+            _work = WorkAsync();
+            sources.Add(_work);
+            return Task.CompletedTask;
+        }
+
+        public async Task StoppingAsync(CancellationToken cancellationToken)
+        {
+            await sources.BeginStopAsync();
+            await _work;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        private async Task WorkAsync()
+        {
+            await Task.Delay(Timeout.Infinite, sources.Stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.Delay(TimeSpan.FromMilliseconds(200));
+            await flow.ExecuteCrumbAsync(CrumbKeys.SynchronizedCrumbs.WorkDuringTheStop, 7);
+        }
+    }
+
     /// <summary>Starts a crumb when the stop of the application has begun and no crumb runs.</summary>
     private sealed class LastStarter(IFlowClient flow) : IHostedLifecycleService
     {

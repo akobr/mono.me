@@ -14,10 +14,10 @@ internal sealed class MessageEventsService(
     IEventRegistry registry,
     ICrumbHostState hostState,
     IServiceProvider services,
-    IHostApplicationLifetime lifetime,
+    EventSources sources,
     IOptionsMonitor<MessagePoolingSettings> settings,
     TimeProvider time,
-    ILogger<MessageEventsService> logger) : IHostedLifecycleService, IDisposable
+    ILogger<MessageEventsService> logger) : IHostedLifecycleService
 {
     private MessagePollings? _pollings;
 
@@ -36,7 +36,7 @@ internal sealed class MessageEventsService(
                 $"The crumb '{queues[0].First().CrumbKey}' listens to the queue '{queues[0].Key}', but the application has no QueueServiceClient in its services. Add one for the storage account of the queue.");
 
         var progress = new MessageProgressInMemory(settings.CurrentValue.VisibilityTimeout, time);
-        _pollings = new MessagePollings(client, progress, services, responseTimeout: null, hostState, settings, time, logger);
+        _pollings = new MessagePollings(client, progress, services, responseTimeout: null, hostState, settings, time, logger, sources.Stopping);
         _pollings.Create(queues);
         return Task.CompletedTask;
     }
@@ -45,30 +45,27 @@ internal sealed class MessageEventsService(
 
     public Task StartedAsync(CancellationToken cancellationToken)
     {
-        _pollings?.Start();
+        if (_pollings is not null)
+        {
+            _pollings.Start();
+            sources.Add(_pollings.Running);
+        }
+
         return Task.CompletedTask;
     }
 
-    public Task StoppingAsync(CancellationToken cancellationToken)
+    public async Task StoppingAsync(CancellationToken cancellationToken)
     {
-        if (_pollings is null)
-        {
-            return Task.CompletedTask;
-        }
+        // the host comes to the events that were registered before these ones only when all messages have ended
+        await sources.BeginStopAsync();
 
-        // The host comes to the services that were registered before this one only when all messages have ended. The signal
-        // reaches the other events now, so that they take nothing more. Without it a direct stop of the host gives it later.
-        lifetime.StopApplication();
-        return _pollings.Stop(cancellationToken);
+        if (_pollings is not null)
+        {
+            await _pollings.Stop(cancellationToken);
+        }
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    /// <summary>
-    /// Ends the polling of an application that is disposed without a stop, for example because the start of another service has
-    /// failed. Otherwise it would go on until the process ends, and take messages whose crumbs cannot run without the services.
-    /// </summary>
-    public void Dispose() => _pollings?.Cancel();
 }

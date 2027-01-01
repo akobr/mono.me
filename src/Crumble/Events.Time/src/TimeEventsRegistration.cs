@@ -13,6 +13,7 @@ internal static class TimeEventsRegistration
     public static IServiceCollection AddTimeEventsScheduler(this IServiceCollection @this)
     {
         @this.TryAddSingleton(TimeProvider.System);
+        @this.TryAddSingleton<EventSources>();
         @this.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, TimeEventsScheduler>());
         return @this;
     }

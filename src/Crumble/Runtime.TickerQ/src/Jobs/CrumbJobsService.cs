@@ -12,6 +12,7 @@ namespace _42.Crumble;
 internal sealed class CrumbJobsService(
     TickerQCrumbRunner runner,
     ITickerQDispatcher dispatcher,
+    EventSources sources,
     IOptions<HostOptions> hostOptions,
     ILogger<CrumbJobsService> logger) : IHostedLifecycleService
 {
@@ -47,6 +48,7 @@ internal sealed class CrumbJobsService(
     {
         if (hostOptions.Value.ServicesStopConcurrently)
         {
+            await sources.StopAsync(cancellationToken);
             await runner.StopAsync(cancellationToken);
         }
     }

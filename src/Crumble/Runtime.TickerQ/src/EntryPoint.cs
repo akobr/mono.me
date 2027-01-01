@@ -26,6 +26,7 @@ public static class EntryPoint
         // the crumbs of the process, and how they run
         @this.TryAddSingleton<TickerQCrumbRunner>();
         @this.TryAddSingleton<ICrumbHostState>(static services => services.GetRequiredService<TickerQCrumbRunner>());
+        @this.TryAddSingleton<EventSources>();
         @this.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, CrumbJobsService>());
 
         // calls of crumbs by their key: transient as the generated executors, so that both use the same context provider

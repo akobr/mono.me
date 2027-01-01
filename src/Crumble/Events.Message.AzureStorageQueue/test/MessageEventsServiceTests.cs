@@ -63,7 +63,7 @@ public sealed class MessageEventsServiceTests : IDisposable
 
         // a crumb can need any service until it has ended, but the other events must not start new ones
         late.IsStopped.ShouldBeFalse();
-        host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested.ShouldBeTrue();
+        host.Services.GetRequiredService<EventSources>().Stopping.IsCancellationRequested.ShouldBeTrue();
         end.SetResult();
         await stop.WaitAsync(Patience, Cancellation);
 
@@ -71,6 +71,47 @@ public sealed class MessageEventsServiceTests : IDisposable
         _orders.Bodies.ShouldHaveSingleItem()!.ToString().ShouldBe("too late");
         _orders.Polls.ShouldHaveSingleItem();
         _log.Entries.ShouldBeEmpty();
+    }
+
+    /// <summary>The host stops one service after the other, and another one can come first and take its time.</summary>
+    [Fact]
+    public async Task After_the_signal_of_the_stop_nothing_is_received()
+    {
+        Listen("orders");
+        var host = await StartAsync();
+        await WaitWhileTimePasses(() => !_orders.Polls.IsEmpty);
+
+        host.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+        await PutAndLetTimePassAsync("too late");
+
+        _orders.Bodies.ShouldHaveSingleItem()!.ToString().ShouldBe("too late");
+        await host.StopAsync(Cancellation);
+        _events.ShouldBeEmpty();
+    }
+
+    /// <summary>It can wait for long, for example until a load balancer sends nothing more.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Code_that_listens_to_the_stop_of_the_application_does_not_keep_the_polling_alive(bool beginsWithTheSignal)
+    {
+        Listen("orders");
+        var host = await StartAsync();
+        await WaitWhileTimePasses(() => !_orders.Polls.IsEmpty);
+        var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
+        var sources = host.Services.GetRequiredService<EventSources>();
+        lifetime.ApplicationStopping.Register(() =>
+        {
+            SpinWait.SpinUntil(() => sources.Stopping.IsCancellationRequested, Patience / 2);
+            PutAndLetTimePassAsync("too late").GetAwaiter().GetResult();
+        });
+
+        var signal = beginsWithTheSignal ? Task.Run(lifetime.StopApplication, Cancellation) : Task.CompletedTask;
+        await host.StopAsync(Cancellation).WaitAsync(Patience, Cancellation);
+        await signal;
+
+        _events.ShouldBeEmpty();
+        _orders.Bodies.ShouldHaveSingleItem()!.ToString().ShouldBe("too late");
     }
 
     [Fact]
@@ -276,6 +317,18 @@ public sealed class MessageEventsServiceTests : IDisposable
         {
             _clock.Advance(TimeSpan.FromSeconds(1));
             await Task.Delay(TimeSpan.FromMilliseconds(5), patience.Token);
+        }
+    }
+
+    /// <summary>Gives a polling that has not ended all it needs to take the message.</summary>
+    private async Task PutAndLetTimePassAsync(string text)
+    {
+        _orders.Put(text);
+
+        for (var i = 0; i < 20; i++)
+        {
+            _clock.Advance(TimeSpan.FromSeconds(10));
+            await Task.Delay(TimeSpan.FromMilliseconds(10), CancellationToken.None);
         }
     }
 

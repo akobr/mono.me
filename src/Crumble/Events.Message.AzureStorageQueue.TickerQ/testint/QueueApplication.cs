@@ -20,7 +20,13 @@ internal sealed class QueueApplication : IAsyncDisposable
     /// <summary>TickerQ itself, which its dashboard can stop and start too.</summary>
     public ITickerQHostScheduler TickerQ => _host.Services.GetRequiredService<ITickerQHostScheduler>();
 
-    public static async Task<QueueApplication> StartAsync(AzuriteFixture azurite, Action<MessagePoolingSettings>? configure = null)
+    /// <param name="azurite">The storage.</param>
+    /// <param name="configure">Changes the settings of the events.</param>
+    /// <param name="register">Adds services, or replaces the client of the queues.</param>
+    public static async Task<QueueApplication> StartAsync(
+        AzuriteFixture azurite,
+        Action<MessagePoolingSettings>? configure = null,
+        Action<IServiceCollection>? register = null)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Logging.ClearProviders();
@@ -30,6 +36,7 @@ internal sealed class QueueApplication : IAsyncDisposable
             .AddCrumble()
             .AddCrumbs()
             .AddMessageEvents(AzuriteFixture.Configure + configure);
+        register?.Invoke(builder.Services);
 
         var host = builder.Build();
         host.UseTickerQ();

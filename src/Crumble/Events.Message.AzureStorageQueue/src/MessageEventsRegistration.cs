@@ -31,6 +31,7 @@ internal static class MessageEventsRegistration
     public static IServiceCollection AddMessageEventsOfOneProcess(this IServiceCollection @this, Action<MessagePoolingSettings>? configure)
     {
         @this.AddMessagePolling(configure);
+        @this.TryAddSingleton<EventSources>();
         @this.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, MessageEventsService>());
 
         return @this;
