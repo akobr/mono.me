@@ -16,7 +16,7 @@ sform account                   # sign in through your browser, or scan the QR c
 sform account set -p house.main # the default project (and -v for a view)
 ```
 
-`--prerelease` gets the newest version. No .NET on the machine? An [npm package and a single program](/cli/sform#install) come with the first public release. Every command has `--help`, and the help says which role a command needs.
+`--prerelease` gets the newest version. No .NET on the machine? `sform` also comes as an [npm package and as a single program](/cli/sform#install). Every command has `--help`, and the help says which role a command needs.
 
 ## Eleven commands to start with
 

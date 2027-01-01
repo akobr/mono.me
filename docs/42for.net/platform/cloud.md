@@ -106,6 +106,7 @@ Your services don't have to stop when we do. The [.NET configuration provider](d
 | --- | --- |
 | A deleted annotation, [restored](admin-ui#deleting-and-restoring) with its configuration | 90 days |
 | A deleted key/value pair | 90 days |
+| A deleted view, project or organization, [restored](admin-ui#deleting-projects-organizations-and-views) with everything in it | 14 days |
 | An older version of a configuration, schema or template | 365 days after it was replaced |
 | An older version of a key/value pair, which you read and save again | 365 days after it was **written** |
 
@@ -130,9 +131,11 @@ Please export everything you can't afford to lose, for example in a nightly pipe
 
 ## When you leave
 
-Export what you need, then tell us at [legal@42for.software](mailto:legal@42for.software). You can't delete a whole organization, a project or your account yourself yet, so we do it for you. Section 11 of our draft [Customer License Agreement](https://42for.software/legal/customer-license-agreement) sets the time: your access stops, but for 30 days you can ask us to open it again for an export. We delete your data by day 60, and the last copies in backups and logs are gone by day 90. We aren't quite there yet with the technical logs: a line in them stays for up to 90 days after it was written, so a name in one can last a little longer.
+Export what you need first. An Owner can [delete a project or a whole organization](admin-ui#deleting-projects-organizations-and-views), in the admin UI or with `sform`: it is gone for everyone at once, stays restorable for 14 days, and is then removed for good. You can't delete your account yourself yet: tell us at [legal@42for.software](mailto:legal@42for.software), and we do it for you.
 
-While you use the platform, you delete annotations, configuration, key/value pairs, machines and members yourself. Some traces stay for a while: older versions of a deleted configuration for up to 365 days, and the audit logs for up to two years. Ask us if something must go sooner.
+When your agreement with us ends, section 11 of our draft [Customer License Agreement](https://42for.software/legal/customer-license-agreement) sets the time: your access stops, but for 30 days you can ask us to open it again for an export. We delete your data by day 60, and the last copies in backups and logs are gone by day 90. We aren't quite there yet with the technical logs: a line in them stays for up to 90 days after it was written, so a name in one can last a little longer.
+
+While you use the platform, you delete annotations, configuration, key/value pairs, views, machines and members yourself. Some traces stay for a while: older versions of a deleted configuration for up to 365 days, and the audit logs for up to two years. Ask us if something must go sooner.
 
 ## The exhibition
 

@@ -34,7 +34,8 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 **Tools**
 
 - The [admin UI](admin-ui), with the onboarding, the graph of the catalog, modeling, and the exhibition.
-- [`sform`](/cli/sform), the command line, and the [GitHub Action](/cli/github-action).
+- [`sform`](/cli/sform), the command line, as a dotnet tool, an npm package or one program without .NET, and the [GitHub Action](/cli/github-action).
+- `sform run`, which [starts your Node or Python app](documentation/node-python) with its configuration in the environment, without writing it to disk.
 - The [MCP server](documentation/mcp) for AI assistants. On the hosted platform, no AI app gets the value of a secret, and only the Claude connector of claude.ai may write; every other app reads only.
 
 **For developers**
@@ -56,7 +57,6 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 - **Plans and limits per organization.** Measured first, applied later, and announced well in advance. Pricing will be based on usage, not on seats, with a generous free tier.
 - **A fair share for every organization.** Limits that keep one busy organization from slowing down the others. The [load test](scalability) of December 2026 measured what the platform takes.
 - **AI apps that you allow to write.** Today we decide which apps may write, for the whole platform. A person will be able to allow an app for a project.
-- **`sform` without .NET.** Standalone builds for Windows, Linux and macOS and an npm package. They are built and tested, and wait for the first public release of `sform`. With them comes `sform run`, which [starts your Node or Python app](documentation/node-python) with its configuration in the environment, without writing it to disk.
 - **A configuration loader for Node.js** that refreshes while the app runs.
 - **A playground for the exhibition.** The apps of Fourth Wall Software, running and reading their configuration from the exhibition, with scenarios that change a value and show what happens.
 

@@ -10,12 +10,6 @@ Every command has a help: `sform <command> --help` (or `-h`, `-?`) shows what it
 
 `sform` comes in three ways, all with the same commands. Only the dotnet tool needs .NET.
 
-::: warning Not published yet
-The npm package and the builds on GitHub come with the first public release of `sform`. Until then, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows; that way needs the .NET SDK. It talks to a local API, so for the hosted platform set `general.baseUrl` to `https://api.2s.42for.net/api` in its `app.config.json`, and delete the section `authentication`. The file is in the folder of the tool, `~/.dotnet/tools/.store/42.platform.cli/<version>/42.platform.cli/<version>/tools/net10.0/any`; one next to the `sform` in `~/.dotnet/tools` is not read.
-
-With Node and the .NET SDK you can also build the program without .NET yourself, which needs no such change. In a clone of the [repository](https://github.com/akobr/mono.me), `node src/Platform/Cli/standalone/src/build.mjs` puts it into `.artifacts/sform-standalone`.
-:::
-
 **With npm**, on a machine with Node 18 or newer. The package belongs to your project, so the whole team runs the same version. npm downloads the build for your system.
 
 ``` bash
