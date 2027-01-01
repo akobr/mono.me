@@ -48,7 +48,8 @@ app.MapPost("/dev/files/{**path}", async (string path, HttpRequest request, Blob
     return path;
 });
 
-// The body of the request is a new file in the folder of the other volume. Its crumb is for names with ".txt" at the end.
+// The body of the request is a new file in the folder of the other volume. Its crumb is for names with ".txt" at the end, and
+// for new files only: the same name again is a changed one.
 app.MapPost("/dev/drop/{name}", async (string name, HttpRequest request, IFileSystem fileSystem, IConfiguration configuration) =>
 {
     if (fileSystem.Path.GetFileName(name) != name || name is "." or "..")
@@ -63,12 +64,20 @@ app.MapPost("/dev/drop/{name}", async (string name, HttpRequest request, IFileSy
     // half of it.
     var partial = fileSystem.Path.Join(folder, $"{Guid.NewGuid():N}.tmp");
 
-    await using (var file = fileSystem.File.Create(partial))
+    try
     {
-        await request.Body.CopyToAsync(file);
+        await using (var file = fileSystem.File.Create(partial))
+        {
+            await request.Body.CopyToAsync(file);
+        }
+
+        fileSystem.File.Move(partial, fileSystem.Path.Join(folder, name), overwrite: true);
+    }
+    finally
+    {
+        fileSystem.File.Delete(partial);
     }
 
-    fileSystem.File.Move(partial, fileSystem.Path.Join(folder, name), overwrite: true);
     return Results.Ok($"in/{name}");
 });
 

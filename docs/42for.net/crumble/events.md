@@ -150,6 +150,7 @@ builder.Services
 
 The folder is a full path, and you create it yourself. A new file starts its crumbs whether it was created there, moved, copied or unpacked from an archive.
 
+- **Mount a disk before the first start.** On Linux the place of a disk that is not mounted is usually an empty folder. When your application starts for the first time with it, all files of the disk are new later. Once it knows the files, a disk that is away for a while starts nothing.
 - **Hide a file until it is complete.** When a program writes a file slowly, let it use a name that your filter does not match, such as `scan.pdf.tmp`, and rename the file at the end. Otherwise a crumb can start with half of the file. `WriteContent` and `WriteModel` of the `IVolumeClient` do this for you.
 - **All silos must see the same files.** The path can differ from silo to silo.
 - **Mind the number of files.** The grain storage keeps 16 bytes for each file in the volume, in one entry. Azure Table storage takes about 40,000 files, and Redis or Blob Storage many more. Delete or move the files that you no longer need.

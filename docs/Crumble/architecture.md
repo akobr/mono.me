@@ -339,7 +339,7 @@ flowchart LR
     subgraph volume["Volume"]
         VS["VolumeEventsBootstrap<br/>(when a silo starts)"]
         VP["VolumeEventPoolingGrain for blobs,<br/>FileVolumeEventPoolingGrain for files<br/>one per volume in the cluster, reminder every 10 minutes,<br/>starts what is new since the last sweep"]
-        B[("Blob container")]
+        B[("Blob container<br/>or folder")]
     end
 
     Flow["Flow client"] -- "start" --> Crumb["Crumb grain"]
@@ -546,14 +546,15 @@ A file can come into a folder with any time: when it is moved, unpacked, or copi
 | Younger than `SettlingTime`, or it cannot be opened for reading | It waits for the next sweep, a file that cannot be opened with a warning |
 
 - **A file counts as new only in a folder that was listed before.** The first start lists the folder at once and remembers all files in it, and so does a wider filter with its part of the volume. When the folder does not exist yet, the first listing that succeeds is the first start.
+- **An empty folder counts as listed.** On Linux the place of a disk is often an empty folder until the disk is mounted. When the first start finds it like this, all files of the disk are new later. So mount the disk before the first start.
 - **The listing shows nothing that the [client](#volume-clients) cannot open**: links, names that the client refuses, and its temporary files. One warning per sweep has the number of the refused names and one example.
 - **A folder that cannot be read keeps its files.** It is a warning, nothing in it is forgotten, and the other folders go on.
-- **A volume that had files and now has nothing at all** is taken for a disk that is not mounted. One warning says so, and nothing is forgotten. When the disk comes back with the same files, they start nothing. A known file with another time or length is new then, so an inbox that gets a `report.csv` each day works. For a folder that the first sweep cannot read, this holds until a sweep can.
+- **A volume that had files and now has nothing at all** is taken for a disk that is not mounted. One warning says so, and nothing is forgotten. When the disk comes back with the same files, they start nothing. A known file with another time or length is new then, so an inbox that gets a `report.csv` each day works. For a folder that the first sweep cannot read, this holds until a sweep can. All this is only for the volume as a whole. When a disk is mounted in a folder below it and goes away, its files are forgotten, and they are new when it comes back.
 - **A silo that stops** stores the files whose crumbs have started, so a stop starts no crumb twice. The walk is not stored: the next sweep begins at the front, and what it knows starts nothing.
 
 What to know before you use it:
 
-- **A program that writes a file slowly has to hide it until it is complete.** It writes it under a name that no filter matches, such as `scan.pdf.tmp`, and renames it at the end. A file that is still being written is noticed only while its last write is younger than the settling time, or while the writer has locked it, which works on Windows, and on Linux only between .NET programs. Otherwise the crumbs start with half a file.
+- **A program that writes a file slowly has to hide it until it is complete.** It writes it under a name that no filter matches, such as `scan.pdf.tmp`, and renames it at the end. A file that is still being written is noticed only while its last write is younger than the settling time, or while the writer has locked it. This works on Windows, and on Linux only between .NET programs, and not while the file is still empty. Otherwise the crumbs start with half a file.
 - **All silos must see the same files.** One silo lists them and the crumbs run on any of them. Where the folder is can differ: each silo registers its own path.
 - **The state grows with the number of files**: 2 MB for 100,000. It is one entry in the grain storage, and the storage has to take it. Azure Table storage takes 1 MiB, which is about 40,000 files. When the state is too large, a warning has the number of files and the size. Then no crumb starts until files are deleted, and after a restart the crumbs of the last page start again.
 - **A file or folder that is renamed inside the volume is new.** One that is deleted and created again between two sweeps is changed. A replacement with the same time and the same length is not noticed.
@@ -563,12 +564,13 @@ What to know before you use it:
   - The silo that has the grain stops before the listing is complete, and the grain goes to a silo of the old version. The next silo of the new version that starts asks again.
 - **A folder is always listed completely.** So a filter such as `in/invoice-*` costs as much as `in/**`. The files of folders that no filter needs any more stay in the state.
 - **On Windows**, a file that is open during the first sweep can look changed when it is closed later. And a Windows folder that is mounted into a Linux container is slow: about 5 seconds for 10,000 files.
+- **Folders cost more time than files.** On Windows a sweep over 10,000 folders took about 5 seconds, and one over 100,000 files in a single folder half a second. On Linux both took half a second.
 - **Network shares were not tried.**
 
 ### What a silo with events needs
 
 - **The registration of the event**, next to `AddCrumble()` and `AddCrumbs()`: `AddTimeEvents()`, `AddMessageEvents()`, `AddBlobVolumeEvents()` or `AddFileVolumeEvents()`.
-- **The volumes**, for volume events: `AddBlobVolumes()`, `AddBlobVolume()` or `AddFileVolume()`, see [Which store a volume is in](#which-store-a-volume-is-in). A silo does not start when a crumb listens to a volume without a store, or to one whose events are not turned on.
+- **The volumes**, for volume events: `AddBlobVolumes()`, `AddBlobVolume()` or `AddFileVolume()`, see [Which store a volume is in](#which-store-a-volume-is-in). A silo does not start when a crumb listens to a volume without a store, or to one whose events are not turned on. A silo that turns on no volume events at all does not check this: as with time and messages, its crumbs then never start, and nothing reports it.
 - **A default grain storage.** The grains below keep their state there, under the names in the table. A silo with events does not start without it. For messages, turn on `DeleteStateOnClear` in its options where it is off by default, as in Redis and Azure Table storage. Otherwise an empty record stays for each message that failed once.
 - **Reminders**, for time and volumes. With Redis and Aspire these are `WithReminders(redis)` in the host and the package `Microsoft.Orleans.Reminders.Redis` in the silo. They are needed as much as the storage.
 - **The client of the source**, for messages a `QueueServiceClient` and for volumes in Blob Storage a `BlobServiceClient`, in the container of the silo. Without it the silo does not start when it has a crumb with such an event. The client of the queues needs the rights to read, process and add messages, and to create a queue when the poison queue does not exist. The one of the volumes needs the right to list blobs, and no `GeoRedundantSecondaryUri` in its options: the second location is behind the first one, so a listing from there can miss new blobs, and their crumbs would never start.
@@ -703,8 +705,9 @@ What to know before you use it:
 
 ### Files as entities
 
-- **A path must mean one file on every system**, or it is an `ArgumentException`. So no part of it is empty, has more than 255 characters, ends with a `.` or a space, or has one of `\ : * ? " < > |` or a control character. Names that Windows keeps for devices, such as `con` or `aux.txt`, are refused too, and so are short names such as `LONGFI~1.TXT`. The rules are the same on Linux. Files with such names are not listed, and start no crumb.
-- **Links are not followed.** A path that goes through a link is an `ArgumentException`, and a listing does not show what is behind one. Only the folder of the volume itself can be a link. The check is for links that are there, not against somebody who exchanges a folder in this very moment.
+- **A path must mean one file on every system**, or it is an `ArgumentException`. So no part of it is empty, has more than 255 characters, ends with a `.` or a space, or has one of `\ : * ? " < > |` or a control character. Names that Windows keeps for devices, such as `con` or `aux.txt`, are refused too. The rules are the same on Linux. Files with such names are not listed, and start no crumb. On Windows a file also has only one name here: the short one that Windows gives to a long name, such as `LONGFI~1.TXT`, is refused.
+- **Linux takes at most 255 bytes for a name**, so one with many letters outside ASCII can be too long there and not on Windows. Then it is a missing file for a reader, and a `PathTooLongException` for a writer.
+- **Links are not followed.** A path that goes through a link is an `ArgumentException`, and a listing does not show what is behind one. Only the folder of the volume itself can be a link. The check is for links that are there, not against somebody who replaces a file or a folder by a link in this very moment.
 - **A file is replaced in one step.** `WriteContent` writes a file `.<guid>.partial` next to it and renames it at the end, so nobody reads half a file, and no crumb starts for one. It creates the folders below the one of the volume. A crash can leave such a file, and nothing removes it.
 - **On Windows a file that is open cannot be replaced.** `WriteContent` tries it for two to three seconds and then throws an `IOException`. So a crumb that replaces the file it has read must close the stream first.
 - **Upper and lower case** differ in `GetItems` on every system. Whether `A.txt` opens `a.txt` is up to the file system.
@@ -913,7 +916,7 @@ flowchart LR
 - `POST /dev/messages` sends the body of the request to the queue `messages`, which has two crumbs.
 - `POST /dev/messages/failing` sends it to `failing-messages`. One of its crumbs succeeds and never runs again. The other one always fails, and the message is in the queue `failing-messages-poison` after about a minute.
 - `POST /dev/files/{path}` saves the body as a blob in the container `default`. Its crumb starts within about a minute, and prints the content.
-- `POST /dev/drop/{name}` saves the body as a file in the folder `in` of the volume `drop`, which is the folder `42-crumble-playground` in the temporary folder of the user. For a name that ends with `.txt`, a crumb starts within about a minute and writes the number of its words to `out/{name}.json`.
+- `POST /dev/drop/{name}` saves the body as a file in the folder `in` of the volume `drop`, which is the folder `42-crumble-playground` in the temporary folder of the user. For a new name that ends with `.txt`, a crumb starts within about a minute and writes the number of its words to `out/{name}.json`. The same name again is a changed file, which does not start this crumb.
 - `GET /dev/runs` lists the runs of today from the journal, and `GET /dev/runs/{id}` shows one with its input and output. The silos write the journal in the full store mode.
 
 ## Extension points
