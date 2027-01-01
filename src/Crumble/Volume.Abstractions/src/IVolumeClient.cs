@@ -6,7 +6,8 @@ namespace _42.Crumble;
 /// A path is the name of an entity in the volume, with <c>/</c> between its parts: <c>in/2026/a.txt</c>. It is taken as it
 /// is, so a path from a volume event or from <see cref="GetItems"/> opens its own entity. The context key of the crumb
 /// does not change it. A path that would lead somewhere else is an <see cref="ArgumentException"/>: one with a <c>\</c>, or
-/// with a part that ends with a <c>.</c>, such as <c>..</c>.
+/// with a part that ends with a <c>.</c>, such as <c>..</c>. A store can refuse more names. In a folder each part must be a
+/// name that Windows and Linux have in common, so without a <c>:</c> or an empty part.
 /// </para>
 /// <para>
 /// A crumb gets a client for the volume that started its chain of crumbs, or else for the volume <c>default</c>. A crumb
@@ -20,8 +21,9 @@ public interface IVolumeClient
     /// <summary>Opens the content of an entity. The stream can seek.</summary>
     /// <returns>
     /// The content, or <see langword="null"/> when the entity does not exist. A volume that does not exist is an exception.
-    /// The content is of one version: when the entity changes while it is read, the reader gets the rest of the old version
-    /// or an exception, never a mix.
+    /// The content is of one version: when somebody replaces the entity while it is read, the reader gets the rest of the old
+    /// version or an exception, never a mix. That holds for <see cref="WriteContent"/>, but not for another program that
+    /// changes a file in its place.
     /// </returns>
     Task<Stream?> GetContent(string path, CancellationToken cancellationToken = default);
 

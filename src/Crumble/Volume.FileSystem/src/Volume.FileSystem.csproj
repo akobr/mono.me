@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.Volume.FileSystem</AssemblyName>
+    <RootNamespace>_42.Crumble</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- All access to files goes through IFileSystem. The types of System.IO in this list do not build. -->
+    <WarningsAsErrors>$(WarningsAsErrors);RS0030</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <PackageReference Include="TestableIO.System.IO.Abstractions.Wrappers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="..\BannedSymbols.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Runtime.Core\src\Runtime.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.FileSystem.Orleans" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.FileSystem.Orleans.UnitTests" />
+    <InternalsVisibleTo Include="42.Crumble.Volume.FileSystem.UnitTests" />
+    <InternalsVisibleTo Include="42.Crumble.Volume.FileSystem.IntegrationTests" />
+  </ItemGroup>
+
+</Project>
