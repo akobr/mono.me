@@ -8,8 +8,9 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 // What a project can't have (424-458): a credential kind or a secret level that the deployment doesn't offer, or that
 // the plan of the organization doesn't include. The page disables its control and says why next to it, as the control's
 // accessible description. It reads the reasons in the background and leaves the control enabled until then, so a quick
-// test may still turn it on, and the API refuses the save. A test that needs the kind or the level is skipped with the
-// reason either way; it never fails for it.
+// test may still turn it on, and the API refuses the save. A deployment can also leave out what it doesn't offer, with no
+// control and no reason (Clients:AdminUi:ShowNotOffered, 424-607). A test that needs the kind or the level is skipped with
+// the reason either way; it never fails for it.
 internal static partial class FeatureLimits
 {
     // The text of the elements that describe the control (aria-describedby).
@@ -17,6 +18,27 @@ internal static partial class FeatureLimits
         element => (element.getAttribute('aria-describedby') ?? '').split(/\s+/)
           .map(id => id && document.getElementById(id)?.textContent.trim()).filter(Boolean).join(' ')
         """;
+
+    // Skips the test when a card that has loaded leaves the control out, because the deployment doesn't offer what it is for.
+    // controls are all controls of its kind in the card, and count is how many the admin UI knows: while the card shows
+    // that many, nothing is left out, so a control that has another name fails the test that looks for it.
+    public static async Task SkipWhenLeftOutAsync(ILocator control, ILocator controls, int count, ILocator loaded, string what)
+    {
+        if (await IsLeftOutAsync(control, controls, count, loaded))
+        {
+            Skip.Test($"The test needs {what}. The settings leave it out, so this deployment doesn't offer it.");
+        }
+    }
+
+    public static async Task<bool> IsLeftOutAsync(ILocator control, ILocator controls, int count, ILocator loaded)
+    {
+        ArgumentNullException.ThrowIfNull(control);
+        ArgumentNullException.ThrowIfNull(controls);
+        ArgumentNullException.ThrowIfNull(loaded);
+
+        await Expect(loaded).ToBeVisibleAsync();
+        return await control.CountAsync() == 0 && await controls.CountAsync() < count;
+    }
 
     // Turns the checkbox or the switch on, once the page shows it; what names what the test needs from it.
     public static async Task TurnOnAsync(ILocator control, string what)

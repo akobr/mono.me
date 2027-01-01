@@ -61,7 +61,10 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         await Expect(keys.KeyValue(level, "Key")).ToHaveTextAsync(NotBlank());
         await Expect(keys.CurrentVersion(level)).ToHaveTextAsync(NotBlank());
         await Expect(keys.KeyValue(level, "Next rotation")).ToHaveTextAsync(NotBlank());
-        await Expect(keys.RowText("HSM", KeyEncryptionKeysCard.NoHsmKey)).ToBeVisibleAsync();
+
+        // A deployment may leave out the row with the level that it doesn't offer.
+        var hsm = Target.IsMock || await settings.ShowsLevelAsync("HSM");
+        await Expect(keys.RowText("HSM", KeyEncryptionKeysCard.NoHsmKey)).ToBeVisibleAsync(new() { Visible = hsm });
 
         await Step(3, "Note \"Current version\" and click \"Rotate now\"");
         var before = await keys.CurrentVersionAsync(level);
@@ -206,6 +209,7 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         var levels = new AllowedLevelsCard(App, project);
         var keys = new KeyEncryptionKeysCard(App);
         await settings.OpenAsync("secrets");
+        await levels.SkipWithoutLevelAsync(level);
         await Expect(levels.Allow(level)).Not.ToBeCheckedAsync();
         await Expect(levels.Requirement(level)).ToHaveTextAsync("Needs: An HSM provider is configured in the deployment.");
         await Expect(keys.RowText(level, KeyEncryptionKeysCard.NoHsmKey)).ToBeVisibleAsync();

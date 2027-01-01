@@ -119,12 +119,21 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
         });
     }
 
-    // Exactly the kinds are checked, the others not; once the policy loaded (the form is shown).
+    // Exactly the kinds are checked, the others not; once the policy loaded (the form is shown). A deployment may leave out
+    // a kind that it doesn't offer, which the project then doesn't enable either.
     private static async Task ExpectEnabledKindsAsync(ProjectSettingsPage settings, params string[] enabled)
     {
-        foreach (var kind in CredentialKinds)
+        foreach (var kind in enabled)
         {
-            await Expect(settings.CredentialKind(kind)).ToBeCheckedAsync(new() { Checked = enabled.Contains(kind, StringComparer.Ordinal) });
+            await Expect(settings.CredentialKind(kind)).ToBeCheckedAsync();
+        }
+
+        foreach (var kind in CredentialKinds.Except(enabled, StringComparer.Ordinal))
+        {
+            if (!await settings.LeavesOutCredentialKindAsync(kind))
+            {
+                await Expect(settings.CredentialKind(kind)).Not.ToBeCheckedAsync();
+            }
         }
     }
 

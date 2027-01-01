@@ -42,10 +42,14 @@ public sealed partial class SettingsProjectTests : PlatformTest
         await Expect(settings.ProjectValue("Members")).ToHaveTextAsync(MemberCount());
 
         await Step(2, "Look at the cards");
-        foreach (var heading in new[] { "Annotations", "Dates", "Annotation types", "Machine authentication", "Certificate authority", "Secrets" })
+        foreach (var heading in new[] { "Annotations", "Dates", "Annotation types", "Machine authentication", "Secrets" })
         {
             await Expect(settings.CardHeading(heading)).ToBeVisibleAsync();
         }
+
+        // A deployment may leave out the cards of what it doesn't offer (424-607); the mock shows them all.
+        var certificates = Target.IsMock || await settings.ShowsCertificateMachinesAsync();
+        await Expect(settings.CardHeading("Certificate authority")).ToBeVisibleAsync(new() { Visible = certificates });
 
         await Step(3, "Look at the administrator controls");
         await Expect(settings.Description).ToBeVisibleAsync();
@@ -61,12 +65,18 @@ public sealed partial class SettingsProjectTests : PlatformTest
         }
 
         await Expect(settings.SaveMachinePolicyButton).ToBeVisibleAsync();
-        await Expect(settings.DownloadCaButton).ToBeVisibleAsync();
+        await Expect(settings.DownloadCaButton).ToBeVisibleAsync(new() { Visible = certificates });
 
         await Step(4, "Look at the Secrets section");
-        foreach (var heading in new[] { "Allowed levels", "Key-encryption keys", "Bring your own key", "Recipients (HYOK)" })
+        foreach (var heading in new[] { "Allowed levels", "Key-encryption keys" })
         {
             await Expect(settings.CardHeading(heading, 3)).ToBeVisibleAsync();
+        }
+
+        foreach (var (level, heading) in new[] { ("BYOK", "Bring your own key"), ("HYOK", "Recipients (HYOK)") })
+        {
+            var shown = Target.IsMock || await settings.ShowsLevelAsync(level);
+            await Expect(settings.CardHeading(heading, 3)).ToBeVisibleAsync(new() { Visible = shown });
         }
 
         await Expect(settings.AllowLevel("Public")).ToBeCheckedAsync();
@@ -166,7 +176,10 @@ public sealed partial class SettingsProjectTests : PlatformTest
         await Expect(settings.MachinePolicyAdministratorBadge).ToBeVisibleAsync();
         await Expect(settings.MachinePolicyAdministratorsOnly).ToBeVisibleAsync();
         await Expect(settings.SaveMachinePolicyButton).ToHaveCountAsync(0);
-        await Expect(settings.DownloadCaButton).ToBeVisibleAsync();
+
+        // A deployment may leave out the cards of what it doesn't offer (424-607); the mock shows them all.
+        var certificates = Target.IsMock || await settings.ShowsCertificateMachinesAsync();
+        await Expect(settings.DownloadCaButton).ToBeVisibleAsync(new() { Visible = certificates });
 
         await Step(4, "Open Settings#secrets");
         await settings.OpenAsync("secrets");
@@ -175,7 +188,10 @@ public sealed partial class SettingsProjectTests : PlatformTest
         await Expect(settings.AllowedLevelsAdministratorBadge).ToBeVisibleAsync();
         await Expect(settings.AllowLevel("Standard")).ToBeDisabledAsync();
         await Expect(settings.DefaultSecretLevel).ToBeDisabledAsync();
-        await Expect(settings.CustomerKeyUri).ToBeDisabledAsync();
+        if (Target.IsMock || await settings.ShowsLevelAsync("BYOK"))
+        {
+            await Expect(settings.CustomerKeyUri).ToBeDisabledAsync();
+        }
 
         await Step(5, "Look for the administrator actions of the Secrets section");
         foreach (var action in new[] { "Save secrets policy", "Rotate now", "Save key", "Verify", "Add recipient" })
