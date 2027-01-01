@@ -3,6 +3,7 @@ import { accessManagementHandlers } from './access-handlers'
 import { agreementHandlers } from './agreement-handlers'
 import { aiAppHandlers } from './ai-app-handlers'
 import { annotationHandlers } from './annotation-handlers'
+import { clientHandlers } from './client-handlers'
 import { configurationHandlers } from './configuration-handlers'
 import { deletionGate, deletionHandlers } from './deletion-handlers'
 import { keyValueHandlers } from './key-value-handlers'
@@ -17,6 +18,7 @@ export const mockHandlers: HttpHandler[] = [
   // The gate of deleted targets first (424-390): it answers 404 …Deleted, or lets the request through.
   ...deletionGate,
   ...deletionHandlers,
+  ...clientHandlers,
   ...accessHandlers,
   ...organizationHandlers,
   ...agreementHandlers,

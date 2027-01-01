@@ -53,7 +53,8 @@ import { resolveTypeAppearances, type TypeAppearances } from '@/utils/type-appea
 // Project settings (spec section 13): the machine authentication policy (Administrator: the enabled credential
 // kinds, the default kind and certificate lifetime of new machines, 424-14; its Save asks what happens to the secrets
 // when the last kind of the only machines that get them goes, 424-480; a kind that the deployment or the plan of the
-// organization doesn't have can't be enabled and says why, 424-458), the CA certificate download (PEM; the
+// organization doesn't have can't be enabled and says why, 424-458, unless the deployment leaves out what it doesn't
+// offer, here and in the cards below, 424-607), the CA certificate download (PEM; the
 // SDK fetcher returns non-JSON bodies as text) and project information with the description of the project (every
 // member reads it, Administrators change it, 424-78). The default time zone of new annotations (424-12), the date
 // format (424-23) and the names, colors and icons of the annotation types (424-13) are the project's settings on the
@@ -361,9 +362,11 @@ const accessPoint = useGetAccessPoint(() => context.projectKey ?? '', {
   query: { enabled: () => !!context.projectKey && canAdmin.value, meta: { silent: true } },
 })
 
-// The policy as the API resolves it: every property is filled, deployment defaults included.
+// The policy as the API resolves it: every property is filled, deployment defaults included. Administrators change it;
+// Contributors may read it, which says whether the project uses certificates.
+const canReadMachinePolicy = useCan('machines')
 const machinePolicy = useGetMachineAuthentication(() => context.projectKey ?? '', {
-  query: { enabled: () => !!context.projectKey && canAdmin.value, meta: { silent: true } },
+  query: { enabled: () => !!context.projectKey && canReadMachinePolicy.value, meta: { silent: true } },
 })
 
 const projects = useProjectSummaries()
@@ -382,6 +385,19 @@ const secretsPolicy = useKeyValuePolicy()
 const recipients = computed(() => secretsPolicy.data.value?.Recipients ?? [])
 const hyokAllowed = computed(() => !!secretsPolicy.data.value?.AllowedProtections?.includes('Hyok'))
 
+const { kindState, levelState, isHidden, isAwaited: awaitsFeatures } = useOrganizationFeatures(() => context.projectKey)
+// A key or a recipient that is saved, and a level that is allowed, keep their card in a deployment that leaves out what
+// it doesn't offer.
+const showByok = computed(
+  () =>
+    !isHidden(levelState('Byok')) ||
+    !!secretsPolicy.data.value?.Byok ||
+    !!secretsPolicy.data.value?.AllowedProtections?.includes('Byok'),
+)
+const showRecipients = computed(
+  () => !isHidden(levelState('Hyok')) || recipients.value.length > 0 || hyokAllowed.value,
+)
+
 // #secrets (the old Secrets page and the BYOK banner link here) and #machine-authentication (the machines that get
 // secrets link there) scroll once the cards above them have their final size.
 useHashScroll(
@@ -389,7 +405,9 @@ useHashScroll(
     !projects.isPending.value &&
     !settingsQuery.isPending.value &&
     !secretsPolicy.isPending.value &&
-    !(canAdmin.value && (machinePolicy.isPending.value || accessPoint.isPending.value)),
+    !awaitsFeatures.value &&
+    !(canReadMachinePolicy.value && machinePolicy.isPending.value) &&
+    !(canAdmin.value && accessPoint.isPending.value),
 )
 
 // The text follows the loaded description until the user changes it; another project starts again from its own.
@@ -447,7 +465,15 @@ watch(() => machinePolicy.data.value, showStoredPolicy, { immediate: true })
 const savedKinds = computed(() => machinePolicy.data.value?.EnabledCredentialKinds ?? [])
 /** The kinds that the project has and the deployment turned off (424-458): no save may lose them. */
 const turnedOffKinds = computed(() => machinePolicy.data.value?.TurnedOffCredentialKinds ?? [])
-const { kindState } = useOrganizationFeatures(() => context.projectKey)
+// The certificate authority belongs to the certificate kinds: it goes with both of them, unless the project has one, or
+// may have one that could not be read. A Reader can't read the kinds of the project.
+const showCertificateAuthority = computed(
+  () =>
+    !awaitsFeatures.value &&
+    (credentialKinds.some((kind) => issuesCertificates(kind) && !isHidden(kindState(kind))) ||
+      [...savedKinds.value, ...turnedOffKinds.value].some(issuesCertificates) ||
+      (machinePolicy.isFetched.value && !machinePolicy.data.value)),
+)
 
 // The default is one of the enabled kinds; unchecking it moves the default to the first enabled kind, one that new
 // machines can have when there is any.
@@ -823,7 +849,7 @@ async function downloadCa() {
               </div>
             </template>
             <p v-if="!canAdmin" class="text-sm text-muted">The policy is visible and editable for Administrators.</p>
-            <LoadingState v-else-if="machinePolicy.isPending.value" />
+            <LoadingState v-else-if="machinePolicy.isPending.value || awaitsFeatures" />
             <ErrorState
               v-else-if="machinePolicy.isError.value"
               :error="machinePolicy.error.value"
@@ -832,7 +858,7 @@ async function downloadCa() {
             />
             <!-- The form stays when only a later read failed: its notice may say what became of a save. -->
             <form
-              v-if="canAdmin && machinePolicy.data.value"
+              v-if="canAdmin && machinePolicy.data.value && !awaitsFeatures"
               class="space-y-4"
               :class="{ 'mt-4': machinePolicy.isError.value }"
               @submit.prevent="savePolicy"
@@ -895,7 +921,7 @@ async function downloadCa() {
           </UCard>
         </section>
 
-        <UCard>
+        <UCard v-if="showCertificateAuthority">
           <template #header><h2 class="font-semibold">Certificate authority</h2></template>
           <p class="mb-3 text-sm text-muted">
             The CA that signs machine and shared certificates; servers that verify mTLS clients trust it.
@@ -917,7 +943,7 @@ async function downloadCa() {
               Administrators change them.
             </p>
           </div>
-          <LoadingState v-if="secretsPolicy.isPending.value" />
+          <LoadingState v-if="secretsPolicy.isPending.value || awaitsFeatures" />
           <ErrorState
             v-else-if="secretsPolicy.isError.value"
             :error="secretsPolicy.error.value"
@@ -925,11 +951,16 @@ async function downloadCa() {
             @retry="secretsPolicy.refetch()"
           />
           <!-- The cards stay when only a later read failed: one of them may say what became of a save. -->
-          <template v-if="secretsPolicy.data.value">
+          <template v-if="secretsPolicy.data.value && !awaitsFeatures">
             <SecretsPolicyCard :policy="secretsPolicy.data.value" :editable="canAdmin" />
             <SecretsKeysCard :policy="secretsPolicy.data.value" :editable="canAdmin" />
-            <ByokCard :policy="secretsPolicy.data.value" :editable="canAdmin" />
-            <RecipientsCard :recipients="recipients" :editable="canAdmin" :allowed="hyokAllowed" />
+            <ByokCard v-if="showByok" :policy="secretsPolicy.data.value" :editable="canAdmin" />
+            <RecipientsCard
+              v-if="showRecipients"
+              :recipients="recipients"
+              :editable="canAdmin"
+              :allowed="hyokAllowed"
+            />
           </template>
         </section>
 

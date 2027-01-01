@@ -18,7 +18,7 @@ import type { MockPlan } from '@/mock/features'
 import { policyOf } from '@/mock/key-values'
 import { useKeyValuePolicy } from '@/queries/scope'
 import { useContextStore } from '@/stores/context'
-import { mountScreen, settle } from '../../helpers'
+import { mountScreen, setShowNotOffered, settle } from '../../helpers'
 
 // "Only these machines get secrets" on the Allowed levels card (424-480), against the mock API: who gets secrets in
 // words, the boxes that can't be ticked, the warning of a box without a kind, and the questions of Save.
@@ -41,6 +41,7 @@ beforeEach(() => {
 afterEach(() => {
   mounted.splice(0).forEach((view) => view.host.unmount())
   server.resetHandlers()
+  setShowNotOffered(undefined)
   document.body.innerHTML = ''
 })
 afterAll(() => server.close())
@@ -770,5 +771,97 @@ describe('Allowed levels', () => {
       expect(level(label).disabled).toBe(false)
       expect(note(level(label))).toBeUndefined()
     }
+  })
+})
+
+describe('a deployment that leaves out what it does not offer (424-607)', () => {
+  const plan = (value: MockPlan) => change((db) => (db.plans = { acme: value }))
+  const levels = () =>
+    [...document.querySelectorAll('[aria-label^="Allow "]')].map((entry) => entry.getAttribute('aria-label')!.slice(6))
+  const labels = () => [...(group()?.querySelectorAll('label') ?? [])].map((entry) => entry.textContent?.trim())
+  const allow = (...allowed: NonNullable<KeyValuePolicy['AllowedProtections']>) =>
+    change((db) => (policyOf(db, key).AllowedProtections = allowed))
+
+  it('has no row of a level that the project does not allow, and no such default', async () => {
+    setShowNotOffered(false)
+    allow('Public', 'Standard')
+    change((db) => (db.turnedOffProtections = ['Byok', 'Hyok']))
+    const view = await mountCard()
+
+    expect(levels()).toContain('HSM')
+    expect(levels()).not.toContain('BYOK')
+    expect(levels()).not.toContain('HYOK')
+    const items = view.host.findComponent({ name: 'Select' }).props('items') as { value: string }[]
+    expect(items.map((item) => item.value)).not.toContain('Byok')
+  })
+
+  it('keeps a level that the project allows, and its row until the change is saved', async () => {
+    setShowNotOffered(false)
+    // no secret of the project has BYOK, so the level can go
+    allow('Public', 'Standard', 'Byok')
+    change((db) => (db.turnedOffProtections = ['Byok', 'Hyok']))
+    await mountCard()
+    expect(levels()).toContain('BYOK')
+    expect(levels()).not.toContain('HYOK')
+    const byok = () => document.querySelector<HTMLButtonElement>('[aria-label="Allow BYOK"]')!
+    expect(note(byok())).toContain("This deployment doesn't offer it. Its secrets are kept")
+
+    await click(byok())
+    expect(levels()).toContain('BYOK')
+    await save()
+    await vi.waitFor(() => expect(levels()).not.toContain('BYOK'))
+    expect(updates[0]!.AllowedProtections).toEqual(['Public', 'Standard'])
+  })
+
+  it('has no box of machines that no project can have, and keeps one that only the project lacks', async () => {
+    setShowNotOffered(false)
+    arrange(['ApiKey'], [], ['Certificate', 'CertificateAndApiKey'])
+    await mountCard()
+
+    expect(labels()).toEqual(['Federated machines'])
+    expect(note(federated())).toContain('Machine authentication')
+  })
+
+  it('keeps a ticked box with its warning until it is unticked and saved', async () => {
+    setShowNotOffered(false)
+    arrange(['ApiKey', 'Federated'], ['Certificate'], ['Certificate', 'CertificateAndApiKey'])
+    await mountCard()
+    expect(labels()).toEqual(['Machines with a certificate', 'Federated machines'])
+    expect(ticked(certificate())).toBe(true)
+    expect(group().textContent).toContain('This deployment offers no credential kind for them')
+
+    await click(certificate())
+    expect(labels()).toContain('Machines with a certificate')
+    await save()
+    await click(button('Give them secrets'))
+    await vi.waitFor(() => expect(labels()).toEqual(['Federated machines']))
+  })
+
+  it('has nothing to choose without any box, unless a newer API limits the secrets', async () => {
+    setShowNotOffered(false)
+    const none = { Certificate: 'NotOffered', Federated: 'NotOffered' }
+    const options = Object.entries(none).map(([Kind, Availability]) => ({ Kind, Availability }))
+    answerPolicy((policy) => (policy.SecretDeliveryOptions = options))
+    await mountCard()
+    expect(group()).toBeNull()
+    expect(levels()).toContain('Standard')
+
+    mounted.splice(0).forEach((view) => view.host.unmount())
+    answerPolicy((policy) => {
+      policy.SecretDeliveryOptions = options
+      policy.SecretDeliveryKinds = ['Attested']
+      policy.RequireMtlsForSecretDelivery = true
+    })
+    await mountCard()
+    expect(group()).not.toBeNull()
+  })
+
+  it('keeps a level that the plan does not include', async () => {
+    setShowNotOffered(false)
+    allow('Public', 'Standard')
+    plan({ Plan: 'CommercialStarter', IntroducedAt: new Date().toISOString() })
+    await mountCard()
+
+    expect(levels()).toEqual(expect.arrayContaining(['HSM', 'BYOK', 'HYOK']))
   })
 })

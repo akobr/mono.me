@@ -181,8 +181,14 @@ export interface FeatureLine {
 const endText = (expiresAt: string | null | undefined) =>
   expiresAt ? [`Ends on ${formatDate(new Date(expiresAt))}.`] : []
 
-/** One line per feature, in the order of the API, without the ones whose state this build doesn't know. */
-export function featureLines(features: OrganizationFeatures | undefined, now: Date = new Date()): FeatureLine[] {
+/**
+ * One line per feature, in the order of the API, without the ones whose state this build doesn't know, and without the
+ * ones that the deployment doesn't offer when it hides them (424-607).
+ */
+export function featureLines(
+  features: OrganizationFeatures | undefined,
+  { now = new Date(), showNotOffered = true }: { now?: Date; showNotOffered?: boolean } = {},
+): FeatureLine[] {
   const hasPlan = planTitle(features?.Plan) !== undefined || features?.Plan?.State === 'Unknown'
   return (features?.Features ?? []).flatMap((state): FeatureLine[] => {
     const line = { name: state.Name ?? '', label: featureLabel(state.Name) }
@@ -208,7 +214,7 @@ export function featureLines(features: OrganizationFeatures | undefined, now: Da
         ]
       }
       case 'NotOffered':
-        return [{ ...line, status: 'Not offered', color: 'neutral', details: [] }]
+        return showNotOffered ? [{ ...line, status: 'Not offered', color: 'neutral', details: [] }] : []
       default:
         return []
     }

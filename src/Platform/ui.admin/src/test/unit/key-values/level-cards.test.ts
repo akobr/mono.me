@@ -5,10 +5,11 @@ import { setupServer } from 'msw/node'
 import type { KeyValuePolicy, KeyValueProtection } from '@42for.net/2splatform.sdk'
 import ByokCard from '@/components/secrets/ByokCard.vue'
 import RecipientsCard from '@/components/secrets/RecipientsCard.vue'
+import SecretsKeysCard from '@/components/secrets/SecretsKeysCard.vue'
 import { mockHandlers } from '@/mock/all-handlers'
 import { loadDb, saveDb } from '@/mock/db'
 import type { MockPlan } from '@/mock/features'
-import { mountScreen, settle } from '../../helpers'
+import { mountScreen, setShowNotOffered, settle } from '../../helpers'
 
 // The customer key and the recipients in Settings while their level can't be used for new secrets (424-458): the cards
 // say why, and hide nothing that is saved.
@@ -19,6 +20,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterEach(() => {
   mounted.splice(0).forEach((view) => view.host.unmount())
   server.resetHandlers()
+  setShowNotOffered(undefined)
   document.body.innerHTML = ''
 })
 afterAll(() => server.close())
@@ -94,4 +96,37 @@ describe('the cards of the customer key and the recipients', () => {
     expect(text()).not.toContain('No new secret can use')
     expect(button('Verify')!.disabled).toBe(false)
   })
+})
+
+describe('the key-encryption keys', () => {
+  async function mountKeys(policy: KeyValuePolicy) {
+    const view = await mountScreen(
+      SecretsKeysCard,
+      { policy, editable: true },
+      { path: '/acme/billing/settings', accessMap: { 'acme.billing': 'Owner' } },
+    )
+    mounted.push(view)
+    await settle(8)
+  }
+  const standard: KeyValuePolicy = { AllowedProtections: ['Public', 'Standard'] }
+  const allowed: KeyValuePolicy = { AllowedProtections: ['Public', 'Standard', 'Hsm'] }
+  const withKey: KeyValuePolicy = { ...standard, Hsm: { Key: { KeyId: 'https://acme.vault.azure.net/keys/hsm/1' } } }
+
+  it.each([
+    ['is offered', false, [], standard, true],
+    ['is not offered, which the deployment shows', undefined, ['Hsm'], standard, true],
+    ['is not offered, which the deployment leaves out', false, ['Hsm'], standard, false],
+    ['is not offered, but the project allows it', false, ['Hsm'], allowed, true],
+    ['is not offered, but the project has its key', false, ['Hsm'], withKey, true],
+  ] as [string, boolean | undefined, KeyValueProtection[], KeyValuePolicy, boolean][])(
+    'of HSM, when the level %s (424-607)',
+    async (_, show, off, policy, shown) => {
+      setShowNotOffered(show)
+      arrange(undefined, off)
+      await mountKeys(policy)
+
+      expect(text()).toContain('Standard')
+      expect(text().includes('HSM')).toBe(shown)
+    },
+  )
 })

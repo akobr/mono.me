@@ -29,6 +29,8 @@ declare global {
       turnOffCredentialKinds: (kinds: MachineCredentialKind[]) => void
       /** Turns secret levels off for the whole deployment (424-458); a test opens the page again. */
       turnOffProtections: (levels: KeyValueProtection[]) => void
+      /** Shows or hides what the deployment doesn't offer (424-607); a test opens the page again. */
+      showNotOffered: (show?: boolean) => void
       /** Gives an organization a plan, or none with null (424-458); a test opens the page again. */
       setPlan: (organization: string, plan: MockPlan | null) => void
       /** null turns the exhibition off; onboarding asks for it once per page load, so a test opens the page again. */

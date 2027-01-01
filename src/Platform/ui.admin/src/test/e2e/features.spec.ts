@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { MachineCredentialKind } from '@42for.net/2splatform.sdk'
 import { goto, isMobile, openApp, type MockPlan } from './support'
 
 // The machine kinds and the secret levels that an organization can use (424-458), in the settings of a project, its
@@ -223,4 +224,70 @@ test('a secret level that the deployment turned off keeps its secrets, but none 
   await expect(level(page, 'HSM')).toHaveAccessibleDescription(
     /Its secrets are kept, but none can be read or written now\./,
   )
+})
+
+test('a deployment shows what it does not offer, or leaves it out (424-607)', async ({ page }) => {
+  const certificates: MachineCredentialKind[] = ['Certificate', 'CertificateAndApiKey']
+  const settle = async (path: string) => {
+    await goto(page, path)
+    await expect(kind(page, 'ApiKey')).toBeVisible()
+    await expect(level(page, 'Standard')).toBeVisible()
+  }
+  const card = (name: string) => page.getByRole('heading', { name, exact: true })
+  const box = page.getByRole('checkbox', { name: 'Machines with a certificate' })
+
+  // The hosted platform: two of the five kinds and two levels are offered. Shipping enables only API keys.
+  await openApp(page, settings)
+  await page.evaluate((off) => {
+    window.storytellerMock!.turnOffCredentialKinds([...off, 'ClientCredentials'])
+    window.storytellerMock!.turnOffProtections(['Byok'])
+  }, certificates)
+  await settle(settings)
+  await expect(kind(page, 'Certificate')).toHaveAccessibleDescription(notOffered)
+  await expect(level(page, 'BYOK')).toHaveAccessibleDescription(notOffered)
+  await expect(card('Certificate authority')).toBeVisible()
+  await expect(card('Bring your own key')).toBeVisible()
+  await expect(box).toBeVisible()
+
+  await page.evaluate(() => window.storytellerMock!.showNotOffered(false))
+  await settle(settings)
+  for (const name of [...certificates, 'ClientCredentials']) {
+    await expect(kind(page, name)).toHaveCount(0)
+  }
+  await expect(kind(page, 'Federated')).toBeChecked()
+  await expect(level(page, 'BYOK')).toHaveCount(0)
+  await expect(card('Certificate authority')).toHaveCount(0)
+  await expect(card('Bring your own key')).toHaveCount(0)
+  await expect(box).toHaveCount(0)
+  await expect(page.getByText(notOffered)).toHaveCount(0)
+  // billing allows HYOK, which is offered
+  await expect(card('Recipients (HYOK)')).toBeVisible()
+
+  // The list of the organization follows the same setting.
+  const plan = page.getByRole('list').filter({ hasText: 'Machines with an API key' })
+  await goto(page, '/acme')
+  await expect(plan.getByText('Federated machines')).toBeVisible()
+  await expect(plan.getByText('Not offered')).toHaveCount(0)
+
+  // A level that the project allows stays, and a kind that the deployment offers again is back by itself.
+  await page.evaluate(() => {
+    window.storytellerMock!.turnOffCredentialKinds(['ClientCredentials'])
+    window.storytellerMock!.turnOffProtections(['Hsm', 'Byok'])
+  })
+  await settle(settings)
+  await expect(level(page, 'HSM')).toBeChecked()
+  await expect(level(page, 'HSM')).toHaveAccessibleDescription(/Its secrets are kept, but none can be read/)
+  await expect(kind(page, 'Certificate')).toBeEnabled()
+  await expect(card('Certificate authority')).toBeVisible()
+  await expect(kind(page, 'ClientCredentials')).toHaveCount(0)
+
+  // The plan is another question: what it lacks stays, because the organization could have it.
+  await setPlan(page, freePlan(0))
+  await settle(settings)
+  await expect(kind(page, 'Certificate')).toHaveAccessibleDescription(notInPlan)
+  await expect(level(page, 'HYOK')).toBeVisible()
+
+  await page.evaluate(() => window.storytellerMock!.showNotOffered())
+  await goto(page, '/acme')
+  await expect(plan.getByText('Not offered').first()).toBeVisible()
 })

@@ -11,8 +11,8 @@ import {
   withClientConfiguration,
 } from '@/boot/client-configuration'
 
-// The telemetry settings of the app from the platform (GET internal/v1/clients/configuration): below the deployment's
-// own values, above the defaults of a local run, and never in the way of the boot.
+// The settings of the app from the platform (GET internal/v1/clients/configuration): below the deployment's own values,
+// above the defaults of a local run, and never in the way of the boot.
 const config: AppConfig = { apiBaseUrl: 'https://api.test/api', environmentName: 'staging' }
 const noDefaults = {} as ImportMetaEnv
 const defaults = {
@@ -84,10 +84,23 @@ describe('the platform as a source of the telemetry settings', () => {
   })
 
   it('asks for nothing when the deployment sets every value', async () => {
-    const own = { ...config, sentryDsn: '', posthogProjectToken: 'phc_local', posthogHost: 'https://eu.i.posthog.com' }
+    const own = {
+      ...config,
+      sentryDsn: '',
+      posthogProjectToken: 'phc_local',
+      posthogHost: 'https://eu.i.posthog.com',
+      showNotOffered: true,
+    }
 
     expect(await withClientConfiguration(own, defaults)).toBe(own)
     expect(fetchMock).not.toHaveBeenCalled()
+
+    // one setting is enough to ask
+    answer({ AdminUi: { ShowNotOffered: false } })
+    expect(await withClientConfiguration({ ...own, showNotOffered: undefined }, defaults)).toEqual({
+      ...own,
+      showNotOffered: false,
+    })
   })
 
   it('takes an empty value of the platform: it turns the feature off', async () => {
@@ -108,6 +121,29 @@ describe('the platform as a source of the telemetry settings', () => {
       posthogHost: 'https://default.example.com',
     })
     expect((await withClientConfiguration(config, noDefaults)).sentryDsn).toBeUndefined()
+  })
+})
+
+describe('whether the app shows what the deployment does not offer (424-607)', () => {
+  it.each([true, false])('is what the platform says: %s', async (show) => {
+    answer({ AdminUi: { ShowNotOffered: show } })
+
+    expect((await withClientConfiguration(config, noDefaults)).showNotOffered).toBe(show)
+    // and again from the answer that the tab keeps
+    expect((await withClientConfiguration(config, noDefaults)).showNotOffered).toBe(show)
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it.each([true, false])('is what the deployment of the app says, %s, whatever the platform says', async (show) => {
+    answer({ AdminUi: { ShowNotOffered: !show } })
+
+    expect((await withClientConfiguration({ ...config, showNotOffered: show }, noDefaults)).showNotOffered).toBe(show)
+  })
+
+  it.each([undefined, null, '', 'false', 0])('is open when the platform says %j, which is no boolean', async (value) => {
+    answer({ AdminUi: { ShowNotOffered: value } })
+
+    expect((await withClientConfiguration(config, noDefaults)).showNotOffered).toBeUndefined()
   })
 })
 

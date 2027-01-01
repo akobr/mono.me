@@ -2,13 +2,17 @@
 import { computed, ref } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { rotateKeyValueKey, type KeyValuePolicy, type KeyValueProtection, type ProtectionKeyInfo } from '@42for.net/2splatform.sdk'
+import { useOrganizationFeatures } from '@/composables/useOrganizationFeatures'
 import { invalidateKeyValuePolicy } from '@/queries/invalidation'
 import { useContextStore } from '@/stores/context'
 import { formatDateTime } from '@/utils/dates'
 import { errorMessage } from '@/utils/errors'
 
-/** The Standard and HSM key-encryption keys (spec 29.6): id, version, next rotation, Rotate now, the re-wrap. */
-defineProps<{ policy: KeyValuePolicy; editable: boolean }>()
+/**
+ * The Standard and HSM key-encryption keys (spec 29.6): id, version, next rotation, Rotate now, the re-wrap. A deployment
+ * can leave out HSM where it doesn't offer the level, as long as the project neither allows it nor has its key (424-607).
+ */
+const props = defineProps<{ policy: KeyValuePolicy; editable: boolean }>()
 
 const context = useContextStore()
 const queryClient = useQueryClient()
@@ -41,6 +45,16 @@ async function rotate(level: 'Standard' | 'Hsm') {
   }
 }
 
+const { levelState, isHidden } = useOrganizationFeatures(() => context.projectKey)
+const entries = computed(() => {
+  const hsm = props.policy.Hsm?.Key
+  const hasHsm = !!hsm || !!props.policy.AllowedProtections?.includes('Hsm') || !isHidden(levelState('Hsm'))
+  return [
+    { level: 'Standard' as const, key: props.policy.Standard },
+    ...(hasHsm ? [{ level: 'Hsm' as const, key: hsm }] : []),
+  ]
+})
+
 const shortId = (key?: ProtectionKeyInfo) => key?.KeyId?.split('/').slice(-1)[0] ?? '—'
 const when = (time?: string | null) => (time ? formatDateTime(new Date(time)) : '—')
 const rewrapProgress = computed(() => undefined)
@@ -50,7 +64,7 @@ const rewrapProgress = computed(() => undefined)
   <UCard>
     <template #header><h3 class="font-semibold">Key-encryption keys</h3></template>
     <div class="space-y-4 text-sm">
-      <div v-for="entry in [{ level: 'Standard' as const, key: policy.Standard, label: 'Standard' }, { level: 'Hsm' as const, key: policy.Hsm?.Key, label: 'HSM' }]" :key="entry.level" class="flex flex-wrap items-start gap-3">
+      <div v-for="entry in entries" :key="entry.level" class="flex flex-wrap items-start gap-3">
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
             <KeyValueLevelBadge :level="entry.level" />

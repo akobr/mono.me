@@ -6,6 +6,7 @@ import type {
   ProjectSettingsMergePatch,
 } from '@42for.net/2splatform.sdk'
 import { getStorytellerMock } from '@42for.net/2splatform.sdk/msw'
+import { clientConfigurationCacheKey } from '@/boot/client-configuration'
 import { clearCatalogSnapshots } from '@/stores/catalog'
 import { mockAgreements } from './agreements'
 import { accountActor } from './audit'
@@ -44,6 +45,11 @@ declare global {
       turnOffCredentialKinds: (kinds: MachineCredentialKind[]) => void
       /** Turns secret levels off for the whole deployment, as KeyValues:DisabledProtections does (424-458). */
       turnOffProtections: (levels: KeyValueProtection[]) => void
+      /**
+       * Shows or hides what the deployment doesn't offer, as Clients:AdminUi:ShowNotOffered does (424-607); without a
+       * value the deployment says nothing, which shows it. The app asks while it starts, so a test opens the page again.
+       */
+      showNotOffered: (show?: boolean) => void
       /** Gives an organization a plan as the operator does, or none with null: nothing limits it then (424-458). */
       setPlan: (organization: string, plan: MockPlan | null) => void
       /** Sets the exhibition, or none with null; onboarding asks for it once per page load (E2E onboarding flows). */
@@ -77,7 +83,17 @@ const defaultScope: ScopeRef = { org: 'acme', project: 'billing', view: 'default
  */
 async function startDataset(scenario?: MockScenario): Promise<void> {
   resetDb(scenario)
+  forgetClientConfiguration()
   await clearCatalogSnapshots()
+}
+
+/** Drops the settings of the app that the tab has read, which it keeps for some minutes. */
+function forgetClientConfiguration(): void {
+  for (const key of Object.keys(sessionStorage)) {
+    if (key.startsWith(clientConfigurationCacheKey)) {
+      sessionStorage.removeItem(key)
+    }
+  }
 }
 
 /** Starts MSW in the browser: the coherent mock handlers first, the generated Faker handlers as the fallback. */
@@ -113,6 +129,12 @@ export async function startMockApi(): Promise<void> {
       const db = loadDb()
       db.turnedOffProtections = levels
       saveDb(db)
+    },
+    showNotOffered: (show) => {
+      const db = loadDb()
+      db.showNotOffered = show
+      saveDb(db)
+      forgetClientConfiguration()
     },
     setPlan: (organization, plan) => {
       const db = loadDb()

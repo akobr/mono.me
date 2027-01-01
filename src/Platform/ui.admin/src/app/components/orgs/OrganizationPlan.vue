@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import type { OrganizationFeatures } from '@42for.net/2splatform.sdk'
+import { showsNotOffered } from '@/boot/state'
 import { featureLines, planSummary } from '@/utils/organization-features'
 
 /**
  * The plan of an organization and what it can use (424-458): a line per feature. It shows nothing without an answer of
- * the API.
+ * the API. A deployment can leave out the features it doesn't offer (424-607).
  */
 const props = defineProps<{ features?: OrganizationFeatures }>()
 
 const summary = computed(() => planSummary(props.features))
-const lines = computed(() => featureLines(props.features))
+const lines = computed(() => featureLines(props.features, { showNotOffered: showsNotOffered() }))
 const headingId = useId()
 </script>
 
@@ -30,7 +31,7 @@ const headingId = useId()
         :description="summary.note"
       />
       <p v-else-if="summary.note" class="text-sm text-muted">{{ summary.note }}</p>
-      <ul class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+      <ul v-if="lines.length" class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
         <li v-for="line in lines" :key="line.name" class="space-y-0.5 text-sm">
           <div class="flex items-center justify-between gap-3">
             <span>{{ line.label }}</span>

@@ -17,7 +17,7 @@ import { policyOf } from '@/mock/key-values'
 import SettingsPage from '@/pages/[org]/[project]/settings.vue'
 import { useContextStore } from '@/stores/context'
 import { formatDate } from '@/utils/dates'
-import { mountScreen, settle } from '../../helpers'
+import { mountScreen, setShowNotOffered, settle } from '../../helpers'
 
 // Machine authentication in Settings and the secrets of the project (424-480): saving without the last credential kind
 // of the machines that get secrets asks what happens to them, and no answer and no failure ever opens them by accident.
@@ -52,6 +52,7 @@ beforeEach(() => createApp({}).runWithContext(() => useToast().clear()))
 afterEach(() => {
   mounted.splice(0).forEach((view) => view.host.unmount())
   server.resetHandlers()
+  setShowNotOffered(undefined)
   for (const list of [requests, kindUpdates, policyUpdates]) {
     list.length = 0
   }
@@ -820,5 +821,213 @@ describe('the kinds by the deployment and the plan of the organization (424-458)
       expect(kindBox(kind).disabled).toBe(false)
       expect(note(kind)).toBeUndefined()
     }
+  })
+})
+
+describe('a deployment that leaves out what it does not offer (424-607)', () => {
+  const certificates: MachineCredentialKind[] = ['Certificate', 'CertificateAndApiKey']
+  /** The hosted platform: three of the five kinds are turned off. */
+  const hosted: MachineCredentialKind[] = [...certificates, 'ClientCredentials']
+  const notOffered = "This deployment doesn't offer it."
+  const shownKinds = () =>
+    [...card().querySelectorAll('label')]
+      .map((entry) => entry.textContent?.trim() ?? '')
+      .filter((name) => ['ApiKey', 'Certificate', 'CertificateAndApiKey', 'ClientCredentials', 'Federated'].includes(name))
+  const secrets = () => document.getElementById('secrets')!
+  const levels = () =>
+    [...secrets().querySelectorAll('[aria-label^="Allow "]')].map((entry) => entry.getAttribute('aria-label')!.slice(6))
+  const heading = (name: string) =>
+    [...document.querySelectorAll('h2, h3')].some((entry) => clean(entry).startsWith(name))
+
+  it.each([true, undefined])('shows everything with the reason while the setting is %s', async (show) => {
+    setShowNotOffered(show)
+    arrange(['ApiKey', 'Federated'], [], hosted)
+    change((db) => {
+      db.turnedOffProtections = ['Byok', 'Hyok']
+      policyOf(db, key).AllowedProtections = ['Public', 'Standard']
+    })
+    await mountSettings()
+
+    expect(shownKinds()).toHaveLength(5)
+    expect(note('ClientCredentials')).toBe(notOffered)
+    expect(heading('Certificate authority')).toBe(true)
+    expect(text()).toContain('Machines with a certificate')
+    expect(levels()).toEqual(expect.arrayContaining(['BYOK', 'HYOK']))
+    expect(heading('Bring your own key')).toBe(true)
+    expect(heading('Recipients (HYOK)')).toBe(true)
+  })
+
+  it('shows only what it offers, without the settings that belong to the rest', async () => {
+    setShowNotOffered(false)
+    arrange(['ApiKey', 'Federated'], [], hosted)
+    change((db) => {
+      db.turnedOffProtections = ['Hsm', 'Byok', 'Hyok']
+      const policy = policyOf(db, key)
+      Object.assign(policy, { AllowedProtections: ['Public', 'Standard'], Hsm: undefined, Byok: undefined, Recipients: [] })
+    })
+    await mountSettings()
+
+    expect(shownKinds()).toEqual(['ApiKey', 'Federated'])
+    expect(levels()).not.toEqual(expect.arrayContaining(['HSM']))
+    expect(levels()).not.toEqual(expect.arrayContaining(['BYOK']))
+    expect(levels()).not.toEqual(expect.arrayContaining(['HYOK']))
+    for (const name of ['Certificate authority', 'Bring your own key', 'Recipients (HYOK)']) {
+      expect(heading(name)).toBe(false)
+    }
+    expect(text()).not.toContain('Machines with a certificate')
+    expect(text()).toContain('Federated machines')
+    expect(text()).not.toContain(notOffered)
+
+    // and still saves what it shows
+    await saveWithout('Federated')
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+    expect(kindUpdates[0]!.EnabledCredentialKinds).toEqual(['ApiKey'])
+  })
+
+  it('shows what it offers again, without a change of the setting', async () => {
+    setShowNotOffered(false)
+    arrange(['ApiKey'], [], ['Certificate', 'CertificateAndApiKey', 'Federated'])
+    const view = await mountSettings()
+    expect(shownKinds()).toEqual(['ApiKey', 'ClientCredentials'])
+    expect(document.querySelector('[data-testid="secret-delivery"]')).toBeNull()
+
+    change((db) => (db.turnedOffCredentialKinds = []))
+    await view.queryClient.invalidateQueries()
+    await vi.waitFor(() => expect(shownKinds()).toHaveLength(5))
+    expect(heading('Certificate authority')).toBe(true)
+    await vi.waitFor(() => expect(text()).toContain('Machines with a certificate'))
+  })
+
+  it.each(certificates)('keeps the certificate authority while it offers %s', async (kind) => {
+    setShowNotOffered(false)
+    arrange(['ApiKey'], [], hosted.filter((entry) => entry !== kind))
+    await mountSettings()
+
+    expect(shownKinds()).toContain(kind)
+    expect(heading('Certificate authority')).toBe(true)
+  })
+
+  it('keeps what the project uses, with its warning', async () => {
+    setShowNotOffered(false)
+    arrange(['ApiKey', 'Certificate'], ['Certificate'], [...certificates, 'Federated'])
+    change((db) => {
+      db.turnedOffProtections = ['Hsm', 'Byok', 'Hyok']
+      // billing allows HSM and HYOK, and has an HSM key and a recipient
+      policyOf(db, key).AllowedProtections = ['Public', 'Standard', 'Hsm', 'Hyok']
+    })
+    await mountSettings()
+
+    expect(shownKinds()).toEqual(['ApiKey', 'Certificate', 'ClientCredentials'])
+    expect(isTicked('Certificate')).toBe(true)
+    expect(note('Certificate')).toContain("This deployment turned it off, so its machines don't work now.")
+    expect(heading('Certificate authority')).toBe(true)
+    // the ticked box of the secrets stays, the other one goes
+    expect(text()).toContain('Machines with a certificate')
+    expect(secrets().textContent).not.toContain('Federated machines')
+    expect(levels()).toEqual(expect.arrayContaining(['HSM', 'HYOK']))
+    expect(levels()).not.toContain('BYOK')
+    expect(heading('Bring your own key')).toBe(false)
+    expect(heading('Recipients (HYOK)')).toBe(true)
+  })
+
+  it('keeps a kind that was unticked until that is saved', async () => {
+    setShowNotOffered(false)
+    // an API from before TurnedOffCredentialKinds names a kind it turned off with the enabled ones
+    arrange(['ApiKey', 'Federated'], [])
+    server.use(
+      http.get('*/features', () =>
+        HttpResponse.json({
+          Organization: 'acme',
+          MachineCredentialKinds: [{ Name: 'Federated', State: 'NotOffered', IsAddOn: false }],
+          SecretProtections: [],
+        }),
+      ),
+    )
+    await mountSettings()
+    await click(kindBox('Federated'))
+    expect(isTicked('Federated')).toBe(false)
+    expect(shownKinds()).toContain('Federated')
+
+    await saveWithout()
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+    await vi.waitFor(() => expect(shownKinds()).not.toContain('Federated'))
+  })
+
+  it('keeps what the plan of the organization does not include', async () => {
+    setShowNotOffered(false)
+    arrange(['ApiKey'], [], ['ClientCredentials'])
+    change((db) => {
+      db.plans = { acme: { Plan: 'CommercialStarter', IntroducedAt: new Date().toISOString() } }
+      policyOf(db, key).AllowedProtections = ['Public', 'Standard']
+    })
+    await mountSettings()
+
+    expect(shownKinds()).toEqual(['ApiKey', 'Certificate', 'CertificateAndApiKey', 'Federated'])
+    expect(note('Certificate')).toBe("The plan of the organization doesn't include it.")
+    expect(levels()).toEqual(expect.arrayContaining(['HSM', 'BYOK', 'HYOK']))
+    expect(heading('Certificate authority')).toBe(true)
+  })
+
+  it('shows nothing that it takes away again while the features load', async () => {
+    setShowNotOffered(false)
+    arrange(['ApiKey', 'Federated'], [], hosted)
+    let answer = () => {}
+    const asked = new Promise<void>((resolve) => (answer = resolve))
+    server.use(
+      http.get('*/features', async () => {
+        await asked
+        // the handler of the mock answers
+        return undefined
+      }),
+    )
+    await mountSettings()
+    expect(shownKinds()).toEqual([])
+    expect(levels()).toEqual([])
+    expect(heading('Certificate authority')).toBe(false)
+    expect(text()).not.toContain('Machines with a certificate')
+
+    answer()
+    await vi.waitFor(() => expect(shownKinds()).toEqual(['ApiKey', 'Federated']))
+    await vi.waitFor(() => expect(levels().length).toBeGreaterThan(0))
+    expect(heading('Certificate authority')).toBe(false)
+  })
+
+  it.each([404, 500])('shows everything when the features answer %i', async (status) => {
+    setShowNotOffered(false)
+    arrange(['ApiKey', 'Federated'], [], hosted)
+    let asked = 0
+    server.use(
+      http.get('*/features', () => {
+        asked++
+        return HttpResponse.json({ Message: 'No.' }, { status })
+      }),
+    )
+    await mountSettings()
+
+    expect(shownKinds()).toHaveLength(5)
+    expect(heading('Certificate authority')).toBe(true)
+    expect(text()).toContain('Machines with a certificate')
+    // the cards ask again when they appear, and the page doesn't take them away for that
+    await settle(10)
+    expect(asked).toBeLessThan(5)
+  })
+
+  it.each([
+    ['Contributor', true],
+    // may not read the kinds of the project, so the features decide alone
+    ['Reader', false],
+  ])('shows a %s the certificate authority of a project that has a certificate kind: %s', async (role, shown) => {
+    setShowNotOffered(false)
+    arrange(['ApiKey', 'Certificate'], [], hosted)
+    await mountSettings({ ...accessMap, [key]: role })
+    expect(heading('Certificate authority')).toBe(shown)
+  })
+
+  it('shows the certificate authority when the kinds of the project can not be read', async () => {
+    setShowNotOffered(false)
+    arrange(['ApiKey'], [], hosted)
+    server.use(http.get('*/machine-authentication', () => HttpResponse.json({ Message: 'Down.' }, { status: 500 })))
+    await mountSettings()
+    await vi.waitFor(() => expect(heading('Certificate authority')).toBe(true))
   })
 })

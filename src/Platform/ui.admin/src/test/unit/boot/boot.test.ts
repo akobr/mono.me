@@ -67,6 +67,24 @@ describe('loadAppConfig', () => {
     expect(none.release).toBeUndefined()
   })
 
+  it.each([
+    [{ showNotOffered: false }, {}, false],
+    [{ showNotOffered: true }, { VITE_SHOW_NOT_OFFERED: 'false' }, true],
+    [{}, { VITE_SHOW_NOT_OFFERED: ' False ' }, false],
+    [{}, { VITE_SHOW_NOT_OFFERED: 'true' }, true],
+    // not set: the platform says it
+    [{}, { VITE_SHOW_NOT_OFFERED: '' }, undefined],
+    [{ showNotOffered: 'no' }, {}, undefined],
+    [{ showNotOffered: null }, {}, undefined],
+  ])('reads whether to show what is not offered from %j and %j', async (file, variables, expected) => {
+    const config = await loadAppConfig(
+      json({ apiBaseUrl: 'https://api.test/api', ...file }),
+      variables as unknown as ImportMetaEnv,
+    )
+
+    expect(config.showNotOffered).toBe(expected)
+  })
+
   it('resolves a relative API address against the origin', async () => {
     const config = await loadAppConfig(json({}), { VITE_API_BASE_URL: '/api' } as ImportMetaEnv)
 

@@ -13,11 +13,15 @@ export const clientConfigurationCacheMs = 5 * 60_000
 /** How long the first render may wait for the answer; the request runs next to the sign-in. */
 export const clientConfigurationTimeoutMs = 3_000
 
+/** Where a tab keeps the answer of an API; the address of the API follows. */
+export const clientConfigurationCacheKey = '2s-admin:client-configuration:'
+
 /** What the platform says about this app. A missing setting: nothing, the app uses its own value. Empty: turned off. */
 export interface ClientConfiguration {
   SentryDsn?: string
   PostHogProjectToken?: string
   PostHogHost?: string
+  ShowNotOffered?: boolean
 }
 
 /** The answer in sessionStorage, with when it was read (milliseconds since the epoch). */
@@ -27,15 +31,16 @@ interface CachedClientConfiguration {
 }
 
 /**
- * Fills the telemetry settings the deployment leaves unset, each on its own: /app-config.json and VITE_* win, then the
- * platform, then the defaults of a local run (VITE_DEFAULT_*, .env.development). Without a missing setting there is no
- * request. Never rejects: a platform that does not answer says nothing.
+ * Fills the settings the deployment leaves unset, each on its own: /app-config.json and VITE_* win, then the platform,
+ * then, for telemetry, the defaults of a local run (VITE_DEFAULT_*, .env.development). Without a missing setting there is
+ * no request. Never rejects: a platform that does not answer says nothing.
  */
 export async function withClientConfiguration(
   config: AppConfig,
   env: ImportMetaEnv = import.meta.env,
 ): Promise<AppConfig> {
-  if (config.sentryDsn !== undefined && config.posthogProjectToken !== undefined && config.posthogHost !== undefined) {
+  const settings = [config.sentryDsn, config.posthogProjectToken, config.posthogHost, config.showNotOffered]
+  if (settings.every((value) => value !== undefined)) {
     return config
   }
 
@@ -47,11 +52,12 @@ export async function withClientConfiguration(
     posthogProjectToken:
       config.posthogProjectToken ?? platform.PostHogProjectToken ?? nonEmpty(env.VITE_DEFAULT_POSTHOG_PROJECT_TOKEN),
     posthogHost: config.posthogHost ?? platform.PostHogHost ?? nonEmpty(env.VITE_DEFAULT_POSTHOG_HOST),
+    showNotOffered: config.showNotOffered ?? platform.ShowNotOffered,
   }
 }
 
 async function loadClientConfiguration(apiBaseUrl: string): Promise<ClientConfiguration> {
-  const key = `2s-admin:client-configuration:${apiBaseUrl}`
+  const key = `${clientConfigurationCacheKey}${apiBaseUrl}`
 
   try {
     const cached = cachedConfiguration(key, Date.now())
@@ -101,7 +107,7 @@ function cachedConfiguration(key: string, now: number): ClientConfiguration | un
   }
 }
 
-/** The AdminUi member of the answer; anything that is not a string is no setting. */
+/** The AdminUi member of the answer; a value of another type is no setting. */
 function settingsOf(answer: unknown): ClientConfiguration {
   const settings = (answer as { AdminUi?: Record<string, unknown> } | null)?.AdminUi
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : undefined)
@@ -110,5 +116,6 @@ function settingsOf(answer: unknown): ClientConfiguration {
     SentryDsn: text(settings?.SentryDsn),
     PostHogProjectToken: text(settings?.PostHogProjectToken),
     PostHogHost: text(settings?.PostHogHost),
+    ShowNotOffered: typeof settings?.ShowNotOffered === 'boolean' ? settings.ShowNotOffered : undefined,
   }
 }

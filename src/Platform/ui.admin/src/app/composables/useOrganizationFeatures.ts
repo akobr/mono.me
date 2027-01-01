@@ -1,6 +1,7 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import type { FeatureState, KeyValueProtection, MachineCredentialKind } from '@42for.net/2splatform.sdk'
 import { useGetOrganizationFeatures } from '@42for.net/2splatform.sdk/vue-query'
+import { showsNotOffered } from '@/boot/state'
 import { organizationTypeOf } from '@/utils/organization-features'
 
 /**
@@ -10,6 +11,10 @@ import { organizationTypeOf } from '@/utils/organization-features'
  * They only explain what the API decides. So while they load, after a failure (no error toast) and without them in an
  * older deployment (404), every state is undefined and nothing is restricted; the API still refuses what it doesn't
  * allow. An answer from before a failed refresh doesn't count either.
+ *
+ * A deployment can have what it doesn't offer left out instead of shown with the reason (424-607). Then a page waits for
+ * the features (`isAwaited`), so that nothing appears and goes again, and leaves out what `isHidden` names, unless the
+ * project uses it. Without an answer nothing is left out.
  */
 export function useOrganizationFeatures(key: MaybeRefOrGetter<string | undefined>) {
   const query = useGetOrganizationFeatures(() => toValue(key) ?? '', {
@@ -19,6 +24,8 @@ export function useOrganizationFeatures(key: MaybeRefOrGetter<string | undefined
   const features = computed(() => (query.isSuccess.value ? query.data.value : undefined))
   const stateIn = (states: FeatureState[] | undefined, name: string | null | undefined) =>
     name ? states?.find((state) => state.Name === name) : undefined
+
+  const hidesNotOffered = computed(() => !showsNotOffered() && features.value !== undefined)
 
   return {
     /** The answer of the API; undefined while it is not known. */
@@ -32,5 +39,14 @@ export function useOrganizationFeatures(key: MaybeRefOrGetter<string | undefined
       stateIn(features.value?.MachineCredentialKinds, kind),
     /** The state of a protection level of secrets (`Byok`); Public is no secret, so it has none. */
     levelState: (level: KeyValueProtection | null | undefined) => stateIn(features.value?.SecretProtections, level),
+    /** Whether what the deployment doesn't offer is left out; false while the features are not known. */
+    hidesNotOffered,
+    /** Whether this feature, kind or level is left out, as long as nothing uses it; never one that is not in the plan. */
+    isHidden: (state: FeatureState | undefined) => hidesNotOffered.value && state?.State === 'NotOffered',
+    /**
+     * Whether the page must wait for the features before it shows what may be left out. Only for their first answer, also
+     * a failed one: whatever a page shows after a failure asks again, and a page that waited for that would take it away.
+     */
+    isAwaited: computed(() => !showsNotOffered() && !!toValue(key) && !query.isFetched.value),
   }
 }
