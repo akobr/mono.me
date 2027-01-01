@@ -5,6 +5,9 @@ namespace _42.Crumble;
 /// <summary>What the volumes in Azure Blob Storage and the polling of their events have to know about it.</summary>
 internal static partial class BlobStorage
 {
+    /// <summary>The name of the store in the <see cref="VolumeMap"/>, and in messages.</summary>
+    public const string StoreName = "Azure Blob Storage";
+
     /// <summary>What the name of a container needs, for a message.</summary>
     public const string ContainerNameRule = "it needs 3 to 63 lower-case letters, digits and single hyphens between them";
 

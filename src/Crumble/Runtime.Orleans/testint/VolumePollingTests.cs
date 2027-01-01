@@ -162,7 +162,8 @@ public sealed class VolumePollingTests : IAsyncDisposable
             {
                 silo.Services
                     .AddSingleton(_volume.Client)
-                    .AddVolumeEvents(static settings => settings.PageSize = 2);
+                    .AddBlobVolumes()
+                    .AddBlobVolumeEvents(static settings => settings.PageSize = 2);
             }
         });
 

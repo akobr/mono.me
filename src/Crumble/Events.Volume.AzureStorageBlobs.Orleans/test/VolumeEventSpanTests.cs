@@ -41,7 +41,7 @@ public class VolumeEventSpanTests
         [
             new("eventType", "volume"),
             new("volumeKey", "documents"),
-            new("blobPath", "in/a"),
+            new("path", "in/a"),
             new("crumbKey", "crumb"),
         ]);
     }

@@ -3,7 +3,7 @@ using Microsoft.Extensions.FileSystemGlobbing;
 namespace _42.Crumble;
 
 /// <summary>Which entities of a volume an event is for. Without a pattern these are all.</summary>
-internal sealed class VolumeFilter
+public sealed class VolumeFilter
 {
     // The matcher works with full paths and puts a relative one below the current directory of the process. A root of its
     // own makes the result independent of that, and of a name that looks like a drive or a full path.

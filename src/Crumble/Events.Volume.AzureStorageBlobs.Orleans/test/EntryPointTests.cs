@@ -17,7 +17,7 @@ public class EntryPointTests
     [Fact]
     public void A_silo_gets_the_start_of_the_polling_once()
     {
-        using var services = CreateServices().AddVolumeEvents().BuildServiceProvider();
+        using var services = CreateServices().AddBlobVolumeEvents().BuildServiceProvider();
 
         services.GetServices<ILifecycleParticipant<ISiloLifecycle>>().ShouldHaveSingleItem().ShouldBeOfType<VolumeEventsBootstrap>();
         services.GetServices<IValidateOptions<VolumePoolingSettings>>().ShouldHaveSingleItem();
@@ -63,6 +63,42 @@ public class EntryPointTests
         var failure = await Should.ThrowAsync<InvalidOperationException>(StartAsync(services));
 
         failure.Message.ShouldStartWith($"The crumb 'Tests.Crumb' listens to the volume '{volume}'");
+        _grains.ShouldBeEmpty();
+    }
+
+    /// <summary>A misspelled key would otherwise be a container that does not exist, with a warning at each tick.</summary>
+    [Fact]
+    public async Task A_volume_that_is_not_named_stops_the_start_of_a_silo_that_names_others()
+    {
+        var collection = CreateServices(("one", "invoices", null), ("Tests.Crumb", "invoice", null));
+        collection.AddVolumeMap().Configure(static map =>
+        {
+            map.StoreOfAll = null;
+            map.Add(new VolumeRegistration("invoices", BlobStorage.StoreName));
+        });
+        using var services = collection.BuildServiceProvider();
+
+        var failure = await Should.ThrowAsync<InvalidOperationException>(StartAsync(services));
+
+        failure.Message.ShouldStartWith("The crumb 'Tests.Crumb' listens to the volume 'invoice', which has no store.");
+        _grains.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_volume_in_a_store_without_its_events_stops_the_start_of_the_silo()
+    {
+        var collection = CreateServices(("one", "invoices", null), ("Tests.Crumb", "scans", null));
+        collection.AddVolumeMap().Configure(static map =>
+        {
+            map.StoreOfAll = null;
+            map.Add(new VolumeRegistration("invoices", BlobStorage.StoreName));
+            map.Add(new VolumeRegistration("scans", "other store"));
+        });
+        using var services = collection.BuildServiceProvider();
+
+        var failure = await Should.ThrowAsync<InvalidOperationException>(StartAsync(services));
+
+        failure.Message.ShouldStartWith("The crumb 'Tests.Crumb' listens to the volume 'scans' in the store 'other store', whose events are not turned on");
         _grains.ShouldBeEmpty();
     }
 
@@ -112,7 +148,7 @@ public class EntryPointTests
         using var services = CreateServices().BuildServiceProvider();
 
         Should.NotThrow(() => services.GetRequiredService<IStartupValidator>().Validate());
-        var settings = services.GetRequiredService<IOptions<VolumePoolingSettings>>().Value;
+        var settings = services.GetRequiredService<IOptionsMonitor<VolumePoolingSettings>>().Get(BlobStorage.StoreName);
         (settings.PoolingInterval, settings.SettlingTime, settings.PageSize, settings.IsTurnedOn)
             .ShouldBe((TimeSpan.FromMinutes(10), TimeSpan.FromSeconds(30), 5_000, true));
     }
@@ -127,7 +163,7 @@ public class EntryPointTests
     public void A_wrong_setting_stops_the_start_of_the_silo(long interval, long settling, string setting)
     {
         using var services = CreateServices()
-            .AddVolumeEvents(settings =>
+            .AddBlobVolumeEvents(settings =>
             {
                 settings.PoolingInterval = TimeSpan.FromSeconds(interval);
                 settings.SettlingTime = TimeSpan.FromSeconds(settling);
@@ -143,7 +179,7 @@ public class EntryPointTests
     {
         using var services = CreateServices()
             .Configure<ReminderOptions>(static options => options.MinimumReminderPeriod = TimeSpan.FromSeconds(5))
-            .AddVolumeEvents(static settings => settings.PoolingInterval = TimeSpan.FromSeconds(5))
+            .AddBlobVolumeEvents(static settings => settings.PoolingInterval = TimeSpan.FromSeconds(5))
             .BuildServiceProvider();
 
         Should.NotThrow(() => services.GetRequiredService<IStartupValidator>().Validate());
@@ -192,7 +228,8 @@ public class EntryPointTests
             .AddSingleton(factory.Object)
             .AddSingleton(Mock.Of<BlobServiceClient>())
             .AddSingleton(Mock.Of<IEventRegistry>(registry => registry.GetEvents<VolumeEventAttribute, string>() == models))
-            .AddVolumeEvents();
+            .AddBlobVolumes()
+            .AddBlobVolumeEvents();
         return services;
     }
 

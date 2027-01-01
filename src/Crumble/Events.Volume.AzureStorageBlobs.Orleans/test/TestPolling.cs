@@ -47,6 +47,9 @@ internal sealed class TestPolling
 
     public VolumePoolingSettings Settings { get; } = new() { SettlingTime = TimeSpan.FromSeconds(30), PageSize = 3, IsTurnedOn = true };
 
+    /// <summary>Gets or sets the stores of the volumes, as the silo that takes the grain next has them.</summary>
+    public VolumeMap Map { get; set; } = new() { StoreOfAll = BlobStorage.StoreName };
+
     public LogRecorder Log { get; } = new();
 
     public Mock<IReminderRegistry> Reminders { get; } = new();
@@ -105,12 +108,13 @@ internal sealed class TestPolling
         _state = CreateState();
         _grain = new VolumeEventPoolingGrain(
             Mock.Of<IEventRegistry>(registry => registry.GetEvents<VolumeEventAttribute, string>() == models),
+            Options.Create(Map),
             Reminders.Object,
             _timers,
             _state.Object,
             Mock.Of<IGrainContext>(static context => context.GrainId == GrainId.Create("v", "VolumePooling:documents")),
             Mock.Of<IServiceProvider>(),
-            Mock.Of<IOptionsMonitor<VolumePoolingSettings>>(monitor => monitor.CurrentValue == Settings),
+            Mock.Of<IOptionsMonitor<VolumePoolingSettings>>(monitor => monitor.Get(BlobStorage.StoreName) == Settings),
             Mock.Of<IHostApplicationLifetime>(lifetime => lifetime.ApplicationStopping == _stopping.Token),
             Clock,
             Log,

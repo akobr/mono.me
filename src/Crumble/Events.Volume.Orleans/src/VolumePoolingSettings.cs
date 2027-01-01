@@ -1,6 +1,9 @@
 namespace _42.Crumble;
 
-/// <summary>How the volumes of volume events are polled. The settings are the same for all volumes.</summary>
+/// <summary>
+/// How the volumes in one store are polled. Each store has settings of its own, which the call that turns on its events
+/// takes. To set them for all stores, use <c>ConfigureAll</c> and not <c>Configure</c>.
+/// </summary>
 public class VolumePoolingSettings
 {
     /// <summary>
@@ -13,16 +16,16 @@ public class VolumePoolingSettings
 
     /// <summary>
     /// How old an entity must be to be found by a sweep. A younger one waits for the next sweep. For a short time after its
-    /// creation an entity can be missing in a listing, and this time must be longer: the clocks of a storage differ by up
-    /// to a second, and a listing can take some seconds.
+    /// creation a blob can be missing in a listing, and this time must be longer: the clocks of a storage differ by up
+    /// to a second, and a listing can take some seconds. For a file it is how long its writer may pause.
     /// </summary>
     public TimeSpan SettlingTime { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>Azure allows 5,000 entities in a page at most, and fewer pages are fewer calls.</summary>
+    /// <summary>Azure allows 5,000 blobs in a page at most, and fewer pages are fewer calls.</summary>
     internal int PageSize { get; set; } = 5_000;
 
     /// <summary>
-    /// Whether this silo has the volume events. The grain can also be on a silo that only references them, where these
+    /// Whether this silo has the events of the store. The grain can also be on a silo that only references them, where these
     /// settings are not the ones of the application.
     /// </summary>
     internal bool IsTurnedOn { get; set; }

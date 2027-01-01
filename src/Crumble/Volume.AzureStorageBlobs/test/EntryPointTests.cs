@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
 
@@ -22,6 +23,33 @@ public class EntryPointTests
         await crumb.ServiceProvider.GetRequiredService<IVolumeClient>().GetContent("in/a.txt", TestContext.Current.CancellationToken);
 
         account.Requests.ShouldBe(["/default/in/a.txt"]);
+    }
+
+    [Fact]
+    public async Task An_application_can_name_its_volumes()
+    {
+        var account = new TestAccount();
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(account.Blobs)
+            .AddCrumble()
+            .AddBlobVolume("invoices")
+            .AddBlobVolume("default")
+            .AddBlobVolume("default")
+            .BuildServiceProvider(Strict);
+        await using var crumb = services.CreateAsyncScope();
+
+        await crumb.ServiceProvider.GetRequiredService<IVolumeClient>().GetContent("in/a.txt", TestContext.Current.CancellationToken);
+
+        account.Requests.ShouldBe(["/default/in/a.txt"]);
+        Should.NotThrow(() => services.GetRequiredService<IStartupValidator>().Validate());
+    }
+
+    [Fact]
+    public void A_name_that_no_container_can_have_is_refused_in_the_call()
+    {
+        Should.Throw<ArgumentException>(static () => new ServiceCollection().AddBlobVolume("My_Invoices"))
+            .Message.ShouldStartWith("The volume 'My_Invoices' cannot be the name of an Azure Storage container");
     }
 
     [Fact]

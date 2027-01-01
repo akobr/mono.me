@@ -35,7 +35,7 @@ builder.Services
         settings.VisibilityTimeout = TimeSpan.FromSeconds(35);
         settings.MaxDequeueCount = 3;
     })
-    .AddVolumeEvents(static settings =>
+    .AddBlobVolumeEvents(static settings =>
     {
         // the shortest interval of Orleans, to see something soon; the default is ten minutes
         settings.PoolingInterval = TimeSpan.FromMinutes(1);
