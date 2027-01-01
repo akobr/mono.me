@@ -50,6 +50,23 @@ public partial class CrumbValuesTests
         Carry<IEnumerable<int>>(Enumerable.Range(0, 3)).ShouldBe([0, 1, 2]);
         Carry(new PlainOrderList { new("A-1", 4) }).ShouldBe([new Order("A-1", 4)]);
         Carry(new Numbers { 1, 2 }).ShouldBe([1, 2]);
+        Carry(new Buffer { 1, 2 }).ShouldBe([1, 2]);
+    }
+
+    /// <summary>The compiler makes a class with public fields for the parameters of the method.</summary>
+    [Fact]
+    public void The_items_of_a_method_with_yield_return_arrive()
+    {
+        Carry(Count(3)).ShouldBe([0, 1, 2]);
+        Carry(new Series(Count(2))).Numbers.ShouldBe([0, 1]);
+
+        static IEnumerable<int> Count(int count)
+        {
+            for (var number = 0; number < count; number++)
+            {
+                yield return number;
+            }
+        }
     }
 
     [Fact]
@@ -103,6 +120,9 @@ public partial class CrumbValuesTests
         ShouldFail<ISet<int>>(new SortedSet<int> { 2, 1 }).ShouldContain("does not sort");
         ShouldFail<IDictionary<string, int>>(new SortedDictionary<string, int>()).ShouldContain("does not sort");
         ShouldFail<IDictionary<string, int>>(new SortedList<string, int>()).ShouldContain("does not sort");
+        ShouldFail<IDictionary>(new SortedDictionary<string, int>()).ShouldContain("does not sort");
+        ShouldFail<IImmutableSet<string>>(ImmutableSortedSet.Create("b", "a")).ShouldContain("does not sort");
+        ShouldFail<IImmutableDictionary<string, int>>(ImmutableSortedDictionary<string, int>.Empty.Add("a", 1)).ShouldContain("does not sort");
     }
 
     [Fact]
@@ -134,6 +154,10 @@ public partial class CrumbValuesTests
         ShouldFail(new OrderList { Customer = "a" }).ShouldContain(nameof(OrderList));
         ShouldFail<IEnumerable<Order>>(new OrderList { Customer = "a" });
         ShouldFail(new Team { Name = "blue" }).ShouldContain(nameof(Team));
+        ShouldFail(new ClosedTeam("blue")).ShouldContain(nameof(ClosedTeam));
+        ShouldFail(new ReadOnlyTeam("blue")).ShouldContain(nameof(ReadOnlyTeam));
+        ShouldFail<ICollection<int>>(new MottoTeam("blue")).ShouldContain(nameof(MottoTeam));
+        ShouldFail(new Truck { Capacity = 3 }).ShouldContain(nameof(Truck));
         ShouldFail(new NamedNumbers()).ShouldContain(nameof(NamedNumbers));
         ShouldFail(new Basket(new Order("A-1", 4), new OrderList { Customer = "a" }));
         ShouldFail(new Basket(new UrgentOrder("A-1", 4, "late"), [])).ShouldContain(nameof(UrgentOrder));

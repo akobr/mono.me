@@ -1,5 +1,7 @@
 using System.Collections;
+using System.Collections.Immutable;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization.Metadata;
 
 namespace _42.Crumble;
@@ -12,6 +14,23 @@ namespace _42.Crumble;
 internal static class CollectionCheck
 {
     private const BindingFlags OwnMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+    /// <summary>What a collection says about itself. The comparer has a check of its own.</summary>
+    private static readonly HashSet<string> NoData =
+    [
+        nameof(IDictionary.Count),
+        nameof(IDictionary.IsReadOnly),
+        nameof(IDictionary.IsFixedSize),
+        nameof(IDictionary.IsSynchronized),
+        nameof(IDictionary.SyncRoot),
+        nameof(IDictionary.Keys),
+        nameof(IDictionary.Values),
+        nameof(Dictionary<,>.Comparer),
+        nameof(ImmutableDictionary<,>.KeyComparer),
+    ];
+
+    /// <summary>The interfaces that take more items, and for which JSON creates a collection that does not sort them.</summary>
+    private static readonly Type[] SortedByNobody = [typeof(ISet<>), typeof(IDictionary<,>), typeof(IImmutableSet<>), typeof(IImmutableDictionary<,>)];
 
     /// <summary>A modifier for the resolver of the types.</summary>
     public static void Add(JsonTypeInfo declared)
@@ -34,6 +53,11 @@ internal static class CollectionCheck
 
     private static void RefuseOwnMembers(Type type)
     {
+        if (type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
+        {
+            return; // a method with yield return or a collection expression, whose members only make the items
+        }
+
         var members = new List<MemberInfo>();
         var current = type;
 
@@ -43,8 +67,8 @@ internal static class CollectionCheck
             current = current.BaseType;
         }
 
-        // one that implements the interface itself has to keep its items somewhere, and a public member or a second one with an
-        // [Id] is more than that
+        // One that implements the interface itself has to keep its items somewhere. A public member is more than that, and a
+        // second one with an [Id] can be: nobody sees whether it has only the items too.
         var hasMore = current == typeof(object)
             ? members.Any(IsPublicValue) || members.Count(CarriedMembers.HasId) > 1
             : members.Any(static member => member is FieldInfo);
@@ -57,10 +81,18 @@ internal static class CollectionCheck
 
     private static bool IsPublicValue(MemberInfo member) => member switch
     {
-        FieldInfo field => field is { IsPublic: true, IsInitOnly: false },
-        PropertyInfo property => property.SetMethod is { IsPublic: true } && property.GetIndexParameters().Length == 0,
+        FieldInfo field => field.IsPublic,
+        PropertyInfo { GetMethod.IsPublic: true } property => !NoData.Contains(property.Name)
+            && property.GetIndexParameters().Length == 0
+            && (HasFieldOfItsOwn(property) || (property.SetMethod is { IsPublic: true } && property.Name != nameof(List<>.Capacity))),
         _ => false,
     };
+
+    /// <summary>Whether it is a property like <c>Name { get; }</c>, and not one that can have its value from the items.</summary>
+    private static bool HasFieldOfItsOwn(PropertyInfo property)
+    {
+        return property.DeclaringType!.GetField($"<{property.Name}>k__BackingField", OwnMembers) is not null;
+    }
 
     private static void RefuseSetAsCollection(object value, Type declared)
     {
@@ -102,7 +134,7 @@ internal static class CollectionCheck
             throw new NotSupportedException($"A {value.GetType()} compares by {comparer.GetType()}, and its JSON would not say so.");
         }
 
-        if (isSorted && (IsGeneric(type, typeof(ISet<>)) || IsGeneric(type, typeof(IDictionary<,>))))
+        if (isSorted && (type == typeof(IDictionary) || SortedByNobody.Any(definition => IsGeneric(type, definition))))
         {
             throw new NotSupportedException($"A {value.GetType()} that is declared as {type} would arrive as a collection that does not sort its items. Declare it as what it is.");
         }

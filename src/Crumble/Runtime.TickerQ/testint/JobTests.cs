@@ -41,6 +41,25 @@ public sealed class JobTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_sequence_that_is_computed_when_it_is_read_is_an_input_and_an_output()
+    {
+        var crumbs = _application.Get<ISequenceCrumbsExecutor>();
+
+        var numbers = await crumbs.Count(4);
+
+        numbers.ShouldBe([1, 2, 3, 4]);
+        (await crumbs.Sum(Double(numbers))).ShouldBe(20);
+
+        static IEnumerable<int> Double(IEnumerable<int> numbers)
+        {
+            foreach (var number in numbers)
+            {
+                yield return 2 * number;
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_crumb_that_fails_leaves_no_job()
     {
         var id = await _application.Flow.StartCrumbAsync(SharedKeys.OrderCrumbs.Fail, "no stock");

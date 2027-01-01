@@ -22,6 +22,8 @@ public partial class CrumbValuesTests
 
     private record Basket(Order First, IReadOnlyList<Order> Others);
 
+    private record Series(IEnumerable<int> Numbers);
+
     private record Anything(object? Value);
 
     private sealed class Named : INamed
@@ -163,6 +165,55 @@ public partial class CrumbValuesTests
     private sealed class Team : Numbers
     {
         public string? Name { get; set; }
+    }
+
+    private sealed class ClosedTeam(string name) : Numbers
+    {
+        public ClosedTeam()
+            : this("none")
+        {
+        }
+
+        public string Name { get; private set; } = name;
+    }
+
+    private sealed class ReadOnlyTeam(string name) : Numbers
+    {
+        public ReadOnlyTeam()
+            : this("none")
+        {
+        }
+
+        public string Name { get; } = name;
+    }
+
+    private sealed class MottoTeam(string motto) : Numbers
+    {
+#pragma warning disable SA1401 // a public field is what the test is about
+        public readonly string Motto = motto;
+#pragma warning restore SA1401
+
+        public MottoTeam()
+            : this("none")
+        {
+        }
+    }
+
+    private sealed class Truck : Numbers
+    {
+        public int Capacity { get; set; }
+    }
+
+    /// <summary>It says more about its items, as the lists of Protocol Buffers do.</summary>
+    private sealed class Buffer : Numbers
+    {
+        public int Capacity
+        {
+            get => Count;
+            set => ArgumentOutOfRangeException.ThrowIfNegative(value);
+        }
+
+        public bool IsEmpty => Count == 0;
     }
 
     private sealed class NamedNumbers : Numbers
