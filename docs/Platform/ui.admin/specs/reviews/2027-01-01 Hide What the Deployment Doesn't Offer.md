@@ -41,7 +41,7 @@ This review covers [424-607](https://linear.app/424fun/issue/424-607/a-setting-t
    | `Api.Functions/test`, Debug and Release | final | 9700 pass; 9699 pass, 1 skipped |
    | `Cli/test` | final | 3298 pass, 7 skipped |
    | Lint and type check of the admin UI | final | pass; the 4 lint warnings are in files that this change doesn't touch |
-   | `npm test` | final | 185 files, 3873 tests pass |
+   | `npm test` | final | 185 files, 3876 tests pass |
    | Playwright on the mock, every spec except `visual`, desktop and mobile, in three parts | final | 697 pass, 30 skipped, 1 failed once (see below) |
    | The screenshots of `visual.spec.ts`, in the Playwright Linux image | final | 104 pass, no new baseline |
    | Admin suite `Checks` and `Narration` | final | 308 pass |
@@ -66,3 +66,9 @@ This review covers [424-607](https://linear.app/424fun/issue/424-607/a-setting-t
    - `StandInPageLimit` is new. The stand-in page tests started about 60 browsers at once, and some ran into their time-outs. At most eight run now.
 
 10. **Not checked.** Nothing ran against a deployed API or admin UI with the setting off. The committed screenshots cover the pages with the setting on only.
+
+11. **After the first run of the pull request.**
+   - **Fixed, from the bot review:** a value of `/app-config.json` that is neither a boolean nor a text, such as `[false]`, counted as `false`, and some objects stopped the start of the app. The next source counts now. Three new unit tests failed before the fix.
+   - **Fixed, from the bot review:** the check in the runbook did not say that a project keeps the kinds it has. It now asks for a project that never used them.
+   - **Fixed, from CI:** the unit test about a failed read on another page mounted the settings twice and ran into the limit of 5 seconds on the runner. It mounts them once now, and still fails without either of the two corrections it covers.
+   - **Recordings:** the 19 tests that changed or use changed code were recorded and published to their cases. The output of 18 is the same as before. In case 17 only the name of the HSM key differs (`hsm-…`), which comes from [424-597](https://linear.app/424fun/issue/424-597). The reviews of the recordings name six gaps. None of them comes from this change.

@@ -1053,7 +1053,7 @@ You need a build of 424-607 or later of the API and of the admin UI, the own con
    curl.exe -s https://api.2s.42for.net/api/internal/v1/clients/configuration -H 'X-2S-Client-Key: 2s-client-e424f6210d0ab1435c3a1d64116a8af8'
    ```
 
-   **Expect** `"ShowNotOffered":false` in `AdminUi`. Then open the settings of a project in a new tab of `https://app.2s.42for.net` (an open one keeps the former answer for up to 5 minutes): **Machine authentication** shows only `ApiKey` and `Federated`, there is no **Certificate authority** card, and **Only these machines get secrets** has no box **Machines with a certificate**.
+   **Expect** `"ShowNotOffered":false` in `AdminUi`. Then open the settings of a project that has never used the kinds that are off, in a new tab of `https://app.2s.42for.net` (an open one keeps the former answer for up to 5 minutes): **Machine authentication** shows only `ApiKey` and `Federated`, there is no **Certificate authority** card, and **Only these machines get secrets** has no box **Machines with a certificate**.
 
 **Leave it** when a kind or a level is turned on or off later: what the deployment offers again shows up by itself. What a project uses stays visible with its warning, and so does what the plan of an organization doesn't include. To show everything again, for example to find out why an option is missing, set it to `true`.
 
