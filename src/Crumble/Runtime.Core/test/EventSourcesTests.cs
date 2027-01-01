@@ -11,11 +11,13 @@ public sealed class EventSourcesTests : IDisposable
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
 
     private readonly CancellationTokenSource _application = new();
+    private readonly Mock<IHostApplicationLifetime> _lifetime = new();
     private readonly EventSources _sources;
 
     public EventSourcesTests()
     {
-        _sources = new EventSources(Mock.Of<IHostApplicationLifetime>(lifetime => lifetime.ApplicationStopping == _application.Token));
+        _lifetime.Setup(static lifetime => lifetime.ApplicationStopping).Returns(_application.Token);
+        _sources = new EventSources(_lifetime.Object);
     }
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -38,15 +40,30 @@ public sealed class EventSourcesTests : IDisposable
 
     /// <summary>What listens to the signal of the application can wait for long, for example for a load balancer.</summary>
     [Fact]
-    public async Task The_first_source_that_stops_stops_the_others_without_the_code_of_the_application()
+    public async Task The_first_source_that_stops_stops_the_others_and_does_not_wait_for_the_code_of_the_application()
     {
-        var hasRun = false;
-        _application.Token.Register(() => hasRun = true);
+        var sourcesKnew = new TaskCompletionSource<bool>();
+        using var gate = new ManualResetEventSlim();
+        _lifetime.Setup(static lifetime => lifetime.StopApplication()).Callback(() =>
+        {
+            sourcesKnew.SetResult(_sources.Stopping.IsCancellationRequested);
+            gate.Wait(Limit);
+        });
+
+        await _sources.BeginStopAsync().WaitAsync(Limit, Cancellation);
+
+        (await sourcesKnew.Task.WaitAsync(Limit, Cancellation)).ShouldBeTrue();
+        gate.Set();
+    }
+
+    [Fact]
+    public async Task An_application_that_stops_gets_no_second_signal()
+    {
+        await _application.CancelAsync();
 
         await _sources.BeginStopAsync();
 
-        _sources.Stopping.IsCancellationRequested.ShouldBeTrue();
-        hasRun.ShouldBeFalse();
+        _lifetime.Verify(static lifetime => lifetime.StopApplication(), Times.Never);
     }
 
     [Fact]

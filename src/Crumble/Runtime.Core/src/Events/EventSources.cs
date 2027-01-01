@@ -19,18 +19,30 @@ public sealed class EventSources(IHostApplicationLifetime lifetime) : IDisposabl
     public CancellationToken Stopping => _stopping.Token;
 
     /// <summary>Adds what a source does from its start until it has settled all that it took.</summary>
-    /// <param name="work">It has to end soon after <see cref="Stopping"/>, and may still call crumbs until then.</param>
+    /// <param name="work">
+    /// It has to end soon after <see cref="Stopping"/>. Until it has, it may still call crumbs, inside of
+    /// <see cref="RunningCrumbContext.Enter"/>.
+    /// </param>
     public void Add(Task work) => _work.Enqueue(work);
 
     /// <summary>
-    /// Gives the signal to all sources. The one of the application would do it too, but it runs the code that listens to it, and
-    /// this code can take long.
+    /// Gives the signal to all sources, and then the one of the application. <see cref="IHost.StopAsync"/> gives it only after the
+    /// step in which the sources wait for their crumbs, so a crumb that listens to it would hold up the stop. Nobody waits for the
+    /// code that listens to it, because it can take long.
     /// </summary>
-    public Task BeginStopAsync() => _stopping.CancelAsync();
+    public async Task BeginStopAsync()
+    {
+        await _stopping.CancelAsync();
+
+        if (!lifetime.ApplicationStopping.IsCancellationRequested)
+        {
+            _ = Task.Run(lifetime.StopApplication, CancellationToken.None);
+        }
+    }
 
     /// <summary>
-    /// Stops all sources and waits for their work. A host whose services stop at the same time has to do this before it refuses
-    /// calls: a refused call counts as a failure of the crumb, and a message could end in the poison queue without a run.
+    /// Stops all sources and waits for their work. A host has to do this before it refuses their calls: a refused call counts as a
+    /// failure of the crumb, and a message could end in the poison queue without a run.
     /// </summary>
     /// <param name="cancellationToken">Ends the wait.</param>
     public async Task StopAsync(CancellationToken cancellationToken)

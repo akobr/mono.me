@@ -47,6 +47,9 @@ public sealed class TickerQCrumbRunner(
     /// <summary>From now on TickerQ knows the crumbs, so they can be called.</summary>
     internal void Start() => _isStarted = true;
 
+    /// <summary>From now on it takes calls only of the crumbs that run, and of the events for what they have taken.</summary>
+    internal void BeginStop() => _calls.BeginStop();
+
     /// <summary>
     /// Waits until all crumbs have ended, also the ones that still wait for their turn. It takes calls only of the crumbs that
     /// run, and none in the end.

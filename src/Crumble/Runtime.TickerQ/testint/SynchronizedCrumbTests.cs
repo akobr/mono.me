@@ -209,27 +209,59 @@ public sealed class SynchronizedCrumbTests : IAsyncDisposable
         log.Done.ShouldBe([7]);
     }
 
-    /// <summary>Calls a crumb a while after the signal of the stop, for what it has taken before.</summary>
+    /// <summary>Otherwise their work piles up while a long crumb of an event runs, and the time of the stop is over.</summary>
+    [Fact]
+    public async Task When_all_services_stop_at_once_nobody_else_can_call_while_the_events_settle()
+    {
+        await using var application = new Application(services => services
+            .AddSingleton<WorkLog>()
+            .AddHostedService<SlowSource>()
+            .Configure<HostOptions>(options => options.ServicesStopConcurrently = true));
+        var log = application.Get<WorkLog>();
+
+        var stop = application.StopAsync();
+        await log.Arrived.Task.WaitAsync(Limit);
+        (await Should.ThrowAsync<InvalidOperationException>(() => application.Flow.StartCrumbAsync(CrumbKeys.SynchronizedCrumbs.Work, 8))).Message.ShouldContain("stops");
+
+        log.Gate.SetResult();
+        await stop.WaitAsync(Limit);
+        log.Done.ShouldBe([7]);
+    }
+
+    /// <summary>The host gives the signal of the application only after the step in which the events settle.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_crumb_that_ends_with_the_application_does_not_hold_up_the_stop(bool servicesStopAtOnce)
+    {
+        await using var application = new Application(services => services
+            .AddSingleton<WorkLog>()
+            .AddHostedService<SlowSource>()
+            .Configure<HostOptions>(options => (options.ServicesStopConcurrently, options.ShutdownTimeout) = (servicesStopAtOnce, 2 * Limit)));
+        var log = application.Get<WorkLog>();
+        application.Get<IHostApplicationLifetime>().ApplicationStopping.Register(log.Gate.SetResult);
+
+        await application.StopAsync().WaitAsync(Limit);
+
+        log.Done.ShouldBe([7]);
+    }
+
+    /// <summary>
+    /// Calls a crumb a while after the signal of the stop, for what it has taken before. It leaves the wait for this to the host.
+    /// </summary>
     private sealed class SlowSource(EventSources sources, IFlowClient flow) : IHostedLifecycleService
     {
-        private Task _work = Task.CompletedTask;
-
         public Task StartingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task StartedAsync(CancellationToken cancellationToken)
         {
-            _work = WorkAsync();
-            sources.Add(_work);
+            sources.Add(WorkAsync());
             return Task.CompletedTask;
         }
 
-        public async Task StoppingAsync(CancellationToken cancellationToken)
-        {
-            await sources.BeginStopAsync();
-            await _work;
-        }
+        public Task StoppingAsync(CancellationToken cancellationToken) => sources.BeginStopAsync();
 
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -239,6 +271,7 @@ public sealed class SynchronizedCrumbTests : IAsyncDisposable
         {
             await Task.Delay(Timeout.Infinite, sources.Stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             await Task.Delay(TimeSpan.FromMilliseconds(200));
+            using var running = RunningCrumbContext.Enter(new CrumbExecutionContext());
             await flow.ExecuteCrumbAsync(CrumbKeys.SynchronizedCrumbs.WorkDuringTheStop, 7);
         }
     }

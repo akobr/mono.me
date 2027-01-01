@@ -13,9 +13,10 @@ internal sealed class CrumbCalls(int maxRunningStarts)
     private readonly Dictionary<(string CrumbKey, string ContextKey), CrumbLane> _lanes = [];
     private TaskCompletionSource? _allRemoved;
     private volatile bool _isStopping;
+    private bool _eventsSettle;
     private bool _isStopped;
 
-    /// <summary>Whether only the crumbs that still run can call others, or nobody any more.</summary>
+    /// <summary>Whether only the crumbs that still run can call others, and maybe the events, or nobody any more.</summary>
     public bool IsStopping => _isStopping;
 
     /// <summary>Adds a call. One that may have to wait takes its place in the order now, any other one gets its turn at once.</summary>
@@ -27,7 +28,7 @@ internal sealed class CrumbCalls(int maxRunningStarts)
     {
         lock (_lock)
         {
-            if (_isStopped || (_isStopping && CrumbCall.Current is null))
+            if (_isStopped || (_isStopping && CrumbCall.Current is null && !IsOfSettlingEvent()))
             {
                 throw new InvalidOperationException($"The crumb '{call.CrumbKey}' cannot run any more, because the application stops.");
             }
@@ -113,6 +114,16 @@ internal sealed class CrumbCalls(int maxRunningStarts)
         }
     }
 
+    /// <summary>Takes calls only of the crumbs that run and of the events, until <see cref="StopAsync"/> begins.</summary>
+    public void BeginStop()
+    {
+        lock (_lock)
+        {
+            _isStopping = true;
+            _eventsSettle = true;
+        }
+    }
+
     /// <summary>Takes calls only of the crumbs that run, waits for the end of all, and takes none then.</summary>
     /// <returns>How many have not ended when <paramref name="cancellationToken"/> ends the wait. None that waits begins then.</returns>
     public async Task<int> StopAsync(CancellationToken cancellationToken)
@@ -120,6 +131,7 @@ internal sealed class CrumbCalls(int maxRunningStarts)
         lock (_lock)
         {
             _isStopping = true;
+            _eventsSettle = false;
         }
 
         try
@@ -137,6 +149,9 @@ internal sealed class CrumbCalls(int maxRunningStarts)
             return _calls.Count;
         }
     }
+
+    /// <summary>An event starts its crumbs under a context of its own. Other code outside of a crumb seldom has one.</summary>
+    private bool IsOfSettlingEvent() => _eventsSettle && RunningCrumbContext.Current is not null;
 
     /// <summary>Waits until no call is left.</summary>
     private async Task WaitForAll(CancellationToken cancellationToken)

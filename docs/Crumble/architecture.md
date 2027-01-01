@@ -664,9 +664,9 @@ The flags and properties of the context travel in the request too. A property ha
 
 ### The stop
 
-The application waits for all crumbs that run or wait, as long as `HostOptions.ShutdownTimeout` allows, 30 seconds by default. In this time only the crumbs that run can call and start others, so nothing new comes from outside. When the time is over, no waiting crumb begins any more, and a warning has the number of the ones that are lost.
+The application waits for all crumbs that run or wait, as long as `HostOptions.ShutdownTimeout` allows, 30 seconds by default. The events settle first what they have taken. After that only the crumbs that run can call and start others, so nothing new comes from outside. Before it, calls from outside are still taken, because a web server can have requests that need them, and they use the same time. When the time is over, no waiting crumb begins any more, and a warning has the number of the ones that are lost.
 
-TickerQ does not wait for its jobs. So the service of Crumble has to stop first, and this is why `AddTickerQ()` comes before `AddCrumble()`, which checks it. With `HostOptions.ServicesStopConcurrently` all services stop at once, and then the wait is one step earlier. In both modes the events settle first what they have taken, and their crumbs are not refused.
+TickerQ does not wait for its jobs. So the service of Crumble has to stop first, and this is why `AddTickerQ()` comes before `AddCrumble()`, which checks it. With `HostOptions.ServicesStopConcurrently` all services stop at once. Then the wait is one step earlier, and calls from outside are refused as soon as the stop begins. The ones of the events are not refused in either mode, until they have settled.
 
 **A start is not durable**, as on Orleans, also when TickerQ has a database. After a crash TickerQ cannot tell a job that never ran from one that had done half of its work. So the next process deletes both and logs the keys and ids of their crumbs. Jobs under a machine name that does not come back, as in a container, stay in the database until somebody deletes them.
 
@@ -676,7 +676,7 @@ TickerQ does not wait for its jobs. So the service of Crumble has to stop first,
 builder.Services.AddCrumble().AddCrumbs().AddTimeEvents().AddMessageEvents().AddVolumeEvents();
 ```
 
-The events begin when the application has started. They stop together, whatever the order of their registrations is: the first one that stops gives the signal `EventSources.Stopping` to the others, and so does the application with `IHostApplicationLifetime.ApplicationStopping`. From then on they take nothing more, and the messages that are in work are finished first. Without the common signal a volume could start crumbs while the messages wait, until the time of the shutdown is over, and these crumbs would be lost. The events do not stop the application themselves for this, because that would run its own code for the stop, which can take long. No grain, no storage for grains and no reminder is needed, only the client of the source: a `QueueServiceClient` or a `BlobServiceClient`, and only when a crumb has such an event.
+The events begin when the application has started. They stop together, whatever the order of their registrations is: the first one that stops gives the signal `EventSources.Stopping` to the others, and so does the application with `IHostApplicationLifetime.ApplicationStopping`. From then on they take nothing more, and the messages that are in work are finished first. Without the common signal a volume could start crumbs while the messages wait, until the time of the shutdown is over, and these crumbs would be lost. The first one that stops also gives the signal of the application, because `IHost.StopAsync()` does this only after the events have settled, and a crumb that waits for this signal would hold up the stop. It does not wait for the code that listens to the signal, which can take long. No grain, no storage for grains and no reminder is needed, only the client of the source: a `QueueServiceClient` or a `BlobServiceClient`, and only when a crumb has such an event.
 
 | | On Orleans | On TickerQ |
 |---|---|---|
@@ -1017,7 +1017,7 @@ flowchart LR
 | How often the scheduler of the time events ticks | `TimeEventsSettings.SchedulingInterval`, on Orleans only |
 | How inputs and outputs travel on TickerQ, and how many starts run at once | `TickerQCrumbSettings` |
 | How often the volumes are polled | `VolumePoolingSettings.PoolingInterval` |
-| A new source of events | A class that reads the event registry and calls the generated delegate: on each silo when the source shares its messages between readers, as a queue does, and otherwise a grain. In one process it is an `IHostedLifecycleService`, which asks `ICrumbHostState` before it takes something. It adds its work to `EventSources`, calls `BeginStopAsync()` when it stops, and takes nothing more after the signal `Stopping`. It calls the delegate inside `RunningCrumbContext.Enter` with a new `CrumbExecutionContext` whose event is named by `SetEvent(type, source, id)`, so that the journal knows the event. The [contract of an event](#the-contract-of-an-event) has the rest |
+| A new source of events | A class that reads the event registry and calls the generated delegate: on each silo when the source shares its messages between readers, as a queue does, and otherwise a grain. In one process it is an `IHostedLifecycleService`, which asks `ICrumbHostState` before it takes something. It adds its work to `EventSources`, for which the host waits at its stop, calls `BeginStopAsync()` when it stops, and takes nothing more after the signal `Stopping`. It calls the delegate inside `RunningCrumbContext.Enter` with a new `CrumbExecutionContext` whose event is named by `SetEvent(type, source, id)`, so that the journal knows the event. During the stop a host can refuse a call without such a context. The [contract of an event](#the-contract-of-an-event) has the rest |
 
 ## What a host has to do
 
@@ -1043,7 +1043,7 @@ What the shared event projects ask a host for:
 
 They are internal, so each project names the hosts that may use it in `InternalsVisibleTo`. The `AddTimeEvents()` of a host is public and calls the one in the table: an application sees both packages, and has to find only one method.
 
-**A host of one process** also registers an `ICrumbHostState`, which says whether crumbs can be called now. Its events take no message and no occurrence while they cannot. And it follows `CrumbExecutionContext.TurnLimit` of the running context: a call whose crumb has not begun by then fails, and the crumb does not run. Without this, the runs for old deliveries of messages hold up the new ones. At its stop it refuses calls only when the events have settled what they took. When all services stop at once, it has to wait for this itself, with `EventSources.StopAsync()`.
+**A host of one process** also registers an `ICrumbHostState`, which says whether crumbs can be called now. Its events take no message and no occurrence while they cannot. And it follows `CrumbExecutionContext.TurnLimit` of the running context: a call whose crumb has not begun by then fails, and the crumb does not run. Without this, the runs for old deliveries of messages hold up the new ones. At its stop it waits with `EventSources.StopAsync()` until the events have settled what they took, and refuses their calls only then.
 
 These four methods have the same names on each host. An application references one host only, so they never meet.
 
