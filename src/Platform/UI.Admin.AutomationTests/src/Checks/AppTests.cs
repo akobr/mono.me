@@ -8,6 +8,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 // toast tests nothing), and the query of the URL. The real page object against a stand-in of the toaster and of an address,
 // in a headless Chromium (StandInPage).
 [Category(PlatformCategories.ChromiumChecks)]
+[ParallelLimiter<StandInPageLimit>]
 [Unreported]
 public sealed class AppTests
 {

@@ -120,6 +120,7 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         var settings = new ProjectSettingsPage(App, project);
         var recipients = new RecipientsCard(App, project);
         await settings.OpenAsync("secrets");
+        await settings.SkipWithoutLevelAsync("HYOK");
         await Expect(recipients.NoRecipients).ToBeVisibleAsync();
 
         await Step(2, "Click \"Add recipient\" and fill only \"Name*\"");

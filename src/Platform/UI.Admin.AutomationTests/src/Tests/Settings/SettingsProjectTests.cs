@@ -73,10 +73,13 @@ public sealed partial class SettingsProjectTests : PlatformTest
             await Expect(settings.CardHeading(heading, 3)).ToBeVisibleAsync();
         }
 
+        // The card of a level that is left out stays while the project has a customer key or a recipient.
         foreach (var (level, heading) in new[] { ("BYOK", "Bring your own key"), ("HYOK", "Recipients (HYOK)") })
         {
-            var shown = Target.IsMock || await settings.ShowsLevelAsync(level);
-            await Expect(settings.CardHeading(heading, 3)).ToBeVisibleAsync(new() { Visible = shown });
+            if (Target.IsMock || await settings.ShowsLevelAsync(level))
+            {
+                await Expect(settings.CardHeading(heading, 3)).ToBeVisibleAsync();
+            }
         }
 
         await Expect(settings.AllowLevel("Public")).ToBeCheckedAsync();

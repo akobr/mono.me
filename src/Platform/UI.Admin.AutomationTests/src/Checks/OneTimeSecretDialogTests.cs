@@ -10,6 +10,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 // OneTimeSecretDialog.vue and made-up credentials, in a headless Chromium (StandInPage), also when the dialog is not as
 // they expect it.
 [Category(PlatformCategories.ChromiumChecks)]
+[ParallelLimiter<StandInPageLimit>]
 [Unreported]
 public sealed class OneTimeSecretDialogTests
 {

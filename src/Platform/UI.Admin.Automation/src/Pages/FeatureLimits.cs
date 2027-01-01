@@ -20,24 +20,26 @@ internal static partial class FeatureLimits
         """;
 
     // Skips the test when a card that has loaded leaves the control out, because the deployment doesn't offer what it is for.
-    // controls are all controls of its kind in the card, and count is how many the admin UI knows: while the card shows
-    // that many, nothing is left out, so a control that has another name fails the test that looks for it.
-    public static async Task SkipWhenLeftOutAsync(ILocator control, ILocator controls, int count, ILocator loaded, string what)
+    // controls are all controls of its kind in the card, and known are those of them with a name that the page objects know:
+    // a card with a control of another name has renamed one, so nothing is taken for left out and the test that looks for
+    // it fails. A control that is gone by mistake looks the same as one that is left out.
+    public static async Task SkipWhenLeftOutAsync(ILocator control, ILocator controls, ILocator known, ILocator loaded, string what)
     {
-        if (await IsLeftOutAsync(control, controls, count, loaded))
+        if (await IsLeftOutAsync(control, controls, known, loaded))
         {
             Skip.Test($"The test needs {what}. The settings leave it out, so this deployment doesn't offer it.");
         }
     }
 
-    public static async Task<bool> IsLeftOutAsync(ILocator control, ILocator controls, int count, ILocator loaded)
+    public static async Task<bool> IsLeftOutAsync(ILocator control, ILocator controls, ILocator known, ILocator loaded)
     {
         ArgumentNullException.ThrowIfNull(control);
         ArgumentNullException.ThrowIfNull(controls);
+        ArgumentNullException.ThrowIfNull(known);
         ArgumentNullException.ThrowIfNull(loaded);
 
         await Expect(loaded).ToBeVisibleAsync();
-        return await control.CountAsync() == 0 && await controls.CountAsync() < count;
+        return await control.CountAsync() == 0 && await controls.CountAsync() == await known.CountAsync();
     }
 
     // Turns the checkbox or the switch on, once the page shows it; what names what the test needs from it.

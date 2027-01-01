@@ -8,11 +8,13 @@ namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 
 // A test that needs a credential kind or a secret level that the deployment doesn't offer, or that the plan of the
 // organization doesn't include, is skipped with the reason and never fails for it (424-458), also where the settings
-// leave out what the deployment doesn't offer (424-607): the real page objects against a stand-in of the settings, of New machine and of New organization, with the markup of
-// CredentialKindsField.vue, SecretsPolicyCard.vue, MachineCreateDialog.vue and OrganizationCreateDialog.vue and the
-// messages of the API, in a headless Chromium (StandInPage). The page may know the reason before the test looks, while
-// it clicks, or only once the API refused the save.
+// leave out what the deployment doesn't offer (424-607): the real page objects against a stand-in of the settings, of New
+// machine and of New organization, with the markup of CredentialKindsField.vue, SecretsPolicyCard.vue,
+// MachineCreateDialog.vue and OrganizationCreateDialog.vue and the messages of the API, in a headless Chromium
+// (StandInPage). The page may know the reason before the test looks, while it clicks, or only once the API refused the
+// save.
 [Category(PlatformCategories.ChromiumChecks)]
+[ParallelLimiter<StandInPageLimit>]
 [Unreported]
 public sealed class FeatureLimitsTests
 {
@@ -70,14 +72,35 @@ public sealed class FeatureLimitsTests
         await levels.SkipWithoutLevelAsync("Standard");
     }
 
-    // With all five on the page nothing is left out: the label changed, which a skip would hide.
+    // A control that the page objects don't know: the label changed, which a skip would hide, also where the deployment
+    // leaves out others.
     [Test]
-    public async Task AKindWithAnotherName_FailsTheTest()
+    [Arguments("ApiKey", "Certificate", "CertificateAndApiKey", "ClientCredentials", "Workload identity")]
+    [Arguments("ApiKey", "Workload identity")]
+    public async Task AKindWithAnotherName_FailsTheTest(params string[] shown)
     {
-        var kinds = string.Concat(new[] { "ApiKey", "Certificate", "CertificateAndApiKey", "ClientCredentials", "Workload identity" }.Select(kind => Control("checkbox", kind)));
-        await using var browser = await StandInPage.OpenAsync(Settings(kinds));
+        await using var browser = await StandInPage.OpenAsync(Settings(string.Concat(shown.Select(kind => Control("checkbox", kind)))));
 
         await Assert.That(await FailureOfAsync(() => SettingsOf(browser).EnableCredentialKindAsync("Federated"))).IsTypeOf<System.TimeoutException>();
+    }
+
+    [Test]
+    public async Task ALevelWithAnotherName_FailsTheTest()
+    {
+        await using var browser = await StandInPage.OpenAsync(Settings(level: Control("switch", "Allow Hardware")));
+
+        await Assert.That(await FailureOfAsync(() => LevelsOf(browser).AllowLevelOrSkipAsync("HSM"))).IsTypeOf<System.TimeoutException>();
+    }
+
+    // The card of the recipients goes with HYOK.
+    [Test]
+    public async Task ARecipientWithoutHyok_SkipsTheTest()
+    {
+        await using var browser = await StandInPage.OpenAsync(Settings(level: Control("switch", "Allow Standard")));
+
+        var skip = await SkipOfAsync(() => SettingsOf(browser).AddRecipientAsync("Invoicing", "invoicing-api", "a key"));
+
+        await Assert.That(skip).IsEqualTo("The test needs the secret level HYOK. The settings leave it out, so this deployment doesn't offer it.");
     }
 
     // Before the card has loaded, nothing says that a kind is left out.
