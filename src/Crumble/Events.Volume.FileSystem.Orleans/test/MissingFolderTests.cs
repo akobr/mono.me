@@ -471,7 +471,7 @@ public class MissingFolderTests
         polling.Folder.Write("a/1");
         polling.Folder.Write("b/2");
         await polling.PassAndSweepAsync();
-        DeleteAfterListing(polling, () => polling.Folder.Delete("a/"));
+        ActAfterListing(polling, () => polling.Folder.Delete("a/"));
         polling.Folder.Write("b/3");
 
         await polling.PassAndSweepAsync();
@@ -485,25 +485,72 @@ public class MissingFolderTests
 
     /// <summary>It looks like the folders are deleted one by one, but the whole disk was removed.</summary>
     [Theory]
-    [InlineData("", true)]
-    [InlineData("", false)]
-    [InlineData("b/", true)]
-    [InlineData("b/", false)]
-    public async Task A_disk_that_is_removed_during_the_sweep_forgets_nothing(string after, bool keepsFolder)
+    [InlineData("", true, Empty)]
+    [InlineData("", false, Unreadable)]
+    [InlineData("b/", true, Unreadable)]
+    [InlineData("b/", false, Unreadable)]
+    public async Task A_disk_that_is_removed_during_the_sweep_forgets_nothing(string after, bool keepsFolder, string warning)
     {
         var polling = await CreateStartedAsync(On(null));
         polling.Folder.Write("a/1");
         polling.Folder.Write("b/2");
         await polling.PassAndSweepAsync();
-        var stored = polling.Stored;
+        var files = polling.Stored.Files;
         var mount = static () => { };
-        DeleteAfterListing(polling, () => mount = polling.Folder.Unmount(keepsFolder), after);
+        ActAfterListing(polling, () => mount = polling.Folder.Unmount(keepsFolder), after);
 
         await polling.PassAndSweepAsync();
-        polling.Stored.ShouldBe(stored);
-        polling.Warnings.ShouldBe([Unreadable]);
+        polling.Stored.Files.ShouldBe(files);
+        polling.Warnings.ShouldBe([warning]);
         polling.Folder.Listings.ShouldContain(after);
         mount();
+        await polling.PassAndSweepAsync();
+
+        polling.Started.Count().ShouldBe(2);
+    }
+
+    /// <summary>On Linux a listing goes on then, and has names without files.</summary>
+    [Theory]
+    [InlineData("", Empty)]
+    [InlineData("b/", Unreadable)]
+    public async Task A_disk_that_is_removed_during_a_listing_forgets_nothing(string during, string warning)
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("1");
+        polling.Folder.Write("b/2");
+        await polling.PassAndSweepAsync();
+        var files = polling.Stored.Files;
+        var mount = static () => { };
+        polling.Folder.DuringListing = path =>
+        {
+            if (path == during)
+            {
+                polling.Folder.DuringListing = static _ => { };
+                mount = polling.Folder.Unmount();
+            }
+        };
+
+        await polling.PassAndSweepAsync();
+        polling.Stored.Files.ShouldBe(files);
+        polling.Warnings.ShouldBe([warning]);
+        mount();
+        await polling.PassAndSweepAsync();
+
+        polling.Started.Count().ShouldBe(2);
+    }
+
+    /// <summary>A volume with its folders and without its files would have lost them.</summary>
+    [Fact]
+    public async Task A_disk_that_is_mounted_during_the_listing_forgets_nothing()
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("1");
+        polling.Folder.Write("b/2");
+        await polling.PassAndSweepAsync();
+        ActAfterListing(polling, polling.Folder.Unmount());
+
+        await polling.PassAndSweepAsync();
+        new KnownFiles(polling.Stored.Files).Count.ShouldBe(2);
         await polling.PassAndSweepAsync();
 
         polling.Started.Count().ShouldBe(2);
@@ -535,14 +582,14 @@ public class MissingFolderTests
         }
     }
 
-    private static void DeleteAfterListing(TestPolling polling, Action delete, string after = "")
+    private static void ActAfterListing(TestPolling polling, Action act, string after = "")
     {
         polling.Folder.AfterListing = path =>
         {
             if (path == after)
             {
                 polling.Folder.AfterListing = static _ => { };
-                delete();
+                act();
             }
         };
     }

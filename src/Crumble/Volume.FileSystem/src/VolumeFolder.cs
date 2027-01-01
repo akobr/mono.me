@@ -60,7 +60,7 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
     {
         Check();
 
-        if (!fileSystem.Directory.EnumerateFileSystemEntries(GetRoot()).Any())
+        if (!HasContent())
         {
             throw new DirectoryNotFoundException($"The folder '{folder}' of the volume has nothing in it any more.");
         }
@@ -144,55 +144,86 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
             return new FolderListing(path, [], []);
         }
 
+        var listing = ReadFolder(Combine(root, path), path, prefixes);
+
+        // A disk that goes away during the listing takes its files along, and they must not look like deleted ones.
+        if (path.Length == 0)
+        {
+            return listing.IsEmpty || HasContent() ? listing : new FolderListing(path, [], []) { IsEmpty = true };
+        }
+
+        if (listing.HasLostFiles)
+        {
+            CheckContent();
+        }
+
+        return listing;
+    }
+
+    private FolderListing ReadFolder(string fullPath, string path, IReadOnlyCollection<string> prefixes)
+    {
+        var directory = fileSystem.DirectoryInfo.New(fullPath);
+
+        try
+        {
+            // Files and folders at once: a disk that is mounted between two listings would have folders and no files.
+            return ReadEntries(path, prefixes, directory.EnumerateFileSystemInfos().Select(static entry => (entry.Name, entry as IFileInfo)));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // .NET throws in the middle of a listing when one of the folders is the place of a mount that does not answer. With
+            // only the names of the folders, such a one has a problem of its own, and only when the walk gets there.
+            return ReadEntries(
+                path,
+                prefixes,
+                directory.EnumerateFiles().Select(static file => (file.Name, (IFileInfo?)file))
+                    .Concat(fileSystem.Directory.EnumerateDirectories(fullPath).Select(folder => (fileSystem.Path.GetFileName(folder), (IFileInfo?)null))));
+        }
+    }
+
+    /// <param name="path">The path of the folder in the volume.</param>
+    /// <param name="prefixes">What the walk is for.</param>
+    /// <param name="entries">What the folder has. An entry without a file is a folder.</param>
+    private static FolderListing ReadEntries(string path, IReadOnlyCollection<string> prefixes, IEnumerable<(string Name, IFileInfo? File)> entries)
+    {
         var files = new List<FileEntry>();
         var folders = new List<string>();
         var refused = new List<string>();
         var isEmpty = true;
+        var hasLostFiles = false;
 
-        foreach (var file in fileSystem.DirectoryInfo.New(Combine(root, path)).EnumerateFiles())
+        foreach (var (name, file) in entries)
         {
             isEmpty = false;
-            var name = path + file.Name;
+            var entry = file is null ? $"{path}{name}/" : path + name;
+            var isNeeded = prefixes.Any(prefix => IsNeeded(entry, prefix));
 
             // the name comes first: .NET cannot read anything of a file whose name it cannot write
-            if (prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)) && IsUsable(file.Name, name) && !IsLink(file) && ReadFile(file) is { } entry)
+            if (!FileStorage.IsName(name))
             {
-                files.Add(entry);
+                if (isNeeded && !FileStorage.IsPartial(name))
+                {
+                    refused.Add(path + name);
+                }
+            }
+            else if (file is null)
+            {
+                folders.Add(entry);
+            }
+            else if (isNeeded && !IsLink(file))
+            {
+                if (ReadFile(file) is { } values)
+                {
+                    files.Add(values);
+                }
+                else
+                {
+                    hasLostFiles = true;
+                }
             }
         }
 
-        // Only the names of the folders, because .NET throws in the middle of a listing of more, when one of them is the place
-        // of a mount that does not answer. So such a folder has a problem of its own, and only when the walk gets there.
-        foreach (var folder in fileSystem.Directory.EnumerateDirectories(Combine(root, path)))
-        {
-            isEmpty = false;
-            var name = fileSystem.Path.GetFileName(folder);
-
-            if (IsUsable(name, $"{path}{name}/"))
-            {
-                folders.Add($"{path}{name}/");
-            }
-        }
-
-        if (path.Length == 0 && !isEmpty)
-        {
-            // a disk that went away between the two listings must not look like one without files
-            CheckContent();
-        }
-
-        return new FolderListing(path, [.. files], [.. folders]) { IsEmpty = isEmpty, Refused = [.. refused] };
-
-        bool IsUsable(string name, string entry)
-        {
-            var isName = FileStorage.IsName(name);
-
-            if (!isName && !FileStorage.IsPartial(name) && prefixes.Any(prefix => IsNeeded(entry, prefix)))
-            {
-                refused.Add(path + name);
-            }
-
-            return isName;
-        }
+        return new FolderListing(path, [.. files], [.. folders]) { IsEmpty = isEmpty, HasLostFiles = hasLostFiles, Refused = [.. refused] };
     }
 
     /// <summary>Whether an entry starts with the prefix, or is a folder that leads to it.</summary>
@@ -239,6 +270,8 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
 
         return null;
     }
+
+    private bool HasContent() => fileSystem.Directory.EnumerateFileSystemEntries(GetRoot()).Any();
 
     private string GetRoot() => fileSystem.Path.GetFullPath(folder);
 

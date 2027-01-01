@@ -133,14 +133,15 @@ public class MockClientTests : FileClientTests
 
     private ServiceProvider CreateServices(IFileSystem files) => CreateServices(files, Folder);
 
-    /// <summary>One of the folders has the files that the test says.</summary>
+    /// <summary>One of the folders has what the test says.</summary>
     private sealed class ListedFileSystem : MockFileSystem
     {
-        public ListedFileSystem(string root, string name, Func<IEnumerable<IFileInfo>> list)
+        public ListedFileSystem(string root, string name, Func<IEnumerable<IFileSystemInfo>> list)
         {
             AddDirectory(Path.Join(root, name));
             var folder = new Mock<IDirectoryInfo>();
-            folder.Setup(static it => it.EnumerateFiles()).Returns(list);
+            folder.Setup(static it => it.EnumerateFileSystemInfos()).Returns(list);
+            folder.Setup(static it => it.EnumerateFiles()).Returns(() => list().OfType<IFileInfo>());
             var folders = new Mock<IDirectoryInfoFactory>();
             folders.Setup(static it => it.New(It.IsAny<string>())).Returns((string path) =>
                 path.TrimEnd(Path.DirectorySeparatorChar) == Path.Join(root, name).TrimEnd(Path.DirectorySeparatorChar) ? folder.Object : base.DirectoryInfo.New(path));

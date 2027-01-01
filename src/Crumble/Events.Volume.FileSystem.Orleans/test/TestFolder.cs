@@ -46,6 +46,9 @@ internal sealed class TestFolder : MockFileSystem
     /// <summary>Gets the listings of folders, in their order. The folder of the volume itself is an empty text.</summary>
     public List<string> Listings { get; } = [];
 
+    /// <summary>Gets or sets what happens when a listing of a folder has begun, and before it has the values of the files.</summary>
+    public Action<string> DuringListing { get; set; } = static _ => { };
+
     /// <summary>Gets or sets what happens when a folder was listed, and before anybody looks at the result.</summary>
     public Action<string> AfterListing { get; set; } = static _ => { };
 
@@ -162,25 +165,55 @@ internal sealed class TestFolder : MockFileSystem
     {
         var path = GetName(fullPath);
         var folder = new Mock<IDirectoryInfo>();
-        folder.Setup(static it => it.EnumerateFiles()).Returns(() =>
-        {
-            Listings.Add(path);
-
-            CheckRights(path);
-
-            if (_dead.Contains(path))
-            {
-                throw new IOException("Transport endpoint is not connected");
-            }
-
-            var entries = DirectoryInfo.New(fullPath).EnumerateFiles().ToArray();
-
-            // the values of a listing are the ones of its time
-            Array.ForEach(entries, static entry => _ = entry.LastWriteTimeUtc);
-            return entries;
-        });
+        folder.Setup(static it => it.EnumerateFileSystemInfos()).Returns(() => ListEntries(fullPath));
+        folder.Setup(static it => it.EnumerateFiles()).Returns(() => ListFiles(fullPath));
 
         return folder.Object;
+    }
+
+    /// <summary>Lists a folder as .NET does, which throws when it gets to the place of a mount that is dead.</summary>
+    private IEnumerable<IFileSystemInfo> ListEntries(string fullPath)
+    {
+        var path = GetName(fullPath);
+        Listings.Add(path);
+        CheckRights(path);
+        CheckMount(path);
+
+        var entries = DirectoryInfo.New(fullPath).EnumerateFileSystemInfos().ToArray();
+        DuringListing(path);
+
+        foreach (var entry in entries)
+        {
+            CheckMount($"{path}{entry.Name}/");
+
+            // the values are read one by one, as on Linux
+            entry.Refresh();
+            yield return entry;
+        }
+
+        AfterListing(path);
+    }
+
+    private IEnumerable<IFileInfo> ListFiles(string fullPath)
+    {
+        var path = GetName(fullPath);
+        CheckRights(path);
+        CheckMount(path);
+
+        foreach (var file in DirectoryInfo.New(fullPath).EnumerateFiles().ToArray())
+        {
+            yield return file;
+        }
+
+        AfterListing(path);
+    }
+
+    private void CheckMount(string path)
+    {
+        if (_dead.Contains(path))
+        {
+            throw new IOException("Transport endpoint is not connected");
+        }
     }
 
     private void CheckRights(string path)
@@ -197,7 +230,7 @@ internal sealed class TestFolder : MockFileSystem
         return Directory.EnumerateFileSystemEntries(fullPath);
     }
 
-    /// <summary>Lists the folders in a folder, which comes after the files in it.</summary>
+    /// <summary>Lists the folders in a folder, which comes after the files in it when they are listed apart.</summary>
     private string[] ListFolders(string fullPath)
     {
         string[] folders = [.. Directory.EnumerateDirectories(fullPath)];
