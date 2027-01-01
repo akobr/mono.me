@@ -46,7 +46,7 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 **Hosting**
 
 - The hosted platform at [app.2s.42for.net](https://app.2s.42for.net), in the EU (Sweden).
-- The [live demo](live-demo): the exhibition, a read-only project that anyone with an account can join.
+- The [live demo](live-demo): the exhibition, a read-only project that anyone with an account can join, and [its playground](https://exhibition.2s.42for.net/), where the apps of Fourth Wall Software read their configuration from it, with scenarios that change a value and show what happens.
 - The source [on GitHub](https://github.com/akobr/mono.me), including the templates of the Azure deployment.
 
 ## What is next
@@ -58,7 +58,6 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 - **AI apps that may write.** A person will be able to allow an AI app to change a project through the MCP server.
 - **`sform` without .NET.** Standalone builds for Windows, Linux and macOS and an npm package. They are built and tested, and wait for the first public release of `sform`. With them comes `sform run`, which [starts your Node or Python app](documentation/node-python) with its configuration in the environment, without writing it to disk.
 - **A configuration loader for Node.js** that refreshes while the app runs.
-- **A playground for the exhibition.** The apps of Fourth Wall Software, running and reading their configuration from the exhibition, with scenarios that change a value and show what happens.
 
 ## Only an idea
 

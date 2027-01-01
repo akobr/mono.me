@@ -4,7 +4,20 @@ The live demo of the 2S Platform is **the exhibition**: a real project on the ho
 
 You join as a **Reader**, so it's read-only: look at everything, and nothing you do there can break it. Joining is free, like the rest of the platform while we shape its pricing.
 
+## Start at the playground
+
+[**exhibition.2s.42for.net**](https://exhibition.2s.42for.net/) is the front door of the exhibition. The applications of Fourth Wall Software run there, and read their configuration from the platform.
+
+- **Try the applications.** BoomDesk, LooneyCAD, ScorpioSlack and the others are open to everyone, without an account.
+- **Play a scenario.** Each of the ten scenarios makes one small change, such as a new prefix for BoomDesk's tickets. Watch the applications follow, with nothing deployed. After a minute or so, the change is put back.
+
+To start a scenario, you need an account and a place in the exhibition. The wizard on the first page takes you through both. One scenario plays at a time, and every visitor sees it.
+
+The applications sleep between visits, so the first answer can take about 15 seconds. The scenarios change only a view of their own, `stage`. The project described below, in the view `default`, stays as it is.
+
 ## Get in
+
+The wizard of the playground joins you to the exhibition. You can also join in the admin UI:
 
 1. Open [app.2s.42for.net](https://app.2s.42for.net) and sign up.
 2. The onboarding walks you through a few steps. At the step **Exhibition**, check **Show me the exhibition**.

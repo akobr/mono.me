@@ -2,7 +2,7 @@
 
 The exhibition is the live demo of the 2S Platform: the project `fourth-wall` / `toons-and-tyrants`, which anyone with an account joins as a Reader ([access](../Storyteller/access.md#exhibition)). The exhibition playground makes it something to try. A SPA leads a visitor in, four small applications of Fourth Wall Software run on the configuration of the exhibition, and the Director plays scenarios that change one value and show what the applications make of it. It is for a person who wants to see what the platform does before they read how.
 
-**The playground is not deployed yet.** The code, the templates and the workflow are in the repository; production has no `exhibition.2s.42for.net`, and the public pages do not name it. The first deployment is [the runbook](../Deployment/runbook-exhibition.md).
+The playground runs at [exhibition.2s.42for.net](https://exhibition.2s.42for.net/). Its deployment is [the runbook](../Deployment/runbook-exhibition.md).
 
 The code is in `src/Platform/Exhibition/` ([its README](../../../src/Platform/Exhibition/README.md)). The catalog of scenarios is in [Scenarios](scenarios.md), a local run in [Running the Exhibition Playground Locally](local-development.md). The design and its decisions are in [the spec](specs/2026-12-01%20Exhibition%20Playground%20with%20Demo%20Applications%20and%20Scenarios.md).
 
