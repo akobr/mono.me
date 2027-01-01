@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Linq.Expressions;
 using System.Text;
 using System.Text.Json.Serialization;
 using Orleans;
@@ -138,6 +140,72 @@ public partial class CrumbValuesTests
     }
 
     /// <summary>A collection that does not derive from one, with nothing but its items.</summary>
+    /// <summary>A part of all items, and how many there are.</summary>
+    private sealed class Page(int count) : IEnumerable<int>
+    {
+        public int Count { get; } = count;
+
+        public IEnumerator<int> GetEnumerator() => Enumerable.Range(0, 3).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>It is no dictionary, so its keys are not the ones of its items.</summary>
+    private sealed class Chart(params string[] keys) : IReadOnlyList<int>
+    {
+        public string[] Keys { get; } = keys;
+
+        public int Count => 3;
+
+        public int this[int index] => index;
+
+        public IEnumerator<int> GetEnumerator() => Enumerable.Range(0, Count).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class Query(int[] items) : IQueryable<int>
+    {
+        public Type ElementType { get; } = typeof(int);
+
+        public Expression Expression { get; } = Expression.Constant(items);
+
+        public IQueryProvider Provider { get; } = items.AsQueryable().Provider;
+
+        public IEnumerator<int> GetEnumerator() => items.AsEnumerable().GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>It counts its items by itself.</summary>
+    private sealed class Counted : ICollection<int>
+    {
+        private readonly HashSet<int> _numbers = [];
+
+        public int Count { get; private set; }
+
+        public bool IsReadOnly { get; }
+
+        public void Add(int item) => Count += _numbers.Add(item) ? 1 : 0;
+
+        public void Clear() => throw new NotSupportedException();
+
+        public bool Contains(int item) => _numbers.Contains(item);
+
+        public void CopyTo(int[] array, int arrayIndex) => _numbers.CopyTo(array, arrayIndex);
+
+        public bool Remove(int item) => throw new NotSupportedException();
+
+        public IEnumerator<int> GetEnumerator() => _numbers.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class Lockable : Numbers
+    {
+        public new bool IsReadOnly { get; set; }
+    }
+
     private class Numbers : ICollection<int>
     {
         [Id(0)]

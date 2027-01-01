@@ -51,6 +51,15 @@ public partial class CrumbValuesTests
         Carry(new PlainOrderList { new("A-1", 4) }).ShouldBe([new Order("A-1", 4)]);
         Carry(new Numbers { 1, 2 }).ShouldBe([1, 2]);
         Carry(new Buffer { 1, 2 }).ShouldBe([1, 2]);
+        Carry(new Counted { 1, 2 }).Count.ShouldBe(2);
+    }
+
+    /// <summary>As of Entity Framework, whose queries have members that say how to get the items.</summary>
+    [Fact]
+    public void The_items_of_a_query_arrive()
+    {
+        Carry<IEnumerable<int>>(new Query([1, 2])).ShouldBe([1, 2]);
+        Carry(new[] { 1, 2, 3 }.AsQueryable().Where(static number => number > 1).AsEnumerable()).ShouldBe([2, 3]);
     }
 
     /// <summary>The compiler makes a class with public fields for the parameters of the method.</summary>
@@ -59,6 +68,18 @@ public partial class CrumbValuesTests
     {
         Carry(Count(3)).ShouldBe([0, 1, 2]);
         Carry(new Series(Count(2))).Numbers.ShouldBe([0, 1]);
+
+        // the class for this one is inside of another class of the compiler, because it uses a variable of this method
+        var factor = 2;
+        Carry(CountByFactor()).ShouldBe([0, 2, 4]);
+
+        IEnumerable<int> CountByFactor()
+        {
+            for (var number = 0; number < 3; number++)
+            {
+                yield return number * factor;
+            }
+        }
 
         static IEnumerable<int> Count(int count)
         {
@@ -121,6 +142,7 @@ public partial class CrumbValuesTests
         ShouldFail<IDictionary<string, int>>(new SortedDictionary<string, int>()).ShouldContain("does not sort");
         ShouldFail<IDictionary<string, int>>(new SortedList<string, int>()).ShouldContain("does not sort");
         ShouldFail<IDictionary>(new SortedDictionary<string, int>()).ShouldContain("does not sort");
+        ShouldFail<IDictionary>(new SortedList { ["b"] = 2, ["a"] = 1 }).ShouldContain("does not sort");
         ShouldFail<IImmutableSet<string>>(ImmutableSortedSet.Create("b", "a")).ShouldContain("does not sort");
         ShouldFail<IImmutableDictionary<string, int>>(ImmutableSortedDictionary<string, int>.Empty.Add("a", 1)).ShouldContain("does not sort");
     }
@@ -158,6 +180,9 @@ public partial class CrumbValuesTests
         ShouldFail(new ReadOnlyTeam("blue")).ShouldContain(nameof(ReadOnlyTeam));
         ShouldFail<ICollection<int>>(new MottoTeam("blue")).ShouldContain(nameof(MottoTeam));
         ShouldFail(new Truck { Capacity = 3 }).ShouldContain(nameof(Truck));
+        ShouldFail<IEnumerable<int>>(new Page(50)).ShouldContain(nameof(Page));
+        ShouldFail<IEnumerable<int>>(new Chart("x")).ShouldContain(nameof(Chart));
+        ShouldFail(new Lockable { IsReadOnly = true }).ShouldContain(nameof(Lockable));
         ShouldFail(new NamedNumbers()).ShouldContain(nameof(NamedNumbers));
         ShouldFail(new Basket(new Order("A-1", 4), new OrderList { Customer = "a" }));
         ShouldFail(new Basket(new UrgentOrder("A-1", 4, "late"), [])).ShouldContain(nameof(UrgentOrder));

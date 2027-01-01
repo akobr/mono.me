@@ -15,20 +15,6 @@ internal static class CollectionCheck
 {
     private const BindingFlags OwnMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
-    /// <summary>What a collection says about itself. The comparer has a check of its own.</summary>
-    private static readonly HashSet<string> NoData =
-    [
-        nameof(IDictionary.Count),
-        nameof(IDictionary.IsReadOnly),
-        nameof(IDictionary.IsFixedSize),
-        nameof(IDictionary.IsSynchronized),
-        nameof(IDictionary.SyncRoot),
-        nameof(IDictionary.Keys),
-        nameof(IDictionary.Values),
-        nameof(Dictionary<,>.Comparer),
-        nameof(ImmutableDictionary<,>.KeyComparer),
-    ];
-
     /// <summary>The interfaces that take more items, and for which JSON creates a collection that does not sort them.</summary>
     private static readonly Type[] SortedByNobody = [typeof(ISet<>), typeof(IDictionary<,>), typeof(IImmutableSet<>), typeof(IImmutableDictionary<,>)];
 
@@ -53,9 +39,9 @@ internal static class CollectionCheck
 
     private static void RefuseOwnMembers(Type type)
     {
-        if (type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
+        if (OnlyMakesItems(type))
         {
-            return; // a method with yield return or a collection expression, whose members only make the items
+            return;
         }
 
         var members = new List<MemberInfo>();
@@ -70,7 +56,7 @@ internal static class CollectionCheck
         // One that implements the interface itself has to keep its items somewhere. A public member is more than that, and a
         // second one with an [Id] can be: nobody sees whether it has only the items too.
         var hasMore = current == typeof(object)
-            ? members.Any(IsPublicValue) || members.Count(CarriedMembers.HasId) > 1
+            ? members.Any(member => IsPublicValue(member, type)) || members.Count(CarriedMembers.HasId) > 1
             : members.Any(static member => member is FieldInfo);
 
         if (hasMore)
@@ -79,14 +65,39 @@ internal static class CollectionCheck
         }
     }
 
-    private static bool IsPublicValue(MemberInfo member) => member switch
+    /// <summary>
+    /// Whether it is a query, a method with <c>yield return</c> or a collection expression. Their members say how to get the items.
+    /// The class of a method with <c>yield return</c> has the attribute of the compiler only when nothing around it has it, so the
+    /// field for its state tells it. Nobody can write a field with such a name.
+    /// </summary>
+    private static bool OnlyMakesItems(Type type)
+    {
+        return typeof(IQueryable).IsAssignableFrom(type)
+            || type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+            || type.GetField("<>1__state", OwnMembers) is not null;
+    }
+
+    private static bool IsPublicValue(MemberInfo member, Type collection) => member switch
     {
         FieldInfo field => field.IsPublic,
-        PropertyInfo { GetMethod.IsPublic: true } property => !NoData.Contains(property.Name)
-            && property.GetIndexParameters().Length == 0
-            && (HasFieldOfItsOwn(property) || (property.SetMethod is { IsPublic: true } && property.Name != nameof(List<>.Capacity))),
+        PropertyInfo { GetMethod.IsPublic: true } property when property.GetIndexParameters().Length == 0 =>
+            property.SetMethod is { IsPublic: true }
+                ? property.Name != nameof(List<>.Capacity) || HasFieldOfItsOwn(property)
+                : HasFieldOfItsOwn(property) && !IsAboutItems(property, collection),
         _ => false,
     };
+
+    /// <summary>
+    /// Whether an interface of the collection asks for the property, as for a <c>Count</c>, or it is the comparer, which has a
+    /// check of its own. The same name in another collection can be anything, such as the number of all pages.
+    /// </summary>
+    private static bool IsAboutItems(PropertyInfo property, Type collection)
+    {
+        return property.Name == nameof(ICollection.SyncRoot)
+            || GetComparer(collection)?.Name == property.Name
+            || collection.GetInterfaces().Any(contract => contract.Namespace?.StartsWith("System.Collections", StringComparison.Ordinal) == true
+                && contract.GetProperty(property.Name) is not null);
+    }
 
     /// <summary>Whether it is a property like <c>Name { get; }</c>, and not one that can have its value from the items.</summary>
     private static bool HasFieldOfItsOwn(PropertyInfo property)
@@ -115,14 +126,18 @@ internal static class CollectionCheck
 
     private static void RefuseOtherComparer(object value, Type type)
     {
-        // an immutable collection calls it KeyComparer
-        var property = value.GetType().GetProperty("Comparer") ?? value.GetType().GetProperty("KeyComparer");
+        // the only sorted collection without a type for its keys does not say how it compares
+        if (value is SortedList && type == typeof(IDictionary))
+        {
+            throw WouldNotBeSorted(value, type);
+        }
 
-        if (property?.GetValue(value) is not { } comparer || property.PropertyType is not { IsGenericType: true } declared)
+        if (GetComparer(value.GetType()) is not { } property || property.GetValue(value) is not { } comparer)
         {
             return;
         }
 
+        var declared = property.PropertyType;
         var isSorted = declared.GetGenericTypeDefinition() == typeof(IComparer<>);
         var standard = (isSorted ? typeof(Comparer<>) : typeof(EqualityComparer<>))
             .MakeGenericType(declared.GenericTypeArguments)
@@ -136,8 +151,20 @@ internal static class CollectionCheck
 
         if (isSorted && (type == typeof(IDictionary) || SortedByNobody.Any(definition => IsGeneric(type, definition))))
         {
-            throw new NotSupportedException($"A {value.GetType()} that is declared as {type} would arrive as a collection that does not sort its items. Declare it as what it is.");
+            throw WouldNotBeSorted(value, type);
         }
+    }
+
+    private static NotSupportedException WouldNotBeSorted(object value, Type type)
+    {
+        return new NotSupportedException($"A {value.GetType()} that is declared as {type} would arrive as a collection that does not sort its items. Declare it as what it is.");
+    }
+
+    private static PropertyInfo? GetComparer(Type collection)
+    {
+        // an immutable collection calls it KeyComparer
+        var property = collection.GetProperty("Comparer") ?? collection.GetProperty("KeyComparer");
+        return property?.PropertyType.IsGenericType == true ? property : null;
     }
 
     private static bool IsGeneric(Type type, Type definition) => type.IsGenericType && type.GetGenericTypeDefinition() == definition;
