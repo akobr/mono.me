@@ -25,6 +25,9 @@ internal sealed class BlobVolumeSweepStore(BlobServiceClient account, string app
 
     public VolumePosition? Position { get; set; }
 
+    /// <summary>The time of the storage at its last answer to <see cref="ReadAsync"/>.</summary>
+    public DateTimeOffset? StorageTime { get; private set; }
+
     /// <summary>Reads the position that an earlier run of the application has written.</summary>
     /// <returns><see langword="false"/> when there is none, so that this is the first start.</returns>
     /// <exception cref="JsonException">The blob is there, but it is no position.</exception>
@@ -32,18 +35,20 @@ internal sealed class BlobVolumeSweepStore(BlobServiceClient account, string app
     {
         using var timeout = new CancellationTokenSource(VolumeSweeper.StorageTimeout, clock);
         using var cut = CancellationTokenSource.CreateLinkedTokenSource(stopping, timeout.Token);
-        BinaryData content;
+        Response<BlobDownloadResult> answer;
 
         try
         {
-            content = (await _container.GetBlobClient(_name).DownloadContentAsync(cut.Token)).Value.Content;
+            answer = await _container.GetBlobClient(_name).DownloadContentAsync(cut.Token);
         }
         catch (RequestFailedException exception) when (exception.ErrorCode == BlobErrorCode.BlobNotFound || exception.ErrorCode == BlobErrorCode.ContainerNotFound)
         {
+            StorageTime = exception.GetRawResponse()?.Headers.Date;
             return false;
         }
 
-        Position = JsonSerializer.Deserialize<VolumePosition>(content, SerializerOptions) is { Sweep: null or { Prefixes.Length: > 0 } } position
+        StorageTime = answer.GetRawResponse().Headers.Date;
+        Position = JsonSerializer.Deserialize<VolumePosition>(answer.Value.Content, SerializerOptions) is { Sweep: null or { Prefixes.Length: > 0 } } position
             ? position
             : throw new JsonException($"The blob '{_name}' in the container '{ContainerName}' is no position of a volume.");
         return true;

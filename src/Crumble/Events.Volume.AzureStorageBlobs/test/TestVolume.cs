@@ -58,6 +58,14 @@ internal sealed class TestVolume
         _blobs[name] = BlobsModelFactory.BlobItem(name, metadata: metadata, properties: BlobsModelFactory.BlobItemProperties(true, createdOn: createdOn, lastModified: now));
     }
 
+    /// <summary>Creates an answer with the time of the storage, which has an error when there is a code for it.</summary>
+    public Response CreateResponse(string? errorCode = null)
+    {
+        return errorCode is null
+            ? new TestResponse(GetTime(), 200, null)
+            : new TestResponse(GetTime(), 404, BinaryData.FromObjectAsJson(new { error = new { code = errorCode } }).ToStream());
+    }
+
     private DateTimeOffset GetTime()
     {
         var now = Clock.GetUtcNow();
@@ -72,7 +80,7 @@ internal sealed class TestVolume
             .Where(it => it.Key.StartsWith(options.Prefix ?? string.Empty, StringComparison.Ordinal) && string.CompareOrdinal(it.Key, start) >= 0)
             .Select(it => options.Traits.HasFlag(BlobTraits.Metadata) ? it.Value : BlobsModelFactory.BlobItem(it.Key, properties: it.Value.Properties))
             .ToArray();
-        var response = new TestResponse(GetTime());
+        var response = CreateResponse();
 
         if (isEmpty)
         {
@@ -106,13 +114,13 @@ internal sealed class TestVolume
         }
     }
 
-    private sealed class TestResponse(DateTimeOffset date) : Response
+    private sealed class TestResponse(DateTimeOffset date, int status, Stream? content) : Response
     {
-        public override int Status => 200;
+        public override int Status => status;
 
-        public override string ReasonPhrase => "OK";
+        public override string ReasonPhrase => string.Empty;
 
-        public override Stream? ContentStream { get; set; }
+        public override Stream? ContentStream { get; set; } = content;
 
         public override string ClientRequestId { get; set; } = string.Empty;
 

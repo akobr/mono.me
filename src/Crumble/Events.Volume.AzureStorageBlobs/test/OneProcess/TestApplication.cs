@@ -37,7 +37,7 @@ internal sealed class TestApplication : ICrumbHostState, IAsyncDisposable
                 },
             }),
         ];
-        Positions = new TestPositions(Volume.Client);
+        Positions = new TestPositions(Volume);
     }
 
     public TestVolume Volume { get; } = new("documents");

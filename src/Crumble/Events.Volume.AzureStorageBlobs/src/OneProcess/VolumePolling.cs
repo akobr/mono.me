@@ -75,6 +75,8 @@ internal sealed class VolumePolling(
     /// <returns>Whether there can be something new.</returns>
     private async Task<bool> FindPositionAsync(CancellationToken stopping)
     {
+        var begin = start;
+
         try
         {
             if (await store.ReadAsync(stopping))
@@ -85,15 +87,16 @@ internal sealed class VolumePolling(
         catch (JsonException exception)
         {
             sweeper.LogLostState(exception);
-            await sweeper.BeginAsync(clock.GetUtcNow());
-            return false;
+            begin = clock.GetUtcNow();
         }
 
-        await sweeper.BeginAsync(start);
+        // The times of the entities are from the clock of the storage. When the one of the host is ahead, a sweep would find the
+        // begin in the future, and take entities from shortly before it for new ones.
+        await sweeper.BeginAsync(store.StorageTime < begin ? store.StorageTime.Value : begin);
 
-        // Until the settling time is over, a sweep finds nothing. It would only see a clock that is a second ahead of the
-        // one of the storage, and take entities from shortly before the start for new ones.
-        return clock.GetUtcNow() - start > settings.CurrentValue.SettlingTime;
+        // Until the settling time is over, a sweep finds nothing. It would only see that the clocks of a storage differ by up to
+        // a second, which has the same effect.
+        return clock.GetUtcNow() - begin > settings.CurrentValue.SettlingTime;
     }
 
     /// <returns>Whether the host takes calls, or <see langword="false"/> when it stops.</returns>

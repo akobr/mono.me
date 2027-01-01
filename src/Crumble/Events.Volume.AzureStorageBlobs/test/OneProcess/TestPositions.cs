@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using _42.Crumble.Testing;
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
@@ -9,11 +10,13 @@ namespace _42.Crumble.Events.Volume.AzureStorageBlobs.UnitTests;
 /// <summary>The container with the positions, in memory. It is missing until somebody creates it.</summary>
 internal sealed class TestPositions
 {
+    private readonly TestVolume _volume;
     private volatile bool _isCreated;
 
-    /// <param name="account">The mock of the account that gets the container.</param>
-    public TestPositions(BlobServiceClient account)
+    /// <param name="volume">A volume of the account that gets the container. Its clock is the one of the storage.</param>
+    public TestPositions(TestVolume volume)
     {
+        _volume = volume;
         var container = new Mock<BlobContainerClient>();
         container.Setup(static it => it.GetBlobClient(It.IsAny<string>())).Returns((string name) => CreateBlob(name));
         container
@@ -23,7 +26,7 @@ internal sealed class TestPositions
                 _isCreated = true;
                 return null!;
             });
-        Mock.Get(account).Setup(static it => it.GetBlobContainerClient("crumble-volume-events")).Returns(container.Object);
+        Mock.Get(volume.Client).Setup(static it => it.GetBlobContainerClient("crumble-volume-events")).Returns(container.Object);
     }
 
     /// <summary>Gets the content of each blob by its name.</summary>
@@ -48,8 +51,8 @@ internal sealed class TestPositions
             ThrowIfNotCreated();
 
             return Blobs.TryGetValue(name, out var content)
-                ? Response.FromValue(BlobsModelFactory.BlobDownloadResult(BinaryData.FromString(content)), Mock.Of<Response>())
-                : throw new RequestFailedException(404, "blob", "BlobNotFound", null);
+                ? Response.FromValue(BlobsModelFactory.BlobDownloadResult(BinaryData.FromString(content)), _volume.CreateResponse())
+                : throw new RequestFailedException(_volume.CreateResponse("BlobNotFound"));
         });
         blob
             .Setup(static it => it.UploadAsync(It.IsAny<BinaryData>(), It.IsAny<BlobUploadOptions>(), It.IsAny<CancellationToken>()))
@@ -67,7 +70,7 @@ internal sealed class TestPositions
     {
         if (!_isCreated)
         {
-            throw new RequestFailedException(404, "container", "ContainerNotFound", null);
+            throw new RequestFailedException(_volume.CreateResponse("ContainerNotFound"));
         }
     }
 }

@@ -28,7 +28,8 @@ internal sealed class Application : IAsyncDisposable
         BlobServiceClient blobs,
         VolumeLog log,
         string name = "shop",
-        TickerQStartMode startMode = TickerQStartMode.Immediate)
+        TickerQStartMode startMode = TickerQStartMode.Immediate,
+        TimeProvider? clock = null)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ApplicationName = name, EnvironmentName = Environments.Development });
         builder.Logging.ClearProviders();
@@ -37,6 +38,7 @@ internal sealed class Application : IAsyncDisposable
         builder.Services
             .AddSingleton(log)
             .AddSingleton(blobs)
+            .AddSingleton(clock ?? TimeProvider.System)
             .AddCrumble()
             .AddCrumbs()
             .AddBlobVolumes()

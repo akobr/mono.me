@@ -118,6 +118,19 @@ public class VolumeEventTests(AzuriteFixture azurite) : IClassFixture<AzuriteFix
         _log.Paths.ShouldBe(["manual/a"]);
     }
 
+    /// <summary>A computer that slept can be some seconds wrong. What is new is for the storage to say.</summary>
+    [Fact]
+    public async Task A_clock_that_is_ahead_of_the_storage_does_not_change_what_is_new()
+    {
+        await UploadOldAsync(Files, "ahead/old");
+        await using var application = await Application.StartAsync(azurite.Blobs, _log, "ahead", clock: new ClockAhead());
+        await UploadAsync(Files, "ahead/new");
+        await WaitForPathsAsync(1);
+        await WaitForMoreSweepsAsync();
+
+        _log.Paths.ShouldBe(["ahead/new"]);
+    }
+
     private static async Task UploadAsync(BlobContainerClient volume, params string[] paths)
     {
         foreach (var path in paths)
@@ -130,16 +143,25 @@ public class VolumeEventTests(AzuriteFixture azurite) : IClassFixture<AzuriteFix
     private static async Task UploadOldAsync(BlobContainerClient volume, string path)
     {
         await UploadAsync(volume, path);
-        var createdOn = (await volume.GetBlobClient(path).GetPropertiesAsync(cancellationToken: Cancellation)).Value.CreatedOn;
-        await WaitForAsync(() => DateTimeOffset.UtcNow >= createdOn.AddSeconds(1));
+        var blob = volume.GetBlobClient(path);
+
+        // by both clocks, because a start takes the earlier one
+        await WaitForAsync(async () =>
+        {
+            var answer = await blob.GetPropertiesAsync(cancellationToken: Cancellation);
+            var next = answer.Value.CreatedOn.AddSeconds(1);
+            return answer.GetRawResponse().Headers.Date >= next && DateTimeOffset.UtcNow >= next;
+        });
     }
 
-    private static async Task WaitForAsync(Func<bool> condition)
+    private static Task WaitForAsync(Func<bool> condition) => WaitForAsync(() => Task.FromResult(condition()));
+
+    private static async Task WaitForAsync(Func<Task<bool>> condition)
     {
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
         patience.CancelAfter(TimeSpan.FromSeconds(30));
 
-        while (!condition())
+        while (!await condition())
         {
             await Task.Delay(TimeSpan.FromMilliseconds(50), patience.Token);
         }
@@ -151,4 +173,9 @@ public class VolumeEventTests(AzuriteFixture azurite) : IClassFixture<AzuriteFix
     private Task<Application> StartAsync(string name) => Application.StartAsync(azurite.Blobs, _log, name);
 
     private Task WaitForPathsAsync(int count) => WaitForAsync(() => _log.Paths.Count() >= count);
+
+    private sealed class ClockAhead : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow().AddSeconds(5);
+    }
 }

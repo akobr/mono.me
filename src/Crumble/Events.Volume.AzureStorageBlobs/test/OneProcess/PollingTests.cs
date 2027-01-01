@@ -37,20 +37,47 @@ public class PollingTests
         application.Log.Entries.ShouldNotContain(static entry => entry.StartsWith("Warning"));
     }
 
-    /// <summary>A sweep at once would find a start in the future, and go back by the settling time.</summary>
-    [Fact]
-    public async Task A_clock_that_is_a_little_ahead_makes_nothing_new_at_the_first_start()
+    /// <summary>
+    /// A sweep that finds a position in the future goes back by the settling time. And what comes right after the start would be
+    /// older than such a position.
+    /// </summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(600, false)]
+    [InlineData(600, true)]
+    public async Task A_clock_that_is_ahead_of_the_storage_does_not_move_the_begin(int interval, bool isLost)
     {
         await using var application = new TestApplication(On("documents"));
+        application.Change(settings => settings.PoolingInterval = interval * Second);
+
+        if (isLost)
+        {
+            await application.StartAndWaitAsync();
+            await application.StopAsync();
+            application.Positions.Blobs["shop/documents.json"] = string.Empty;
+        }
+
         application.Volume.Put("old");
         application.Pass(5 * Second);
-        application.Clock.AdjustTime(application.Clock.GetUtcNow() + (2 * Second));
+        application.Clock.AdjustTime(application.Clock.GetUtcNow() + (3 * Second));
 
         await application.StartAndWaitAsync();
-        await application.PassAndSweepAsync();
+        application.Volume.Put("new");
 
-        application.Started.ShouldBeEmpty();
-        application.Log.Entries.ShouldNotContain(static entry => entry.StartsWith("Warning"));
+        // at a time of the storage where its clock is not yet at the time that the application had
+        await application.StopAsync();
+        application.Pass(Second);
+        await application.StartAndWaitAsync();
+
+        for (var time = TimeSpan.Zero; time < Interval; time += interval * Second)
+        {
+            application.Pass(interval * Second);
+            await application.Clock.NextWaitAsync();
+        }
+
+        application.Started.ShouldBe(["crumb new"]);
+        application.Log.Entries.ShouldNotContain(static entry => entry.Contains("A clock was wrong."));
     }
 
     [Fact]
