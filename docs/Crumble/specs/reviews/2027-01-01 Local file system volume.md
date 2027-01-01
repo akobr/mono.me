@@ -47,7 +47,7 @@ As planned: `FileVolumeEventPoolingGrain`, `FileSweep`, and `KnownFiles` for the
 **From the code review:**
 
 - **A dead mount is skipped.** .NET stops in the middle of a listing when one of the folders is a mount that does not answer, so one such mount in a volume would have stopped all its events. After such an exception the folder is listed again, with its files and the names of its folders apart. Then only the folder of this mount is skipped, with a warning.
-- **A disk that goes away during a listing.** On Linux the listing goes on then, and has names of files that are gone. They counted as deleted, and would have started their crumbs again when the disk was back. Now such a file stays known until a later listing does not have its name, and the volume has to be there when a file of a listing is gone. A volume that is empty at the end of its listing counts as empty, also when it is the first listing of all.
+- **A disk that goes away during a listing.** On Linux the listing goes on then, and has names of files that are gone. They counted as deleted, and would have started their crumbs again when the disk was back. Now such a file stays known until a later listing does not have its name, and the volume has to be there when a file of a listing is gone. A volume that has something when a sweep begins and nothing later counts as empty. In the first sweep of all this means that the first listing waits until something is there again.
 - **A file with a time after the year 9999** counts as written at the last moment that .NET knows. Before, no sweep and no listing got past such a file.
 - **The state has one more field, `UnreadSinceEmpty`.** After an empty volume, a known file with another time or length is new. That mark went away with the first complete sweep, also for a folder that this sweep could not read. Now it stays for such a folder.
 - **A volume that can no longer be read in the middle of a sweep** is one warning, and not one for each file or folder.
@@ -95,7 +95,7 @@ As planned. The client and the trigger need no Docker, and run on Linux and Wind
 |---|---|---|
 | `Volume.FileSystem/test` | none | 133 |
 | `Volume.FileSystem/testint` | none | 71. Some skip themselves, because they are for the other system or need something that the computer or the user does not have: 5 on Windows and 4 on Linux |
-| `Events.Volume.FileSystem.Orleans/test` | none | 157 |
+| `Events.Volume.FileSystem.Orleans/test` | none | 159 |
 | `Events.Volume.FileSystem.Orleans/testint` | none | 10. One skips itself on GitHub's Windows machines, because the rights of a folder do not hold for their user |
 | `Runtime.Orleans/test` | 126 | 179 |
 | `Events.Volume.AzureStorageBlobs.Orleans/test` | 127 | 90, because the 41 tests of the filter moved to the runtime |
@@ -143,7 +143,7 @@ All 30 findings held: 14 about the code, 15 about the tests, and one text in the
 
 One text in the log was wrong for files: after a failed page the next tick does not "go on from there", it tries again.
 
-**One fix had broken something**, and only a new test found it. Since folders are listed apart, a folder with a refused name above the one of a filter, such as `aux` for `aux/in/**`, was skipped without the warning about refused names. It is in this warning again (`A_name_that_no_path_can_have_is_a_warning_above_the_folder_of_a_filter_too`).
+**One fix had broken something**, and only a new test found it. The first fix for a dead mount always listed the folders apart. Then a folder with a refused name above the one of a filter, such as `aux` for `aux/in/**`, was skipped without the warning about refused names. It is in this warning again (`A_name_that_no_path_can_have_is_a_warning_above_the_folder_of_a_filter_too`).
 
 ### The review of the fixes
 
@@ -153,7 +153,7 @@ The fixes were reviewed the same way: one agent for the code and one for the doc
 
 | Broken | A test that fails now |
 |---|---|
-| A disk that goes away during the first listing of all is an empty volume, and later all its files are new | `A_disk_that_is_removed_during_the_first_listing_has_its_first_listing_later` |
+| A disk that goes away during the first sweep of all is an empty volume, and later all its files are new | `A_disk_that_is_removed_during_the_first_sweep_has_its_first_listing_later` |
 | A disk that is away for a moment during a listing loses files, which start their crumbs again | `A_disk_that_is_away_for_a_moment_during_a_listing_forgets_nothing` |
 | A volume that may be listed but not entered is an empty list in `GetItems` | `A_volume_that_can_only_be_listed_is_an_exception_and_not_empty` (Linux), `A_volume_that_can_only_be_listed_cannot_be_read` |
 | A folder like this is one warning for each folder in it | `A_folder_that_can_only_be_listed_cannot_be_read` |
@@ -173,7 +173,12 @@ The public pages also say now that network shares have not been tested. Three ot
 - `GetItems` has nothing when the disk goes away during the listing of the volume's own folder, as with a disk that is not mounted. An exception would also come when somebody deletes the last file of an inbox in this moment.
 - The warning about a new folder in an empty volume comes at each tick when the interval is longer than 15 minutes, because Orleans removes the grain from memory in between.
 
-The reviewer of the code found no mistake in what is remembered. 4,800 random sequences with a model of its own lost nothing, and started nothing twice as long as the state could be stored. More than 300,000 sweeps over a disk that was mounted and unmounted all the time forgot nothing. Both were repeated after the last fixes, with the same result.
+**These fixes were reviewed once more**, in the same way. Two findings of low severity held, and both are fixed:
+
+- A file that is gone during a listing stays known since the fix above. In the first sweep after an empty volume this was wrong for a file that came back with another time: it counted as changed and not as new, so its crumb never started. Now the mark of the empty volume stays for its folder (`The_mark_of_an_empty_volume_stays_for_a_file_that_is_gone_during_the_listing`).
+- The fix for a disk that goes away during the first sweep held only when the disk was back before the next one. Now the first listing waits as long as the volume is empty. When somebody really deletes the last file in the first sweep, the first file that comes later starts nothing, and the warning says so.
+
+**What was tried at the end**, with the final code: 4,800 random sequences with the reviewer's own model lost nothing, and started nothing twice as long as the state could be stored. In them the disk also goes away for a moment in the middle of a listing. 2.5 million sweeps over a real disk that was mounted and unmounted all the time forgot nothing and started nothing.
 
 ### CodeRabbit
 
