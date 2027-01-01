@@ -876,7 +876,7 @@ To turn the exhibition off, remove the three parameters and run `main.bicep` aga
 
 ## The API's own configuration
 
-Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Reads Its Own Configuration in Production](../Storyteller/specs/2026-12-21%20The%20API%20Reads%20Its%20Own%20Configuration%20in%20Production.md)). The API reads `exe.42.storyteller.system` of `42dotnet.main` from itself, through the .NET provider, as a **Federated machine on its managed identity** `prod-2s-api-mi`: no API key, no secret in the vault ([own configuration](../Storyteller/own-configuration.md#in-a-deployment)). Today it takes three sections: `Clients`, the telemetry settings that `sform` and the admin UI ask for, `Exhibition`, of which the app settings pin the organization and the owner, so the platform can choose only the project, and `Availability`, which [turns a secret level or a machine kind off](#turning-a-machine-kind-or-a-secret-level-off) (a build from 424-458 on).
+Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Reads Its Own Configuration in Production](../Storyteller/specs/2026-12-21%20The%20API%20Reads%20Its%20Own%20Configuration%20in%20Production.md)). The API reads `exe.42.storyteller.system` of `42dotnet.main` from itself, through the .NET provider, as a **Federated machine on its managed identity** `prod-2s-api-mi`: no API key, no secret in the vault ([own configuration](../Storyteller/own-configuration.md#in-a-deployment)). Today it takes three sections: `Clients`, the telemetry settings that `sform` and the admin UI ask for and [what the admin UI shows](#what-the-admin-ui-leaves-out), `Exhibition`, of which the app settings pin the organization and the owner, so the platform can choose only the project, and `Availability`, which [turns a secret level or a machine kind off](#turning-a-machine-kind-or-a-secret-level-off) (a build from 424-458 on).
 
 **Keep the order.** The build first, with the own configuration off; then the identity, the issuer and the machine; then the settings; the admin UI last.
 
@@ -1033,6 +1033,29 @@ You need a build of 424-458 or later (`v1/health/build`), the own configuration 
 3. Check as above, after the restart.
 
 To turn it on again, take the entry out and run it again (`-` in the what-if). Two entries of `disabledCredentialKinds` have a condition: with a certificate kind on, the API starts only with the certificate authority in Key Vault and mTLS ([the machine certificate authority](../Storyteller/authentication.md#the-machine-certificate-authority)).
+
+### What the admin UI leaves out
+
+Tracked in [424-607](https://linear.app/424fun/issue/424-607). What is turned off stays in the settings of every project as a disabled option with "This deployment doesn't offer it.", which no Administrator can change. Three of the five machine kinds are off in production, so the hosted platform sets `Clients.AdminUi.ShowNotOffered` to `false`: the admin UI leaves out what it doesn't offer, with the settings that belong only to it ([what the admin UI shows](../Storyteller/own-configuration.md#what-the-admin-ui-shows)). It is one value in the platform. `main.bicep` has no parameter for it and needs none.
+
+You need a build of 424-607 or later of the API and of the admin UI, the own configuration on, the Contributor role or a higher one on `42dotnet.main`, and an `sform` built from this repository.
+
+1. **Set it**, once, after the deployment of both:
+
+   ```powershell
+   sform story config set exe.42.storyteller.system -x "Clients.AdminUi.ShowNotOffered=false" -p 42dotnet.main -v default
+   ```
+
+   The command merges, so the telemetry settings stay as they are. When it ends with `2` and names a violation of the schema, add the boolean to the annotation schema first, as in [step 1 above](#in-the-running-deployment).
+2. **Check**, after three minutes:
+
+   ```powershell
+   curl.exe -s https://api.2s.42for.net/api/internal/v1/clients/configuration -H 'X-2S-Client-Key: 2s-client-e424f6210d0ab1435c3a1d64116a8af8'
+   ```
+
+   **Expect** `"ShowNotOffered":false` in `AdminUi`. Then open the settings of a project in a new tab of `https://app.2s.42for.net` (an open one keeps the former answer for up to 5 minutes): **Machine authentication** shows only `ApiKey` and `Federated`, there is no **Certificate authority** card, and **Only these machines get secrets** has no box **Machines with a certificate**.
+
+**Leave it** when a kind or a level is turned on or off later: what the deployment offers again shows up by itself. What a project uses stays visible with its warning, and so does what the plan of an organization doesn't include. To show everything again, for example to find out why an option is missing, set it to `true`.
 
 ## Turning the plans on
 
