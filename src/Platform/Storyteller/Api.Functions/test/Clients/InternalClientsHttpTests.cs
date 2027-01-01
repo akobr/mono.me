@@ -38,13 +38,24 @@ public sealed class InternalClientsHttpTests : IDisposable
         var options = new ClientsOptions
         {
             Sform = new ClientOptions { SentryDsn = Dsn, PostHogProjectToken = Token, PostHogHost = Host },
-            AdminUi = new ClientOptions { SentryDsn = string.Empty },
+            AdminUi = new AdminUiClientOptions { SentryDsn = string.Empty },
         };
         var request = Request();
 
         Body(Get(options, request)).ShouldBe(
             $$$"""{"Sform":{"SentryDsn":"{{{Dsn}}}","PostHogProjectToken":"{{{Token}}}","PostHogHost":"{{{Host}}}"},"AdminUi":{"SentryDsn":""}}""");
         ResponseHeader(request, "Cache-Control").ShouldBe("private, max-age=300");
+    }
+
+    // A boolean in the answer, whatever its case in the configuration; a blank one says nothing (424-607).
+    [Theory]
+    [InlineData("false", """{"AdminUi":{"ShowNotOffered":false}}""")]
+    [InlineData("True", """{"AdminUi":{"ShowNotOffered":true}}""")]
+    [InlineData("", "{}")]
+    [InlineData(null, "{}")]
+    public void TheSwitchOfTheAdminUi_IsAnsweredAsABoolean(string? value, string body)
+    {
+        Body(Get(new ClientsOptions { AdminUi = new AdminUiClientOptions { ShowNotOffered = value } }, Request())).ShouldBe(body);
     }
 
     // A deployment without the section needs no step before its clients work: they use their own values.
@@ -65,6 +76,7 @@ public sealed class InternalClientsHttpTests : IDisposable
                 {
                     ["Clients:Sform:PostHogHost"] = Host,
                     ["Clients:Sform:ApiKey"] = "k3y-s3cret",
+                    ["Clients:Sform:ShowNotOffered"] = "false",
                     ["Clients:Mcp:Password"] = "k3y-s3cret",
                     ["Exhibition:Owner"] = "k3y-s3cret",
                 })
@@ -80,6 +92,7 @@ public sealed class InternalClientsHttpTests : IDisposable
     {
         Names<ClientsConfiguration>().ShouldBe(["Sform", "AdminUi"]);
         Names<ClientConfiguration>().ShouldBe(["SentryDsn", "PostHogProjectToken", "PostHogHost"], "a new setting is readable by anybody: add its validation rule to ClientsOptionsValidator first");
+        Names<AdminUiClientConfiguration>().ShouldBe(["ShowNotOffered", .. Names<ClientConfiguration>()], ignoreOrder: true);
 
         static IEnumerable<string> Names<T>() => typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(property => property.Name);
     }
@@ -124,6 +137,12 @@ public sealed class InternalClientsHttpTests : IDisposable
         Get(new ClientsOptions(), unset);
         Get(new ClientsOptions { Sform = new ClientOptions { SentryDsn = string.Empty } }, off);
         ResponseHeader(off, "ETag").ShouldNotBe(ResponseHeader(unset, "ETag"));
+
+        var hidden = Request();
+        var shown = Request();
+        Get(new ClientsOptions { AdminUi = new AdminUiClientOptions { ShowNotOffered = "false" } }, hidden);
+        Get(new ClientsOptions { AdminUi = new AdminUiClientOptions { ShowNotOffered = "true" } }, shown);
+        ResponseHeader(hidden, "ETag").ShouldNotBe(ResponseHeader(shown, "ETag"));
     }
 
     // A change of the own configuration applies to the next request, without a restart.
@@ -134,7 +153,7 @@ public sealed class InternalClientsHttpTests : IDisposable
         var http = new InternalClientsHttp(monitor, _refreshers, _rateLimiter, _logger);
         Body(http.GetClientsConfiguration(Request())).ShouldBe("{}");
 
-        monitor.Value = new ClientsOptions { AdminUi = new ClientOptions { PostHogHost = Host } };
+        monitor.Value = new ClientsOptions { AdminUi = new AdminUiClientOptions { PostHogHost = Host } };
 
         Body(http.GetClientsConfiguration(Request())).ShouldBe($$$"""{"AdminUi":{"PostHogHost":"{{{Host}}}"}}""");
     }

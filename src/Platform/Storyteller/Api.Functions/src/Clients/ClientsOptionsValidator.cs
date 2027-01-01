@@ -3,8 +3,8 @@ using Microsoft.Extensions.Options;
 namespace _42.Platform.Storyteller.Api.Clients;
 
 // The internal endpoint publishes these settings, so each rule takes only the public kind of a value: a DSN without its
-// secret part, a project token and never a personal API key, a host without user info. The messages name the setting and
-// never its value, which may be the secret that was refused.
+// secret part, a project token and never a personal API key, a host without user info, a switch that is true or false. The
+// messages name the setting and never its value, which may be the secret that was refused.
 public sealed class ClientsOptionsValidator : IValidateOptions<ClientsOptions>
 {
     private const string ProjectTokenPrefix = "phc_";
@@ -15,6 +15,12 @@ public sealed class ClientsOptionsValidator : IValidateOptions<ClientsOptions>
         var failures = new List<string>();
         Validate(nameof(ClientsOptions.Sform), options.Sform, failures);
         Validate(nameof(ClientsOptions.AdminUi), options.AdminUi, failures);
+
+        if (!IsBlankOr(options.AdminUi?.ShowNotOffered, value => bool.TryParse(value, out _)))
+        {
+            failures.Add($"{ClientsOptions.SectionName}:{nameof(ClientsOptions.AdminUi)}:{nameof(AdminUiClientOptions.ShowNotOffered)} must be empty, true or false.");
+        }
+
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 

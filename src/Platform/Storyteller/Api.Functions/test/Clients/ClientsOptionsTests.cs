@@ -66,6 +66,33 @@ public class ClientsOptionsTests
         return StopsTheStartAsync(Dsn, Token, host, "PostHogHost", host);
     }
 
+    // The switch of the admin UI (424-607); a JSON boolean arrives as "True" or "False".
+    [Theory]
+    [InlineData("true")]
+    [InlineData("False")]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task ASwitchThatIsABooleanOrBlank_Starts(string value)
+    {
+        using var app = Build(("Clients:AdminUi:ShowNotOffered", value));
+
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        await app.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    // Refused by the validation, not by the binder, whose exception the endpoint would answer with a 500.
+    [Theory]
+    [InlineData("hidden")]
+    [InlineData("0")]
+    public async Task ASwitchThatIsNoBoolean_StopsTheStart(string value)
+    {
+        using var app = Build(("Clients:AdminUi:ShowNotOffered", value));
+
+        var exception = await Should.ThrowAsync<OptionsValidationException>(() => app.StartAsync(TestContext.Current.CancellationToken));
+
+        exception.Failures.ShouldHaveSingleItem().ShouldBe("Clients:AdminUi:ShowNotOffered must be empty, true or false.");
+    }
+
     // The message names the setting, and never the value: it may be the secret that was refused.
     private static async Task StopsTheStartAsync(string? dsn, string? token, string? host, string setting, string value)
     {
@@ -82,13 +109,18 @@ public class ClientsOptionsTests
 
     private static IHost Build(string? dsn, string? token, string? host, string client = "Sform")
     {
+        return Build(
+            ($"Clients:{client}:SentryDsn", dsn),
+            ($"Clients:{client}:PostHogProjectToken", token),
+            ($"Clients:{client}:PostHogHost", host));
+    }
+
+    private static IHost Build(params (string Name, string? Value)[] settings)
+    {
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [$"Clients:{client}:SentryDsn"] = dsn,
-                [$"Clients:{client}:PostHogProjectToken"] = token,
-                [$"Clients:{client}:PostHogHost"] = host,
-            }.Where(setting => setting.Value is not null))
+            .AddInMemoryCollection(settings
+                .Where(setting => setting.Value is not null)
+                .Select(setting => KeyValuePair.Create(setting.Name, setting.Value)))
             .Build();
 
         return new HostBuilder().ConfigureServices(services => services.AddClientsConfiguration(configuration)).Build();

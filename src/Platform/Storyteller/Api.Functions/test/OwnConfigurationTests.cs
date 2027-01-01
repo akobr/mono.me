@@ -474,6 +474,40 @@ public sealed class OwnConfigurationTests
         static string Content(string host, string levels) => $$"""{ "Clients": { "Sform": { "PostHogHost": "{{host}}" } }, "Availability": { "SecretLevels": { {{levels}} } } }""";
     }
 
+    // The switch of the admin UI (424-607) is a JSON boolean in the document. One that is neither true nor false is a mistake
+    // like any other in the section: the document goes back, and the setting from before stays.
+    [Fact]
+    public async Task TheSwitchOfTheAdminUi_AppliesWithoutARestart_AndAWrongOneIsRolledBack()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var platform = await StartPlatformAsync(Content("false"), cancellationToken);
+        var variables = Variables($"{platform.BaseUrl}/api");
+        using var host = new HostBuilder()
+            .ConfigureAppConfiguration(configuration => configuration.AddOwnConfiguration(Development, variables.GetValueOrDefault))
+            .ConfigureServices((context, services) => services
+                .AddStorytellerConfiguration()
+                .AddClientsConfiguration(context.Configuration))
+            .Build();
+        await host.StartAsync(cancellationToken);
+        var clients = host.Services.GetRequiredService<IOptionsMonitor<ClientsOptions>>();
+        var refresher = host.Services.GetRequiredService<IStorytellerConfigurationRefresherProvider>().Refreshers.ShouldHaveSingleItem();
+        await WaitUntilAsync(() => clients.CurrentValue.AdminUi is not null, cancellationToken);
+
+        bool.Parse(clients.CurrentValue.AdminUi!.ShowNotOffered!).ShouldBeFalse();
+
+        platform.Content = Content("\"never\"");
+        (await refresher.TryRefreshAsync(cancellationToken)).ShouldBeFalse();
+        bool.Parse(clients.CurrentValue.AdminUi!.ShowNotOffered!).ShouldBeFalse();
+
+        platform.Content = Content("true");
+        (await refresher.TryRefreshAsync(cancellationToken)).ShouldBeTrue();
+        bool.Parse(clients.CurrentValue.AdminUi!.ShowNotOffered!).ShouldBeTrue();
+
+        await host.StopAsync(cancellationToken);
+
+        static string Content(string value) => $$"""{ "Clients": { "AdminUi": { "ShowNotOffered": {{value}} } } }""";
+    }
+
     // What AddOwnConfigurationLog logs when the host starts.
     private static List<CapturingLogger<OwnConfigurationStartupLog>.Entry> StartLog(IHostEnvironment environment, Dictionary<string, string?> variables)
     {

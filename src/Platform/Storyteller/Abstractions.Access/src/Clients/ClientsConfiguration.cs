@@ -6,5 +6,5 @@ public sealed record ClientsConfiguration
 {
     public ClientConfiguration? Sform { get; init; }
 
-    public ClientConfiguration? AdminUi { get; init; }
+    public AdminUiClientConfiguration? AdminUi { get; init; }
 }
