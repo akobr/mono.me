@@ -54,12 +54,18 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
         }
     }
 
-    /// <summary>Makes sure that the folder has something in it. An empty one can be the place of a disk that is not mounted.</summary>
+    /// <summary>Gets whether the folder has something in it. An empty one can be the place of a disk that is not mounted.</summary>
+    /// <exception cref="DirectoryNotFoundException">It does not exist.</exception>
+    public bool HasContent()
+    {
+        Check();
+        return fileSystem.Directory.EnumerateFileSystemEntries(GetRoot()).Any();
+    }
+
+    /// <summary>Makes sure that the folder has something in it.</summary>
     /// <exception cref="DirectoryNotFoundException">It is empty, or it does not exist.</exception>
     public void CheckContent()
     {
-        Check();
-
         if (!HasContent())
         {
             throw new DirectoryNotFoundException($"The folder '{folder}' of the volume has nothing in it any more.");
@@ -289,8 +295,6 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
 
         return null;
     }
-
-    private bool HasContent() => fileSystem.Directory.EnumerateFileSystemEntries(GetRoot()).Any();
 
     private string GetRoot() => fileSystem.Path.GetFullPath(folder);
 

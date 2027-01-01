@@ -557,7 +557,7 @@ public class MissingFolderTests
     [Theory]
     [InlineData("", true, Empty)]
     [InlineData("", false, Unreadable)]
-    [InlineData("b/", true, Unreadable)]
+    [InlineData("b/", true, Empty)]
     [InlineData("b/", false, Unreadable)]
     public async Task A_disk_that_is_removed_during_the_sweep_forgets_nothing(string after, bool keepsFolder, string warning)
     {
@@ -581,9 +581,9 @@ public class MissingFolderTests
 
     /// <summary>On Linux a listing goes on then, and has names without files.</summary>
     [Theory]
-    [InlineData("", Empty)]
-    [InlineData("b/", Unreadable)]
-    public async Task A_disk_that_is_removed_during_a_listing_forgets_nothing(string during, string warning)
+    [InlineData("")]
+    [InlineData("b/")]
+    public async Task A_disk_that_is_removed_during_a_listing_forgets_nothing(string during)
     {
         var polling = await CreateStartedAsync(On(null));
         polling.Folder.Write("1");
@@ -595,24 +595,31 @@ public class MissingFolderTests
 
         await polling.PassAndSweepAsync();
         polling.Stored.Files.ShouldBe(files);
-        polling.Warnings.ShouldBe([warning]);
+        polling.Warnings.ShouldBe([Empty]);
         mount();
         await polling.PassAndSweepAsync();
 
         polling.Started.Count().ShouldBe(2);
     }
 
-    /// <summary>Nothing is known yet, and the sweep has seen that there are files. So this cannot be a volume that is empty.</summary>
-    [Fact]
-    public async Task A_disk_that_is_removed_during_the_first_listing_has_its_first_listing_later()
+    /// <summary>Nothing is known yet, but the first sweep has seen that there are files. So this is not a volume that is empty.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("b/")]
+    public async Task A_disk_that_is_removed_during_the_first_sweep_has_its_first_listing_later(string during)
     {
         var polling = new TestPolling(On(null));
         polling.Folder.Write("old");
+        polling.Folder.Write("a/old");
+        polling.Folder.Write("b/old");
         var mount = static () => { };
-        ActDuringListing(polling, () => mount = polling.Folder.Unmount());
+        ActDuringListing(polling, () => mount = polling.Folder.Unmount(), during);
 
         await polling.StartAndSweepAsync();
+        await polling.PassAndSweepAsync();
+        await polling.StartAndSweepAsync();
         polling.Stored.Parts.ShouldBe([]);
+        polling.Warnings.ShouldBe([Empty, CreateWarning(string.Empty)]);
         mount();
         await polling.PassAndSweepAsync();
         polling.Folder.Write("new");
@@ -639,6 +646,32 @@ public class MissingFolderTests
 
         polling.Started.Count().ShouldBe(2);
         polling.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>A known file is new when it comes back changed after an empty volume, also when the first sweep just misses it.</summary>
+    [Fact]
+    public async Task The_mark_of_an_empty_volume_stays_for_a_file_that_is_gone_during_the_listing()
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("in/report.csv");
+        polling.Folder.Write("in/same");
+        await polling.PassAndSweepAsync();
+        var mount = polling.Folder.Unmount();
+        await polling.PassAndSweepAsync();
+        mount();
+        polling.Folder.Write("in/report.csv", "another");
+        ActDuringListing(polling, () => ActAfterListing(polling, polling.Folder.Unmount(), "in/"), "in/");
+
+        await polling.PassAndSweepAsync();
+        polling.Stored.WasEmpty.ShouldBeFalse();
+        polling.Stored.UnreadSinceEmpty.ShouldBe(["in/"]);
+        await polling.PassAndSweepAsync();
+        polling.Started.Skip(2).ShouldBe(["crumb in/report.csv"]);
+        polling.Stored.UnreadSinceEmpty.ShouldBe([]);
+        polling.Folder.Write("in/report.csv", "changed");
+        await polling.PassAndSweepAsync();
+
+        polling.Started.Count().ShouldBe(3);
     }
 
     [Fact]

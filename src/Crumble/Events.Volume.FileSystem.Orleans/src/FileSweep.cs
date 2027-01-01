@@ -27,6 +27,9 @@ internal sealed class FileSweep
     /// <summary>The folders that could not be read, and whose files have to count as old when somebody can read them.</summary>
     private readonly HashSet<string> _unread = new(StringComparer.Ordinal);
 
+    /// <summary>The folders that lost a known file during their listing, in the first sweep since the volume was empty.</summary>
+    private readonly HashSet<string> _lossy = new(StringComparer.Ordinal);
+
     /// <summary>Whether the known files are others than in the last state that this sweep has created.</summary>
     private bool _hasChanges;
 
@@ -80,8 +83,8 @@ internal sealed class FileSweep
     public bool IsComplete { get; private set; }
 
     /// <summary>
-    /// Gets a value indicating whether the volume has nothing at all, although there were files. The sweep ends here,
-    /// because it can be a disk that is not mounted.
+    /// Gets a value indicating whether the volume has nothing at all, although this sweep or one before has seen something.
+    /// The sweep ends here, because it can be a disk that is not mounted.
     /// </summary>
     public bool IsVolumeEmpty { get; private set; }
 
@@ -156,7 +159,8 @@ internal sealed class FileSweep
         string[] unlisted = [.. GetUnseen(before).Union(_unread).Order(StringComparer.Ordinal)];
 
         // the files of a folder that this sweep could not read, or that its crumbs do not need, are still not back
-        string[] unreadSinceEmpty = [.. GetUnseen(_before.WasEmpty ? _known.Folders : _before.UnreadSinceEmpty ?? []).Order(StringComparer.Ordinal)];
+        var unseen = GetUnseen(_before.WasEmpty ? _known.Folders : _before.UnreadSinceEmpty ?? []);
+        string[] unreadSinceEmpty = [.. unseen.Union(_lossy).Order(StringComparer.Ordinal)];
 
         // a part inside another one says something only when a folder between them is unlisted
         var all = (_before.Parts ?? []).Union(_parts);
@@ -204,11 +208,11 @@ internal sealed class FileSweep
         if (listing.Problem is not null)
         {
             // the whole disk can be away, and that is one warning and not one for each folder that is left
-            _volume.CheckContent();
+            IsVolumeEmpty = !_volume.HasContent();
 
-            if (listing.IsGone)
+            if (IsVolumeEmpty || listing.IsGone)
             {
-                // somebody has deleted it a moment ago, which the next sweep sees
+                // when only this folder is gone, somebody has deleted it a moment ago, which the next sweep sees
                 return;
             }
 
@@ -220,7 +224,7 @@ internal sealed class FileSweep
             return;
         }
 
-        if (listing is { Path: "", IsEmpty: true } && (listing.IsEmptied || _known.Folders.Count > 0 || _before.Unlisted is { Length: > 0 }))
+        if (listing is { Path: "", IsEmpty: true } && (listing.IsEmptied || _before.WasEmpty || _known.Folders.Count > 0 || _before.Unlisted is { Length: > 0 }))
         {
             IsVolumeEmpty = true;
             return;
@@ -244,6 +248,12 @@ internal sealed class FileSweep
             // A file that was gone during the listing can be one of a disk that was away for a moment. When somebody has
             // deleted it, the next listing does not have it at all.
             _names = [.. listing.Lost.Select(KnownFiles.GetName)];
+
+            if (_isBack && _names.Any(name => _known.Find(listing.Path, name) is not null))
+            {
+                // when it comes back with another time or length, it still has to be new
+                _lossy.Add(listing.Path);
+            }
         }
     }
 

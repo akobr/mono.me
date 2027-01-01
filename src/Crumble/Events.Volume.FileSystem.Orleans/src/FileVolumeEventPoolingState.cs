@@ -18,8 +18,8 @@ namespace _42.Crumble;
 /// not mounted. But one that comes back with another time or length counts as new.
 /// </param>
 /// <param name="UnreadSinceEmpty">
-/// The folders with known files that no sweep has read since the volume was empty. What <paramref name="WasEmpty"/> says
-/// still holds for them.
+/// The folders with known files that no sweep has read completely since the volume was empty. What
+/// <paramref name="WasEmpty"/> says still holds for them.
 /// </param>
 [GenerateSerializer]
 internal sealed record FileVolumeEventPoolingState(
