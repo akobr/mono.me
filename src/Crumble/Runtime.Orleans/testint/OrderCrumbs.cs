@@ -16,4 +16,7 @@ public class OrderCrumbs
 
     [Crumb]
     public string Read(MessageModel message) => message.MessageText;
+
+    [Crumb]
+    public MessageModel[] Unpack(MessageEnvelope envelope) => [envelope.First, .. envelope.Others];
 }

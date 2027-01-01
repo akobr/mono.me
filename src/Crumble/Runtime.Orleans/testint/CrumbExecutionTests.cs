@@ -49,11 +49,13 @@ public class CrumbExecutionTests(CrumbClusterFixture fixture) : IClassFixture<Cr
     }
 
     [Fact]
-    public async Task The_message_model_of_the_runtime_is_serializable()
+    public async Task A_message_model_travels_without_an_attribute_of_orleans()
     {
         var message = new MessageModel { MessageId = "1", MessageText = "text" };
+        var other = new MessageModel { MessageId = "2", MessageText = string.Empty };
 
         (await OrderExecutor.Read(message)).ShouldBe("text");
+        (await OrderExecutor.Unpack(new MessageEnvelope(message, [other, message]))).ShouldBe([message, other, message]);
     }
 
     [Fact]

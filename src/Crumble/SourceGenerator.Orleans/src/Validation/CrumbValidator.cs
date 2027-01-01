@@ -238,7 +238,7 @@ internal static class CrumbValidator
                 problems.Add(problem(CrumbDiagnostics.EventMismatch, [name, shortName, "DateTime"]));
                 break;
 
-            case "MessageEventAttribute" when !TakesSingle(method, static type => type.SpecialType == SpecialType.System_String || type is { Name: "MessageModel", ContainingNamespace: { Name: "Crumble" } }):
+            case "MessageEventAttribute" when !TakesSingle(method, static type => type.SpecialType == SpecialType.System_String || IsMessageModel(type)):
                 problems.Add(problem(CrumbDiagnostics.EventMismatch, [name, shortName, "string or MessageModel"]));
                 break;
 
@@ -265,6 +265,8 @@ internal static class CrumbValidator
             }
         }
     }
+
+    private static bool IsMessageModel(ITypeSymbol type) => type.ToDisplayString(FullNameFormat) == "_42.Crumble.MessageModel";
 
     private static bool TakesSingle(IMethodSymbol method, Func<ITypeSymbol, bool> isExpected)
     {
@@ -307,7 +309,7 @@ internal static class CrumbValidator
                 }
 
                 // Orleans writes an enum as its number, without the attribute
-                if (named.SpecialType != SpecialType.None || named.TypeKind == TypeKind.Enum || named.IsTupleType || IsFrameworkType(named))
+                if (named.SpecialType != SpecialType.None || named.TypeKind == TypeKind.Enum || named.IsTupleType || IsFrameworkType(named) || IsMessageModel(named))
                 {
                     return null;
                 }

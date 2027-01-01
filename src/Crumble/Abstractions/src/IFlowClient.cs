@@ -7,8 +7,9 @@ namespace _42.Crumble;
 /// as it does when it is called through its generated executor.
 /// </summary>
 /// <remarks>
-/// A key that is not registered on this host gives a <see cref="KeyNotFoundException"/>, and an input or output type that
-/// is not the one of the crumb an <see cref="InvalidCastException"/>.
+/// A key that is not registered on this host gives a <see cref="KeyNotFoundException"/>, and a type that does not fit the
+/// crumb an <see cref="InvalidCastException"/>. An input fits when it is of the type that the crumb takes, or of a class
+/// that derives from it or implements it. An output fits only when it is of the same type.
 /// </remarks>
 public interface IFlowClient
 {
