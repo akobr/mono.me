@@ -37,7 +37,7 @@ public class ArrivalTests
         files.File.Copy(WriteOutside("copied.txt"), cluster.GetPath("arrivals", "copied.txt"));
         files.File.SetLastWriteTimeUtc(cluster.GetPath("arrivals", "copied.txt"), Older);
 
-        // unpacked from an archive
+        // unpacked from an archive, by something that does not know IFileSystem, as each program that brings files
         WriteOutside("packed/unpacked.txt");
         ZipFile.CreateFromDirectory(files.Path.Join(cluster.Temporary.Outside, "packed"), files.Path.Join(cluster.Temporary.Outside, "packed.zip"));
         ZipFile.ExtractToDirectory(files.Path.Join(cluster.Temporary.Outside, "packed.zip"), cluster.GetPath("arrivals", "archive"));
@@ -47,8 +47,10 @@ public class ArrivalTests
         files.File.Move(WriteOutside("replaced.txt"), cluster.GetPath("arrivals", "replaced.txt"), overwrite: true);
 
         string[] arrived = ["created.txt", "renamed.txt", "moved.txt", "folder/below/moved.txt", "copied.txt", "archive/unpacked.txt"];
+        string[] arrivedOrChanged = [.. arrived, "old.txt", "replaced.txt"];
+        await cluster.WaitForAsync(() => FileCrumbs.RunsOf(nameof(FileCrumbs.NewOrChanged)).Count() >= arrivedOrChanged.Length);
         (await cluster.WaitForRunsAsync(nameof(FileCrumbs.New), arrived.Length)).ShouldBe(arrived, ignoreOrder: true);
-        FileCrumbs.RunsOf(nameof(FileCrumbs.NewOrChanged)).ShouldBe([.. arrived, "old.txt", "replaced.txt"], ignoreOrder: true);
+        FileCrumbs.RunsOf(nameof(FileCrumbs.NewOrChanged)).ShouldBe(arrivedOrChanged, ignoreOrder: true);
 
         string WriteOutside(string path)
         {

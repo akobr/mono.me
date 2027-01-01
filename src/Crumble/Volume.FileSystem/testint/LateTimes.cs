@@ -27,6 +27,7 @@ internal static partial class LateTimes
         Should.Throw<ArgumentOutOfRangeException>(() => fileSystem.File.GetLastWriteTimeUtc(file));
     }
 
+    // the files of IFileSystem do not give their handle away
     [SupportedOSPlatform("windows")]
     private static void SetLastWriteTime(string file, long time)
     {

@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using _42.Crumble.Runtime.Orleans.IntegrationTests;
 using _42.Crumble.Volume.FileSystem.IntegrationTests;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using Orleans;
 using Orleans.Hosting;
 using Orleans.Storage;
@@ -84,6 +85,28 @@ internal sealed class FileCluster : IAsyncDisposable
             await _cluster.DisposeAsync();
             _cluster = null;
         }
+    }
+
+    /// <summary>Gets the real files for the silos, but something happens before one of the folders is listed.</summary>
+    public IFileSystem CreateFiles(string volumeKey, Action beforeListing)
+    {
+        var files = FileSystem;
+        var folder = GetPath(volumeKey);
+        var directory = new Mock<IDirectory>();
+        directory.Setup(static it => it.EnumerateFileSystemEntries(It.IsAny<string>())).Returns((string path) => files.Directory.EnumerateFileSystemEntries(path));
+        directory.Setup(static it => it.Exists(It.IsAny<string>())).Returns((string path) =>
+        {
+            // each listing of a volume begins with this question
+            if (path.StartsWith(folder, StringComparison.Ordinal))
+            {
+                beforeListing();
+            }
+
+            return files.Directory.Exists(path);
+        });
+
+        return Mock.Of<IFileSystem>(it =>
+            it.Path == files.Path && it.File == files.File && it.FileInfo == files.FileInfo && it.FileStream == files.FileStream && it.DirectoryInfo == files.DirectoryInfo && it.Directory == directory.Object);
     }
 
     /// <summary>Gets what the polling of a volume remembers.</summary>

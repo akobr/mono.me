@@ -135,7 +135,7 @@ public sealed class RealClientTests : FileClientTests, IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to replace a file that is open.");
         await WriteAsync("a.txt", "before");
-        var content = (await Client.GetContent("a.txt", Cancellation)).ShouldNotBeNull();
+        await using var content = (await Client.GetContent("a.txt", Cancellation)).ShouldNotBeNull();
 
         var writing = WriteAsync("a.txt", "after");
         await Task.Delay(300, Cancellation);
@@ -268,8 +268,16 @@ public sealed class RealClientTests : FileClientTests, IDisposable
             },
             Cancellation)).ToArray();
 
-        await Task.WhenAll(writers);
-        await end.CancelAsync();
+        try
+        {
+            await Task.WhenAll(writers);
+        }
+        finally
+        {
+            // also after a writer has failed, because nobody may use the folder when the test deletes it
+            await end.CancelAsync();
+            await ((Task)Task.WhenAll(readers)).ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+        }
 
         (await Task.WhenAll(readers)).ShouldAllBe(static count => count > 0);
         GetNames(string.Empty).ShouldBe(["a.txt"]);

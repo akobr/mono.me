@@ -1,6 +1,4 @@
-using System.IO.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
-using Moq;
 using Orleans.Runtime;
 using Shouldly;
 using Xunit;
@@ -19,7 +17,7 @@ public class JoiningSiloTests
         using var disk = new ManualResetEventSlim();
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var cluster = new FileCluster();
-        cluster.Configure = services => services.AddSingleton(CreateSlowFiles(cluster.FileSystem, cluster.GetPath("silos"), () =>
+        cluster.Configure = services => services.AddSingleton(cluster.CreateFiles("silos", () =>
         {
             asked.TrySetResult();
             disk.Wait(Patience * 2);
@@ -68,22 +66,4 @@ public class JoiningSiloTests
         Event = new VolumeEventAttribute { VolumeKey = volume },
         Executor = static (_, _) => Task.CompletedTask,
     };
-
-    /// <summary>The real files, but something happens before one of the folders is listed.</summary>
-    private static IFileSystem CreateSlowFiles(IFileSystem files, string folder, Action beforeListing)
-    {
-        var folders = new Mock<IDirectoryInfoFactory>();
-        folders.Setup(static it => it.New(It.IsAny<string>())).Returns((string path) =>
-        {
-            if (path.StartsWith(folder, StringComparison.Ordinal))
-            {
-                beforeListing();
-            }
-
-            return files.DirectoryInfo.New(path);
-        });
-
-        return Mock.Of<IFileSystem>(it =>
-            it.Path == files.Path && it.File == files.File && it.FileInfo == files.FileInfo && it.FileStream == files.FileStream && it.Directory == files.Directory && it.DirectoryInfo == folders.Object);
-    }
 }
