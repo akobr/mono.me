@@ -1,14 +1,14 @@
 # Crumble: current state and next steps
 
-State as of 2026-12-27. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
+State as of 2027-01-01. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
 
 ## Summary
 
 The core works: a crumb runs on Orleans through its generated executor, including crumb-to-crumb chains, inside the execution pipeline. Crumbs, their grains and your own Orleans types now live in one project, because the source generator problem is solved ([source-generator-issue.md](source-generator-issue.md), with its [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md)). The generator, the runtime path, the journal's records and the packages have tests.
 
-Time events run crumbs on their schedule, message events for the messages of a queue, and volume events for new blobs, all three in tests and in the Playground.
+Time events run crumbs on their schedule, message events for the messages of a queue, and volume events for new blobs and new files, all three in tests and in the Playground.
 
-Crumbs read and write the entities of a volume in Azure Blob Storage. The journal records each run in an Azure table, and its input and output in blobs. The published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
+Crumbs read and write the entities of a volume in Azure Blob Storage or in a folder. The journal records each run in an Azure table, and its input and output in blobs. The published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
 
 **The next thing to do is finish making the core correct** (milestone 2 below), because the release depends on it.
 
@@ -42,6 +42,8 @@ Crumbs read and write the entities of a volume in Azure Blob Storage. The journa
 | Messages in an Azure Storage queue run their crumbs on all silos and are then deleted, only the crumb that failed runs again, and a message that keeps failing ends in the poison queue. A silo that stops waits for its crumbs | Run: tests on Azurite, the Playground |
 | New blobs in Azure Blob Storage start their crumbs once, also when all silos are stopped and started again, and what came in between starts too. A changed blob starts only a synchronised crumb. A sweep goes on at its page after the stop of a silo, and the crumbs of at most one page start twice | Run: tests on Azurite, the Playground with three silos, also when the silo of the grain is killed. Not run on Azure itself |
 | A crumb reads, writes and lists blobs and JSON models through an injected `IVolumeClient`, and opens the blob that started it, also in a crumb that it calls under another context key. An `IVolumeClient<TContext>` has a volume and a folder of its own | Run: tests on Azurite, reading also in the Playground. How Azure itself changes names was run with reads only |
+| New files in a folder start their crumbs once, whatever times they have: created, renamed, moved, copied or unpacked, also in a folder that is moved in. What came while all silos were stopped starts too, and a changed file starts only a synchronised crumb. A folder that is missing or empty for some time starts nothing when it comes back unchanged | Run: tests on real folders on Windows and Linux, and the Playground on Windows. Not run on a network share |
+| A crumb reads, writes and lists files through the same `IVolumeClient`. An application can have volumes in both stores, and each crumb works in the store of its volume | Run: tests, also with Azurite next to a folder, and the Playground |
 | The grains of the time and volume events activate on a silo, register their reminder and keep their state when they activate again | Run: tests |
 | A project outside the repository using the NuGet packages | Run |
 | `dotnet watch`: a crumb body applies by hot reload, a new crumb restarts cleanly | Run |
@@ -75,8 +77,10 @@ All three work, see [architecture.md](architecture.md#events), which also has th
 |---|---|---|
 | A crumb that takes longer than the response timeout of Orleans, 30 seconds by default, counts as failed although it goes on, and runs again | Message | Read |
 | A message that a Base64 client cannot decode takes its whole poll with it, unless the application sets a handler on the client | Message | Run |
-| Nothing tries a crumb again that a new blob has started, and a start that waits for its turn is lost when its silo crashes or the last silo stops. All starts of a volume wait on one silo | Volume | Read |
+| Nothing tries a crumb again that a new blob or file has started, and a start that waits for its turn is lost when its silo crashes or the last silo stops. All starts of a volume wait on one silo | Volume | Read |
 | A blob that is renamed into a volume, or undeleted, keeps its old time of creation and is not found. In an account with blob versioning a changed blob counts as new | Volume | Read, in the documentation of Azure |
+| A file that another program writes slowly can start its crumbs with half of its content, unless that program renames it at the end | Volume | Run |
+| The state of a file volume has 16 bytes for each file, in one entry of the grain storage. Azure Table storage takes about 40,000 files, and when the state is too large, no crumb starts until files are deleted | Volume | Run on Azurite |
 | A silo that starts in the moment when the silo of the grain of a time or volume event stops can lose its call to that grain, and then it does not start. Its next start works | Time, Volume | Run, with the volume events |
 | An event attribute written through an alias, such as `using Msg = _42.Crumble.MessageEventAttribute`, or on another part of a partial method than `[Crumb]`, registers no event, and nothing reports it. The `[Crumb]` attribute itself is checked, with `CRUMB0001` | All | Run |
 | The CRON expression and the time zone of an event are checked only when the scheduler ticks. A wrong one is a warning in the log at each tick, not an error in the build | Time | Run |
@@ -86,7 +90,6 @@ All three work, see [architecture.md](architecture.md#events), which also has th
 
 | Problem | Evidence |
 |---|---|
-| All volumes of an application are in one store, Azure Blob Storage | Read |
 | A volume client in a singleton keeps the volume and the folder of the first crumb. The container refuses it only with scope validation. In a grain that is not a crumb nothing refuses it | Run |
 | Nothing deletes old rows of the journal. Its blobs can have a lifecycle rule | Read |
 | The journal stores all runs of a day in one partition, so a storage account records about 1,000 runs a second | Read, in the documentation of Azure |
@@ -94,7 +97,7 @@ All three work, see [architecture.md](architecture.md#events), which also has th
 
 ### Project and release
 
-- The five packages of the Orleans path can be packed, but nothing has been published, and no release has been made. `Journal`, `OpenTelemetry`, `Volume.AzureStorageBlobs` and the events are not packable yet.
+- The five packages of the Orleans path can be packed, but nothing has been published, and no release has been made. `Journal`, `OpenTelemetry`, `Volume.AzureStorageBlobs`, `Volume.FileSystem` and the events are not packable yet.
 - `Events.Time.Abstractions`, `Events.Message.Abstractions` and `Events.Volume.Abstractions` are unused duplicates.
 - The docs' time example takes `DateTimeOffset`, but the generator passes `DateTime`.
 - The docs say Crumble "natively integrates" with the 2S platform. There is no such code yet.
@@ -128,14 +131,14 @@ Start with time, because it needs the least infrastructure, then message, then v
 2. Fix persistent state injection and the keys of the polling grains, and add reminders to the Playground: done, see the same review.
 3. **Time:** start the scheduler, run each occurrence at the first tick after its due time, start crumbs without waiting for them, and use the time zone API of Cronos: done, see the [review](specs/reviews/2026-12-25%20Time%20trigger%20on%20schedule.md).
 4. **Message:** done, see the [review](specs/reviews/2026-12-25%20Message%20trigger.md). Each silo polls on its own now, without a grain and a reminder.
-5. **Volume:** done, see the [review](specs/reviews/2026-12-26%20Volume%20trigger.md). Nothing is remembered for each blob: a sweep starts the crumbs of the blobs whose time of creation is in its span.
+5. **Volume:** done, see the [review](specs/reviews/2026-12-26%20Volume%20trigger.md). Nothing is remembered for each blob: a sweep starts the crumbs of the blobs whose time of creation is in its span. Files have no such time, so their volumes remember each file: done, see the [review](specs/reviews/2027-01-01%20Local%20file%20system%20volume.md).
 6. Show all three in the Playground: done, with Azurite from Aspire.
 
 **Done when:** each event runs a crumb in the Playground and has an integration test (Testcontainers Azurite, as elsewhere in the repository).
 
 ### 4. Finish volume and journal
 
-1. Implement a real volume client factory, and `GetModel` and `WriteModel` on `System.Text.Json`: done, see the [review](specs/reviews/2026-12-26%20Blob%20volume%20client.md).
+1. Implement a real volume client factory, and `GetModel` and `WriteModel` on `System.Text.Json`: done, see the [review](specs/reviews/2026-12-26%20Blob%20volume%20client.md). A second store, a folder, and a map that says which store each volume is in: done, see the [review](specs/reviews/2027-01-01%20Local%20file%20system%20volume.md).
 2. Store inputs and outputs in the journal, with a size limit: done, see the [review](specs/reviews/2026-12-27%20Inputs%20and%20outputs%20in%20the%20journal.md). Everything is stored, and the development team is responsible for the data.
 3. Create the journal table on startup: done, in the same change.
 
@@ -162,5 +165,5 @@ Start with time, because it needs the least infrastructure, then message, then v
 | Durable starts | Keep them in memory, or store them before the caller gets the id | Decides whether `StartCrumbAsync` can replace a queue, and whether each new blob is sure to run its crumb. The id and the journal state `Enqueued` are prepared for it |
 | Multiple crumb parameters | Support, or keep rejecting with `CRUMB0003` | Today they are rejected |
 | Static crumbs | Support, or keep rejecting with `CRUMB0003` | The old P1 `TODO` suggested support |
-| Changes of a volume without polling | Keep the polling, or read the change feed or the logs of the storage | A sweep lists the whole volume, or the prefix of the filter. The change feed would cost less for very large ones, but comes minutes late and does not exist in Azurite or in accounts with a hierarchical namespace |
+| Changes of a volume without polling | Keep the polling, or read the change feed or the logs of the storage | A sweep lists the whole volume, or the prefix of the filter. For a folder, a `FileSystemWatcher` could make a sweep start earlier, but it can lose events. The change feed would cost less for very large ones, but comes minutes late and does not exist in Azurite or in accounts with a hierarchical namespace |
 | 2S integration | Before or after 1.0 | The road map does not mention it, so this plan puts it after 1.0 |

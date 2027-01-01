@@ -96,7 +96,7 @@ An event can be declared in code as an attribute on the crumb. The plan is to al
 
 ### Volume
 
-A volume is an abstraction over a source of entities organised like a tree of folders: files, blob storage, or documents in a database. It is designed for large numbers of entities. A crumb reads and writes through `IVolumeClient` without knowing the backing store, and a volume event starts a crumb for each new entity that matches its filter.
+A volume is an abstraction over a source of entities organised like a tree of folders: files, blob storage, or documents in a database. It is designed for large numbers of entities. The application decides for each volume which store it is in, today Azure Blob Storage or a folder. A crumb reads and writes through `IVolumeClient` without knowing the backing store, and a volume event starts a crumb for each new entity that matches its filter.
 
 An entity has a path, and a path means the same for every crumb: the one that an event gives opens the entity that started the crumb, also in the next crumbs of its chain. A crumb that needs a certain volume, or a folder for each tenant, says so in a volume context, `IVolumeClient<TContext>`. An entity that does not exist is `null`.
 
@@ -167,7 +167,7 @@ From the point of view of an application developer, the intended experience has 
 builder.Services.AddCrumble().AddCrumbs();
 ```
 
-The application that runs the crumbs also adds the events they use, each from its own package. For time this is `AddTimeEvents()`, for messages `AddMessageEvents()`, and for volumes `AddVolumeEvents()`. When crumbs read or write entities, it also adds the store of the volumes: `AddBlobVolumes()` for Azure Blob Storage.
+The application that runs the crumbs also adds the events they use, each from its own package. For time this is `AddTimeEvents()`, for messages `AddMessageEvents()`, and for volumes `AddBlobVolumeEvents()` or `AddFileVolumeEvents()`. It also says where its volumes are, for the events and for the crumbs that read or write entities: `AddBlobVolumes()` when all of them are in Azure Blob Storage, and otherwise `AddBlobVolume()` or `AddFileVolume()` for each one.
 
 The third and fourth steps stay the same when the host changes. Only the package references differ, which is what makes swapping the host possible.
 

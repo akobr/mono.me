@@ -1,6 +1,6 @@
 # Crumble: architecture overview
 
-This document describes how Crumble is built today: the code in `src/Crumble/` as of 2026-12-28. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
+This document describes how Crumble is built today: the code in `src/Crumble/` as of 2027-01-01. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
 
 ## In one paragraph
 
@@ -22,6 +22,8 @@ flowchart TB
         AT["Events.Time.Orleans"]
         AM["Events.Message.AzureStorageQueue.Orleans"]
         AV["Events.Volume.AzureStorageBlobs.Orleans"]
+        AF["Events.Volume.FileSystem.Orleans"]
+        AO["Events.Volume.Orleans"]
     end
 
     subgraph runtime["Runtime"]
@@ -38,6 +40,7 @@ flowchart TB
         J["Journal.AzureStorageTables"]
         OT["OpenTelemetry"]
         VB["Volume.AzureStorageBlobs"]
+        VF["Volume.FileSystem"]
     end
 
     Gen["SourceGenerator.Orleans<br/>(compile time only)"]
@@ -46,13 +49,16 @@ flowchart TB
     Silo --> AT
     Silo --> AM
     Silo --> AV
+    Silo --> AF
     Dev --> Examples
     Examples --> RO
     Gen -. "generates code into" .-> Examples
 
     AT --> RO
     AM --> RO
-    AV --> RO
+    AV --> AO
+    AF --> AO
+    AO --> RO
     RO --> RC
     RC --> A
     A --> VA
@@ -60,22 +66,27 @@ flowchart TB
     J --> RC
     OT --> RO
     VB --> RC
+    VF --> RC
     AV --> VB
+    AF --> VF
 ```
 
 | Project | Responsibility |
 |---|---|
 | `Abstractions` | `CrumbAttribute`, `IFlowClient`, `EventAttribute` and the three event attributes. Also targets `netstandard2.0`. |
 | `Volume.Abstractions` | `IVolumeClient`, `IVolumeClient<TContext>`, `IVolumeContext`. Also targets `netstandard2.0`. |
-| `Runtime.Core` | Host-neutral runtime: execution context, middleware contracts, tracer, journal contract, telemetry, event registry, and what the stores of volumes share: `IVolumeClientFactory`, `VolumeKeys`, `VolumePaths`, `VolumeSettings`. |
+| `Runtime.Core` | Host-neutral runtime: execution context, middleware contracts, tracer, journal contract, telemetry, event registry, and what the stores of volumes share: `VolumeMap`, `IVolumeClientFactory`, `VolumeKeys`, `VolumePaths`, `VolumeFilter`, `VolumeSettings`. |
 | `Runtime.Orleans` | Orleans runtime: `ICrumbGrain` contracts, `CrumbExecutor`, `OrleansFlowClient`, the rule that finds the grain of a crumb, the launcher of started crumbs, the crumb-to-grain registry, `AddCrumble()`, the Orleans-based context. |
 | `SourceGenerator.Orleans` | `GrainSourceGenerator`, an incremental generator on `netstandard2.0` and Roslyn 5.9, the analyzer `FlowCallAnalyzer`, and the MSBuild targets that pass the sources to the generator and let the compiler take its interceptors. |
 | `Events.Time.Orleans` | `AddTimeEvents()`: a scheduler grain on an Orleans reminder, with CRON expressions and time zones by Cronos. |
 | `Events.Message.AzureStorageQueue.Orleans` | Polls Azure Storage queues on each silo, retries the crumbs that failed, and has a poison queue. |
-| `Events.Volume.AzureStorageBlobs.Orleans` | `AddVolumeEvents()`: a polling grain for each volume that starts the crumbs of new blobs, with a glob filter. |
+| `Events.Volume.Orleans` | What the volume events of all stores share: the start of the polling, the base of the polling grains, and the settings. |
+| `Events.Volume.AzureStorageBlobs.Orleans` | `AddBlobVolumeEvents()`: a polling grain for each volume that starts the crumbs of new blobs. |
+| `Events.Volume.FileSystem.Orleans` | `AddFileVolumeEvents()`: a polling grain for each volume that starts the crumbs of new files. |
 | `Journal.AzureStorageTables` | `AddTableJournal()`: an `IJournalClient` that writes execution records to Azure Table Storage, and inputs and outputs to Azure Blob Storage. `TablesJournalReader` reads them. |
 | `OpenTelemetry` | `AddCrumbleMetrics()` and `AddCrumbleTracing()`, which also listens to the Orleans calls between crumbs. |
-| `Volume.AzureStorageBlobs` | `AddBlobVolumes()`: the volume clients on Azure Blob Storage. |
+| `Volume.AzureStorageBlobs` | `AddBlobVolumes()` and `AddBlobVolume(key)`: the volume clients on Azure Blob Storage. |
+| `Volume.FileSystem` | `AddFileVolume(key, folder)`: the volume clients on the files of a folder. |
 | `Events.*.Abstractions` | Unused. They redefine event attributes that already live in `Abstractions`. |
 | `Playground/*` | Aspire-hosted demo: three silo replicas, Redis for clustering, grain state and reminders, a small web client, and the sample crumbs. |
 
@@ -327,7 +338,7 @@ flowchart LR
 
     subgraph volume["Volume"]
         VS["VolumeEventsBootstrap<br/>(when a silo starts)"]
-        VP["VolumeEventPoolingGrain<br/>one per volume in the cluster, reminder every 10 minutes,<br/>starts what is new since the last sweep"]
+        VP["VolumeEventPoolingGrain for blobs,<br/>FileVolumeEventPoolingGrain for files<br/>one per volume in the cluster, reminder every 10 minutes,<br/>starts what is new since the last sweep"]
         B[("Blob container")]
     end
 
@@ -358,7 +369,7 @@ The silos of the Playground run all three, the time and the volume events with a
 |---|---|---|
 | `[TimeEvent]` | `TimeEventAttribute`, `DateTime` | The time the occurrence was due, in UTC |
 | `[MessageEvent]` | `MessageEventAttribute`, `MessageModel` | The model, or its text when the crumb takes a `string` |
-| `[VolumeEvent]` | `VolumeEventAttribute`, `string` | The path of the blob: its name, without the container |
+| `[VolumeEvent]` | `VolumeEventAttribute`, `string` | The path of the entity in its volume: the name of the blob without the container, or the path of the file below the folder |
 
 **An event registered by hand has to set `CrumbKey`, `Event` and `Executor`.** One that leaves any of them out does not compile (`CS9035`). This one starts a crumb every hour:
 
@@ -376,7 +387,7 @@ builder.Services.Configure<EventRegistryOptions>(static registry => registry.Reg
 
 - **Only the `Executor` decides which crumb runs.** The `CrumbKey` names it in the log, is part of the [event id](#what-a-row-has) of a time event in the journal, and tells the crumbs of a queue or a volume apart. So both need the key of the same crumb.
 - **The `Executor` of a message has to wait for its crumb**, with `ExecuteCrumbAsync`, because the message counts as done when the delegate ends. The one of a time or a volume event should only start the crumb.
-- **`IsSingleAndSynchronized` is optional, and `false` without a value.** The model does not take it from the crumb, so set it as the crumb has it. Only the volume events use it: with `true` they start the crumb for changed blobs too, see [Volumes](#volumes).
+- **`IsSingleAndSynchronized` is optional, and `false` without a value.** The model does not take it from the crumb, so set it as the crumb has it. Only the volume events use it: with `true` they start the crumb for changed entities too, see [Volumes](#volumes).
 
 ### Time events
 
@@ -458,87 +469,122 @@ What to know before you use it:
 ### Volumes
 
 ```csharp
-builder.Services.AddCrumble().AddCrumbs().AddVolumeEvents(settings => settings.PoolingInterval = TimeSpan.FromMinutes(1));
+builder.Services
+    .AddCrumble()
+    .AddCrumbs()
+    .AddBlobVolume("invoices")
+    .AddFileVolume("scans", "/mnt/data/scans")
+    .AddBlobVolumeEvents(settings => settings.PoolingInterval = TimeSpan.FromMinutes(1))
+    .AddFileVolumeEvents();
 ```
 
-A volume is a container of Azure Blob Storage, and its key is the name of the container. An event without a `VolumeKey` listens to the container `default`. The polling creates no container. Until one exists, each tick logs a warning. The crumb opens the blob with an [`IVolumeClient`](#volume-clients), which works in the volume of the event.
+A volume is a container of Azure Blob Storage or a folder. Its key says which one, see [Which store a volume is in](#which-store-a-volume-is-in). An event without a `VolumeKey` listens to the volume `default`. The polling creates no container and no folder. Until the one of a volume exists, each tick logs a warning. The crumb opens the entity with an [`IVolumeClient`](#volume-clients), which works in the volume of the event.
 
-**A new blob starts its crumbs once.** One grain for each volume polls it for the whole cluster. A poll is a **sweep** over all blobs, and it has a span of time: from the end of the last sweep to the present, less the settling time. The next one goes on there. A crumb starts for a blob whose time is in the span:
+One grain for each volume polls it for the whole cluster. A poll is a **sweep** over all entities of the volume:
 
-| Crumb | The time that counts | It starts for |
-|---|---|---|
-| Default | `Creation-Time` | New blobs |
-| With `IsSingleAndSynchronized` | `Last-Modified` | New and changed blobs. Several changes between two sweeps start it once |
+| Crumb | It starts for |
+|---|---|
+| Default | New entities |
+| With `IsSingleAndSynchronized` | New and changed entities. Several changes between two sweeps start it once |
 
-Each blob is in the span of one sweep, wherever its name is and however long the sweep takes. So nothing is remembered for each blob, and the state of a volume is as small for millions of them as for ten.
-
-- **The first start** remembers the time. What is in the volume before is not new.
-- **An outage makes the next span longer.** What came while no silo ran starts afterwards. This is different from time events, which are skipped when no silo runs.
-- **The times are the ones of the storage.** The clock of a silo counts only at the first start. When it was ahead of the storage then, blobs from before that time start nothing. When it was behind, blobs from shortly before the start count as new. Only a time that the storage has not reached at the first sweep is noticed: that sweep logs a warning, and the next one goes on from the time of the storage, less the settling time, because no sweep has looked at younger blobs yet.
-- **A state that is lost** counts as a first start, with a warning when the reminder of the volume is still there. When both are gone, for example with one Redis for both, nothing tells it from a first start.
-- **A blob that stands for a folder** in an account with a hierarchical namespace is skipped.
+What is in the volume before the first start is not new. What comes while no silo runs starts its crumbs afterwards. This is different from time events, which are skipped when no silo runs. How a sweep knows what is new depends on the store: for [blobs](#blobs) by their times, for [files](#files) by what it remembers of each one.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `PoolingInterval` | 10 minutes | The time between two sweeps. One minute is the shortest, unless `ReminderOptions.MinimumReminderPeriod` of Orleans is changed. A changed interval takes effect at the first tick after the change |
-| `SettlingTime` | 30 seconds | A younger blob waits for the next sweep. It covers what a listing can miss: the clocks of a storage differ a little, and a listing takes some time |
+| `SettlingTime` | 30 seconds | A younger entity waits for the next sweep. For blobs it covers what a listing can miss: the clocks of a storage differ a little, and a listing takes some time. For files it is how long a writer may pause |
 
-A silo does not start with a setting that cannot work. So a crumb starts at the latest one interval, one settling time and the time of one sweep after the blob was created, and later still when a sweep takes longer than an interval.
+Each store has settings of its own, so the call above does not change the interval of the files. `services.ConfigureAll<VolumePoolingSettings>(…)` sets them for all stores, and `Configure` without a name has no effect. A silo does not start with a setting that cannot work. So a crumb starts at the latest one interval, one settling time and the time of one sweep after the entity was created, and later still when a sweep takes longer than an interval.
 
-**The path filter is a glob** over the whole path of the blob. `*` is any text without a `/`, `**` any number of folders, and upper and lower case differ. A part `*.*` is the same as `*`, so it also finds names without a dot. A `/` at the beginning is ignored, and one at the end means everything below.
+**The path filter is a glob** over the whole path. `*` is any text without a `/`, `**` any number of folders, and upper and lower case differ, also for files on Windows. A part `*.*` is the same as `*`, so it also finds names without a dot. A `/` at the beginning is ignored, and one at the end means everything below.
 
-- No filter, or an empty one, means every blob.
-- The text before the first `*` is the prefix of the listing, so `invoices/2026/**/*.pdf` costs only the calls for that folder. All events of a volume share one sweep over their prefixes.
-- A crumb whose events match a blob twice starts once.
-- After the prefix, an empty part in the name of a blob is skipped: `in/*.txt` also finds `in//a.txt`.
-- A filter with an empty part, `.` or `..` stops the start of the silo, and so does a key that cannot be the name of a container. The message names the crumb.
+- No filter, or an empty one, means every entity.
+- The text before the first `*` limits the listing, so `invoices/2026/**/*.pdf` costs only the calls for that folder. All events of a volume share one sweep.
+- A crumb whose events match an entity twice starts once.
+- After this text, an empty part in the name of a blob is skipped: `in/*.txt` also finds `in//a.txt`.
+- A filter with an empty part, `.` or `..` stops the start of the silo, and so does a volume without a store. The message names the crumb.
 
-**A sweep goes page by page**, up to 5,000 blobs each. The grain starts the crumbs of a page, stores its position, and lists the next page. When something goes wrong, the next tick goes on from the position:
+**A sweep goes page by page**, up to 5,000 entities each. The grain starts the crumbs of a page, stores its state, and lists the next page. What both stores have in common when something goes wrong:
 
 | What happens | Result |
 |---|---|
-| The container does not exist, or the storage cannot be reached or does not answer for a minute | A warning. The next tick lists the page again, and nothing is missed |
-| The storage refuses to go on with the listing | A warning. The sweep begins again, so crumbs that it has started start again |
-| The position cannot be stored | A warning. The next tick first stores it, and nothing else starts until then |
-| A silo stops during a page | The page is given up, and crumbs of it that have started start again. When it stopped while it was waiting for the storage, none has |
+| The volume does not exist or cannot be reached | A warning. The next tick tries again, and nothing is missed |
+| The state cannot be stored | A warning. The next tick first stores it, and nothing else starts until then |
 | A silo crashes | The crumbs of at most one page start again |
 | A crumb cannot be started | An error with the key of the crumb and the path. The others go on, and nothing tries it again |
 
 What to know before you use it:
 
-- **Nothing waits for the crumbs or tries them again**, as with time events. The starts wait in the memory of the silo that has the grain until each crumb has its turn, so more silos do not make them faster: 10,000 blobs whose crumb needs 100 ms take 45 seconds on 24 processors. A crash loses the ones that still wait, and so does the stop of the last silo. To lose as little as possible, let the crumb only send a message to a queue. Such crumbs hardly wait, and the [polling of the queue](#messages) spreads the work over all silos and tries it again. The crumb that gets the message [names the volume](#volume-clients) of the path. A start that is lost before it has sent its message is still lost. When that must never happen, the application that stores the blob has to send the message itself, and to send it later when it stopped between the two.
+- **Nothing waits for the crumbs or tries them again**, as with time events. The starts wait in the memory of the silo that has the grain until each crumb has its turn, so more silos do not make them faster: 10,000 blobs whose crumb needs 100 ms take 45 seconds on 24 processors. A crash loses the ones that still wait, and so does the stop of the last silo. To lose as little as possible, let the crumb only send a message to a queue. Such crumbs hardly wait, and the [polling of the queue](#messages) spreads the work over all silos and tries it again. The crumb that gets the message [names the volume](#volume-clients) of the path. A start that is lost before it has sent its message is still lost. When that must never happen, the application that stores the entity has to send the message itself, and to send it later when it stopped between the two.
+- **An entity that keeps changing** starts a synchronised crumb only at a sweep that finds it unchanged for the settling time. A crumb that changes its own entity starts itself again.
+- **The grain knows only the crumbs of the silo it runs on.** So all silos that reference the package of a store turn on its events, and call `AddCrumbs()` for the same libraries. A silo without the volume or without the events of its store, such as one of the old version during an update, logs a warning at its tick. The grain usually stays there until that silo stops, and the volume is not polled until then. Nothing is lost: the next sweep starts what came in between. But what a sweep finds while the grain is on a silo that has other crumbs for the same volume is old for the crumb that is missing there. When a silo without the volume has the grain at the very first start, the first tick comes after the default interval of 10 minutes. When no crumb uses a volume any more, this warning stays, once per interval. When its crumb comes back, the sweep goes on from the last one, as after an outage.
+- **A state that is lost** counts as a first start, with a warning when the reminder of the volume is still there. When both are gone, for example with one Redis for both, nothing tells it from a first start.
+
+#### Blobs
+
+A sweep has a span of time: from the end of the last sweep to the present, less the settling time. The next one goes on there. A crumb starts for a blob whose time is in the span. For a new blob this is its `Creation-Time`, and for a synchronised crumb its `Last-Modified`. Each blob is in the span of one sweep, wherever its name is and however long the sweep takes. So nothing is remembered for each blob, and the state of a volume is as small for millions of them as for ten.
+
+- **The first start** remembers the time. An outage makes the next span longer.
+- **The times are the ones of the storage.** The clock of a silo counts only at the first start. When it was ahead of the storage then, blobs from before that time start nothing. When it was behind, blobs from shortly before the start count as new. Only a time that the storage has not reached at the first sweep is noticed: that sweep logs a warning, and the next one goes on from the time of the storage, less the settling time, because no sweep has looked at younger blobs yet.
+- **The state has the position of a sweep.** After an interruption the next tick goes on from there. A silo that stops gives up its page, and the crumbs of it that have started start again. When it stopped while it was waiting for the storage, none has. When the storage refuses to go on with a listing, the sweep begins again, so crumbs that it has started start again.
+- **A blob that stands for a folder** in an account with a hierarchical namespace is skipped.
 - **A blob that is created empty and filled later** can start a default crumb while it is still empty. This is so for append blobs, asynchronous copies, `OpenWriteAsync` of the SDK, and uploads over SFTP or the Data Lake API. A crumb with `IsSingleAndSynchronized` can start for the empty blob too, but it starts again after the last change. So it must cope with an unfinished blob.
-- **A blob that keeps changing** starts a synchronised crumb only at a sweep that finds it unchanged for the settling time. A crumb that changes its own blob starts itself again.
 - **In an account with blob versioning** an overwritten blob has a new time of creation, so it starts every crumb again.
 - **A blob that comes into the volume with its old times is not found**: a rename in an account with a hierarchical namespace, or an undelete.
 - **Azurite differs from Azure.** It takes a blob that is overwritten in one piece as new, and it does not find an upload in blocks that takes longer than the settling time.
-- **The grain knows only the crumbs of the silo it runs on.** So all silos that reference the package call `AddVolumeEvents()`, and `AddCrumbs()` for the same libraries. A silo without the volume or without `AddVolumeEvents()`, such as one of the old version during an update, logs a warning at its tick. The grain usually stays there until that silo stops, and the volume is not polled until then. Nothing is lost: the next sweep starts what came in between. When such a silo has the grain at the very first start, the first tick comes after the default interval of 10 minutes. When no crumb uses a volume any more, this warning stays, once per interval. When its crumb comes back, the sweep goes on from the last one, as after an outage.
 - **A large volume costs calls.** A sweep over a million blobs has 200 of them. A longer interval or a filter with a prefix makes it cheaper.
+
+#### Files
+
+A file can come into a folder with any time: when it is moved, unpacked, or copied with its time. So the grain remembers each file, with 16 bytes: a hash of its name, and one of its last write time and length. They are grouped by folder.
+
+| The file | Result |
+|---|---|
+| Unknown | New |
+| Known, with another time or length | Changed, also when it is older than before |
+| Known, and its folder was listed without it | Forgotten. When it comes back, it is new |
+| Younger than `SettlingTime`, or it cannot be opened for reading | It waits for the next sweep, a file that cannot be opened with a warning |
+
+- **A file counts as new only in a folder that was listed before.** The first start lists the folder at once and remembers all files in it, and so does a wider filter with its part of the volume. When the folder does not exist yet, the first listing that succeeds is the first start.
+- **The listing shows nothing that the [client](#volume-clients) cannot open**: links, names that the client refuses, and its temporary files. One warning per sweep has the number of the refused names and one example.
+- **A folder that cannot be read keeps its files.** It is a warning, and nothing in it is forgotten.
+- **A volume that had files and now has nothing at all** is taken for a disk that is not mounted. One warning says so, and nothing is forgotten. When the disk comes back with the same files, they start nothing. A known file with another time or length is new then, so an inbox that gets a `report.csv` each day works.
+- **A silo that stops** stores the files whose crumbs have started, so a stop starts no crumb twice. The walk is not stored: the next sweep begins at the front, and what it knows starts nothing.
+
+What to know before you use it:
+
+- **A program that writes a file slowly has to hide it until it is complete.** It writes it under a name that no filter matches, such as `scan.pdf.tmp`, and renames it at the end. A file that is still being written is noticed only while its last write is younger than the settling time, or while the writer has locked it, which works on Windows, and on Linux only between .NET programs. Otherwise the crumbs start with half a file.
+- **All silos must see the same files.** One silo lists them and the crumbs run on any of them. Where the folder is can differ: each silo registers its own path.
+- **The state grows with the number of files**: 2 MB for 100,000. It is one entry in the grain storage, and the storage has to take it. Azure Table storage takes 1 MiB, which is about 40,000 files. When the state is too large, a warning has the number of files and the size. Then no crumb starts until files are deleted, and after a restart the crumbs of the last page start again.
+- **A file or folder that is renamed inside the volume is new.** One that is deleted and created again between two sweeps is changed. A replacement with the same time and the same length is not noticed.
+- **When a volume key gets another folder**, all files with unknown paths are new.
+- **A folder is always listed completely.** So a filter such as `in/invoice-*` costs as much as `in/**`. The files of folders that no filter needs any more stay in the state.
+- **On Windows**, a file that is open during the first sweep can look changed when it is closed later. And a Windows folder that is mounted into a Linux container is slow: about 5 seconds for 10,000 files.
+- **Network shares were not tried.**
 
 ### What a silo with events needs
 
-- **The registration of the event**, next to `AddCrumble()` and `AddCrumbs()`: `AddTimeEvents()`, `AddMessageEvents()` or `AddVolumeEvents()`.
+- **The registration of the event**, next to `AddCrumble()` and `AddCrumbs()`: `AddTimeEvents()`, `AddMessageEvents()`, `AddBlobVolumeEvents()` or `AddFileVolumeEvents()`.
+- **The volumes**, for volume events: `AddBlobVolumes()`, `AddBlobVolume()` or `AddFileVolume()`, see [Which store a volume is in](#which-store-a-volume-is-in). A silo does not start when a crumb listens to a volume without a store, or to one whose events are not turned on.
 - **A default grain storage.** The grains below keep their state there, under the names in the table. A silo with events does not start without it. For messages, turn on `DeleteStateOnClear` in its options where it is off by default, as in Redis and Azure Table storage. Otherwise an empty record stays for each message that failed once.
 - **Reminders**, for time and volumes. With Redis and Aspire these are `WithReminders(redis)` in the host and the package `Microsoft.Orleans.Reminders.Redis` in the silo. They are needed as much as the storage.
-- **The client of the source**, for messages a `QueueServiceClient` and for volumes a `BlobServiceClient`, in the container of the silo. Without it the silo does not start when it has a crumb with such an event. The client of the queues needs the rights to read, process and add messages, and to create a queue when the poison queue does not exist. The one of the volumes needs the right to list blobs, and no `GeoRedundantSecondaryUri` in its options: the second location is behind the first one, so a listing from there can miss new blobs, and their crumbs would never start.
+- **The client of the source**, for messages a `QueueServiceClient` and for volumes in Blob Storage a `BlobServiceClient`, in the container of the silo. Without it the silo does not start when it has a crumb with such an event. The client of the queues needs the rights to read, process and add messages, and to create a queue when the poison queue does not exist. The one of the volumes needs the right to list blobs, and no `GeoRedundantSecondaryUri` in its options: the second location is behind the first one, so a listing from there can miss new blobs, and their crumbs would never start.
+- **The folder**, for a volume of files. The user that runs the silo needs the right to list and enter the folder and the ones below it, and to read the files.
 
 | Grain | Key | State |
 |---|---|---|
 | `TimeEventsSchedulerGrain` | `default` | `scheduling`: the planned time of the last tick |
 | `MessageProgressGrain` | `{queue key}:{message id}` | `progress`: the crumbs that are left for the message |
 | `VolumeEventPoolingGrain` | `VolumePooling:{volume key}` | `pooling`: the end of the last sweep, and the end, prefixes and next page of one that runs |
+| `FileVolumeEventPoolingGrain` | `VolumePooling:{volume key}` | `pooling`: the folders that were listed, and the hashes of their files |
 
-The polling grain of volumes refuses a key without its prefix. The Playground's silos have the storage and the reminders, both in Redis.
+The polling grains of volumes refuse a key without its prefix. The Playground's silos have the storage and the reminders, both in Redis.
 
 Orleans names the type of a grain after its class, and the state and the reminder belong to that type. So when a class in this table gets another name, its grain starts as for the first time, without a warning. The reminder of the old grain stays, and Orleans logs an error at each of its ticks until somebody deletes it.
 
 ## Volume clients
 
-```csharp
-builder.Services.AddCrumble().AddCrumbs().AddBlobVolumes();
-```
-
-A crumb that takes an `IVolumeClient` reads and writes entities, whatever store is behind it. `AddBlobVolumes()` makes Azure Blob Storage the store of all volumes, with the `BlobServiceClient` of the application. The key of a volume is the name of its container, as for the [volume events](#volumes), and nothing creates the container.
+A crumb that takes an `IVolumeClient` reads and writes entities, whatever store is behind it:
 
 ```csharp
 public class ScanCrumbs(IVolumeClient volume)
@@ -552,21 +598,47 @@ public class ScanCrumbs(IVolumeClient volume)
 }
 ```
 
-Without a store, a crumb that takes a volume client is not created, and the error names the missing call. An application that wants to store nothing registers the `NullVolumeClientFactory`.
+### Which store a volume is in
 
-**A path is the name of the entity in its volume.** It is taken as it is, so a path from an event or from `GetItems` opens its own blob. The context key does not change it: crumbs of all keys see the same entities, and a path that one crumb passes to another stays right.
+The application says it once, for the clients and for the [volume events](#volumes). When all volumes are in Azure Blob Storage, it does not name them:
+
+```csharp
+builder.Services.AddCrumble().AddCrumbs().AddBlobVolumes();
+```
+
+Otherwise it names each one:
+
+```csharp
+builder.Services
+    .AddCrumble()
+    .AddCrumbs()
+    .AddBlobVolume("invoices")
+    .AddFileVolume("scans", "/mnt/data/scans");
+```
+
+- **The key of a blob volume is the name of its container**: 3 to 63 lower-case letters, digits and single hyphens. The application also needs a `BlobServiceClient`.
+- **The folder of a file volume is a full path.** It can be a link, and it can be another path on each server, when all of them see the same files there.
+- **Nothing creates a container or the folder of a volume.** A missing folder can be a disk that is not mounted.
+- **The host does not start** when a volume is in two places, when `AddBlobVolumes()` is used next to a volume of files, or with a folder that is no full path. The same registration twice is one.
+- **A volume without a store has no client.** A crumb that takes one is not created, and the error names the volume and the missing call. This includes `default`, the volume of a crumb that no volume has started. An application that wants to store nothing registers the `NullVolumeClientFactory`.
+
+`VolumeMap` in `Runtime.Core` has these registrations. A store adds itself with `AddVolumeStore<TFactory>(name)`, and its `IVolumeClientFactory` then creates the clients of its volumes.
+
+### What the client does
+
+**A path is the name of the entity in its volume.** It is taken as it is, so a path from an event or from `GetItems` opens its own entity. The context key does not change it: crumbs of all keys see the same entities, and a path that one crumb passes to another stays right.
 
 | Method | Good to know |
 |---|---|
-| `GetContent` | `null` when the blob does not exist. The stream can seek, and it is of one version: when the blob changes while it is read, the reader gets the rest of the old version or a `RequestFailedException` (412), never a mix |
-| `WriteContent` | From the current position of the stream. It replaces a blob. A stream that can seek, is not empty and stands at its end is an `ArgumentException`, because it was most likely not set back after it was written |
-| `GetModel` | The default of the type when the blob does not exist, so ask for an `int?` and not for an `int`. A blob that is not JSON is a `JsonException`, and so is the JSON value `null`, unless the type has a value for it, as `JsonElement` does |
-| `WriteModel` | JSON in one piece: a model that cannot be serialised leaves the old blob as it was |
-| `GetItems` | The paths of all blobs that start with the text, also in the folders below. `in/` is a folder, `in` also finds `inbox/a.txt`, and an empty text finds everything |
+| `GetContent` | `null` when the entity does not exist. The stream can seek, and it is of one version when the entity is replaced as a whole, as `WriteContent` does: a reader never gets a mix. When a blob is replaced while it is read, the reader gets the rest of the old version or a `RequestFailedException` (412) |
+| `WriteContent` | From the current position of the stream. It replaces an entity. A stream that can seek, is not empty and stands at its end is an `ArgumentException`, because it was most likely not set back after it was written |
+| `GetModel` | The default of the type when the entity does not exist, so ask for an `int?` and not for an `int`. An entity that is not JSON is a `JsonException`, and so is the JSON value `null`, unless the type has a value for it, as `JsonElement` does |
+| `WriteModel` | JSON in one piece: a model that cannot be serialised leaves the old entity as it was |
+| `GetItems` | The paths of all entities that start with the text, also in the folders below. `in/` is a folder, `in` also finds `inbox/a.txt`, and an empty text finds everything |
 
 None of these calls needs the turn of a grain. So code that holds the turn can block for them, such as a constructor, where it would wait forever [for a crumb](#waiting-for-a-call). There it reads a listing with `ToBlockingEnumerable()`, because `ToArrayAsync()` and the like need the turn.
 
-`VolumeSettings.SerializerOptions` has the options for models: `AddBlobVolumes(settings => settings.SerializerOptions = MyJson.Default.Options)`. By default the names are in camel case. Your options replace the defaults, so a `JsonSerializerContext` keeps these names only with `[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]`. Without it, the models that are already stored are read with empty properties, and without an error.
+`VolumeSettings.SerializerOptions` has the options for models, for all stores: `services.Configure<VolumeSettings>(settings => settings.SerializerOptions = MyJson.Default.Options)`. By default the names are in camel case. Your options replace the defaults, so a `JsonSerializerContext` keeps these names only with `[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]`. Without it, the models that are already stored are read with empty properties, and without an error.
 
 **Which volume a client works in.** The first of these that is there:
 
@@ -603,7 +675,7 @@ What to know before you use it:
   {
       public string? VolumeKey => "scans"; // the volume of the event that has sent the path
 
-      public string? RootPath => null; // the path of an event starts at the container
+      public string? RootPath => null; // the path of an event starts at the volume
   }
 
   public class ScanWork(IVolumeClient<Scans> scans)
@@ -615,12 +687,26 @@ What to know before you use it:
 
 - **Do not take a volume client in a singleton, or in a grain that is not a crumb.** The clients are scoped, because each belongs to one crumb. A singleton would keep the volume and the folder of the first one for all others. As with a scoped context provider, the container refuses it only with scope validation, which is on by default only in the environment Development. A grain that the application wrote itself lives longer than one call too, and nothing refuses a client there: it would work in the wrong volume. Let it call a crumb, or create a client in each call with `IVolumeClientFactory.CreateClient(contextProvider.GetExecutionContext())`.
 - **No part of a `RootPath` can be empty.** `tenants/`, for a tenant without a key, is an `ArgumentException` and not the folder of all tenants. So is an empty text: only `null` is the whole volume. The folder of the key `a/x` is inside the one of `a`, so a key that names a folder must not have a `/`.
-- **Some paths are refused** with an `ArgumentException`, because the storage or its SDK would open another blob for them: a path with a `\`, or with a part that ends with a `.`, such as `..`. So a context key such as `../b` cannot leave the folder `tenants` above. A name with a `/` at one of its ends needs `BlobClientOptions.TrimBlobNameSlashes = false` in the options of the `BlobServiceClient`. A listing and a volume event can give such a name, for example the blob `in/a/` that some tools create for a folder. An account with a hierarchical namespace takes several slashes in a row for one, so there `in//a.txt` opens `in/a.txt`, and a listing of `in//` gives nothing.
+- **Some paths are refused** with an `ArgumentException`, because a store would open another entity for them: a path with a `\`, or with a part that ends with a `.`, such as `..`. So a context key such as `../b` cannot leave the folder `tenants` above. Files have [more rules](#files-as-entities).
 - **A chain that writes into the volume that started it** starts itself again when the filter of the event matches.
+
+### Blobs as entities
+
+- **Names with empty parts.** A name with a `/` at one of its ends needs `BlobClientOptions.TrimBlobNameSlashes = false` in the options of the `BlobServiceClient`. A listing and a volume event can give such a name, for example the blob `in/a/` that some tools create for a folder. An account with a hierarchical namespace takes several slashes in a row for one, so there `in//a.txt` opens `in/a.txt`, and a listing of `in//` gives nothing.
 - **Two crumbs that write the same path at the same time** can get an `InvalidBlockList` error when their streams cannot seek or have 256 MB or more. The blob then has the whole content of one of them. Models are not affected.
 - **An append blob or a page blob of another program** can be replaced only by content that goes up in one request: a model, or a stream that can seek and is smaller than 256 MB. Other content gets the error `InvalidBlobType`, and the old blob stays.
 - **The client needs the rights** to read, write and list blobs.
 - **An emulator behind a host name** needs its default port 10000. With another one the SDK takes the account for the container, so the client is refused.
+
+### Files as entities
+
+- **A path must mean one file on every system**, or it is an `ArgumentException`. So no part of it is empty, ends with a `.` or a space, or has one of `\ : * ? " < > |` or a control character. Names that Windows keeps for devices, such as `con` or `aux.txt`, are refused too, and so are short names such as `LONGFI~1.TXT`. The rules are the same on Linux. Files with such names are not listed, and start no crumb.
+- **Links are not followed.** A path that goes through a link is an `ArgumentException`, and a listing does not show what is behind one. Only the folder of the volume itself can be a link. The check is for links that are there, not against somebody who exchanges a folder in this very moment.
+- **A file is replaced in one step.** `WriteContent` writes a file `.<guid>.partial` next to it and renames it at the end, so nobody reads half a file, and no crumb starts for one. It creates the folders below the one of the volume. A crash can leave such a file, and nothing removes it.
+- **On Windows a file that is open cannot be replaced.** `WriteContent` tries it for two seconds and then throws an `IOException`. So a crumb that replaces the file it has read must close the stream first.
+- **Upper and lower case** differ in `GetItems` on every system. Whether `A.txt` opens `a.txt` is up to the file system.
+- **A folder that is missing or cannot be read is an exception**, and not an empty volume. In a folder below, `GetItems` leaves out what it may not read.
+- **The user that runs the silo needs the rights** to list and enter the folders, to read the files, and to create, rename and delete files when crumbs write.
 
 ## Observability
 
@@ -638,7 +724,7 @@ What to know before you use it:
 - A run whose crumb class, middleware, or tracer with its journal cannot be created is a failure in the metric and the log. It is not in the journal, because it never got that far. So a journal should connect to its storage when it records, not when it is created.
 - For message events, each run of a crumb counts once in `crumble.events`, with its own outcome. A message that cannot be deleted is an error in the log, and no failure of its crumbs. The id of the message is on the span, not in the metric.
 - A time or a volume event is a success when its crumb was started. How the crumb ends is in `crumble.crumbs`, the log and the journal.
-- The path of a blob is on the span of the volume event, not in the metric, and the key of the volume is in both. Each sweep is one entry in the log: how many blobs it listed, how many of them were new or changed, and how many crumbs it started. It is information when one of the listed blobs was new or changed, also when no filter matches it, and debug otherwise. After a restart in the middle of a sweep it has only the pages since then. There is no entry when the end of a sweep cannot be stored, only a warning, and none when the last sweep ended less than one settling time ago.
+- The path of an entity is on the span of the volume event, as `path`, not in the metric, and the key of the volume is in both. Each sweep is one entry in the log: how many entities it listed, how many of them were new or changed, and how many crumbs it started. It is information when one of them was new or changed, for blobs also when no filter matches it, and debug otherwise. After a restart in the middle of a sweep over blobs it has only the pages since then. There is no entry when the end of a sweep cannot be stored, only a warning, and none when the last sweep ended less than one settling time ago.
 
 **The crumb waits for the journal.** It starts when its beginning is recorded, and its caller gets the answer when its end is, so the end never comes before the beginning. The wait for the beginning is part of the phase `total`, not of `execution`. The wait for the end is in no phase.
 
@@ -697,7 +783,7 @@ builder.Services.AddCrumble().AddCrumbs().AddTableJournal(static settings => set
 |---|---|---|
 | Time | `time` | Key of the crumb with the event, and the time that was due: `Reports.Send/2026-12-27T10:15:00.0000000Z` |
 | Message | `message` | Queue and id of the message: `orders/5f1c…` |
-| Volume | `volume` | Volume and path of the blob: `documents/in/a.txt` |
+| Volume | `volume` | Volume and path of the entity: `documents/in/a.txt` |
 
 The path of a blob is in the row also without the full store mode, so keep personal data out of the names of blobs.
 
@@ -803,8 +889,9 @@ flowchart LR
     Aspire["Aspire.Host"]
     Redis[("Redis<br/>clustering, grain storage, reminders")]
     Storage[("Azurite<br/>queues of the message events,<br/>container of the volume events,<br/>journal")]
+    Drop[("Folder<br/>in the temporary folder of the user")]
     Silo["Orleans.Silo<br/>3 replicas, Orleans dashboard"]
-    Dev["Development<br/>web client, GET /dev, POST /dev/messages,<br/>POST /dev/files, GET /dev/runs"]
+    Dev["Development<br/>web client, GET /dev, POST /dev/messages,<br/>POST /dev/files, POST /dev/drop, GET /dev/runs"]
 
     Aspire --> Redis
     Aspire --> Storage
@@ -815,12 +902,15 @@ flowchart LR
     Dev -- "grain calls" --> Silo
     Dev -- "messages, files, runs" --> Storage
     Silo <--> Storage
+    Dev -- "files" --> Drop
+    Silo <--> Drop
 ```
 
 - `GET /dev` calls `IChainedCrumbsFirstGrain`, which calls the second crumb through its executor.
 - `POST /dev/messages` sends the body of the request to the queue `messages`, which has two crumbs.
 - `POST /dev/messages/failing` sends it to `failing-messages`. One of its crumbs succeeds and never runs again. The other one always fails, and the message is in the queue `failing-messages-poison` after about a minute.
 - `POST /dev/files/{path}` saves the body as a blob in the container `default`. Its crumb starts within about a minute, and prints the content.
+- `POST /dev/drop/{name}` saves the body as a file in the folder `in` of the volume `drop`, which is the folder `42-crumble-playground` in the temporary folder of the user. For a name that ends with `.txt`, a crumb starts within about a minute and writes the number of its words to `out/{name}.json`.
 - `GET /dev/runs` lists the runs of today from the journal, and `GET /dev/runs/{id}` shows one with its input and output. The silos write the journal in the full store mode.
 
 ## Extension points
@@ -832,10 +922,11 @@ flowchart LR
 | What the journal stores of a run | `TableJournalSettings` |
 | How long crumbs wait for the journal | `JournalGuard` |
 | How executions are logged | `ICrumbTracerFactory`, `ICrumbTracer` |
-| Which storage a volume uses | `IVolumeClientFactory`, `IVolumeClient`. `VolumeKeys` and `VolumePaths` have the rules for volumes and paths |
+| A new store for volumes | `IVolumeClientFactory` and `IVolumeClient`, registered with `AddVolumeStore()`. `VolumeKeys` and `VolumePaths` have the rules for volumes and paths, and `VolumeFilter` the one for the filter of an event |
 | A new host | A new `Runtime.*` and `SourceGenerator.*` pair, sharing `Runtime.Core` |
 | How often the scheduler of the time events ticks | `TimeEventsSettings.SchedulingInterval` |
-| How often the volumes are polled | `VolumePoolingSettings.PoolingInterval` |
+| How often the volumes are polled | `VolumePoolingSettings.PoolingInterval`, for each store |
+| Volume events of a new store | `IVolumePooling`, registered with `AddVolumePooling()`, and a grain on `VolumePoolingGrain<TState>`. Both are internal until the events have their contracts (424-201) |
 | A new source of events | A class that reads the event registry and calls the generated delegate: on each silo when the source shares its messages between readers, as a queue does, and otherwise a grain. Before each start it calls `OrleansCrumbExecutionContext.FromRequestContext().SetEvent(type, source, id)`, so that the journal knows the event |
 
 ## Where the host leaks today
