@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A second host and an application on it: the folder Host is the runtime, and the folder Crumbs is what a user writes.
+       Nothing here may bring Orleans, see HostNeutralityTests. -->
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.SourceGenerator.Shared.UnitTests</AssemblyName>
+    <RootNamespace>_42.Crumble.SourceGenerator.Shared.UnitTests</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- xUnit v3 on Microsoft.Testing.Platform: the tests are an executable, and 'dotnet run' takes the options of 'dotnet test'. -->
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+
+    <!-- the rules of the Orleans host: a type without its serializer, and a compiler without the pre-compilation phase -->
+    <WarningsAsErrors>$(WarningsAsErrors);CRUMB0007;CRUMB0009</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Runtime.Core\src\Runtime.Core.csproj" />
+    <ProjectReference Include="..\testhost\SourceGenerator.InProcess.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+  </ItemGroup>
+
+  <!-- A project reference does not bring the build files of a package; the NuGet package imports this by itself. -->
+  <Import Project="..\src\build\42.Crumble.SourceGenerator.targets" />
+
+</Project>

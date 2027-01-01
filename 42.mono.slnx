@@ -34,6 +34,8 @@
     <Project Path="src/Crumble/Runtime.Orleans/testint/Runtime.Orleans.IntegrationTests.csproj" />
     <Project Path="src/Crumble/SourceGenerator.Orleans/src/SourceGenerator.Orleans.csproj" />
     <Project Path="src/Crumble/SourceGenerator.Orleans/test/SourceGenerator.Orleans.UnitTests.csproj" />
+    <Project Path="src/Crumble/SourceGenerator.Shared/test/SourceGenerator.Shared.UnitTests.csproj" />
+    <Project Path="src/Crumble/SourceGenerator.Shared/testhost/SourceGenerator.InProcess.csproj" />
     <Project Path="src/Crumble/Volume.Abstractions/src/Volume.Abstractions.csproj" />
     <Project Path="src/Crumble/Volume.AzureStorageBlobs/src/Volume.AzureStorageBlobs.csproj" />
     <Project Path="src/Crumble/Volume.AzureStorageBlobs/test/Volume.AzureStorageBlobs.UnitTests.csproj" />

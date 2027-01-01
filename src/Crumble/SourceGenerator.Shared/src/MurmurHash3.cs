@@ -2,6 +2,9 @@
 
 namespace _42.Crumble.SourceGenerator;
 
+// the code stays as its author formatted it, and each generator that compiles it would report the same again
+#pragma warning disable SA1001, SA1003, SA1008, SA1009, SA1407, SA1503
+
 /// <summary>
 /// <para>
 /// MurmurHash3 x86 32-bit variant, for the keys of crumbs.
