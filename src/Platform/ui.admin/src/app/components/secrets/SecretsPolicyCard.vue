@@ -54,6 +54,7 @@ import {
  * that no enabled credential kind belongs to can't be ticked and says why; a ticked one that lost its kinds stays
  * ticked, keeps the secrets closed, and warns. Save asks first when more machines get secrets, and when machines that
  * have a Secrets scope stop getting them. A limit that only a newer version knows is shown as one, and can't be changed.
+ * A deployment can leave out the levels and the boxes that it doesn't offer and the project doesn't use (424-607).
  */
 const props = defineProps<{ policy: KeyValuePolicy; editable: boolean }>()
 
@@ -115,13 +116,16 @@ const dirty = computed(
     machinesChanged.value,
 )
 
-const { levelState } = useOrganizationFeatures(() => context.projectKey)
+const { levelState, isHidden, hidesNotOffered } = useOrganizationFeatures(() => context.projectKey)
 const levelRows = computed(() =>
-  levels.map((level) => {
+  levels.flatMap((level) => {
     const state = levelState(level)
     const on = allowed.value.has(level)
     // A level that is stored can be switched on again until its removal is saved; the API checks only a new one.
     const stored = !!props.policy.AllowedProtections?.includes(level)
+    if (isHidden(state) && !on && !stored) {
+      return []
+    }
     return {
       level,
       on,
@@ -168,12 +172,15 @@ const machineAuthentication = useGetMachineAuthentication(() => context.projectK
 const enabledKinds = computed(() => machineAuthentication.data.value?.EnabledCredentialKinds ?? undefined)
 
 const boxes = computed(() =>
-  secretDeliveryKinds.map((kind) => {
+  secretDeliveryKinds.flatMap((kind) => {
     const ticked = machines.value.includes(kind)
     const availability = deliveryAvailability(kind, props.policy, enabledKinds.value)
     const unavailable = !!availability && availability !== 'Available'
     // A box that is stored can be ticked again until its removal is saved; the API checks only a new one.
     const blocked = unavailable && !ticked && !storedMachines.value.includes(kind)
+    if (blocked && availability === 'NotOffered' && hidesNotOffered.value) {
+      return []
+    }
     return {
       kind,
       label: secretDeliveryLabels[kind],
@@ -377,7 +384,13 @@ async function save() {
         <USelect v-model="defaultLevel" :items="defaultItems" :disabled="!editable || busy" class="w-full" />
       </UFormField>
 
-      <fieldset class="space-y-3" :aria-describedby="`${id}-help`" data-testid="secret-delivery">
+      <!-- Without any box there is nothing to choose, unless a newer version has limited the secrets. -->
+      <fieldset
+        v-if="boxes.length > 0 || unknownLimit"
+        class="space-y-3"
+        :aria-describedby="`${id}-help`"
+        data-testid="secret-delivery"
+      >
         <legend class="text-sm font-medium text-default">{{ secretDeliveryTitle }}</legend>
         <p :id="`${id}-help`" class="text-sm text-muted">
           With no box ticked, every machine with a Secrets scope gets secrets. It counts for reading and for writing

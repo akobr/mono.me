@@ -80,6 +80,11 @@ export interface MockDb {
   turnedOffCredentialKinds?: MachineCredentialKind[]
   /** The secret levels the deployment turns off (KeyValues:DisabledProtections); none in the datasets. */
   turnedOffProtections?: KeyValueProtection[]
+  /**
+   * Whether the admin UI shows what the deployment doesn't offer (Clients:AdminUi:ShowNotOffered, 424-607); the deployment
+   * says nothing in the datasets, so it does.
+   */
+  showNotOffered?: boolean
   /** The plan per organization (424-458, features.ts); no plan limits an organization without one. */
   plans?: Record<string, MockPlan>
   /** The personal organization of the signed-in user, which counts while it is personal (424-458). */

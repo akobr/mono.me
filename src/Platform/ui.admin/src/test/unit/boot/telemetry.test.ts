@@ -7,6 +7,7 @@ import type { Breadcrumb, ErrorEvent, init } from '@sentry/vue'
 import type { CaptureResult, PostHogConfig } from 'posthog-js'
 import type { AppConfig } from '@/boot/app-config'
 import type { AuthService } from '@/boot/auth'
+import { withClientConfiguration } from '@/boot/client-configuration'
 
 // The SDK modules are mocked; each test loads boot/telemetry afresh (it keeps the started SDKs in module state).
 const sdk = vi.hoisted(() => ({
@@ -98,17 +99,17 @@ afterEach(() => {
 })
 
 describe('the configuration of telemetry', () => {
-  const withPlatform = () => {
-    const fetchMock = vi.fn(async () => Response.json({ AdminUi: { SentryDsn: dsn, PostHogProjectToken: token } }))
-    vi.stubGlobal('fetch', fetchMock)
-    return fetchMock
-  }
+  const withPlatform = () =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ AdminUi: { SentryDsn: dsn, PostHogProjectToken: token } })),
+    )
 
   it('takes the settings of the platform, and Sentry and PostHog start with them', async () => {
     withPlatform()
     const { telemetry } = await load()
 
-    await telemetry.startTelemetry(app, router, await telemetry.resolveTelemetryConfig(baseConfig))
+    await telemetry.startTelemetry(app, router, await withClientConfiguration(baseConfig))
 
     expect(sentryOptions().dsn).toBe(dsn)
     expect(sdk.posthog.init).toHaveBeenCalledWith(token, expect.objectContaining({ api_host: baseConfig.posthogHost }))
@@ -119,18 +120,21 @@ describe('the configuration of telemetry', () => {
     const { telemetry } = await load()
     const config = { ...baseConfig, sentryDsn: '', posthogProjectToken: '' }
 
-    await telemetry.startTelemetry(app, router, await telemetry.resolveTelemetryConfig(config))
+    await telemetry.startTelemetry(app, router, await withClientConfiguration(config))
 
     expect(sdk.sentry.init).not.toHaveBeenCalled()
     expect(sdk.posthog.init).not.toHaveBeenCalled()
   })
 
-  it.each(['e2e', 'test'])('asks nobody in the %s mode', async (mode) => {
-    const fetchMock = withPlatform()
+  // The app asks in these modes too, for the settings that are not about telemetry.
+  it.each(['e2e', 'test'])('starts nothing in the %s mode, whatever the platform says', async (mode) => {
+    withPlatform()
     const { telemetry } = await load(mode)
 
-    expect(await telemetry.resolveTelemetryConfig(baseConfig)).toBe(baseConfig)
-    expect(fetchMock).not.toHaveBeenCalled()
+    await telemetry.startTelemetry(app, router, await withClientConfiguration(baseConfig))
+
+    expect(sdk.sentry.init).not.toHaveBeenCalled()
+    expect(sdk.posthog.init).not.toHaveBeenCalled()
   })
 })
 

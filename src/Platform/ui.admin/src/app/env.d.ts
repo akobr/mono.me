@@ -8,6 +8,8 @@ interface ImportMetaEnv {
   readonly VITE_SENTRY_DSN?: string
   readonly VITE_POSTHOG_PROJECT_TOKEN?: string
   readonly VITE_POSTHOG_HOST?: string
+  /** `false` hides what the deployment doesn't offer, and `true` shows it, whatever the platform says (424-607). */
+  readonly VITE_SHOW_NOT_OFFERED?: string
   /** The telemetry of local runs when neither VITE_* nor the platform sets it (.env.development only). */
   readonly VITE_DEFAULT_SENTRY_DSN?: string
   readonly VITE_DEFAULT_POSTHOG_PROJECT_TOKEN?: string

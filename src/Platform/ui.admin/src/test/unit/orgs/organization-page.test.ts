@@ -9,7 +9,7 @@ import { loadDb, mockUser, resetDb, saveDb, type MockDb, type MockScenario } fro
 import OrganizationPage from '@/pages/[org]/index.vue'
 import { useContextStore } from '@/stores/context'
 import { formatDate } from '@/utils/dates'
-import { mountScreen, settle } from '../../helpers'
+import { mountScreen, setShowNotOffered, settle } from '../../helpers'
 
 // The overview of an organization (424-458): its type, its plan with a line per feature, and the switch of a personal
 // organization to a commercial one, against the mock API.
@@ -42,6 +42,7 @@ afterEach(() => {
   document.body.innerHTML = ''
   createApp({}).runWithContext(() => useToast().clear())
   server.resetHandlers()
+  setShowNotOffered(undefined)
   requests = []
 })
 afterAll(() => server.close())
@@ -156,6 +157,23 @@ describe('the plan and the features', () => {
       db.plans = { acme: { Plan: 'CommercialBusiness', State: state, IntroducedAt: new Date().toISOString() } }
     })
     await eventually(() => expect(text(section())).toContain(note))
+  })
+
+  it('leave out what the deployment does not offer when it hides that, and keep what the plan lacks', async () => {
+    setShowNotOffered(false)
+    await mountOrganization('gatherly', undefined, 'showcase')
+    await eventually(() => expect(text(section())).toContain('Plan: Starter'))
+
+    expect(Object.keys(lines())).toEqual([
+      'Machines with an API key',
+      'Machines with client credentials',
+      'Federated machines',
+      'Machines with a certificate',
+      'HSM secrets',
+      'BYOK secrets',
+      'HYOK secrets',
+    ])
+    expect(lines()['BYOK secrets']).toBe('Not in the plan')
   })
 
   it('are only the features where no plan decides', async () => {

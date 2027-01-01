@@ -19,6 +19,12 @@ export function getAuthService(): AuthService | undefined {
   return state.value.status === 'ready' ? state.value.auth : undefined
 }
 
+/**
+ * Whether the app shows what the deployment doesn't offer, disabled and with the reason (424-607). It does, unless the
+ * platform or the deployment of the app says no: GET internal/v1/clients/configuration, /app-config.json.
+ */
+export const showsNotOffered = (): boolean => state.value.config?.showNotOffered ?? true
+
 /** The default window of the API's step-up (Auth:StepUp:MaxAge), when the discovery does not name one. */
 export const defaultStepUpMaxAge = 600
 

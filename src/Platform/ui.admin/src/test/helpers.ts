@@ -5,6 +5,7 @@ import ui from '@nuxt/ui/vue-plugin'
 import { createMemoryHistory, createRouter, type NavigationGuard, type Router, type RouteRecordRaw } from 'vue-router'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import type { Account, AccountAccessMap } from '@42for.net/2splatform.sdk'
+import { setBootState } from '@/boot/state'
 import { useContextStore } from '@/stores/context'
 import { useSessionStore } from '@/stores/session'
 import UApp from '@nuxt/ui/components/App.vue'
@@ -100,6 +101,18 @@ export function mountInApp<T extends Component>(
       await settle()
     },
   }
+}
+
+/**
+ * Whether the deployment wants to show what it doesn't offer (424-607), as the app knows it after its boot; `undefined`
+ * when nobody says it. A test that sets it goes back to `undefined` after it.
+ */
+export function setShowNotOffered(showNotOffered: boolean | undefined): void {
+  setBootState({
+    status: 'error',
+    message: 'The application has not started yet.',
+    config: { apiBaseUrl: '/api', environmentName: 'test', showNotOffered },
+  })
 }
 
 export async function settle(rounds = 4): Promise<void> {

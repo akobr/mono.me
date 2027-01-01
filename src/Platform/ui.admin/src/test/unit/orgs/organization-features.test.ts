@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node'
 import { useOrganizationFeatures } from '@/composables/useOrganizationFeatures'
 import { mockHandlers } from '@/mock/all-handlers'
 import { loadDb, resetDb, saveDb, type MockDb } from '@/mock/db'
-import { mountScreen, settle } from '../../helpers'
+import { mountScreen, setShowNotOffered, settle } from '../../helpers'
 
 // The features of an organization for a page (424-458): they explain what the API decides, so without an answer nothing
 // is restricted and nobody sees an error.
@@ -23,6 +23,7 @@ afterEach(() => {
   mounted.splice(0).forEach((view) => view.host.unmount())
   asked.length = 0
   server.resetHandlers()
+  setShowNotOffered(undefined)
 })
 afterAll(() => server.close())
 
@@ -108,5 +109,55 @@ describe('useOrganizationFeatures', () => {
     await result.queryClient.invalidateQueries()
     await settle()
     expect(result.kindState('Certificate')).toBeUndefined()
+  })
+})
+
+describe('what a deployment leaves out (424-607)', () => {
+  const offers = (db: MockDb) => {
+    starter(db)
+    db.turnedOffCredentialKinds = ['ClientCredentials']
+  }
+
+  it('is only what it does not offer, and only once that is known', async () => {
+    setShowNotOffered(false)
+    const result = await mountFeatures('acme', offers)
+    expect(result.isAwaited.value).toBe(true)
+    expect(result.hidesNotOffered.value).toBe(false)
+
+    await vi.waitFor(() => expect(result.features.value).toBeDefined())
+    expect(result.isAwaited.value).toBe(false)
+    expect(result.hidesNotOffered.value).toBe(true)
+    expect(result.isHidden(result.kindState('ClientCredentials'))).toBe(true)
+    expect(result.isHidden(result.kindState('ApiKey'))).toBe(false)
+    // not in the plan: the organization could have it
+    expect(result.kindState('Certificate')?.State).toBe('NotInPlan')
+    expect(result.isHidden(result.kindState('Certificate'))).toBe(false)
+    expect(result.isHidden(undefined)).toBe(false)
+  })
+
+  it.each([true, undefined])('is nothing when the setting is %s, and no page waits', async (show) => {
+    setShowNotOffered(show)
+    const result = await mountFeatures('acme', offers)
+    expect(result.isAwaited.value).toBe(false)
+
+    await vi.waitFor(() => expect(result.features.value).toBeDefined())
+    expect(result.hidesNotOffered.value).toBe(false)
+    expect(result.isHidden(result.kindState('ClientCredentials'))).toBe(false)
+  })
+
+  it.each([404, 500])('is nothing after a %i, and no page waits any longer', async (status) => {
+    setShowNotOffered(false)
+    server.use(http.get(url, () => HttpResponse.json({ Message: 'No.' }, { status })))
+    const result = await mountFeatures('acme', offers)
+
+    await vi.waitFor(() => expect(result.isAwaited.value).toBe(false))
+    expect(result.hidesNotOffered.value).toBe(false)
+    expect(result.isHidden({ Name: 'ClientCredentials', State: 'NotOffered' })).toBe(false)
+  })
+
+  it('is nothing to wait for without a key', async () => {
+    setShowNotOffered(false)
+    const result = await mountFeatures(undefined)
+    expect(result.isAwaited.value).toBe(false)
   })
 })

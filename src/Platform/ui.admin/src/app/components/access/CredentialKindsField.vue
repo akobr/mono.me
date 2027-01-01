@@ -10,7 +10,8 @@ import { enabledKindText, featureReason, isRestricted, turnedOffKindText } from 
  * The credential kinds that a project enables, with why one can't be picked (424-458). A kind that the deployment
  * doesn't offer, or that the plan of the organization doesn't include, can't be enabled. One that the project has
  * already can still be turned off, and says until when its machines work. A kind that the deployment turned off stays
- * in the project and can't be changed.
+ * in the project and can't be changed. A deployment can leave out the kinds it doesn't offer and the project doesn't have
+ * (424-607).
  */
 const props = defineProps<{
   /** The kinds that are saved as enabled: each can be ticked again until its removal is saved. */
@@ -21,15 +22,18 @@ const props = defineProps<{
 const kinds = defineModel<MachineCredentialKind[]>({ required: true })
 
 const context = useContextStore()
-const { kindState } = useOrganizationFeatures(() => context.projectKey)
+const { kindState, isHidden } = useOrganizationFeatures(() => context.projectKey)
 const id = useId()
 
 const boxes = computed(() =>
-  credentialKinds.map((kind) => {
+  credentialKinds.flatMap((kind) => {
     const state = kindState(kind)
     const kept = props.turnedOff.includes(kind)
     const saved = props.saved.includes(kind)
     const ticked = kept || kinds.value.includes(kind)
+    if (isHidden(state) && !ticked && !saved) {
+      return []
+    }
     return {
       kind,
       ticked,

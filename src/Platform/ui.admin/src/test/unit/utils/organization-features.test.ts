@@ -151,7 +151,7 @@ describe('the lines of the features', () => {
         { Name: 'Sso', State: 'NotOffered', IsAddOn: false },
         unknown,
       ),
-      now,
+      { now },
     )
     expect(lines.map((line) => [line.label, line.status, line.details.join(' ')])).toEqual([
       ['Machines with an API key', 'Included', ''],
@@ -165,6 +165,21 @@ describe('the lines of the features', () => {
 
   it('call a feature available when no plan includes it', () => {
     expect(featureLines(answer({ State: 'None' }, available)).map((line) => line.status)).toEqual(['Available'])
+  })
+
+  it('leave out what the deployment does not offer when it hides that, and never what the plan lacks', () => {
+    const features = answer(
+      { State: 'Current', Title: 'Business' },
+      available,
+      notInPlan,
+      addable,
+      { Name: 'Sso', State: 'NotOffered', IsAddOn: false },
+    )
+    const statuses = (showNotOffered?: boolean) => featureLines(features, { showNotOffered }).map((line) => line.status)
+
+    expect(statuses()).toEqual(['Included', 'Not in the plan', 'Not in the plan', 'Not offered'])
+    expect(statuses(true)).toEqual(statuses())
+    expect(statuses(false)).toEqual(['Included', 'Not in the plan', 'Not in the plan'])
   })
 
   it('keep the name of a feature this build does not know', () => {
