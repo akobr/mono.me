@@ -148,6 +148,26 @@ public class PollingStopTests
         application.Log.Entries.ShouldHaveSingleItem().ShouldStartWith("Information: No crumb can start now.");
     }
 
+    [Fact]
+    public async Task A_dispose_without_a_stop_ends_the_polling()
+    {
+        await using var application = await StartWithFourAsync();
+        var (asked, cancelled) = (new TaskCompletionSource(), new TaskCompletionSource());
+        application.Volume.OnList = async cancellation =>
+        {
+            await using var registration = cancellation.Register(cancelled.SetResult);
+            asked.SetResult();
+            await Task.Delay(Timeout.Infinite, cancellation);
+        };
+        application.Pass(TimeSpan.FromMinutes(10));
+        await asked.Task.WaitAsync(Patience, Cancellation);
+
+        application.DisposeWithoutStop();
+
+        await cancelled.Task.WaitAsync(Patience, Cancellation);
+        application.Started.ShouldBeEmpty();
+    }
+
     /// <summary>The crumbs of the page have started, and without the position they would start again.</summary>
     [Fact]
     public async Task The_stop_waits_for_the_position_of_a_page_whose_crumbs_have_started()

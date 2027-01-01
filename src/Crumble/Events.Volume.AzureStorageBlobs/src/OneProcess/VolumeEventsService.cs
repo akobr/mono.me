@@ -17,7 +17,7 @@ internal sealed class VolumeEventsService(
     IHostEnvironment environment,
     IOptionsMonitor<VolumePoolingSettings> settings,
     TimeProvider clock,
-    ILogger<VolumeEventsService> logger) : IHostedLifecycleService
+    ILogger<VolumeEventsService> logger) : IHostedLifecycleService, IDisposable
 {
     private readonly CancellationTokenSource _stopping = new();
     private VolumePolling[] _pollings = [];
@@ -69,6 +69,9 @@ internal sealed class VolumeEventsService(
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Ends the polling also when the host is disposed without a stop, as after a start that failed.</summary>
+    public void Dispose() => _stopping.Cancel();
 
     private VolumePolling CreatePolling(string volumeKey, IEnumerable<VolumeCrumb> crumbs, BlobServiceClient account, DateTimeOffset start)
     {

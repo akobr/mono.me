@@ -114,6 +114,13 @@ internal sealed class TestApplication : ICrumbHostState, IAsyncDisposable
         }
     }
 
+    /// <summary>Disposes the host as it is after a start that failed.</summary>
+    public void DisposeWithoutStop()
+    {
+        _host?.Dispose();
+        _host = null;
+    }
+
     /// <summary>Changes the settings while the application runs.</summary>
     public void Change(Action<VolumePoolingSettings> change)
     {
