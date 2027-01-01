@@ -1,6 +1,6 @@
 # Crumble: current state and next steps
 
-State as of 2026-12-27. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
+State as of 2027-01-01. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
 
 ## Summary
 
@@ -43,6 +43,7 @@ Crumbs read and write the entities of a volume in Azure Blob Storage. The journa
 | New blobs in Azure Blob Storage start their crumbs once, also when all silos are stopped and started again, and what came in between starts too. A changed blob starts only a synchronised crumb. A sweep goes on at its page after the stop of a silo, and the crumbs of at most one page start twice | Run: tests on Azurite, the Playground with three silos, also when the silo of the grain is killed. Not run on Azure itself |
 | A crumb reads, writes and lists blobs and JSON models through an injected `IVolumeClient`, and opens the blob that started it, also in a crumb that it calls under another context key. An `IVolumeClient<TContext>` has a volume and a folder of its own | Run: tests on Azurite, reading also in the Playground. How Azure itself changes names was run with reads only |
 | The grains of the time and volume events activate on a silo, register their reminder and keep their state when they activate again | Run: tests |
+| Crumbs and all three events without Orleans, on a second host that only the tests have: the context of a called crumb, the inputs and outputs, and how each event starts its crumb | Run: tests |
 | A project outside the repository using the NuGet packages | Run |
 | `dotnet watch`: a crumb body applies by hot reload, a new crumb restarts cleanly | Run |
 | Traces in the Playground: `GET /dev` and both crumbs of its chain are one trace in the Aspire dashboard | Run |
@@ -95,8 +96,6 @@ All three work, see [architecture.md](architecture.md#events), which also has th
 ### Project and release
 
 - The five packages of the Orleans path can be packed, but nothing has been published, and no release has been made. `Journal`, `OpenTelemetry`, `Volume.AzureStorageBlobs` and the events are not packable yet.
-- `Events.Time.Abstractions`, `Events.Message.Abstractions` and `Events.Volume.Abstractions` are unused duplicates.
-- The docs' time example takes `DateTimeOffset`, but the generator passes `DateTime`.
 - The docs say Crumble "natively integrates" with the 2S platform. There is no such code yet.
 - `deployment.md` lists TickerQ and Azure Functions packages that do not exist, without saying so.
 - The build has many StyleCop warnings in hand-written Crumble code.
@@ -141,7 +140,7 @@ Start with time, because it needs the least infrastructure, then message, then v
 
 ### 5. Release 1.0
 
-1. Move host-neutral parts out of `Runtime.Orleans` (see "Where the host leaks today" in [architecture.md](architecture.md)), move the events behind contracts, and decide what happens to the unused `Events.*.Abstractions` projects. The road map asks for all abstractions in 1.0.
+1. Separate what is the same on each host from Orleans: done, see the [review](specs/reviews/2027-01-01%20Host-neutral%20abstractions.md). `Abstractions`, `Runtime.Core` and the source of the generator have nothing of Orleans, the unused `Events.*.Abstractions` projects are deleted, and [architecture.md](architecture.md#what-a-host-has-to-do) has the contract that each host keeps.
 2. Make the remaining projects packable, and decide on the first published version.
 3. Clear the build warnings.
 4. Align the docs in `docs/42for.net/crumble/` with the code, and mark the Azure Functions, TickerQ and 2S features as planned.
@@ -152,7 +151,7 @@ Start with time, because it needs the least infrastructure, then message, then v
 ### 6. After 1.0
 
 1. **2S platform integration:** configure events from the platform without a redeploy.
-2. **A second runtime (1.1):** TickerQ is the smaller step.
+2. **A second runtime (1.1):** TickerQ is the smaller step. [What a host has to do](architecture.md#what-a-host-has-to-do) is the list for it.
 3. **Azure Functions (1.1).**
 
 ## Open decisions

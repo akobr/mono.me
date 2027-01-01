@@ -22,7 +22,7 @@ Run at minute 42 past every 2nd hour.
 
 ```csharp
 [Crumb, TimeEvent("42 */2 * * *")]
-public Task DoScheduledWork(DateTimeOffset startTime)
+public Task DoScheduledWork(DateTime dueTime)
 {
     // your business logic
 }
@@ -50,7 +50,7 @@ Message events represent async communication on any of the supported channels. F
 
 ```csharp
 [Crumb, MessageEvent]
-public Task DoMessageWork(IMessageModel message)
+public Task DoMessageWork(MessageModel message)
 {
     // you can process the message here
 }
