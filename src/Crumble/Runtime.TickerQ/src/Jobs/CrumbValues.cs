@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
@@ -23,7 +24,9 @@ internal sealed class CrumbValues
 
         _readOptions = CompleteJson.CreateReadOptions(complete);
         _writeOptions = CompleteJson.CreateWriteOptions(complete, Setting);
-        _writeOptions.TypeInfoResolver = _writeOptions.TypeInfoResolver!.WithAddedModifier(CollectionCheck.Add);
+        _writeOptions.TypeInfoResolver = _writeOptions.TypeInfoResolver!
+            .WithAddedModifier(CollectionCheck.Add)
+            .WithAddedModifier(RefuseStringBuilder);
     }
 
     /// <summary>Writes a value, and reads it again to be sure that nothing of it is lost.</summary>
@@ -57,6 +60,15 @@ internal sealed class CrumbValues
     }
 
     public object? Read(JsonElement json, Type type) => json.Deserialize(type, _readOptions);
+
+    /// <summary>The copy would have the same JSON, because that is only the length, and zeros instead of the text.</summary>
+    private static void RefuseStringBuilder(JsonTypeInfo declared)
+    {
+        if (declared.Type == typeof(StringBuilder) && declared.Kind == JsonTypeInfoKind.Object)
+        {
+            declared.OnSerializing = static _ => throw new NotSupportedException($"The JSON of a {typeof(StringBuilder)} has its length, but not its text. Use a string.");
+        }
+    }
 
     /// <summary>
     /// A list or a class with a converter is written as the crumb declares it. Any other object is written as what it is, which

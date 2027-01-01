@@ -76,6 +76,8 @@ public class JobGeneratorTests
     [InlineData("Task Crumb(Action input)", "System.Action")]
     [InlineData("Task Crumb(List<Func<int>> input)", "System.Func<int>")]
     [InlineData("Task Crumb(Type[] input)", "System.Type")]
+    [InlineData("Task Crumb(int[,] input)", "int[*,*]")]
+    [InlineData("Task Crumb(System.Text.StringBuilder input)", "System.Text.StringBuilder")]
     [InlineData("Task Crumb(MemoryStream input)", "System.IO.MemoryStream")]
     [InlineData("Task Crumb(CancellationToken input)", "System.Threading.CancellationToken")]
     [InlineData("Task Crumb(IServiceProvider input)", "System.IServiceProvider")]
@@ -96,6 +98,7 @@ public class JobGeneratorTests
     [InlineData("Task<Dictionary<string, List<int>>> Crumb(DateTime? input)")]
     [InlineData("Task<IReadOnlyList<Uri>> Crumb((int Number, string Name) input)")]
     [InlineData("Task<object> Crumb(byte[] input)")]
+    [InlineData("Task<int[][]> Crumb()")]
     public void Any_other_type_is_not(string method) => Generate(Crumb(method)).Diagnostics.ShouldBeEmpty();
 
     [Fact]

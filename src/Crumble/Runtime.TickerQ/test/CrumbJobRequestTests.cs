@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Shouldly;
 using Xunit;
 
@@ -49,6 +50,17 @@ public class CrumbJobRequestTests
         var request = CreateRequest(new Dictionary<string, object> { ["order"] = new Order("A-1", 4) });
 
         Should.Throw<NotSupportedException>(request.ToBytes).Message.ShouldContain(nameof(Order));
+    }
+
+    /// <summary>The options of the application have the limit for an input.</summary>
+    [Fact]
+    public void An_input_can_have_many_levels()
+    {
+        var input = JsonElement.Parse(new string('[', 900) + new string(']', 900), new JsonDocumentOptions { MaxDepth = 900 });
+
+        var read = CrumbJobRequest.FromBytes((CreateRequest([]) with { Input = input }).ToBytes());
+
+        read.Input.ShouldNotBeNull().GetRawText().ShouldBe(input.GetRawText());
     }
 
     [Fact]

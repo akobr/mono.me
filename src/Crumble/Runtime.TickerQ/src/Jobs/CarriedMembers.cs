@@ -5,12 +5,18 @@ namespace _42.Crumble;
 
 /// <summary>
 /// Makes JSON carry the members of an object that it cannot set, and the ones that Orleans carries although JSON leaves them
-/// out: each one with <c>[Id]</c>, also when it is not public or has <c>[JsonIgnore]</c>. So a class that works as an input on
-/// Orleans works here too.
+/// out: each one with <c>[Id]</c>, also when it is not public or has <c>[JsonIgnore]</c>. So none of the members that Orleans
+/// carries is lost. JSON has to be able to create the object, though, for which Orleans needs no constructor.
 /// </summary>
 internal static class CarriedMembers
 {
     private const BindingFlags OwnMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+    /// <summary>Whether Orleans carries a member. By the name of the attribute, because this host does not reference Orleans.</summary>
+    public static bool HasId(MemberInfo member)
+    {
+        return member.CustomAttributes.Any(static attribute => attribute.AttributeType.FullName == "Orleans.IdAttribute");
+    }
 
     /// <summary>A modifier for the resolver of the types.</summary>
     public static void Carry(JsonTypeInfo declared)
@@ -56,9 +62,7 @@ internal static class CarriedMembers
         {
             foreach (var member in current.GetMembers(OwnMembers))
             {
-                // by its name, because this host does not reference Orleans
-                if (CanRead(member)
-                    && member.CustomAttributes.Any(static attribute => attribute.AttributeType.FullName == "Orleans.IdAttribute"))
+                if (CanRead(member) && HasId(member))
                 {
                     yield return member;
                 }

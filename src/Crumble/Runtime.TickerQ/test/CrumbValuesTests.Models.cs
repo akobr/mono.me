@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Serialization;
 using Orleans;
 
@@ -107,6 +108,70 @@ public partial class CrumbValuesTests
     }
 
     private sealed class PlainOrderList : List<Order>;
+
+    private sealed class Article
+    {
+        public ICollection<string> Tags { get; set; } = [];
+    }
+
+    private sealed class Note
+    {
+        public StringBuilder? Text { get; set; }
+    }
+
+    /// <summary>It needs no public constructor, when it says which one JSON can use.</summary>
+    private sealed class Counter
+    {
+        [Id(0)]
+        private int _value;
+
+        [JsonConstructor]
+        private Counter()
+        {
+        }
+
+        public static Counter StartAt(int value) => new() { _value = value };
+
+        public int Next() => ++_value;
+    }
+
+    /// <summary>A collection that does not derive from one, with nothing but its items.</summary>
+    private class Numbers : ICollection<int>
+    {
+        [Id(0)]
+        private readonly List<int> _numbers = [];
+
+        public int Count => _numbers.Count;
+
+        public bool IsReadOnly => false;
+
+        public void Add(int item) => _numbers.Add(item);
+
+        public void Clear() => _numbers.Clear();
+
+        public bool Contains(int item) => _numbers.Contains(item);
+
+        public void CopyTo(int[] array, int arrayIndex) => _numbers.CopyTo(array, arrayIndex);
+
+        public bool Remove(int item) => _numbers.Remove(item);
+
+        public IEnumerator<int> GetEnumerator() => _numbers.GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class Team : Numbers
+    {
+        public string? Name { get; set; }
+    }
+
+    private sealed class NamedNumbers : Numbers
+    {
+        [Id(1)]
+        private readonly string _name = "a";
+
+        public override string ToString() => _name;
+    }
 
     private sealed class Node
     {

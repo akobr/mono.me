@@ -11,6 +11,7 @@ internal static class JsonCheck
         "System.Type",
         "System.IO.Stream",
         "System.IServiceProvider",
+        "System.Text.StringBuilder",
         "System.Collections.Generic.IAsyncEnumerable<T>",
         "System.Threading.CancellationToken",
         "System.Threading.Tasks.Task",
@@ -33,6 +34,7 @@ internal static class JsonCheck
 
     private static ITypeSymbol? FindTypeWithoutJson(ITypeSymbol type) => type switch
     {
+        IArrayTypeSymbol { Rank: > 1 } => type,
         IArrayTypeSymbol array => FindTypeWithoutJson(array.ElementType),
         _ when IsWithoutJson(type) => type,
         INamedTypeSymbol named => named.TypeArguments.Select(FindTypeWithoutJson).FirstOrDefault(static argument => argument is not null),

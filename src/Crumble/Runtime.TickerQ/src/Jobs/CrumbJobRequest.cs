@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace _42.Crumble;
 
@@ -12,6 +13,12 @@ internal sealed record CrumbJobRequest
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
         DictionaryKeyPolicy = null,
         Converters = { new ScalarConverter() },
+
+        // an application can switch the default one off
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
+
+        // as much as a writer allows, because the options of the application have the limit for the input
+        MaxDepth = 1000,
     };
 
     /// <summary>The host whose call made the job.</summary>

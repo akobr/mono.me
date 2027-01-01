@@ -1,5 +1,7 @@
+using System.Collections;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Shouldly;
@@ -47,6 +49,7 @@ public partial class CrumbValuesTests
         Carry<IReadOnlyList<Order>>([new Order("A-1", 4), new Order("A-2", 5)]).ShouldBe([new Order("A-1", 4), new Order("A-2", 5)]);
         Carry<IEnumerable<int>>(Enumerable.Range(0, 3)).ShouldBe([0, 1, 2]);
         Carry(new PlainOrderList { new("A-1", 4) }).ShouldBe([new Order("A-1", 4)]);
+        Carry(new Numbers { 1, 2 }).ShouldBe([1, 2]);
     }
 
     [Fact]
@@ -67,6 +70,7 @@ public partial class CrumbValuesTests
 
         copy.Describe().ShouldBe("secret 1 hidden 0 changed admin+user");
         copy.LeftOut.ShouldBeNull(); // as on Orleans, because it has no [Id]
+        Carry(Counter.StartAt(3)).Next().ShouldBe(4);
     }
 
     [Fact]
@@ -80,6 +84,36 @@ public partial class CrumbValuesTests
         ShouldFail<IReadOnlySet<string>>(new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         ShouldFail(new List<SortedSet<string>> { new(StringComparer.Ordinal) });
         ShouldFail(ImmutableDictionary.Create<string, int>(StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void A_collection_that_would_arrive_as_another_kind_fails()
+    {
+        Carry<ISet<int>>(new HashSet<int> { 2, 1 }).ShouldBeOfType<HashSet<int>>();
+        Carry<ICollection<int>>(new List<int> { 2, 1 }).ShouldBe([2, 1]);
+        Carry<IDictionary<string, int>>(new Dictionary<string, int> { ["a"] = 1 })["a"].ShouldBe(1);
+
+        // nobody can add to these
+        Carry<IEnumerable<int>>(new HashSet<int> { 2, 1 }).ShouldBe([2, 1]);
+        Carry<IReadOnlyCollection<int>>(new SortedSet<int> { 2, 1 }).ShouldBe([1, 2]);
+        Carry<IReadOnlyDictionary<string, int>>(new SortedDictionary<string, int> { ["b"] = 2, ["a"] = 1 }).Keys.ShouldBe(["a", "b"]);
+
+        ShouldFail<ICollection<int>>(new HashSet<int> { 2, 1 }).ShouldContain("as a list");
+        ShouldFail(new Article { Tags = new HashSet<string> { "news" } }).ShouldContain("as a list");
+        ShouldFail<ISet<int>>(new SortedSet<int> { 2, 1 }).ShouldContain("does not sort");
+        ShouldFail<IDictionary<string, int>>(new SortedDictionary<string, int>()).ShouldContain("does not sort");
+        ShouldFail<IDictionary<string, int>>(new SortedList<string, int>()).ShouldContain("does not sort");
+    }
+
+    [Fact]
+    public void The_keys_of_a_dictionary_without_their_type_are_texts_or_fail()
+    {
+        Carry<IDictionary>(new Dictionary<string, int> { ["a"] = 1 })["a"].ShouldBe(1);
+        Carry(new Hashtable { ["a"] = "b" })["a"].ShouldBe("b");
+        Carry(new Dictionary<int, string> { [1] = "a" })[1].ShouldBe("a");
+
+        ShouldFail<IDictionary>(new Dictionary<int, string> { [1] = "a" }).ShouldContain("System.Int32");
+        ShouldFail(new Hashtable { [1] = "a" }).ShouldContain("System.Int32");
     }
 
     [Fact]
@@ -99,12 +133,16 @@ public partial class CrumbValuesTests
         ShouldFail(new Anything(new Order("A-1", 4))).ShouldContain(nameof(Order));
         ShouldFail(new OrderList { Customer = "a" }).ShouldContain(nameof(OrderList));
         ShouldFail<IEnumerable<Order>>(new OrderList { Customer = "a" });
+        ShouldFail(new Team { Name = "blue" }).ShouldContain(nameof(Team));
+        ShouldFail(new NamedNumbers()).ShouldContain(nameof(NamedNumbers));
         ShouldFail(new Basket(new Order("A-1", 4), new OrderList { Customer = "a" }));
         ShouldFail(new Basket(new UrgentOrder("A-1", 4, "late"), [])).ShouldContain(nameof(UrgentOrder));
         ShouldFail(new Basket(new Order("A-1", 4), [new UrgentOrder("A-1", 4, "late")]));
         ShouldFail(new Action(static () => { }));
         ShouldFail<Stream>(new MemoryStream());
         ShouldFail(typeof(Order));
+        ShouldFail(new StringBuilder("text")).ShouldContain(nameof(StringBuilder));
+        ShouldFail(new Note { Text = new StringBuilder("text") }).ShouldContain(nameof(StringBuilder));
 
         var node = new Node();
         node.Next = node;
@@ -125,6 +163,21 @@ public partial class CrumbValuesTests
         _settings.SerializerOptions.Converters.Add(new ClosedConverter());
 
         Carry(Closed.Of(5)).Value.ShouldBe(5);
+    }
+
+    /// <summary>The documents say what the option costs.</summary>
+    [Fact]
+    public void With_references_a_circle_arrives_but_a_constructor_takes_no_list()
+    {
+        _settings.SerializerOptions.ReferenceHandler = ReferenceHandler.Preserve;
+        var node = new Node();
+        node.Next = node;
+
+        var copy = (Node)new CrumbValues(_settings.SerializerOptions).Write(node, typeof(Node), "input of the crumb 'a'").Copy;
+
+        copy.ShouldNotBeSameAs(node);
+        copy.Next.ShouldBeSameAs(copy);
+        ShouldFail(new Basket(new Order("A-1", 4), []));
     }
 
     private T Carry<T>([DisallowNull] T value)
