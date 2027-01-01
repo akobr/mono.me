@@ -1,6 +1,10 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
+using System.Diagnostics;
 using _42.Crumble.SourceGenerator.Shared.UnitTests;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shouldly;
@@ -56,13 +60,33 @@ public sealed class StoreTests : IDisposable
         (await CountJobs(application)).ShouldBe(0);
     }
 
+    [Fact]
+    public async Task The_trace_of_a_caller_has_no_command_for_the_job_of_another_one()
+    {
+        var commands = new CommandLog();
+        await using var application = CreateApplication(static _ => { }, commands);
+        var jobs = new Dictionary<ActivityTraceId, string>();
+
+        foreach (var number in Enumerable.Range(0, 50))
+        {
+            using var activity = new Activity("caller").Start();
+            jobs.Add(activity.TraceId, await application.Flow.StartCrumbAsync(CrumbKeys.SynchronizedCrumbs.WorkAtOnce, number));
+        }
+
+        await application.StopAsync();
+
+        var traced = commands.Entries.Where(entry => jobs.ContainsKey(entry.Trace)).ToList();
+        traced.Count.ShouldBeGreaterThanOrEqualTo(jobs.Count);
+        traced.Where(entry => jobs.Any(job => job.Key != entry.Trace && entry.Parameters.Contains(job.Value, StringComparison.OrdinalIgnoreCase))).ShouldBeEmpty();
+    }
+
     private static async Task<int> CountJobs(Application application)
     {
         var store = application.Get<ITickerPersistenceProvider<TimeTickerEntity, CronTickerEntity>>();
         return (await store.GetTimeTickers(null, CancellationToken.None)).Length;
     }
 
-    private Application CreateApplication(Action<IServiceCollection> configure)
+    private Application CreateApplication(Action<IServiceCollection> configure, params IInterceptor[] interceptors)
     {
         var connection = $"Data Source={_path};Default Timeout=30";
 
@@ -73,7 +97,19 @@ public sealed class StoreTests : IDisposable
 
         return new Application(
             services => configure(services.AddSingleton<WorkLog>()),
-            jobs => jobs.AddOperationalStore(store => store.UseTickerQDbContext<TickerQDbContext>(options => options.UseSqlite(connection))));
+            jobs => jobs.AddOperationalStore(store => store.UseTickerQDbContext<TickerQDbContext>(options => options.UseSqlite(connection).AddInterceptors(interceptors))));
+    }
+
+    /// <summary>Keeps the trace and the parameters of each command.</summary>
+    private sealed class CommandLog : DbCommandInterceptor
+    {
+        public ConcurrentQueue<(ActivityTraceId Trace, string Parameters)> Entries { get; } = new();
+
+        public override DbCommand CommandInitialized(CommandEndEventData eventData, DbCommand result)
+        {
+            Entries.Enqueue((Activity.Current?.TraceId ?? default, string.Join(' ', result.Parameters.Cast<DbParameter>().Select(static parameter => parameter.Value))));
+            return result;
+        }
     }
 
     /// <summary>Starts a crumb before the application has started.</summary>

@@ -39,12 +39,15 @@ internal sealed class CrumbJobsService(
         return Task.CompletedTask;
     }
 
-    /// <summary>TickerQ does not wait for the stop of this service when all services stop at once, but it does for this step.</summary>
+    /// <summary>
+    /// TickerQ does not wait for the stop of this service when all services stop at once, but it does for this step. So no crumb
+    /// may begin after it, because TickerQ would take none of its calls.
+    /// </summary>
     public async Task StoppingAsync(CancellationToken cancellationToken)
     {
         if (hostOptions.Value.ServicesStopConcurrently)
         {
-            await runner.WaitForAll(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await runner.StopAsync(cancellationToken);
         }
     }
 

@@ -126,14 +126,96 @@ public sealed class SynchronizedCrumbTests : IAsyncDisposable
         await log.Arrived.Task.WaitAsync(Limit);
 
         var stop = application.StopAsync();
-
-        if (!servicesStopAtOnce)
-        {
-            (await Should.ThrowAsync<InvalidOperationException>(() => application.Flow.StartCrumbAsync(CrumbKeys.SynchronizedCrumbs.Work, 8))).Message.ShouldContain("stops");
-        }
+        (await Should.ThrowAsync<InvalidOperationException>(() => application.Flow.StartCrumbAsync(CrumbKeys.SynchronizedCrumbs.Work, 8))).Message.ShouldContain("stops");
+        application.Get<ICrumbHostState>().TakesCalls.ShouldBeFalse();
 
         log.Gate.SetResult();
         await stop.WaitAsync(Limit);
         log.Done.ShouldBe([7]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_stop_does_not_wait_for_callers_that_go_on(bool servicesStopAtOnce)
+    {
+        await using var application = new Application(services => services
+            .AddSingleton<WorkLog>()
+            .Configure<HostOptions>(options => (options.ServicesStopConcurrently, options.ShutdownTimeout) = (servicesStopAtOnce, 2 * Limit)));
+        var log = application.Get<WorkLog>();
+        var crumbs = application.Get<ISynchronizedCrumbsExecutor>();
+        var ended = 0;
+        var callers = Enumerable.Range(0, 32).Select(_ => CallUntilTheStopAsync()).ToList();
+        await Task.Delay(200);
+
+        await application.StopAsync().WaitAsync(Limit);
+        await Task.WhenAll(callers).WaitAsync(Limit);
+
+        // each call that was taken has run
+        ended.ShouldBeGreaterThan(0);
+        log.Done.Count.ShouldBe(ended);
+
+        async Task CallUntilTheStopAsync()
+        {
+            while (true)
+            {
+                try
+                {
+                    await crumbs.WorkAtOnce(1);
+                    Interlocked.Increment(ref ended);
+                }
+                catch (InvalidOperationException)
+                {
+                    return;
+                }
+            }
+        }
+    }
+
+    /// <summary>TickerQ takes no call any more when all services stop at once, so the crumb could not call others.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_crumb_that_a_service_starts_when_it_stops_runs_in_full_or_not_at_all(bool servicesStopAtOnce)
+    {
+        await using var application = new Application(services => services
+            .AddSingleton<WorkLog>()
+            .AddHostedService<LastStarter>()
+            .Configure<HostOptions>(options => options.ServicesStopConcurrently = servicesStopAtOnce));
+        var log = application.Get<WorkLog>();
+        log.Gate.SetResult();
+
+        await application.StopAsync().WaitAsync(Limit);
+
+        log.Arrived.Task.IsCompleted.ShouldBe(!servicesStopAtOnce);
+        log.Done.ShouldBe(servicesStopAtOnce ? [] : [7]);
+    }
+
+    /// <summary>Starts a crumb when the stop of the application has begun and no crumb runs.</summary>
+    private sealed class LastStarter(IFlowClient flow) : IHostedLifecycleService
+    {
+        public Task StartingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StartedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public async Task StoppingAsync(CancellationToken cancellationToken)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
+
+            try
+            {
+                await flow.StartCrumbAsync(CrumbKeys.SynchronizedCrumbs.WorkDuringTheStop, 7);
+            }
+            catch (InvalidOperationException)
+            {
+                // the application stops
+            }
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

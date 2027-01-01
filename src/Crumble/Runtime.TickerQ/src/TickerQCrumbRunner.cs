@@ -8,6 +8,7 @@ using TickerQ.Utilities;
 using TickerQ.Utilities.Entities;
 using TickerQ.Utilities.Interfaces;
 using TickerQ.Utilities.Interfaces.Managers;
+using TickerQ.Utilities.Models;
 
 namespace _42.Crumble;
 
@@ -33,20 +34,23 @@ public sealed class TickerQCrumbRunner(
     private volatile bool _isStarted;
 
     /// <summary>
-    /// Whether crumbs can be called now: after the start of the application, and while nobody has stopped TickerQ, which its
-    /// dashboard can do.
+    /// Whether crumbs can be called now from outside of one: after the start of the application until its stop, and while TickerQ
+    /// runs.
     /// </summary>
-    public bool TakesCalls => _isStarted && !scheduler.IsFrozen;
+    public bool TakesCalls => IsReady && !_calls.IsStopping;
 
     internal IEnumerable<string> CrumbKeys => _crumbs.Keys;
+
+    /// <summary>Whether jobs can run now. TickerQ can be stopped while the application runs, for example in its dashboard.</summary>
+    private bool IsReady => _isStarted && !scheduler.IsFrozen;
 
     /// <summary>From now on TickerQ knows the crumbs, so they can be called.</summary>
     internal void Start() => _isStarted = true;
 
-    /// <summary>Waits until all crumbs have ended, also the ones that still wait for their turn.</summary>
-    internal Task WaitForAll(CancellationToken cancellationToken) => _calls.WaitForAll(cancellationToken);
-
-    /// <summary>Waits as <see cref="WaitForAll"/> does, but takes calls only of the crumbs that run, and none in the end.</summary>
+    /// <summary>
+    /// Waits until all crumbs have ended, also the ones that still wait for their turn. It takes calls only of the crumbs that
+    /// run, and none in the end.
+    /// </summary>
     /// <returns>How many crumbs have not ended when <paramref name="cancellationToken"/> ends the wait.</returns>
     internal Task<int> StopAsync(CancellationToken cancellationToken) => _calls.StopAsync(cancellationToken);
 
@@ -139,7 +143,7 @@ public sealed class TickerQCrumbRunner(
         bool isAwaited,
         bool wantsOutput)
     {
-        if (!TakesCalls)
+        if (!IsReady)
         {
             throw new InvalidOperationException(
                 $"The crumb '{crumbKey}' cannot run now. Crumbs run as jobs of TickerQ, from the start of the application to its stop, and while TickerQ itself is not stopped.");
@@ -205,17 +209,23 @@ public sealed class TickerQCrumbRunner(
         try
         {
             using var own = LeaveTransaction();
+            Task<TickerResult<TimeTickerEntity>> adding;
 
-            // without the token of the caller, which would become the one of the job
-            var result = await jobs.AddAsync(
-                new TimeTickerEntity
-                {
-                    Id = call.Id,
-                    Function = call.CrumbKey,
-                    Request = content,
-                },
-                CancellationToken.None);
+            // a worker that TickerQ starts now would work in the trace of this caller, also for the jobs of others
+            using (ExecutionContext.SuppressFlow())
+            {
+                // without the token of the caller, which would become the one of the job
+                adding = jobs.AddAsync(
+                    new TimeTickerEntity
+                    {
+                        Id = call.Id,
+                        Function = call.CrumbKey,
+                        Request = content,
+                    },
+                    CancellationToken.None);
+            }
 
+            var result = await adding;
             return result.IsSucceeded ? null : result.Exception ?? new InvalidOperationException("The job was not added.");
         }
         catch (Exception exception)
@@ -348,12 +358,7 @@ public sealed class TickerQCrumbRunner(
 
     /// <summary>
     /// A database would make the job a part of the transaction of the caller. The crumb runs before its end, and the caller can
-    /// wait for the crumb.
+    /// wait for the crumb. This does not ask for the transaction, because that fails after the scope of the caller is complete.
     /// </summary>
-    private static TransactionScope? LeaveTransaction()
-    {
-        return Transaction.Current is null
-            ? null
-            : new TransactionScope(TransactionScopeOption.Suppress, TransactionScopeAsyncFlowOption.Enabled);
-    }
+    private static TransactionScope LeaveTransaction() => new(TransactionScopeOption.Suppress, TransactionScopeAsyncFlowOption.Enabled);
 }

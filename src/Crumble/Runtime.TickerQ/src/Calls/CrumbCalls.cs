@@ -12,8 +12,11 @@ internal sealed class CrumbCalls(int maxRunningStarts)
     private readonly Dictionary<Guid, CrumbCall> _calls = [];
     private readonly Dictionary<(string CrumbKey, string ContextKey), CrumbLane> _lanes = [];
     private TaskCompletionSource? _allRemoved;
-    private bool _isStopping;
+    private volatile bool _isStopping;
     private bool _isStopped;
+
+    /// <summary>Whether only the crumbs that still run can call others, or nobody any more.</summary>
+    public bool IsStopping => _isStopping;
 
     /// <summary>Adds a call. One that may have to wait takes its place in the order now, any other one gets its turn at once.</summary>
     /// <exception cref="InvalidOperationException">
@@ -136,7 +139,7 @@ internal sealed class CrumbCalls(int maxRunningStarts)
     }
 
     /// <summary>Waits until no call is left.</summary>
-    public async Task WaitForAll(CancellationToken cancellationToken)
+    private async Task WaitForAll(CancellationToken cancellationToken)
     {
         while (true)
         {
@@ -240,13 +243,11 @@ internal sealed class CrumbCalls(int maxRunningStarts)
         StopWaiting(call);
         lane.Calls.Remove(call);
 
-        if (!_isStopped)
+        // all before it have their turn already
+        if (!_isStopped && lane.LastOfFirst is { } next)
         {
-            foreach (var next in lane.First)
-            {
-                StopWaiting(next);
-                next.GiveTurn();
-            }
+            StopWaiting(next);
+            next.GiveTurn();
         }
 
         if (lane.Calls.Count == 0)

@@ -17,4 +17,7 @@ internal sealed class CrumbLane(string crumbKey, string contextKey, int capacity
 
     /// <summary>The ones that can run.</summary>
     public IEnumerable<CrumbCall> First => Calls.Take(capacity);
+
+    /// <summary>The last one that can run, or <see langword="null"/> when more could.</summary>
+    public CrumbCall? LastOfFirst => HasPlace ? null : Calls.ElementAt(capacity - 1);
 }

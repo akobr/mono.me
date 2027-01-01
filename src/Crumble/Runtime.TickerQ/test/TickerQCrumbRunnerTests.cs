@@ -139,6 +139,42 @@ public sealed class TickerQCrumbRunnerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_crumb_can_be_called_when_the_transaction_of_the_caller_is_complete()
+    {
+        _gate.SetResult();
+
+        // the scope ends with the method, so a call after Complete() is still in it
+        using var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
+        scope.Complete();
+        var call = Flow.ExecuteCrumbAsync<int>(Key);
+        await _runner.RunAsync(Key, _added.Id);
+
+        (await call).ShouldBe(1);
+        VerifyDeletes(Times.Once());
+    }
+
+    [Fact]
+    public async Task Nothing_of_the_caller_flows_into_the_workers_of_TickerQ()
+    {
+        _gate.SetResult();
+        var flowing = new AsyncLocal<string?> { Value = "of the caller" };
+        Task<string?>? worker = null;
+        string? inTheCall = null;
+        SetUpAdd(() =>
+        {
+            inTheCall = flowing.Value;
+            worker = Task.Run<string?>(() => flowing.Value);
+        });
+
+        await Flow.StartCrumbAsync(Key);
+
+        inTheCall.ShouldBe("of the caller"); // such as its trace, for the command that stores the job
+        (await worker.ShouldNotBeNull()).ShouldBeNull();
+        flowing.Value.ShouldBe("of the caller");
+        await _runner.RunAsync(Key, _added.Id);
+    }
+
+    [Fact]
     public async Task No_crumb_can_be_called_while_TickerQ_is_stopped()
     {
         var scheduler = _services.GetRequiredService<ITickerQTaskScheduler>();

@@ -73,6 +73,35 @@ public class CrumbCallsTests
     }
 
     [Fact]
+    public async Task Starts_get_their_turn_one_by_one_up_to_the_limit()
+    {
+        var starts = new List<CrumbCall>();
+
+        foreach (var _ in Enumerable.Range(0, 6))
+        {
+            starts.Add(await Add("A", isSynchronized: false, isAwaited: false));
+        }
+
+        GetTurns().ShouldBe([0, 1]);
+
+        _calls.End(starts[1]);
+        GetTurns().ShouldBe([0, 1, 2]);
+
+        _calls.TryTakeBack(starts[4]).ShouldBeTrue(); // it waits, so its end is no place for another one
+        GetTurns().ShouldBe([0, 1, 2]);
+
+        _calls.End(starts[0]);
+        _calls.End(starts[2]);
+        GetTurns().ShouldBe([0, 1, 2, 3, 5]);
+
+        _calls.End(starts[3]);
+        _calls.End(starts[5]);
+        (await Add("A", isSynchronized: false, isAwaited: false)).Turn.IsCompleted.ShouldBeTrue();
+
+        IEnumerable<int> GetTurns() => Enumerable.Range(0, starts.Count).Where(number => starts[number].Turn.IsCompleted);
+    }
+
+    [Fact]
     public async Task After_the_time_for_the_stop_no_waiting_crumb_begins_and_no_call_is_taken()
     {
         var first = await Add("A");
@@ -87,12 +116,12 @@ public class CrumbCallsTests
     }
 
     /// <summary>Makes a call as the crumb of <paramref name="caller"/> does, or as somebody who is no crumb.</summary>
-    private Task<CrumbCall> Add(string crumbKey, CrumbCall? caller = null, bool isSynchronized = true) => Task.Run(() =>
+    private Task<CrumbCall> Add(string crumbKey, CrumbCall? caller = null, bool isSynchronized = true, bool isAwaited = true) => Task.Run(() =>
     {
         caller?.Enter(); // for this task only
         var request = new CrumbJobRequest { HostId = Guid.Empty, ContextKey = "default", Flags = [], Properties = [] };
         var crumb = TickerQCrumb.Create(static (_, _) => Task.CompletedTask, isSynchronized);
-        var call = new CrumbCall(Guid.CreateVersion7(), crumbKey, crumb, request, inputType: null, isAwaited: true, wantsOutput: false);
+        var call = new CrumbCall(Guid.CreateVersion7(), crumbKey, crumb, request, inputType: null, isAwaited, wantsOutput: false);
         _calls.Add(call);
         return call;
     });
