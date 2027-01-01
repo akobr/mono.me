@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using _42.Crumble.Testing;
 using Azure.Storage.Blobs;
 using Microsoft.Extensions.Hosting;
@@ -47,7 +49,7 @@ internal sealed class TestPolling
 
     public VolumePoolingSettings Settings { get; } = new() { SettlingTime = TimeSpan.FromSeconds(30), PageSize = 3, IsTurnedOn = true };
 
-    public LogRecorder Log { get; } = new();
+    public LogRecorder<VolumeEventPoolingGrain> Log { get; } = new();
 
     public Mock<IReminderRegistry> Reminders { get; } = new();
 
@@ -117,6 +119,18 @@ internal sealed class TestPolling
             client);
     }
 
+    /// <summary>Orleans moves the grain to another silo. Its state comes along from memory, whatever the storage has.</summary>
+    public void Move(params EventModel<VolumeEventAttribute, string>[] events)
+    {
+        var (moved, state) = (_grain, _state.Object.State);
+        var luggage = new TestMigration();
+        moved.OnDehydrate(luggage);
+
+        Restart(events);
+        _state.Object.State = state;
+        _grain.OnRehydrate(luggage);
+    }
+
     /// <summary>Lets the time pass, for the silo and for the storage.</summary>
     public void Pass(TimeSpan time)
     {
@@ -176,6 +190,29 @@ internal sealed class TestPolling
         });
 
         return state;
+    }
+
+    /// <summary>What an activation gives to the next one.</summary>
+    private sealed class TestMigration : IDehydrationContext, IRehydrationContext
+    {
+        private readonly Dictionary<string, object?> _values = [];
+
+        public IEnumerable<string> Keys => _values.Keys;
+
+        public bool TryAddValue<T>(string key, T? value) => _values.TryAdd(key, value);
+
+        public bool TryGetValue<T>(string key, [NotNullWhen(true)] out T? value)
+        {
+            var isThere = _values.TryGetValue(key, out var found);
+            value = (T?)found;
+            return isThere;
+        }
+
+        public void AddBytes(string key, ReadOnlySpan<byte> value) => throw new NotSupportedException();
+
+        public void AddBytes<T>(string key, Action<T, IBufferWriter<byte>> valueWriter, T value) => throw new NotSupportedException();
+
+        public bool TryGetBytes(string key, out ReadOnlySequence<byte> value) => throw new NotSupportedException();
     }
 
     /// <summary>The timer of the grain, which runs only when the test says so.</summary>

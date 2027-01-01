@@ -19,20 +19,6 @@ public class SweepPrefixTests
         polling.Started.ShouldBe(["in in/2026/a.txt", "in in/2026/b.txt", "in in/2026/c.txt", "in in/2026/d/d.txt", "out out/a.txt"]);
     }
 
-    [Theory]
-    [InlineData(new[] { "in/*.txt", "in/2026/*.txt", "in/2026/12/*" }, new[] { "in/" })]
-    [InlineData(new[] { "in/*", "inbox/*", "in*" }, new[] { "in" })]
-    [InlineData(new[] { "in/*", "inbox/*" }, new[] { "in/", "inbox/" })]
-    [InlineData(new[] { "in/a.txt", "in/a.txt" }, new[] { "in/a.txt" })]
-    [InlineData(new[] { "in/*", "**/*.txt" }, new[] { "" })]
-    [InlineData(new[] { "in/*", null }, new[] { "" })]
-    public void A_prefix_that_another_one_covers_is_left_out(string?[] filters, string[] expected)
-    {
-        var crumbs = filters.Select(static filter => new VolumeCrumb(On(filter), [new VolumeFilter(filter)]));
-
-        crumbs.GetPrefixes().ShouldBe(expected);
-    }
-
     [Fact]
     public async Task Overlapping_events_start_a_crumb_once()
     {

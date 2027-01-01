@@ -1,7 +1,7 @@
 using Shouldly;
 using Xunit;
 
-namespace _42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.UnitTests;
+namespace _42.Crumble.Events.Volume.AzureStorageBlobs.UnitTests;
 
 public class VolumeFilterTests
 {

@@ -29,7 +29,7 @@ public static class EntryPoint
 
         @this.TryAddEnumerable(
         [
-            ServiceDescriptor.Singleton<IValidateOptions<VolumePoolingSettings>, VolumePoolingSettingsValidator>(),
+            ServiceDescriptor.Singleton<IValidateOptions<VolumePoolingSettings>, VolumeReminderValidator>(),
             ServiceDescriptor.Singleton<ILifecycleParticipant<ISiloLifecycle>, VolumeEventsBootstrap>(),
         ]);
 

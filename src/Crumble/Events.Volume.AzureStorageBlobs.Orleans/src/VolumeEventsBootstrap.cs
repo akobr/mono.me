@@ -17,16 +17,11 @@ internal sealed class VolumeEventsBootstrap(IEventRegistry registry, IGrainFacto
 
     private async Task StartAsync()
     {
-        var volumes = registry.GetVolumes();
+        var volumes = registry.GetCheckedVolumes();
 
         if (volumes.Count == 0)
         {
             return;
-        }
-
-        foreach (var volume in volumes)
-        {
-            Volumes.ThrowIfNotContainerName(volume.Key, volume.First().Event.CrumbKey);
         }
 
         // the grain does without it, because it can be on a silo that has no volume events

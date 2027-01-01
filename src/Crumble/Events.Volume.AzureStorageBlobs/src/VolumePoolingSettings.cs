@@ -4,10 +4,10 @@ namespace _42.Crumble;
 public class VolumePoolingSettings
 {
     /// <summary>
-    /// The time between two sweeps of a volume. A crumb starts at most this time, <see cref="SettlingTime"/> and the time of
-    /// one sweep after its entity was created, or later when a sweep takes longer than the interval: it is finished before
-    /// the next one starts. Orleans takes no interval below <c>ReminderOptions.MinimumReminderPeriod</c>, which is one
-    /// minute by default.
+    /// The time between the begins of two sweeps of a volume. A crumb starts at most this time, <see cref="SettlingTime"/> and
+    /// the time of one sweep after its entity was created, or later when a sweep takes longer than the interval: it is finished
+    /// before the next one starts. A host of one process takes any interval. Orleans takes none below
+    /// <c>ReminderOptions.MinimumReminderPeriod</c>, which is one minute by default.
     /// </summary>
     public TimeSpan PoolingInterval { get; set; } = TimeSpan.FromMinutes(10);
 
@@ -22,8 +22,8 @@ public class VolumePoolingSettings
     internal int PageSize { get; set; } = 5_000;
 
     /// <summary>
-    /// Whether this silo has the volume events. The grain can also be on a silo that only references them, where these
-    /// settings are not the ones of the application.
+    /// Whether this silo has the volume events, which only Orleans asks for. Its grain can also be on a silo that only references
+    /// them, where these settings are not the ones of the application.
     /// </summary>
     internal bool IsTurnedOn { get; set; }
 }

@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 
-namespace _42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.UnitTests;
+namespace _42.Crumble.Testing;
 
-/// <summary>Keeps the messages that the polling logs, each as "level: message".</summary>
-internal sealed class LogRecorder : ILogger<VolumeEventPoolingGrain>
+/// <summary>Keeps the messages that the polling logs, each as "level: message". The tests of the events on Orleans link this file.</summary>
+internal sealed class LogRecorder<TSource> : ILogger<TSource>
 {
     private readonly ConcurrentQueue<string> _entries = new();
 

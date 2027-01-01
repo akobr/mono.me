@@ -12,7 +12,7 @@ namespace _42.Crumble.Testing;
 
 /// <summary>
 /// A container in memory that lists as Azure does: by name, in pages, with what is there at the time of each page, and
-/// with times of whole seconds from its own clock. The cluster tests of the runtime link this file.
+/// with times of whole seconds from its own clock. The tests of the events on Orleans and its cluster tests link this file.
 /// </summary>
 internal sealed class TestVolume
 {

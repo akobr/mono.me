@@ -29,6 +29,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Events.Volume.AzureStorageBlobs\test\LogRecorder.cs" Link="LogRecorder.cs" />
+    <Compile Include="..\..\Events.Volume.AzureStorageBlobs\test\TestVolume.cs" Link="TestVolume.cs" />
     <Compile Include="..\..\Runtime.Core\test\MetricRecorder.cs" Link="MetricRecorder.cs" />
   </ItemGroup>
 
