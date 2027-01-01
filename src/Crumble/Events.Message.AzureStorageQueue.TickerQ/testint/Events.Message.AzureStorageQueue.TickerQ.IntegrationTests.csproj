@@ -28,7 +28,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\src\Events.Message.AzureStorageQueue.TickerQ.csproj" />
-    <ProjectReference Include="..\..\SourceGenerator.TickerQ\src\SourceGenerator.TickerQ.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" SetTargetFramework="TargetFramework=netstandard2.0" />
+    <ProjectReference Include="..\..\SourceGenerator.TickerQ\src\SourceGenerator.TickerQ.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 
   <ItemGroup>
