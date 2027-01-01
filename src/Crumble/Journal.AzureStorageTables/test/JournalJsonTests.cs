@@ -11,7 +11,7 @@ namespace _42.Crumble.Journal.AzureStorageTables.UnitTests;
 public partial class JournalJsonTests
 {
     private readonly JsonSerializerOptions _options = JournalJson.CreateWriteOptions(new TableJournalSettings().SerializerOptions);
-    private readonly JsonSerializerOptions _readOptions = JournalJson.CreateReadOptions(new TableJournalSettings().SerializerOptions);
+    private readonly JsonSerializerOptions _readOptions = CompleteJson.CreateReadOptions(new TableJournalSettings().SerializerOptions);
 
     [Fact]
     public void The_fields_of_a_tuple_are_in_the_JSON()
@@ -114,12 +114,12 @@ public partial class JournalJsonTests
             }
 
             var json = JsonSerializer.SerializeToElement(value, JournalJson.CreateWriteOptions(settings.SerializerOptions));
-            var options = JournalJson.CreateReadOptions(settings.SerializerOptions);
+            var options = CompleteJson.CreateReadOptions(settings.SerializerOptions);
             var read = json.Deserialize<Defaults>(options)!;
 
             json.GetRawText().ShouldBe("""{"name":null,"count":0,"limit":null,"rate":{"percent":0},"text":null}""");
             (read.Name, read.Count, read.Limit, read.Rate.Percent, read.Text).ShouldBe((null, 0, null, 0, null));
-            JournalJson.IsComplete(json, read, options).ShouldBeTrue();
+            CompleteJson.IsComplete(json, read, options).ShouldBeTrue();
         }
     }
 
@@ -195,7 +195,7 @@ public partial class JournalJsonTests
     [InlineData("""{"a":{}}""", """{"a":[]}""", false)]
     public void Nothing_that_was_stored_can_be_missing(string stored, string read, bool isComplete)
     {
-        JournalJson.IsComplete(JsonElement.Parse(stored), JsonElement.Parse(read), _readOptions).ShouldBe(isComplete);
+        CompleteJson.IsComplete(JsonElement.Parse(stored), JsonElement.Parse(read), _readOptions).ShouldBe(isComplete);
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public partial class JournalJsonTests
         IsRead<Dictionary<string, Stack<int>>>("""{"a":[3,2,1]}""").ShouldBeFalse();
 
         bool IsRead<T>(string stored)
-            where T : notnull => JournalJson.IsComplete(JsonElement.Parse(stored), JsonSerializer.Deserialize<T>(stored, _readOptions)!, _readOptions);
+            where T : notnull => CompleteJson.IsComplete(JsonElement.Parse(stored), JsonSerializer.Deserialize<T>(stored, _readOptions)!, _readOptions);
     }
 
     [Fact]
@@ -229,7 +229,7 @@ public partial class JournalJsonTests
         {
             value.Add("line");
             var stored = JsonSerializer.SerializeToElement(value, _options);
-            return JournalJson.IsComplete(stored, stored.Deserialize<T>(_readOptions)!, _readOptions);
+            return CompleteJson.IsComplete(stored, stored.Deserialize<T>(_readOptions)!, _readOptions);
         }
     }
 
@@ -240,7 +240,7 @@ public partial class JournalJsonTests
         var stored = JsonSerializer.SerializeToElement(value, _options);
         var start = TimeProvider.System.GetTimestamp();
 
-        JournalJson.IsComplete(stored, value, _readOptions).ShouldBeTrue();
+        CompleteJson.IsComplete(stored, value, _readOptions).ShouldBeTrue();
 
         // a search of the whole object for each member takes about 20 seconds
         TimeProvider.System.GetElapsedTime(start).ShouldBeLessThan(TimeSpan.FromSeconds(5));

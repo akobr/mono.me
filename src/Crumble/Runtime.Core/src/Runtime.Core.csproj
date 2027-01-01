@@ -24,4 +24,11 @@
     <ProjectReference Include="..\..\Abstractions\src\Abstractions.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- CompleteJson, which is not for users -->
+    <InternalsVisibleTo Include="42.Crumble.Journal.AzureStorageTables" />
+    <InternalsVisibleTo Include="42.Crumble.Journal.AzureStorageTables.UnitTests" />
+    <InternalsVisibleTo Include="42.Crumble.Runtime.TickerQ" />
+  </ItemGroup>
+
 </Project>
