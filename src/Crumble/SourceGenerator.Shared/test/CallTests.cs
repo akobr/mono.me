@@ -57,7 +57,7 @@ public sealed class CallTests : IAsyncDisposable
     public async Task An_executor_uses_the_key_of_its_own_context_provider()
     {
         var executor = new ContextCrumbsExecutor(
-            _application.Get<InProcess.InProcessCrumbRunner>(),
+            _application.Get<CrumbRunner>(),
             CrumbExecutionContextProvider.FromContextKey("tenant-b"));
 
         (await executor.CallInEachWay()).ShouldAllBe(static report => report.ContextKey == "tenant-b");

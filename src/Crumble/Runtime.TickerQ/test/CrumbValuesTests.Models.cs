@@ -1,0 +1,115 @@
+using System.Text.Json.Serialization;
+using Orleans;
+
+namespace _42.Crumble.Runtime.TickerQ.UnitTests;
+
+/// <summary>The values that the tests carry.</summary>
+public partial class CrumbValuesTests
+{
+    private interface INamed
+    {
+        string Name { get; }
+    }
+
+    private struct Point
+    {
+        public int X;
+        public int Y;
+    }
+
+    private record UrgentOrder(string Number, int Quantity, string Reason) : Order(Number, Quantity);
+
+    private record Basket(Order First, IReadOnlyList<Order> Others);
+
+    private record Anything(object? Value);
+
+    private sealed class Named : INamed
+    {
+        public string Name { get; init; } = string.Empty;
+
+        public int Number { get; init; }
+    }
+
+    /// <summary>A class as Orleans carries it: with members that JSON leaves out or does not set.</summary>
+    private class Account
+    {
+        [Id(0)]
+        private readonly string _secret;
+
+        [Id(1)]
+        private int _visits;
+
+        public Account()
+            : this("none")
+        {
+        }
+
+        public Account(string secret)
+        {
+            _secret = secret;
+        }
+
+        [Id(2)]
+        [JsonIgnore]
+        public string? Hidden { get; set; }
+
+        [JsonIgnore]
+        public string? LeftOut { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Level { get; set; } = 1;
+
+        public string? Changed { get; private set; }
+
+        public List<string> Roles { get; } = [];
+
+        public int Length => _secret.Length;
+
+        [JsonIgnore]
+        public Account Self => this;
+
+        public void Visit(string changed)
+        {
+            _visits++;
+            Changed = changed;
+        }
+
+        public string Describe() => $"{_secret} {_visits} {Hidden} {Level} {Changed} {string.Join("+", Roles)}";
+    }
+
+    /// <summary>It keeps a value that only its constructor can set, under another name.</summary>
+    private sealed class Closed
+    {
+        private readonly int _value;
+
+        private Closed(int value) => _value = value;
+
+        public int Value => _value;
+
+        public static Closed Of(int value) => new(value);
+    }
+
+    /// <summary>JSON has the double of the value, and reads it back as the value.</summary>
+    private sealed class Doubled
+    {
+        private int _value;
+
+        public int Value
+        {
+            get => _value * 2;
+            set => _value = value;
+        }
+    }
+
+    private sealed class OrderList : List<Order>
+    {
+        public string? Customer { get; set; }
+    }
+
+    private sealed class PlainOrderList : List<Order>;
+
+    private sealed class Node
+    {
+        public Node? Next { get; set; }
+    }
+}

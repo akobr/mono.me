@@ -68,6 +68,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.Workspaces.Common" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CSharp" Version="4.7.0" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.14" />
     <PackageVersion Include="Microsoft.Extensions.Azure" Version="1.14.1" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Abstractions" Version="10.0.14" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.14" />
@@ -168,6 +169,9 @@
     <PackageVersion Include="Testcontainers.CosmosDb" Version="4.16.0" />
     <PackageVersion Include="Testcontainers.LowkeyVault" Version="4.16.0" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.16.0" />
+    <PackageVersion Include="TickerQ" Version="[10.4.0]" /><!-- from 10.5.0 on under a commercial license, which needs a certificate to build and does not allow a framework on top of it; 10.4.0 is the last version under MIT or Apache-2.0. All packages of TickerQ have to stay at it. -->
+    <PackageVersion Include="TickerQ.EntityFrameworkCore" Version="[10.4.0]" />
+    <PackageVersion Include="TickerQ.Utilities" Version="[10.4.0]" />
     <PackageVersion Include="TUnit" Version="1.78.0" /><!-- RetryPolicy.WillRetryAsync of UI.Automation.Runtime.TUnit copies the retry decision of TUnit 1.78.x: recheck it on an upgrade. -->
     <PackageVersion Include="TUnit.Core" Version="1.78.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.2" />

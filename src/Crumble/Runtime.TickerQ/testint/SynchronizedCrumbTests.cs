@@ -1,0 +1,139 @@
+using _42.Crumble.SourceGenerator.Shared.UnitTests;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Shouldly;
+using Xunit;
+
+namespace _42.Crumble.Runtime.TickerQ.IntegrationTests;
+
+/// <summary>A synchronised crumb runs once at a time for each context key, in the order of its calls.</summary>
+public sealed class SynchronizedCrumbTests : IAsyncDisposable
+{
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
+
+    private readonly Application _application = new(static services => services
+        .AddSingleton<WorkLog>()
+        .Configure<TickerQCrumbSettings>(static settings => settings.MaxRunningStarts = 3));
+
+    private WorkLog Log => _application.Get<WorkLog>();
+
+    private ISynchronizedCrumbsExecutor Crumbs => _application.Get<ISynchronizedCrumbsExecutor>();
+
+    public ValueTask DisposeAsync() => _application.DisposeAsync();
+
+    [Fact]
+    public async Task Calls_and_starts_run_one_after_another_in_their_order()
+    {
+        var calls = Enumerable.Range(0, 50).Select(number => number % 2 == 0
+            ? Crumbs.Work(number)
+            : _application.Flow.StartCrumbAsync(CrumbKeys.SynchronizedCrumbs.Work, number)).ToList();
+
+        await Task.WhenAll(calls).WaitAsync(Limit);
+        await Crumbs.Work(50).WaitAsync(Limit);
+
+        Log.Done.ShouldBe(Enumerable.Range(0, 51));
+        Log.MostRunning.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Calls_under_different_keys_run_at_the_same_time()
+    {
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(async number =>
+        {
+            using var running = RunningCrumbContext.Enter(new CrumbExecutionContext { ContextKey = $"tenant-{number}" });
+            await Crumbs.Work(number);
+        })).WaitAsync(Limit);
+
+        Log.MostRunning.ShouldBeGreaterThan(1);
+    }
+
+    [Fact]
+    public async Task Calls_of_another_crumb_run_at_the_same_time()
+    {
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(number => Crumbs.WorkAtOnce(number))).WaitAsync(Limit);
+
+        Log.MostRunning.ShouldBeGreaterThan(1);
+    }
+
+    [Fact]
+    public async Task Starts_of_another_crumb_run_up_to_the_limit_at_the_same_time()
+    {
+        foreach (var number in Enumerable.Range(0, 30))
+        {
+            await _application.Flow.StartCrumbAsync(CrumbKeys.SynchronizedCrumbs.WorkAtOnce, number);
+        }
+
+        await _application.StopAsync(); // it waits for all of them
+
+        Log.Done.Count.ShouldBe(30);
+        Log.MostRunning.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task A_call_that_would_wait_for_its_own_caller_fails()
+    {
+        var failure = await Should.ThrowAsync<InvalidOperationException>(() => Crumbs.CallItself(1).WaitAsync(Limit));
+
+        failure.Message.ShouldContain(CrumbKeys.SynchronizedCrumbs.CallItself);
+        await Crumbs.CallItself(0).WaitAsync(Limit); // the failure has given the turn back
+    }
+
+    [Fact]
+    public async Task Of_two_crumbs_that_would_wait_for_each_other_one_fails()
+    {
+        var calls = new[] { Crumbs.Left(), Crumbs.Right() };
+
+        await Should.ThrowAsync<InvalidOperationException>(() => Task.WhenAll(calls).WaitAsync(Limit));
+        calls.ShouldAllBe(static call => call.IsCompleted);
+    }
+
+    [Fact]
+    public async Task A_crumb_can_start_itself()
+    {
+        await _application.Flow.StartCrumbAsync(CrumbKeys.SynchronizedCrumbs.StartItself, 3);
+
+        await _application.StopAsync(); // it waits for all of them
+
+        Log.Done.ShouldBe([3, 2, 1, 0]);
+    }
+
+    [Fact]
+    public async Task Many_calls_of_one_synchronised_caller_wait_only_for_each_other()
+    {
+        await Crumbs.CallMany().WaitAsync(Limit);
+
+        Log.Done.ShouldBe([0, 1, 2, 3, 4]);
+    }
+
+    [Fact]
+    public async Task An_output_is_the_one_of_its_run_although_the_next_run_changes_it()
+    {
+        var outputs = await Task.WhenAll(Enumerable.Range(0, 200).Select(number => Crumbs.Collect(number))).WaitAsync(Limit);
+
+        outputs.Select(static output => output.Count).ShouldBe(Enumerable.Range(1, 200));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task During_the_stop_a_crumb_can_call_others_and_nobody_else_can(bool servicesStopAtOnce)
+    {
+        await using var application = new Application(services => services
+            .AddSingleton<WorkLog>()
+            .Configure<HostOptions>(options => options.ServicesStopConcurrently = servicesStopAtOnce));
+        var log = application.Get<WorkLog>();
+        await application.Flow.StartCrumbAsync(CrumbKeys.SynchronizedCrumbs.WorkDuringTheStop, 7);
+        await log.Arrived.Task.WaitAsync(Limit);
+
+        var stop = application.StopAsync();
+
+        if (!servicesStopAtOnce)
+        {
+            (await Should.ThrowAsync<InvalidOperationException>(() => application.Flow.StartCrumbAsync(CrumbKeys.SynchronizedCrumbs.Work, 8))).Message.ShouldContain("stops");
+        }
+
+        log.Gate.SetResult();
+        await stop.WaitAsync(Limit);
+        log.Done.ShouldBe([7]);
+    }
+}
