@@ -41,6 +41,6 @@
   </ItemGroup>
 
   <!-- A project reference does not bring the build files of a package; the NuGet package imports this by itself. -->
-  <Import Project="..\..\SourceGenerator.Orleans\src\build\42.Crumble.SourceGenerator.Orleans.targets" />
+  <Import Project="..\..\SourceGenerator.Shared\src\build\42.Crumble.SourceGenerator.targets" />
 
 </Project>

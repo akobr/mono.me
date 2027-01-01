@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace _42.Crumble.SourceGenerator.Validation;
 
 /// <summary>
-/// Checks crumbs with the semantic model, in the standard phase, where the generated grains are already in the
+/// Checks crumbs with the semantic model, in the standard phase, where the generated code is already in the
 /// compilation. It turns what the syntax-only reader cannot see or does not generate into a clear message.
 /// </summary>
 internal static class CrumbValidator
@@ -19,7 +19,7 @@ internal static class CrumbValidator
         globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
 
-    public static CrumbDeclaration ReadDeclaration(GeneratorAttributeSyntaxContext context, CancellationToken token)
+    public static CrumbDeclaration ReadDeclaration(GeneratorAttributeSyntaxContext context, CrumbHost host, CancellationToken token)
     {
         var method = (IMethodSymbol)context.TargetSymbol;
         var syntax = (MethodDeclarationSyntax)context.TargetNode;
@@ -33,7 +33,7 @@ internal static class CrumbValidator
         {
             var span = location.GetLineSpan();
             return new CrumbProblem(
-                descriptor.Id,
+                descriptor,
                 span.Path,
                 location.SourceSpan,
                 span.Span,
@@ -63,17 +63,14 @@ internal static class CrumbValidator
 
         if (isGenerated)
         {
-            foreach (var used in EnumerateTypes(method))
+            foreach (var (rule, arguments) in host.Check(method, name))
             {
-                if (FindTypeWithoutSerializer(used) is { } missing)
-                {
-                    problems.Add(Problem(CrumbDiagnostics.MissingSerializer, name, missing.ToDisplayString()));
-                }
+                problems.Add(Problem(rule, arguments));
             }
 
             CheckNestedTypes(context.SemanticModel, syntax, type, name, problems, Problem, token);
 
-            if (!problems.Any(static problem => problem.DescriptorId == CrumbDiagnostics.TypeNeedsQualifying.Id))
+            if (!problems.Any(static problem => problem.Descriptor.Id == CrumbDiagnostics.TypeNeedsQualifying.Id))
             {
                 CheckMisreadTypes(method, syntax, name, problems, Problem);
             }
@@ -87,10 +84,11 @@ internal static class CrumbValidator
     }
 
     /// <param name="isExpectedPhase">
-    /// <c>false</c> when the grains had to be written in the standard phase, although the sources came as additional files.
+    /// <c>false</c> when the code had to be written in the standard phase, although the sources came as additional files.
     /// </param>
     public static void Report(
         SourceProductionContext output,
+        CrumbHost host,
         ImmutableArray<CrumbDeclaration> declarations,
         ImmutableArray<CrumbFileModel> files,
         bool isExpectedPhase)
@@ -111,26 +109,27 @@ internal static class CrumbValidator
             output.ReportDiagnostic(Diagnostic.Create(CrumbDiagnostics.DuplicateKey, Location.None, names, group.Key));
         }
 
-        // not renamed automatically: a file is generated on its own, and the name is the identity of the grain in Orleans
+        // not renamed automatically: a file is generated on its own, and the name can be an identity that the host stores, such
+        // as the one of a grain on Orleans
         foreach (var group in files
                      .SelectMany(static file => file.Classes)
-                     .SelectMany(static @class => @class.Crumbs.Select(crumb => (Name: $"{@class.Namespace}.{crumb.GrainClassName}", crumb.Identity)))
-                     .GroupBy(static grain => grain.Name, static grain => grain.Identity, StringComparer.Ordinal)
+                     .SelectMany(static @class => @class.Crumbs.Select(crumb => (Name: $"{@class.Namespace}.{crumb.GeneratedName}", crumb.Identity)))
+                     .GroupBy(static crumb => crumb.Name, static crumb => crumb.Identity, StringComparer.Ordinal)
                      .Where(static group => group.Count() > 1))
         {
             var names = string.Join(", ", group.Select(static identity => $"'{identity}'"));
-            output.ReportDiagnostic(Diagnostic.Create(CrumbDiagnostics.DuplicateGrain, Location.None, names, group.Key.TrimStart('.')));
+            output.ReportDiagnostic(Diagnostic.Create(CrumbDiagnostics.DuplicateName, Location.None, names, group.Key.TrimStart('.')));
         }
 
         if (isExpectedPhase)
         {
             ReportDifferences(output, declarations, generated);
         }
-        else if (generated.Length > 0)
+        else if (generated.Length > 0 && host.MissingPreCompilationPhase is { } rule)
         {
-            // Not compared here: a host without the phase is an editor with its own Roslyn, and such a host may hide a
-            // source file that is also an additional file. The reader would find every crumb and the compiler none.
-            output.ReportDiagnostic(Diagnostic.Create(CrumbDiagnostics.NoPreCompilationPhase, Location.None));
+            // Not compared here: a compiler without the phase is the one of an editor, which may hide a source file that is
+            // also an additional file. The reader would find every crumb and the compiler none.
+            output.ReportDiagnostic(Diagnostic.Create(rule, Location.None));
         }
     }
 
@@ -146,6 +145,9 @@ internal static class CrumbValidator
             ? ((INamedTypeSymbol)method.ReturnType).TypeArguments.FirstOrDefault()
             : method.ReturnType;
     }
+
+    /// <summary>Whether a type is the input of a message event, which each host can send.</summary>
+    internal static bool IsMessageModel(ITypeSymbol type) => type.ToDisplayString(FullNameFormat) == "_42.Crumble.MessageModel";
 
     /// <summary>Compares what the compiler sees with what the syntax-only reader generated.</summary>
     private static void ReportDifferences(SourceProductionContext output, ImmutableArray<CrumbDeclaration> declarations, CrumbModel[] generated)
@@ -266,74 +268,15 @@ internal static class CrumbValidator
         }
     }
 
-    private static bool IsMessageModel(ITypeSymbol type) => type.ToDisplayString(FullNameFormat) == "_42.Crumble.MessageModel";
-
     private static bool TakesSingle(IMethodSymbol method, Func<ITypeSymbol, bool> isExpected)
     {
         return method.Parameters.Length == 1 && isExpected(method.Parameters[0].Type);
-    }
-
-    private static IEnumerable<ITypeSymbol> EnumerateTypes(IMethodSymbol method)
-    {
-        foreach (var parameter in method.Parameters)
-        {
-            yield return parameter.Type;
-        }
-
-        if (FindOutput(method) is { } output)
-        {
-            yield return output;
-        }
     }
 
     private static bool IsTask(ITypeSymbol type)
     {
         return type is INamedTypeSymbol { Name: "Task" or "ValueTask" }
                && type.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks";
-    }
-
-    private static ITypeSymbol? FindTypeWithoutSerializer(ITypeSymbol type)
-    {
-        switch (type)
-        {
-            case IArrayTypeSymbol array:
-                return FindTypeWithoutSerializer(array.ElementType);
-
-            case INamedTypeSymbol named:
-                foreach (var argument in named.TypeArguments)
-                {
-                    if (FindTypeWithoutSerializer(argument) is { } missing)
-                    {
-                        return missing;
-                    }
-                }
-
-                // Orleans writes an enum as its number, without the attribute
-                if (named.SpecialType != SpecialType.None || named.TypeKind == TypeKind.Enum || named.IsTupleType || IsFrameworkType(named) || IsMessageModel(named))
-                {
-                    return null;
-                }
-
-                return named.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == "Orleans.GenerateSerializerAttribute")
-                    ? null
-                    : named;
-
-            default:
-                return null;
-        }
-    }
-
-    /// <summary>Orleans has codecs for much of the framework. They cannot be listed here, so these are left to the runtime.</summary>
-    private static bool IsFrameworkType(INamedTypeSymbol type)
-    {
-        var root = type.ContainingNamespace;
-
-        while (root is { ContainingNamespace.IsGlobalNamespace: false })
-        {
-            root = root.ContainingNamespace;
-        }
-
-        return root?.Name is "System" or "Microsoft" or "Orleans";
     }
 
     private static void CheckNestedTypes(

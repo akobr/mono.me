@@ -34,11 +34,12 @@ public class ReadsCompilationTests
 
     // Rider has the pre-compilation phase from 2026.3, and must get the same in both cases.
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Crumbs_resolve_and_the_orleans_generator_keeps_working_for_the_rest(bool usePreCompilationPhase)
+    [InlineData(true, GeneratorRunner.PackageTargetsFile)]
+    [InlineData(false, GeneratorRunner.PackageTargetsFile)]
+    [InlineData(true, GeneratorRunner.SharedTargetsFile)]
+    public void Crumbs_resolve_and_the_orleans_generator_keeps_working_for_the_rest(bool usePreCompilationPhase, string targetsFile)
     {
-        var outcome = Run(usePreCompilationPhase, CrumbsNextToAHandWrittenGrain);
+        var outcome = Run(usePreCompilationPhase, CrumbsNextToAHandWrittenGrain, targetsFile);
 
         outcome.CrumbleException.ShouldBeNull();
         outcome.Errors.ShouldBeEmpty();
@@ -65,10 +66,19 @@ public class ReadsCompilationTests
         Run(usePreCompilationPhase: true, $"namespace Shop; {source}").GeneratorDiagnosticIds.ShouldBe([expectedId]);
     }
 
-    private static GeneratorOutcome Run(bool usePreCompilationPhase, string source)
+    /// <summary>A project can have additional files of its own, and it still has to be told when its sources are missing.</summary>
+    [Theory]
+    [InlineData("42.Crumble.Other.targets")]
+    [InlineData("42.Crumble.SourceGenerator.Orleans.targets.txt")]
+    public void Another_file_does_not_stand_for_the_sources(string file)
+    {
+        Run(usePreCompilationPhase: true, CrumbsNextToAHandWrittenGrain, file).GeneratorDiagnosticIds.ShouldBe(["CRUMB0001", "CRUMB0001"]);
+    }
+
+    private static GeneratorOutcome Run(bool usePreCompilationPhase, string source, string targetsFile = GeneratorRunner.PackageTargetsFile)
     {
         return GeneratorRunner.Run(
-            new GeneratorRunOptions { ReadsCompilation = true, UsePreCompilationPhase = usePreCompilationPhase },
+            new GeneratorRunOptions { ReadsCompilationBy = targetsFile, UsePreCompilationPhase = usePreCompilationPhase },
             source);
     }
 

@@ -1,14 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Packages.props', '$(MSBuildThisFileDirectory)..\'))" />
-  <ItemGroup>
-
-    <!-- Roslyn of the source generator: a generator loads only in compilers at least as new as the Roslyn it is built
-         against, so this is the minimum for its users, and it does not follow the tools to the newest Roslyn. It needs
-         5.9, the first stable package with RegisterPreCompilationSourceOutput (SDK 10.0.204 with Roslyn 5.3 cannot load
-         it, 10.0.403 with Roslyn 5.9 can). -->
-    <PackageVersion Update="Microsoft.CodeAnalysis.Analyzers" Version="5.9.0" />
-    <PackageVersion Update="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
-
-  </ItemGroup>
+  <!-- the versions of the repository, and the pin of Roslyn that all generators of Crumble have -->
+  <Import Project="..\SourceGenerator.Shared\Directory.Packages.props" />
 </Project>

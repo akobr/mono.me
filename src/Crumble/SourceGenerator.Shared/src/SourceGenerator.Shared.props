@@ -1,0 +1,40 @@
+<Project>
+
+  <!-- Imported by the source generator of each host, which brings its AssemblyName, its description and its CrumbHost. The
+       source is compiled into the generator instead of being a library, so that its package has one assembly and no
+       dependency: the compiler does not load the dependencies of a generator by itself. -->
+
+  <PropertyGroup>
+    <RootNamespace>_42.Crumble.SourceGenerator</RootNamespace>
+
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- RS2008: no release tracking of the analyzer rules, they are listed in CrumbDiagnostics and by the host -->
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoPackageAnalysis>true</NoPackageAnalysis>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)**\*.cs" Link="Shared\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <!-- NuGet imports a targets file only under the name of its package. The generator knows the file by the beginning and
+         the end of its name, see CrumbSourceGenerator. -->
+    <None Include="$(MSBuildThisFileDirectory)build\42.Crumble.SourceGenerator.targets" Pack="true" PackagePath="build/$(PackageId).targets" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

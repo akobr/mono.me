@@ -8,8 +8,8 @@ internal sealed record GeneratorRunOptions
 
     public bool IncludeSourcesAsAdditionalFiles { get; init; } = true;
 
-    /// <summary>Passes the marker of the targets file instead of the sources, as for the code analysis of Rider.</summary>
-    public bool ReadsCompilation { get; init; }
+    /// <summary>The name of the targets file that is passed instead of the sources, as for the code analysis of Rider.</summary>
+    public string? ReadsCompilationBy { get; init; }
 
     /// <summary>Leaves out the Orleans generator, for names that it does not escape in its own output.</summary>
     public bool IncludeOrleans { get; init; } = true;

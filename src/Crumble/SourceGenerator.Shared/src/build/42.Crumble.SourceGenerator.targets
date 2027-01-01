@@ -1,19 +1,22 @@
 <Project>
 
+  <!-- The package of each generator has this file under its own name. A project that references the project of a generator
+       imports the file itself. -->
+
   <!-- The compiler takes interceptors only from the listed namespaces. The generator writes the ones that replace the calls
        of IFlowClient by a delegate into this one. -->
   <PropertyGroup>
     <InterceptorsNamespaces>$(InterceptorsNamespaces);_42.Crumble.Generated</InterceptorsNamespaces>
   </PropertyGroup>
 
-  <!-- The generator finds crumbs in the pre-compilation phase of Roslyn, the only phase whose output the Orleans generator
-       can see. That phase has no compilation, so it reads the source files as additional files. A target and not a static
-       item, to include also the Compile items that other targets add. -->
+  <!-- The generator finds crumbs in the pre-compilation phase of Roslyn, the only phase whose output other generators can
+       see, such as the one of Orleans. That phase has no compilation, so it reads the source files as additional files. A
+       target and not a static item, to include also the Compile items that other targets add. -->
   <Target Name="CrumbleCollectSources" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun;CoreCompile">
 
     <!-- Rider hides a source file from every generator when the file is also an additional file. For its code analysis (it
-         loads the project without running the compiler) the generator reads the compilation instead, and the Orleans
-         generator does not see the grains. Real builds, also the ones Rider starts, do run the compiler. -->
+         loads the project without running the compiler) the generator reads the compilation instead, and other generators
+         do not see what it writes. Real builds, also the ones Rider starts, do run the compiler. -->
     <PropertyGroup>
       <_CrumbleReadsCompilation>false</_CrumbleReadsCompilation>
       <_CrumbleReadsCompilation Condition="'$(BuildingByReSharper)' == 'true' and '$(SkipCompilerExecution)' == 'true'">true</_CrumbleReadsCompilation>

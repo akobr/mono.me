@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace _42.Crumble.SourceGenerator.Discovery;
 
 /// <summary>
-/// Writes types nested in a crumb class as <c>Class.Type</c>: the generated grains are outside of the class,
+/// Writes types nested in a crumb class as <c>Class.Type</c>: the generated code is outside of the class,
 /// where the simple name written in the crumb's signature does not resolve.
 /// </summary>
 internal sealed class NestedTypeQualifier(string className, IReadOnlyCollection<string> nestedTypes) : CSharpSyntaxRewriter

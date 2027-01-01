@@ -188,11 +188,11 @@ internal static class CrumbSyntaxReader
             key = CrumbKeyCalculator.Calculate(classFullName, className, name, genericArity: 0, parameterCount);
         }
 
-        var grainName = className + name;
+        var generatedName = className + name;
 
         if (overloaded.Contains(name))
         {
-            grainName += $"_{MurmurHash3.Hash32(Encoding.UTF8.GetBytes(WriteParameterTypes(method))):x8}";
+            generatedName += $"_{MurmurHash3.Hash32(Encoding.UTF8.GetBytes(WriteParameterTypes(method))):x8}";
         }
 
         var (output, isAsync) = ReadReturn(method.ReturnType, qualifier);
@@ -201,7 +201,7 @@ internal static class CrumbSyntaxReader
         return new CrumbModel(
             CreateIdentity(classFullName, method),
             name,
-            grainName,
+            generatedName,
             key!,
             inputSyntax is null ? null : TypeText(inputSyntax, qualifier),
             inputSyntax is not null && FrameworkTypeReader.IsString(inputSyntax),

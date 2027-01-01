@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis;
 namespace _42.Crumble.SourceGenerator;
 
 /// <summary>
-/// The only place that touches the experimental API, so that a host without it fails here and nowhere else.
+/// The only place that touches the experimental API, so that a compiler without it fails here and nowhere else.
 /// The API is approved and the Razor generator of the SDK depends on it: https://github.com/dotnet/roslyn/issues/83089.
 /// </summary>
 internal static class PreCompilationOutput
@@ -15,15 +15,16 @@ internal static class PreCompilationOutput
     /// <summary>
     /// Registers the output in the pre-compilation phase, whose source every generator's standard phase sees.
     /// </summary>
-    /// <returns><c>false</c> when the Roslyn of this host does not have the phase.</returns>
+    /// <returns><c>false</c> when this Roslyn does not have the phase.</returns>
     public static bool TryRegister(
         IncrementalGeneratorInitializationContext context,
+        CrumbHost host,
         IncrementalValuesProvider<CrumbFileModel> files,
         IncrementalValueProvider<ImmutableArray<CrumbFileModel>> allFiles)
     {
         try
         {
-            Register(context, files, allFiles);
+            Register(context, host, files, allFiles);
             return true;
         }
         catch (Exception exception) when (exception is TypeLoadException or MissingMethodException)
@@ -39,14 +40,15 @@ internal static class PreCompilationOutput
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Register(
         IncrementalGeneratorInitializationContext context,
+        CrumbHost host,
         IncrementalValuesProvider<CrumbFileModel> files,
         IncrementalValueProvider<ImmutableArray<CrumbFileModel>> allFiles)
     {
 #pragma warning disable RSEXPERIMENTAL007 // see the summary of this class
-        context.RegisterPreCompilationSourceOutput(files, static (output, file) => output.AddSource(file.HintName, CrumbFileEmitter.Emit(file)));
-        context.RegisterPreCompilationSourceOutput(allFiles, static (output, all) =>
+        context.RegisterPreCompilationSourceOutput(files, (output, file) => output.AddSource(file.HintName, CrumbFileEmitter.Emit(file, host)));
+        context.RegisterPreCompilationSourceOutput(allFiles, (output, all) =>
         {
-            foreach (var (hintName, source) in CrumbAssemblyEmitter.Emit(all))
+            foreach (var (hintName, source) in CrumbAssemblyEmitter.Emit(all, host))
             {
                 output.AddSource(hintName, source);
             }

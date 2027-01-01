@@ -3,15 +3,16 @@ using Microsoft.CodeAnalysis;
 namespace _42.Crumble.SourceGenerator.Validation;
 
 /// <summary>
-/// Everything the generator and its analyzer report. The pre-compilation phase cannot report diagnostics, so those about
-/// crumbs come from the validator in the standard phase, which has the semantic model.
+/// What the generator and its analyzer report on each host. A rule that only one host needs is in the generator of that
+/// host, with an id of the same range: CRUMB0007 and CRUMB0009 are the ones of Orleans. The pre-compilation phase cannot
+/// report diagnostics, so those about crumbs come from the validator in the standard phase, which has the semantic model.
 /// </summary>
 internal static class CrumbDiagnostics
 {
     public static readonly DiagnosticDescriptor NotDiscovered = new(
         "CRUMB0001",
         "Crumb was not discovered",
-        "The crumb '{0}' was not found when reading the source files as additional files, so it has no grain. Write the attribute as [Crumb] without an alias, in a source file of this project. A project with a project reference to the generator must import 42.Crumble.SourceGenerator.Orleans.targets.",
+        "The crumb '{0}' was not found when reading the source files as additional files, so no code was generated that runs it. Write the attribute as [Crumb] without an alias, in a source file of this project. A project with a project reference to the generator must import the targets file of the generator.",
         "Crumble",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -19,7 +20,7 @@ internal static class CrumbDiagnostics
     public static readonly DiagnosticDescriptor NotACrumbAttribute = new(
         "CRUMB0002",
         "Attribute named Crumb is not the Crumble attribute",
-        "The method '{0}' has an attribute named Crumb, which is not _42.Crumble.CrumbAttribute, but a grain was generated for it. Rename the attribute.",
+        "The method '{0}' has an attribute named Crumb, which is not _42.Crumble.CrumbAttribute, but code was generated that runs it as a crumb. Rename the attribute.",
         "Crumble",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -56,28 +57,12 @@ internal static class CrumbDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
-    public static readonly DiagnosticDescriptor MissingSerializer = new(
-        "CRUMB0007",
-        "Crumb type has no Orleans serializer",
-        "The crumb '{0}' uses the type '{1}', which has no [GenerateSerializer]. Calling it fails at runtime with CodecNotFoundException. Add the attribute, or suppress this warning if the type has a surrogate.",
-        "Crumble",
-        DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
-
     public static readonly DiagnosticDescriptor NonLiteralArgument = new(
         "CRUMB0008",
         "Attribute argument must be a literal",
         "The argument '{0}' of [{1}] on the crumb '{2}' must be a literal, because the generator reads it from syntax",
         "Crumble",
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor NoPreCompilationPhase = new(
-        "CRUMB0009",
-        "Compiler has no pre-compilation phase",
-        "This compiler does not support RegisterPreCompilationSourceOutput, so the Orleans generator cannot see the crumb grains. In an editor with its own Roslyn this does no harm. In a build, calling a crumb fails at runtime: use a .NET SDK with Roslyn 5.9 or newer.",
-        "Crumble",
-        DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor TypeNeedsQualifying = new(
@@ -96,10 +81,10 @@ internal static class CrumbDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
-    public static readonly DiagnosticDescriptor DuplicateGrain = new(
+    public static readonly DiagnosticDescriptor DuplicateName = new(
         "CRUMB0012",
-        "Duplicate grain name",
-        "The crumbs {0} would share the grain '{1}'. The name is made of the class and the method: rename one of them, or write overloads of a crumb in the same part of the class.",
+        "Duplicate name of generated code",
+        "The generated code of the crumbs {0} would have the same name '{1}'. The name is made of the class and the method: rename one of them, or write overloads of a crumb in the same part of the class.",
         "Crumble",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -133,25 +118,4 @@ internal static class CrumbDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         customTags: WellKnownDiagnosticTags.NotConfigurable);
-
-    /// <summary>The rules of the generator, for <see cref="CrumbProblem"/>.</summary>
-    public static DiagnosticDescriptor? Find(string id)
-    {
-        return id switch
-        {
-            "CRUMB0001" => NotDiscovered,
-            "CRUMB0002" => NotACrumbAttribute,
-            "CRUMB0003" => UnsupportedMethod,
-            "CRUMB0004" => UnsupportedClass,
-            "CRUMB0005" => DuplicateKey,
-            "CRUMB0006" => EventMismatch,
-            "CRUMB0007" => MissingSerializer,
-            "CRUMB0008" => NonLiteralArgument,
-            "CRUMB0009" => NoPreCompilationPhase,
-            "CRUMB0010" => TypeNeedsQualifying,
-            "CRUMB0011" => TypeMisread,
-            "CRUMB0012" => DuplicateGrain,
-            _ => null,
-        };
-    }
 }

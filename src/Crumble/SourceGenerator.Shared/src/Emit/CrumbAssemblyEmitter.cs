@@ -10,12 +10,7 @@ namespace _42.Crumble.SourceGenerator.Emit;
 /// </summary>
 internal static class CrumbAssemblyEmitter
 {
-    // The members of an executor are the crumbs of the user, which can have any name. C# reserves names with two
-    // consecutive underscores for generated code, so only these cannot be the name of a crumb.
-    public const string GrainFactoryField = "__grainFactory";
-    public const string ContextProviderField = "__contextProvider";
-
-    public static IEnumerable<(string HintName, string Source)> Emit(ImmutableArray<CrumbFileModel> files)
+    public static IEnumerable<(string HintName, string Source)> Emit(ImmutableArray<CrumbFileModel> files, CrumbHost host)
     {
         if (files.IsDefaultOrEmpty)
         {
@@ -31,12 +26,35 @@ internal static class CrumbAssemblyEmitter
         var entryNamespace = FindEntryNamespace(classes.Select(static @class => @class.Namespace));
         var suffix = $"{MurmurHash3.Hash32(Encoding.UTF8.GetBytes(entryNamespace)):x8}";
 
-        yield return ("CrumbExecutors.g.cs", EmitExecutorParts(classes));
-        yield return ("GrainKeys.g.cs", EmitKeys(classes));
-        yield return ("CrumbToGrainRegistrations.g.cs", EmitGrainRegistrations(classes, entryNamespace, suffix));
+        yield return ("CrumbExecutors.g.cs", EmitExecutorParts(classes, host.Service));
+        yield return ("CrumbKeys.g.cs", EmitKeys(classes));
         yield return ("EventRegistrations.g.cs", EmitEventRegistrations(classes, entryNamespace, suffix));
         yield return ("ExecutorTypeRegistrations.g.cs", EmitExecutorRegistrations(classes, entryNamespace, suffix));
-        yield return ("CrumblesEntryPoint.g.cs", EmitEntryPoint(entryNamespace, suffix));
+        yield return ("CrumblesEntryPoint.g.cs", EmitEntryPoint(host, entryNamespace, suffix));
+
+        foreach (var file in host.EmitAssemblyFiles(classes, entryNamespace, suffix))
+        {
+            yield return file;
+        }
+    }
+
+    /// <summary>Writes a file with one extension method, which returns what it extends.</summary>
+    public static string WrapInExtensionClass(string @namespace, string className, string signature, string body)
+    {
+        var source = new StringBuilder();
+        source.AppendLine(GeneratedCode.Header);
+        WriteOpenNamespace(source, @namespace);
+        source.AppendLine(GeneratedCode.Attribute);
+        source.AppendLine($"public static class {className}");
+        source.AppendLine("{");
+        source.AppendLine($"    {signature}");
+        source.AppendLine("    {");
+        source.Append(body);
+        source.AppendLine("        return @this;");
+        source.AppendLine("    }");
+        source.AppendLine("}");
+        WriteCloseNamespace(source, @namespace);
+        return source.ToString();
     }
 
     /// <summary>
@@ -63,7 +81,7 @@ internal static class CrumbAssemblyEmitter
         return common.Length > 0 ? string.Join(".", common) : sorted[0];
     }
 
-    private static string EmitExecutorParts(IReadOnlyCollection<CrumbClassModel> classes)
+    private static string EmitExecutorParts(IReadOnlyCollection<CrumbClassModel> classes, ExecutorService service)
     {
         var source = new StringBuilder();
         source.AppendLine(GeneratedCode.Header);
@@ -80,15 +98,15 @@ internal static class CrumbAssemblyEmitter
             source.AppendLine(GeneratedCode.Attribute);
             source.AppendLine($"public partial class {group.Key.Name}Executor");
             source.AppendLine("{");
-            source.AppendLine($"    private readonly global::Orleans.IGrainFactory {GrainFactoryField};");
-            source.AppendLine($"    private readonly global::_42.Crumble.ICrumbExecutionContextProvider? {ContextProviderField};");
+            source.AppendLine($"    private readonly {service.Type} {service.Field};");
+            source.AppendLine($"    private readonly {GeneratedCode.ContextProvider}? {GeneratedCode.ContextProviderField};");
             source.AppendLine();
             source.AppendLine($"    public {group.Key.Name}Executor(");
-            source.AppendLine("        global::Orleans.IGrainFactory grainFactory,");
-            source.AppendLine("        global::_42.Crumble.ICrumbExecutionContextProvider? contextProvider)");
+            source.AppendLine($"        {service.Type} {service.Name},");
+            source.AppendLine($"        {GeneratedCode.ContextProvider}? contextProvider)");
             source.AppendLine("    {");
-            source.AppendLine($"        {GrainFactoryField} = grainFactory;");
-            source.AppendLine($"        {ContextProviderField} = contextProvider;");
+            source.AppendLine($"        {service.Field} = {service.Name};");
+            source.AppendLine($"        {GeneratedCode.ContextProviderField} = contextProvider;");
             source.AppendLine("    }");
             source.AppendLine("}");
             WriteCloseNamespace(source, group.Key.Namespace);
@@ -133,25 +151,6 @@ internal static class CrumbAssemblyEmitter
         }
 
         return source.ToString();
-    }
-
-    private static string EmitGrainRegistrations(IEnumerable<CrumbClassModel> classes, string @namespace, string suffix)
-    {
-        var body = new StringBuilder();
-
-        foreach (var @class in classes)
-        {
-            foreach (var crumb in @class.Crumbs)
-            {
-                body.AppendLine($"        @this.RegisterCrumb({GeneratedCode.Literal(crumb.Key)}, typeof({@class.GlobalPrefix}{crumb.GrainInterfaceName}));");
-            }
-        }
-
-        return WrapInExtensionClass(
-            @namespace,
-            $"CrumbToGrainRegisterExtensions_{suffix}",
-            "public static global::_42.Crumble.ICrumbToGrainRegister RegisterCrumbs(this global::_42.Crumble.ICrumbToGrainRegister @this)",
-            body.ToString());
     }
 
     private static string EmitEventRegistrations(IEnumerable<CrumbClassModel> classes, string @namespace, string suffix)
@@ -254,11 +253,11 @@ internal static class CrumbAssemblyEmitter
             body.ToString());
     }
 
-    private static string EmitEntryPoint(string @namespace, string suffix)
+    private static string EmitEntryPoint(CrumbHost host, string @namespace, string suffix)
     {
         var body = new StringBuilder();
         body.AppendLine("        @this.RegisterExecutors();");
-        body.AppendLine("        global::Microsoft.Extensions.DependencyInjection.OptionsServiceCollectionExtensions.Configure<global::_42.Crumble.CrumbToGrainRegistryOptions>(@this, config => config.RegisterCrumbs());");
+        host.WriteRegistrations(body);
         body.AppendLine("        global::Microsoft.Extensions.DependencyInjection.OptionsServiceCollectionExtensions.Configure<global::_42.Crumble.EventRegistryOptions>(@this, config => config.RegisterEvents());");
 
         return WrapInExtensionClass(
@@ -266,24 +265,6 @@ internal static class CrumbAssemblyEmitter
             $"CrumblesEntryPoint_{suffix}",
             "public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection AddCrumbs(this global::Microsoft.Extensions.DependencyInjection.IServiceCollection @this)",
             body.ToString());
-    }
-
-    private static string WrapInExtensionClass(string @namespace, string className, string signature, string body)
-    {
-        var source = new StringBuilder();
-        source.AppendLine(GeneratedCode.Header);
-        WriteOpenNamespace(source, @namespace);
-        source.AppendLine(GeneratedCode.Attribute);
-        source.AppendLine($"public static class {className}");
-        source.AppendLine("{");
-        source.AppendLine($"    {signature}");
-        source.AppendLine("    {");
-        source.Append(body);
-        source.AppendLine("        return @this;");
-        source.AppendLine("    }");
-        source.AppendLine("}");
-        WriteCloseNamespace(source, @namespace);
-        return source.ToString();
     }
 
     private static void WriteOpenNamespace(StringBuilder source, string @namespace)

@@ -12,7 +12,7 @@ namespace _42.Crumble.SourceGenerator;
 /// Changed here: a static class, the default seed, and the block read through an array, so it builds on netstandard2.0.
 /// </para>
 /// </summary>
-public static class MurmurHash3
+internal static class MurmurHash3
 {
     public static uint Hash32(ReadOnlySpan<byte> bytes, uint seed = 4242424243U)
     {

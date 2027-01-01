@@ -1,3 +1,4 @@
+using _42.Crumble.SourceGenerator.Model;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace _42.Crumble.SourceGenerator.Emit;
@@ -18,6 +19,11 @@ internal static class GeneratedCode
 
     public const string Task = "global::System.Threading.Tasks.Task";
 
+    public const string ContextProvider = "global::_42.Crumble.ICrumbExecutionContextProvider";
+
+    /// <summary>The field of an executor with the context provider, which is <c>null</c> when it got none.</summary>
+    public const string ContextProviderField = "__contextProvider";
+
     /// <summary>
     /// A name of the user where it stands alone. The models hold names without the @, as reflection and the semantic
     /// model see them, and a name composed with another one, such as <c>IclassExecutor</c>, needs none.
@@ -34,4 +40,16 @@ internal static class GeneratedCode
     public static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 
     public static string LiteralOrNull(string? value) => value is null ? "null" : Literal(value);
+
+    /// <summary>The parameter of a method that takes the input of a crumb, or nothing.</summary>
+    public static string Parameter(CrumbModel crumb) => crumb.InputType is null ? string.Empty : $"{crumb.InputType} input";
+
+    /// <summary>The argument for <see cref="Parameter"/>, or nothing.</summary>
+    public static string Argument(CrumbModel crumb) => crumb.InputType is null ? string.Empty : "input";
+
+    /// <summary>The task of a run, with the output of the crumb when it has one.</summary>
+    public static string ResultType(CrumbModel crumb) => crumb.OutputType is null ? Task : $"{Task}<{crumb.OutputType}>";
+
+    /// <summary>A list of parameters or arguments, of which the first one can be nothing.</summary>
+    public static string Join(string first, string second) => first.Length > 0 ? $"{first}, {second}" : second;
 }

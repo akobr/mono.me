@@ -9,7 +9,7 @@ namespace _42.Crumble.SourceGenerator.Flow;
 
 /// <summary>
 /// Writes the methods the compiler calls instead of the ones that take a delegate. They are as generic as those, so no
-/// type of the user is written, and they use nothing of Orleans.
+/// type of the user is written, and they use nothing of a host.
 /// </summary>
 internal static class FlowInterceptorEmitter
 {

@@ -71,7 +71,7 @@ internal static class FlowCallReader
             return FlowCallCheck.NotACrumb(name, "the method has no [Crumb] of its own");
         }
 
-        // C# allows the attribute there, but only a method of a class gets a grain
+        // C# allows the attribute there, but the generator reads only the methods of a class
         if (method.MethodKind == MethodKind.LocalFunction)
         {
             return FlowCallCheck.NotACrumb(name, "a local function cannot be a crumb");
@@ -79,7 +79,7 @@ internal static class FlowCallReader
 
         var key = FindKey(method, attribute);
 
-        // the generator runs in this project, and reports a crumb of it that has no grain, but not one of a library
+        // the generator runs in this project, and reports a crumb of it that it did not find, but not one of a library
         if (!SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly) && !HasKey(method, key))
         {
             return FlowCallCheck.NotACrumb(
@@ -149,8 +149,9 @@ internal static class FlowCallReader
 
     /// <summary>What the crumb has and what the call wants instead, or <see langword="null"/> when they fit.</summary>
     /// <remarks>
-    /// The grain contracts are generic interfaces. Their output must be the same type for the runtime, which knows no
-    /// nullability and no names of tuple elements, and their input is contravariant. An output may be ignored.
+    /// The rules of <c>IFlowClient</c> for each host: an input may be of a derived type, an output must be the same type for
+    /// the runtime, which knows no nullability and no names of tuple elements, and an output may be ignored. They are what
+    /// the contracts of the grains on Orleans allow.
     /// </remarks>
     private static (string Crumb, string Wanted)? FindMismatch(IMethodSymbol call, IMethodSymbol crumb, Compilation compilation)
     {
