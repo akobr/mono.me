@@ -92,6 +92,23 @@ public sealed class MessageEventsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task An_application_that_is_disposed_without_a_stop_receives_nothing_more()
+    {
+        Listen("orders");
+        var host = await StartAsync(static settings => settings.PoolingMinInterval = settings.PoolingMaxInterval = TimeSpan.FromHours(1));
+        await WaitWhileTimePasses(() => !_orders.Polls.IsEmpty);
+
+        host.Dispose();
+        _orders.Put("text");
+        _clock.Advance(TimeSpan.FromHours(2));
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Cancellation);
+
+        // its crumb could not run without the services, and the message would lose a delivery
+        _orders.Polls.ShouldHaveSingleItem();
+        _log.Entries.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task The_polling_begins_when_all_services_have_started()
     {
         Listen("orders");

@@ -16,7 +16,7 @@ internal sealed class MessageEventsService(
     IServiceProvider services,
     IOptionsMonitor<MessagePoolingSettings> settings,
     TimeProvider time,
-    ILogger<MessageEventsService> logger) : IHostedLifecycleService
+    ILogger<MessageEventsService> logger) : IHostedLifecycleService, IDisposable
 {
     private MessagePollings? _pollings;
 
@@ -53,4 +53,10 @@ internal sealed class MessageEventsService(
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// Ends the polling of an application that is disposed without a stop, for example because the start of another service has
+    /// failed. Otherwise it would go on until the process ends, and take messages whose crumbs cannot run without the services.
+    /// </summary>
+    public void Dispose() => _pollings?.Cancel();
 }

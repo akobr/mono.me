@@ -50,6 +50,9 @@ internal sealed class MessagePollings(
         }
     }
 
+    /// <summary>Receives nothing more, and waits for nothing.</summary>
+    public void Cancel() => _stop.Cancel();
+
     /// <summary>Receives nothing more, and waits for the crumbs that run, as long as the shutdown of the host allows.</summary>
     public async Task Stop(CancellationToken cancellationToken)
     {

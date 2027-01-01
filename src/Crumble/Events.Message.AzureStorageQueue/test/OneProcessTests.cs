@@ -71,6 +71,19 @@ public class OneProcessTests
     }
 
     [Fact]
+    public async Task A_crumb_that_fails_when_nobody_waits_for_it_any_more_is_logged_all_the_same()
+    {
+        _polling.With("slow", _ => _end.Task);
+        _polling.Queue.Put("text");
+
+        await PollPastTheLimit();
+        _end.SetException(new InvalidOperationException("late"));
+
+        _polling.Log.Warnings.Count().ShouldBe(2);
+        _polling.Log.Warnings.Last().ShouldContain("The crumb 'slow' failed for the message 'orders-1'");
+    }
+
+    [Fact]
     public async Task A_crumb_that_fails_in_time_is_logged_with_its_own_failure()
     {
         _polling.With("bad", static _ => throw new TimeoutException("of its own"));
@@ -132,6 +145,16 @@ public class OneProcessTests
         _polling.Runs.ShouldBe(["crumb:text"]);
         _polling.Queue.Bodies.ShouldBeEmpty();
         _polling.Log.Entries.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_host_is_not_asked_without_a_pause_when_the_settings_have_almost_none()
+    {
+        // a pause of less than a millisecond is none, and without a call to the queue nothing else would hold up the loop
+        _polling.With("crumb").Settings.PoolingMinInterval = TimeSpan.FromTicks(1);
+        _host.TakesCalls = false;
+
+        (await _polling.Poll()).ShouldBe(Min);
     }
 
     /// <summary>Waits for the end of a poll, which would never come without the limit.</summary>

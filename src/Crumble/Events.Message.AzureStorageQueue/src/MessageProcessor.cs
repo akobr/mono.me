@@ -177,6 +177,7 @@ internal sealed class MessageProcessor(
                         message.MessageId,
                         queueKey,
                         message.DequeueCount);
+                    _ = LogLateFailure(run, crumbKey, message);
                     return false;
                 }
             }
@@ -187,13 +188,7 @@ internal sealed class MessageProcessor(
         {
             activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
             CountRun("failure");
-            logger.LogWarning(
-                exception,
-                "The crumb '{CrumbKey}' failed for the message '{MessageId}' from the queue '{QueueKey}' in its delivery {DequeueCount}.",
-                crumbKey,
-                message.MessageId,
-                queueKey,
-                message.DequeueCount);
+            LogFailure(exception, crumbKey, message);
             return false;
         }
 
@@ -215,6 +210,33 @@ internal sealed class MessageProcessor(
             MessageId = message.MessageId,
             MessageText = message.MessageText ?? string.Empty,
         });
+    }
+
+    /// <summary>
+    /// Waits for a crumb that the processor does not wait for any more. Otherwise its failure would be in no log, and would
+    /// reach the application as the exception of a task that nobody has observed.
+    /// </summary>
+    private async Task LogLateFailure(Task run, string crumbKey, QueueMessage message)
+    {
+        try
+        {
+            await run;
+        }
+        catch (Exception exception)
+        {
+            LogFailure(exception, crumbKey, message);
+        }
+    }
+
+    private void LogFailure(Exception exception, string crumbKey, QueueMessage message)
+    {
+        logger.LogWarning(
+            exception,
+            "The crumb '{CrumbKey}' failed for the message '{MessageId}' from the queue '{QueueKey}' in its delivery {DequeueCount}.",
+            crumbKey,
+            message.MessageId,
+            queueKey,
+            message.DequeueCount);
     }
 
     private void CountRun(string outcome)

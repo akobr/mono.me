@@ -16,6 +16,10 @@ internal sealed class MessageQueuePolling(
     TimeProvider time,
     ILogger logger)
 {
+    // the pause while the host takes no calls. PoolingMinInterval can be so short that it is none, and without a call to the
+    // queue the loop would then keep a processor busy
+    private static readonly TimeSpan PauseWithoutCalls = TimeSpan.FromMilliseconds(100);
+
     private readonly QueueClient _queue = client.GetQueueClient(queueKey);
 
     private MessagePoolingSettings _settings = monitor.CurrentValue;
@@ -39,9 +43,8 @@ internal sealed class MessageQueuePolling(
         {
             if (hostState is { TakesCalls: false })
             {
-                // a message that is received now would lose a delivery without a run of its crumbs; asking the host again costs
-                // nothing, so the pause stays short
-                return _settings.PoolingMinInterval;
+                // a message that is received now would lose a delivery without a run of its crumbs
+                return PauseWithoutCalls;
             }
 
             ReadSettings();
