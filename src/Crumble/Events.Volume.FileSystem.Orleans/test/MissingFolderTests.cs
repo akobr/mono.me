@@ -204,7 +204,29 @@ public class MissingFolderTests
         await polling.PassAndSweepAsync();
 
         polling.Started.ShouldBe(["crumb in/a", "crumb out/new"]);
-        polling.Warnings.ShouldBe([Empty, "The volume 'documents' has nothing in it, so 'out/' cannot be listed for the first time. The files that are there at the first listing start no crumb."]);
+        polling.Warnings.ShouldBe([Empty, CreateWarning("out/")]);
+    }
+
+    /// <summary>Somebody who looks for a file that started nothing has to find the folder in the log.</summary>
+    [Fact]
+    public async Task Each_new_part_has_its_warning_while_the_volume_is_empty()
+    {
+        var polling = await CreateStartedAsync(On("in/**"));
+        polling.Folder.Write("in/a");
+        await polling.PassAndSweepAsync();
+        var mount = polling.Folder.Unmount();
+        await polling.PassAndSweepAsync();
+
+        await polling.StartAndSweepAsync("out/");
+        await polling.StartAndSweepAsync("later/");
+        await polling.PassAndSweepAsync();
+        polling.Warnings.ShouldBe([Empty, CreateWarning("out/"), CreateWarning("later/")]);
+        mount();
+        await polling.PassAndSweepAsync();
+        _ = polling.Folder.Unmount();
+        await polling.StartAndSweepAsync("last/");
+
+        polling.Warnings.Skip(3).ShouldBe([Empty, CreateWarning("last/")]);
     }
 
     [Fact]
@@ -425,6 +447,36 @@ public class MissingFolderTests
         polling.Stored.Parts.ShouldBe(["a/"]);
     }
 
+    /// <summary>It is the same as for a folder that cannot be listed, and not a problem of each folder in it.</summary>
+    [Fact]
+    public async Task A_folder_that_can_only_be_listed_cannot_be_read()
+    {
+        var polling = new TestPolling(On(null));
+        polling.Folder.Write("in/a/old");
+        polling.Folder.Write("in/b/old");
+        polling.Folder.Close("in/");
+
+        await polling.StartAndSweepAsync();
+
+        polling.Stored.Unlisted.ShouldBe(["in/"]);
+        polling.Warnings.ShouldBe(["The folder 'in/' of the volume 'documents' cannot be read. What is known of its files stays as it is."]);
+    }
+
+    /// <summary>With nothing but folders in it, all of them could look like folders that nobody may read.</summary>
+    [Fact]
+    public async Task A_volume_that_can_only_be_listed_cannot_be_read()
+    {
+        var polling = new TestPolling(On(null));
+        polling.Folder.Write("in/old");
+        polling.Folder.Write("out/old");
+        polling.Folder.Close(string.Empty);
+
+        await polling.StartAndSweepAsync();
+
+        polling.Stored.Parts.ShouldBe([]);
+        polling.Warnings.ShouldBe([Unreadable]);
+    }
+
     /// <summary>The volume itself is a part, and one day it cannot be read.</summary>
     [Fact]
     public async Task A_volume_that_cannot_be_read_forgets_nothing()
@@ -442,26 +494,44 @@ public class MissingFolderTests
         polling.Warnings.ShouldBe([Unreadable]);
     }
 
-    /// <summary>One dead mount must not stop the events of the whole volume, and none at all when no filter needs it.</summary>
+    /// <summary>One mount that nobody can read must not stop the events of the whole volume, and is no problem when no filter needs it.</summary>
     [Theory]
-    [InlineData(null, 1)]
-    [InlineData("in/**", 0)]
-    public async Task A_mount_that_is_dead_leaves_the_other_folders_alone(string? filter, int warnings)
+    [InlineData(null, false, 1)]
+    [InlineData(null, true, 1)]
+    [InlineData("in/**", false, 0)]
+    public async Task A_mount_that_is_dead_or_foreign_leaves_the_other_folders_alone(string? filter, bool isForeign, int warnings)
     {
         var polling = await CreateStartedAsync(On(filter));
         polling.Folder.Write("mount/1");
         await polling.PassAndSweepAsync();
         var started = polling.Started.ToArray();
-        polling.Folder.Kill("mount/");
+        polling.Folder.Kill("mount/", isForeign);
         polling.Folder.Write("in/2");
 
         await polling.PassAndSweepAsync();
         polling.Started.ShouldBe([.. started, "crumb in/2"]);
         polling.Warnings.Count().ShouldBe(warnings);
-        polling.Folder.Kill("mount/", isDead: false);
+        polling.Folder.Revive("mount/");
         await polling.PassAndSweepAsync();
 
         polling.Started.ShouldBe([.. started, "crumb in/2"]);
+    }
+
+    /// <summary>The walk still has most of the folders left, and none of them answers.</summary>
+    [Fact]
+    public async Task A_volume_that_dies_between_two_folders_has_one_warning()
+    {
+        var polling = await CreateStartedAsync(On(null));
+        string[] folders = [.. Enumerable.Range(0, 10).Select(static number => $"{number}/")];
+        Array.ForEach(folders, folder => polling.Folder.Write(folder + "a"));
+        await polling.PassAndSweepAsync();
+        var files = polling.Stored.Files;
+        ActAfterListing(polling, () => Array.ForEach([string.Empty, .. folders], folder => polling.Folder.Kill(folder)), "5/");
+
+        await polling.PassAndSweepAsync();
+
+        polling.Warnings.ShouldBe([Unreadable]);
+        polling.Stored.Files.ShouldBe(files);
     }
 
     [Fact]
@@ -521,14 +591,7 @@ public class MissingFolderTests
         await polling.PassAndSweepAsync();
         var files = polling.Stored.Files;
         var mount = static () => { };
-        polling.Folder.DuringListing = path =>
-        {
-            if (path == during)
-            {
-                polling.Folder.DuringListing = static _ => { };
-                mount = polling.Folder.Unmount();
-            }
-        };
+        ActDuringListing(polling, () => mount = polling.Folder.Unmount(), during);
 
         await polling.PassAndSweepAsync();
         polling.Stored.Files.ShouldBe(files);
@@ -537,6 +600,63 @@ public class MissingFolderTests
         await polling.PassAndSweepAsync();
 
         polling.Started.Count().ShouldBe(2);
+    }
+
+    /// <summary>Nothing is known yet, and the sweep has seen that there are files. So this cannot be a volume that is empty.</summary>
+    [Fact]
+    public async Task A_disk_that_is_removed_during_the_first_listing_has_its_first_listing_later()
+    {
+        var polling = new TestPolling(On(null));
+        polling.Folder.Write("old");
+        var mount = static () => { };
+        ActDuringListing(polling, () => mount = polling.Folder.Unmount());
+
+        await polling.StartAndSweepAsync();
+        polling.Stored.Parts.ShouldBe([]);
+        mount();
+        await polling.PassAndSweepAsync();
+        polling.Folder.Write("new");
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe(["crumb new"]);
+    }
+
+    /// <summary>At the end of the listing the disk is back, and only some files were not there when somebody looked at them.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("b/")]
+    public async Task A_disk_that_is_away_for_a_moment_during_a_listing_forgets_nothing(string during)
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("1");
+        polling.Folder.Write("b/2");
+        await polling.PassAndSweepAsync();
+        ActDuringListing(polling, () => ActAfterListing(polling, polling.Folder.Unmount(), during), during);
+
+        await polling.PassAndSweepAsync();
+        new KnownFiles(polling.Stored.Files).Count.ShouldBe(2);
+        await polling.PassAndSweepAsync();
+
+        polling.Started.Count().ShouldBe(2);
+        polling.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_file_that_is_deleted_during_the_listing_is_forgotten_by_the_next_sweep()
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("a");
+        polling.Folder.Write("b");
+        await polling.PassAndSweepAsync();
+        ActDuringListing(polling, () => polling.Folder.Delete("a"));
+
+        await polling.PassAndSweepAsync();
+        await polling.PassAndSweepAsync();
+        new KnownFiles(polling.Stored.Files).Count.ShouldBe(1);
+        polling.Folder.Write("a");
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe(["crumb a", "crumb b", "crumb a"], ignoreOrder: true);
     }
 
     /// <summary>A volume with its folders and without its files would have lost them.</summary>
@@ -580,6 +700,23 @@ public class MissingFolderTests
             folder.Deny(string.Empty, !areThere);
             Array.ForEach(["a/1", "a/2", "a/3"], path => folder.Lock(path, !areThere));
         }
+    }
+
+    private static string CreateWarning(string part)
+    {
+        return $"The volume 'documents' has nothing in it, so '{part}' cannot be listed for the first time. The files that are there at the first listing start no crumb.";
+    }
+
+    private static void ActDuringListing(TestPolling polling, Action act, string during = "")
+    {
+        polling.Folder.DuringListing = path =>
+        {
+            if (path == during)
+            {
+                polling.Folder.DuringListing = static _ => { };
+                act();
+            }
+        };
     }
 
     private static void ActAfterListing(TestPolling polling, Action act, string after = "")

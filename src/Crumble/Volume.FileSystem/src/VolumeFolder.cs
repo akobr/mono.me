@@ -149,10 +149,10 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
         // A disk that goes away during the listing takes its files along, and they must not look like deleted ones.
         if (path.Length == 0)
         {
-            return listing.IsEmpty || HasContent() ? listing : new FolderListing(path, [], []) { IsEmpty = true };
+            return listing.IsEmpty || HasContent() ? listing : new FolderListing(path, [], []) { IsEmpty = true, IsEmptied = true };
         }
 
-        if (listing.HasLostFiles)
+        if (listing.Lost.Length > 0)
         {
             CheckContent();
         }
@@ -169,15 +169,34 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
             // Files and folders at once: a disk that is mounted between two listings would have folders and no files.
             return ReadEntries(path, prefixes, directory.EnumerateFileSystemInfos().Select(static entry => (entry.Name, entry as IFileInfo)));
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException || (exception is UnauthorizedAccessException && MayEnter(fullPath)))
         {
             // .NET throws in the middle of a listing when one of the folders is the place of a mount that does not answer. With
-            // only the names of the folders, such a one has a problem of its own, and only when the walk gets there.
+            // only the names of the folders, such a one has a problem of its own, and only when the walk gets there. The files
+            // are read before the folders are opened: with a problem there, nobody would close the second listing.
             return ReadEntries(
                 path,
                 prefixes,
-                directory.EnumerateFiles().Select(static file => (file.Name, (IFileInfo?)file))
+                directory.EnumerateFiles().Select(static file => (file.Name, (IFileInfo?)file)).ToList()
                     .Concat(fileSystem.Directory.EnumerateDirectories(fullPath).Select(folder => (fileSystem.Path.GetFileName(folder), (IFileInfo?)null))));
+        }
+    }
+
+    /// <summary>
+    /// Whether the application may enter a folder that it may list. If not, it can read nothing but the names there, and the
+    /// problem is the folder and not one of its entries.
+    /// </summary>
+    private bool MayEnter(string fullPath)
+    {
+        try
+        {
+            _ = fileSystem.File.GetAttributes(fileSystem.Path.Join(fullPath, FileStorage.CreatePartialName()));
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // nobody has a file with this name, but only who may enter the folder is told so
+            return exception is FileNotFoundException;
         }
     }
 
@@ -189,8 +208,8 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
         var files = new List<FileEntry>();
         var folders = new List<string>();
         var refused = new List<string>();
+        var lost = new List<string>();
         var isEmpty = true;
-        var hasLostFiles = false;
 
         foreach (var (name, file) in entries)
         {
@@ -218,12 +237,12 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
                 }
                 else
                 {
-                    hasLostFiles = true;
+                    lost.Add(name);
                 }
             }
         }
 
-        return new FolderListing(path, [.. files], [.. folders]) { IsEmpty = isEmpty, HasLostFiles = hasLostFiles, Refused = [.. refused] };
+        return new FolderListing(path, [.. files], [.. folders]) { IsEmpty = isEmpty, Lost = [.. lost], Refused = [.. refused] };
     }
 
     /// <summary>Whether an entry starts with the prefix, or is a folder that leads to it.</summary>

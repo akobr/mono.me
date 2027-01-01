@@ -315,6 +315,26 @@ public sealed class RealClientTests : FileClientTests, IDisposable
         (await ListAsync(string.Empty)).ShouldBe(["closed/a.txt", "open/b.txt"]);
     }
 
+    /// <summary>With nothing but folders in it, the volume would look empty.</summary>
+    [Fact]
+    public async Task A_volume_that_can_only_be_listed_is_an_exception_and_not_empty()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "On Windows everybody may enter a folder.");
+        Assert.SkipUnless(FolderRights.AreChecked(_temporary), "The rights of a folder do not hold for this user.");
+        await WriteAsync("closed/in/a.txt", "a");
+        await WriteAsync("open/b.txt", "b");
+
+        using (FolderRights.DenyEntry(_temporary, Folder))
+        {
+            await Should.ThrowAsync<UnauthorizedAccessException>(() => ListAsync(string.Empty));
+        }
+
+        using (FolderRights.DenyEntry(_temporary, PathOf("closed")))
+        {
+            (await ListAsync(string.Empty)).ShouldBe(["open/b.txt"]);
+        }
+    }
+
     /// <summary>One file with a broken time must not hide all the others.</summary>
     [Fact]
     public async Task A_file_with_a_time_that_is_too_late_for_DotNet_is_a_file_like_the_others()

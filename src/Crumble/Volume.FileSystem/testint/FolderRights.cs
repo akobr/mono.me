@@ -5,7 +5,7 @@ using System.Security.Principal;
 
 namespace _42.Crumble.Volume.FileSystem.IntegrationTests;
 
-/// <summary>Takes the right to read a folder away for the time of a test.</summary>
+/// <summary>Takes the rights to a folder away for the time of a test.</summary>
 internal sealed class FolderRights : IDisposable
 {
     private readonly Action _restore;
@@ -50,16 +50,22 @@ internal sealed class FolderRights : IDisposable
             return DenyOnWindows(folder);
         }
 
-        return DenyOnUnix(temporary.FileSystem, folder);
+        return SetOnUnix(temporary.FileSystem, folder, UnixFileMode.None);
+    }
+
+    /// <summary>Leaves only the right to list the folder. Its names are there then, and nothing else can be read. Windows has no such right.</summary>
+    public static IDisposable DenyEntry(TemporaryFolder temporary, string folder)
+    {
+        return OperatingSystem.IsWindows() ? throw new PlatformNotSupportedException() : SetOnUnix(temporary.FileSystem, folder, UnixFileMode.UserRead);
     }
 
     public void Dispose() => _restore();
 
     [UnsupportedOSPlatform("windows")]
-    private static FolderRights DenyOnUnix(IFileSystem fileSystem, string folder)
+    private static FolderRights SetOnUnix(IFileSystem fileSystem, string folder, UnixFileMode mode)
     {
         var before = fileSystem.File.GetUnixFileMode(folder);
-        fileSystem.File.SetUnixFileMode(folder, UnixFileMode.None);
+        fileSystem.File.SetUnixFileMode(folder, mode);
         return new FolderRights(Restore);
 
         [UnsupportedOSPlatform("windows")]

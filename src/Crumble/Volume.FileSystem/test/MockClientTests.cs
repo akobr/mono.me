@@ -37,6 +37,24 @@ public class MockClientTests : FileClientTests
             .Message.ShouldBe("The folder 'dead/' of the volume cannot be read: Transport endpoint is not connected");
     }
 
+    /// <summary>.NET opens a folder before anybody asks for its entries. A disk with an open folder cannot be unmounted.</summary>
+    [Fact]
+    public async Task The_folders_are_not_opened_when_the_files_cannot_be_read()
+    {
+        IFileInfo[] files = [Mock.Of<IFileInfo>()];
+        var broken = files.Select(static IFileInfo (_) => throw new IOException("Input/output error"));
+        var folder = Mock.Of<IDirectoryInfo>(it => it.EnumerateFileSystemInfos() == broken && it.EnumerateFiles() == broken);
+        var folders = Mock.Of<IDirectoryInfoFactory>(it => it.New(It.IsAny<string>()) == folder);
+        var names = new Mock<IDirectory>();
+        names.Setup(static it => it.Exists(It.IsAny<string>())).Returns(true);
+        await using var services = CreateServices(Mock.Of<IFileSystem>(it =>
+            it.Path == _files.Path && it.FileInfo == _files.FileInfo && it.Directory == names.Object && it.DirectoryInfo == folders));
+
+        await Should.ThrowAsync<IOException>(async () => await CreateClient(services).GetItems(string.Empty, Cancellation).ToArrayAsync(Cancellation));
+
+        names.Verify(static it => it.EnumerateDirectories(It.IsAny<string>()), Times.Never);
+    }
+
     /// <summary>An account of Windows may not create a link to a file, so the tests on real files cannot have one everywhere.</summary>
     [Fact]
     public async Task A_link_is_refused_and_not_listed()

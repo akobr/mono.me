@@ -9,8 +9,11 @@ internal sealed record FolderListing(string Path, FileEntry[] Files, string[] Fo
     /// <summary>Gets a value indicating whether the folder has nothing at all, also nothing that a walk skips.</summary>
     public bool IsEmpty { get; init; }
 
-    /// <summary>Gets a value indicating whether a file was gone when its time and length were read.</summary>
-    public bool HasLostFiles { get; init; }
+    /// <summary>Gets a value indicating whether the folder had something when its listing began, and has nothing any more.</summary>
+    public bool IsEmptied { get; init; }
+
+    /// <summary>Gets the names of the files that were gone when their times and lengths were read.</summary>
+    public string[] Lost { get; init; } = [];
 
     /// <summary>Gets the paths of the files and folders that the walk was for, but whose names a path cannot have.</summary>
     public string[] Refused { get; init; } = [];

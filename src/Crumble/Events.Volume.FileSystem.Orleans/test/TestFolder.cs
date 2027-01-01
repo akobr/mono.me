@@ -10,7 +10,8 @@ internal sealed class TestFolder : MockFileSystem
 {
     private readonly FakeTimeProvider _clock;
     private readonly HashSet<string> _denied = [];
-    private readonly HashSet<string> _dead = [];
+    private readonly HashSet<string> _closed = [];
+    private readonly Dictionary<string, Exception> _dead = [];
 
     public TestFolder(FakeTimeProvider clock)
     {
@@ -27,6 +28,13 @@ internal sealed class TestFolder : MockFileSystem
         names.Setup(static it => it.EnumerateFileSystemEntries(It.IsAny<string>())).Returns((string path) => ListNames(path));
         names.Setup(static it => it.EnumerateDirectories(It.IsAny<string>())).Returns((string path) => ListFolders(path));
 
+        var files = new Mock<IFile>();
+        files.Setup(static it => it.GetAttributes(It.IsAny<string>())).Returns((string path) =>
+        {
+            CheckEntry(GetName(path));
+            return File.GetAttributes(path);
+        });
+
         var streams = new Mock<IFileStreamFactory>();
         streams
             .Setup(static it => it.New(It.IsAny<string>(), It.IsAny<FileMode>(), It.IsAny<FileAccess>(), It.IsAny<FileShare>(), It.IsAny<int>(), It.IsAny<bool>()))
@@ -37,7 +45,7 @@ internal sealed class TestFolder : MockFileSystem
             });
 
         View = Mock.Of<IFileSystem>(it =>
-            it.Path == Path && it.FileInfo == FileInfo && it.FileStream == streams.Object && it.Directory == names.Object && it.DirectoryInfo == folders.Object);
+            it.Path == Path && it.File == files.Object && it.FileInfo == FileInfo && it.FileStream == streams.Object && it.Directory == names.Object && it.DirectoryInfo == folders.Object);
     }
 
     /// <summary>Gets the full path of the folder.</summary>
@@ -140,11 +148,16 @@ internal sealed class TestFolder : MockFileSystem
         _ = isDenied ? _denied.Add(path) : _denied.Remove(path);
     }
 
-    /// <summary>The folder is the place of a mount whose server is gone. Only its name can be read.</summary>
-    public void Kill(string path, bool isDead = true)
+    /// <summary>The application may list the folder on Linux, but not enter it. So it gets only the names of what is there.</summary>
+    public void Close(string path) => _closed.Add(path);
+
+    /// <summary>The folder is the place of a mount whose server is gone, or that only another user may open. So only its name can be read.</summary>
+    public void Kill(string path, bool isForeign = false)
     {
-        _ = isDead ? _dead.Add(path) : _dead.Remove(path);
+        _dead[path] = isForeign ? new UnauthorizedAccessException($"Access to the path '{path}' is denied.") : new IOException("Transport endpoint is not connected");
     }
+
+    public void Revive(string path) => _dead.Remove(path);
 
     private void Put(string path, DateTime lastWriteTimeUtc, string content)
     {
@@ -176,6 +189,7 @@ internal sealed class TestFolder : MockFileSystem
     {
         var path = GetName(fullPath);
         Listings.Add(path);
+        CheckEntry(path);
         CheckRights(path);
         CheckMount(path);
 
@@ -184,6 +198,7 @@ internal sealed class TestFolder : MockFileSystem
 
         foreach (var entry in entries)
         {
+            CheckEntry($"{path}{entry.Name}/");
             CheckMount($"{path}{entry.Name}/");
 
             // the values are read one by one, as on Linux
@@ -202,6 +217,7 @@ internal sealed class TestFolder : MockFileSystem
 
         foreach (var file in DirectoryInfo.New(fullPath).EnumerateFiles().ToArray())
         {
+            CheckEntry($"{path}{file.Name}/");
             yield return file;
         }
 
@@ -210,9 +226,9 @@ internal sealed class TestFolder : MockFileSystem
 
     private void CheckMount(string path)
     {
-        if (_dead.Contains(path))
+        if (_dead.TryGetValue(path, out var problem))
         {
-            throw new IOException("Transport endpoint is not connected");
+            throw problem;
         }
     }
 
@@ -224,9 +240,18 @@ internal sealed class TestFolder : MockFileSystem
         }
     }
 
+    private void CheckEntry(string path)
+    {
+        if (_closed.Any(folder => path.Length > folder.Length && path.StartsWith(folder, StringComparison.Ordinal)))
+        {
+            throw new UnauthorizedAccessException($"Access to the path '{path}' is denied.");
+        }
+    }
+
     private IEnumerable<string> ListNames(string fullPath)
     {
         CheckRights(GetName(fullPath));
+        CheckMount(GetName(fullPath));
         return Directory.EnumerateFileSystemEntries(fullPath);
     }
 

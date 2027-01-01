@@ -201,15 +201,17 @@ internal sealed class FileSweep
 
     private void OpenFolder(FolderListing listing)
     {
-        if (listing.IsGone)
-        {
-            // it was there a moment ago: either somebody has deleted it, which the next sweep sees, or the whole disk is away
-            _volume.CheckContent();
-            return;
-        }
-
         if (listing.Problem is not null)
         {
+            // the whole disk can be away, and that is one warning and not one for each folder that is left
+            _volume.CheckContent();
+
+            if (listing.IsGone)
+            {
+                // somebody has deleted it a moment ago, which the next sweep sees
+                return;
+            }
+
             _logger.LogWarning(listing.Problem, "The folder '{Folder}' of the volume '{VolumeKey}' cannot be read. What is known of its files stays as it is.", listing.Path, _volumeKey);
 
             // it can be above the parts, and then nobody can reach them
@@ -218,7 +220,7 @@ internal sealed class FileSweep
             return;
         }
 
-        if (listing is { Path: "", IsEmpty: true } && (_known.Folders.Count > 0 || _before.Unlisted is { Length: > 0 }))
+        if (listing is { Path: "", IsEmpty: true } && (listing.IsEmptied || _known.Folders.Count > 0 || _before.Unlisted is { Length: > 0 }))
         {
             IsVolumeEmpty = true;
             return;
@@ -238,7 +240,10 @@ internal sealed class FileSweep
             _next = 0;
             _isOld = _before.IsOld(listing.Path);
             _isBack = _before.WasEmpty || _before.UnreadSinceEmpty?.Contains(listing.Path) == true;
-            _names = [];
+
+            // A file that was gone during the listing can be one of a disk that was away for a moment. When somebody has
+            // deleted it, the next listing does not have it at all.
+            _names = [.. listing.Lost.Select(KnownFiles.GetName)];
         }
     }
 

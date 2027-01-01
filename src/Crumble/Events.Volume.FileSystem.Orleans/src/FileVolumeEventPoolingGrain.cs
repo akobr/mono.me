@@ -34,11 +34,11 @@ internal sealed class FileVolumeEventPoolingGrain(
     /// <summary>The parts that silos have asked for, and that nobody has listed yet.</summary>
     private readonly HashSet<string> _asked = new(StringComparer.Ordinal);
 
+    /// <summary>The ones of them that the log already has as waiting for a volume that is empty.</summary>
+    private readonly HashSet<string> _waiting = new(StringComparer.Ordinal);
+
     /// <summary>The sweep that runs, from its first page to its last one.</summary>
     private FileSweep? _sweep;
-
-    /// <summary>Whether the log already has that a part cannot be listed while the volume is empty.</summary>
-    private bool _hasWarned;
 
     protected override bool HasStore => fileSystem is not null && Registration?.Folder is not null;
 
@@ -166,18 +166,19 @@ internal sealed class FileVolumeEventPoolingGrain(
     }
 
     /// <summary>
-    /// Says once which parts wait until the volume has something again. An empty one can be a disk that is not mounted, and
-    /// all files on it would be new when the parts counted as listed now.
+    /// Says which parts wait until the volume has something again, for each part once as long as the grain is in memory. An
+    /// empty volume can be a disk that is not mounted, and all files on it would be new when the parts counted as listed now.
     /// </summary>
     private void WarnOfUnlisted()
     {
-        if (!_hasWarned && IsSweepUrgent)
+        string[] parts = [.. GetUnlisted().Where(_waiting.Add)];
+
+        if (parts.Length > 0)
         {
-            _hasWarned = true;
             logger.LogWarning(
                 "The volume '{VolumeKey}' has nothing in it, so '{Parts}' cannot be listed for the first time. The files that are there at the first listing start no crumb.",
                 VolumeKey,
-                string.Join("', '", GetUnlisted()));
+                string.Join("', '", parts));
         }
     }
 
@@ -219,7 +220,6 @@ internal sealed class FileVolumeEventPoolingGrain(
         }
 
         _asked.RemoveWhere(State.IsListed);
-        _hasWarned = false;
         Count = Count with { Listed = sweep.Listed };
 
         logger.Log(
