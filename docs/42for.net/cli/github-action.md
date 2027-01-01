@@ -19,12 +19,11 @@ steps:
       client-id: 3f1c2a9e-5b7d-4c11-9e0a-2d4f6b8c1a07   # the id of a federated machine
       export-env: true
       env-prefix: APP_
-      cli-version: ${{ steps.sform.outputs.version }}   # packed first, see Until sform is published
-      cli-source: ${{ runner.temp }}/sform
+      cli-version: <version>   # the version of sform to install
   - run: dotnet run --project src/Billing   # AddEnvironmentVariables("APP_")
 ```
 
-The action lives in the [mono.me repository](https://github.com/akobr/mono.me/tree/main/src/Platform/GitHubAction) and has no release tags yet: pin a commit. It runs on Linux, macOS and Windows runners. No `sform` on NuGet has `story config export` yet, so every example installs the `sform` that the workflow packed in an earlier step (`cli-version` and `cli-source`), see [Until sform is published](#until-sform-is-published).
+The action lives in the [mono.me repository](https://github.com/akobr/mono.me/tree/main/src/Platform/GitHubAction) and has no release tags yet: pin a commit. It runs on Linux, macOS and Windows runners. `cli-version` names the exact version of `sform` that it installs from [nuget.org](https://www.nuget.org/packages/42.Platform.Cli).
 
 ## Inputs
 
@@ -58,7 +57,7 @@ The step fails with the exit code of `sform`, `2` when it refuses the configurat
 
 ## Sign-in
 
-Credentials are not inputs: `sform` reads them from the environment of the job or of the step, as in [Sign in from a pipeline](/cli/sform#sign-in-from-a-pipeline). An API key or a certificate names its project; client credentials and federated machines need `project`, or `STORYTELLER_PROJECT` or `STORYTELLER_KEY` in the job.
+Credentials are not inputs: `sform` reads them from the environment of the job or of the step, as in [Sign in from a pipeline](/cli/sform#sign-in-from-a-pipeline). An API key or a certificate names its project; client credentials and federated machines need `project`, or `STORYTELLER_PROJECT` or `STORYTELLER_KEY` in the job. [Authentication of machines](/platform/auth-machine) compares the kinds of machines.
 
 The job signs in as a machine, so the platform's recent sign-in never stops it. The person who creates the machine, resets its key or replaces its federation rules needs one where the platform turns it on (by default under AuthKit): a sign-in of the last 10 minutes by default, see [Sign in](/cli/sform#sign-in).
 
@@ -72,15 +71,14 @@ steps:
     with:
       key: exe.northwind.invoicing.production
       output-file: ${{ runner.temp }}/billing.env
-      cli-version: ${{ steps.sform.outputs.version }}   # packed first, see Until sform is published
-      cli-source: ${{ runner.temp }}/sform
+      cli-version: <version>   # the version of sform to install
     env:
       STORYTELLER_ENDPOINT: https://api.2s.42for.net/api
       STORYTELLER_API_KEY: ${{ secrets.STORYTELLER_API_KEY }}
   - run: docker compose --env-file "$RUNNER_TEMP/billing.env" up --detach
 ```
 
-A **certificate machine** works only where your deployment offers that kind; the hosted platform does not yet. See [Set up a certificate machine](#set-up-a-certificate-machine). The job writes its `.pfx` file from a secret under `$RUNNER_TEMP`:
+A **certificate machine** works only where your deployment offers that kind. See [Set up a certificate machine](#set-up-a-certificate-machine). The job writes its `.pfx` file from a secret under `$RUNNER_TEMP`:
 
 ``` yaml
 - run: printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/storyteller.pfx"
@@ -91,8 +89,7 @@ A **certificate machine** works only where your deployment offers that kind; the
     key: exe.northwind.invoicing.production
     export-env: true
     env-prefix: APP_
-    cli-version: ${{ steps.sform.outputs.version }}   # packed first, see Until sform is published
-    cli-source: ${{ runner.temp }}/sform
+    cli-version: <version>   # the version of sform to install
   env:
     STORYTELLER_ENDPOINT: https://storyteller.example.com/api
     STORYTELLER_CLIENT_CERTIFICATE: ${{ runner.temp }}/storyteller.pfx
@@ -127,7 +124,7 @@ When the project leaves the machine out, the API withholds the secrets, and the 
 | Reason | What it means | What helps |
 |---|---|---|
 | `federation-required` | The project gives its secrets only to federated machines | Use a federated machine |
-| `mtls-required` | The project gives its secrets only to machines with a certificate, or to these and to federated machines. Older projects may still have this limit | Use a machine the setting names. When your deployment offers no certificates, as the hosted platform, an Administrator changes the setting |
+| `mtls-required` | The project gives its secrets only to machines with a certificate, or to these and to federated machines. Older projects may still have this limit | Use a machine the setting names. When your deployment offers no certificates, an Administrator changes the setting |
 
 A withheld secret inside a longer expression, such as `@[Password=@db.password]`, fails the read itself (`422`). The action stops with exit code `2` then too, but the message names the path of that value and not the reason.
 
@@ -135,7 +132,7 @@ A machine without `Secrets.Read` gets the expressions of the secret bindings, su
 
 ### Set up a federated machine
 
-The project trusts GitHub, and the rule of the machine names the repository and the environment that may sign in. In this example, `acme.billing` is the project of the platform and `acme/billing` the repository on GitHub. Every step also works in the admin UI; the commands need the `sform` of [Until sform is published](#until-sform-is-published).
+The project trusts GitHub, and the rule of the machine names the repository and the environment that may sign in. In this example, `acme.billing` is the project of the platform and `acme/billing` the repository on GitHub. Every step also works in the admin UI.
 
 1. An Administrator enables the kind, as a new project enables API keys only: **Settings → Machine authentication**, or `sform account machine machine-auth`, which prints the policy. With `-k` it sets the whole policy, so name the kinds it printed, the default kind first, add `-k federated`, and add `-l` when the project has a certificate lifetime of its own.
 2. An Administrator adds GitHub as a trusted issuer: **Machines → Add trusted issuer** with the template of GitHub Actions. The claim `repository_owner_id` lets in only the repositories of your own organization or account.
@@ -168,7 +165,7 @@ Whoever has the key can use it until the machine is reset or deleted. `-a` keeps
 
 ### Set up a certificate machine
 
-This works only where your deployment offers certificates; the hosted platform refuses the kind for now. `sform account machine create` without `-k` creates the default kind of the project, which is an API key unless an Administrator changed it. So a certificate machine takes `-k certificate`, and the project enables the kind first. Once:
+This works only where your deployment offers certificates. `sform account machine create` without `-k` creates the default kind of the project, which is an API key unless an Administrator changed it. So a certificate machine takes `-k certificate`, and the project enables the kind first. Once:
 
 1. An Administrator enables `Certificate` for the project. `sform account machine machine-auth` prints the policy. With `-k` it sets the whole policy, so name the kinds it printed, the default kind first, add `-k certificate`, and add `-l` when the project has a certificate lifetime of its own.
 2. A user with the `ContributorWithSecrets` role creates the machine with `Secrets.Read` and writes its certificate to a file. `machine create` prints the password of the certificate once. Where the platform turns on its recent sign-in (by default under AuthKit), creating the machine needs one of that user (the last 10 minutes by default): an older session ends with exit code `44` and `StepUpRequired`, and [Sign in](/cli/sform#sign-in) says how to sign in again.
@@ -200,42 +197,6 @@ A variable in `GITHUB_ENV` reaches **every later step of the job**, actions of o
 The names come from the configuration, so whoever edits the configuration could steer the later steps: `PATH`, `NODE_OPTIONS`, `LD_PRELOAD` or `RESTORESOURCES` change which tools run and where they get packages. `export-env` therefore needs `env-prefix`, for example `APP_`, or `allow-unprefixed: true` for a job where the people who edit the configuration may steer the job anyway.
 
 Either way, `sform` refuses names that the runner reserves or that change how later steps or their tools run, compared without regard to case and with the prefix: `PATH`, `HOME`, `BASH_ENV`, `NODE_OPTIONS`, `CLASSPATH`, `HTTP_PROXY`, `RESTORESOURCES` and others, and every name that starts with `GITHUB_`, `RUNNER_`, `ACTIONS_`, `LD_`, `DOTNET_`, `NUGET_`, `MSBUILD`, `GIT_`, `STORYTELLER_` or `SFORM_`. The whole list is under [The refused names](/cli/sform#export-to-github-actions). No such list is complete, which is why the prefix is required. A value with U+0000, a variable longer than 32,767 characters and more than 512 KiB of variables are refused too.
-
-## Until sform is published
-
-The `sform` on nuget.org is older than `story config export`. Until a release has it, the workflow packs `sform` from the repository and passes the folder as `cli-source` and the packed version as `cli-version`. The action of a commit runs `story config export`, so pack `sform` from the same commit or a newer one: an older `sform` has no such command and fails.
-
-``` yaml
-steps:
-  - uses: actions/checkout@v4
-    with:
-      repository: akobr/mono.me
-      ref: <commit>
-      path: mono.me
-      fetch-depth: 0   # the version of sform is computed from the history
-  - uses: actions/setup-dotnet@v6
-    with:
-      dotnet-version: 10.0.x
-  - id: sform
-    shell: bash
-    working-directory: mono.me   # so its global.json chooses the SDK, not the one of your repository
-    run: |
-      dotnet pack src/Platform/Cli/src -o "$RUNNER_TEMP/sform"
-      package=$(basename "$RUNNER_TEMP"/sform/42.Platform.Cli.*.nupkg .nupkg)
-      echo "version=${package#42.Platform.Cli.}" >> "$GITHUB_OUTPUT"
-  - uses: akobr/mono.me/src/Platform/GitHubAction@<commit>
-    with:
-      key: exe.northwind.invoicing.production
-      export-env: true
-      env-prefix: APP_
-      cli-version: ${{ steps.sform.outputs.version }}
-      cli-source: ${{ runner.temp }}/sform
-    env:
-      STORYTELLER_ENDPOINT: https://api.2s.42for.net/api
-      STORYTELLER_API_KEY: ${{ secrets.STORYTELLER_API_KEY }}   # or a federated machine, see Sign-in
-```
-
-To run the commands of this page on your own machine, clone the repository, pack `sform` in it with `dotnet pack src/Platform/Cli/src -o <folder>`, and install the version in the name of the package: `dotnet tool install 42.Platform.Cli --global --version <version> --add-source <folder>`.
 
 ## .NET on the runner
 

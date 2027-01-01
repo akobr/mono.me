@@ -4,6 +4,8 @@
 
 Linear: [424-262](https://linear.app/424fun/issue/424-262/refuse-workos-impersonation-tokens-in-the-api-and-lock-down-who-can). Source: [decisions.md](../../Deployment/decisions.md#who-can-sign-in-as-a-user-the-workos-trust-boundary), "Who can sign in as a user (the WorkOS trust boundary)". Keep these texts in step with that entry.
 
+Section 1 is published since 424-274 as [Sign-in and identity](../../../42for.net/platform/security.md#sign-in-and-identity) of the page [42for.net/platform/security](https://42for.net/platform/security). The published text is shorter in the item about email changes, and it names self-hosting beside the dedicated deployment. It also discloses the second path of the [decision](../../Deployment/decisions.md#who-can-sign-in-as-a-user-the-workos-trust-boundary), an account takeover through our WorkOS dashboard or its management key, as lowered but not removed.
+
 ---
 
 ## 1. Trust page: section "Sign-in and identity"

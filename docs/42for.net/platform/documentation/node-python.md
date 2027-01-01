@@ -40,10 +40,6 @@ Installed with npm? Then type `npx sform` in the terminal, also where this page 
 
 [Install](/cli/sform#install) on the `sform` page has the archives, their checksums, and what a slim Linux needs.
 
-::: warning Almost there
-The npm package and the archives arrive with the first public release of `sform`. Until then you build `sform` from the repository with the .NET SDK, see [Install](/cli/sform#install). Everything below works the same, without `npx`; only the container needs the npm package.
-:::
-
 You also need the role `ContributorWithSecrets` on the project, because your app gets its secrets too.
 
 ## Your first run

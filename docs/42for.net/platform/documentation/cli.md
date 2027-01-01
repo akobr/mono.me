@@ -16,7 +16,7 @@ sform account                   # sign in through your browser, or scan the QR c
 sform account set -p house.main # the default project (and -v for a view)
 ```
 
-`--prerelease` gets the newest version; our prereleases are safe to use. No .NET on the machine? An [npm package and a single program](/cli/sform#install) come with the first public release. Every command has `--help`, and the help says which role a command needs.
+`--prerelease` gets the newest version. No .NET on the machine? `sform` also comes as an [npm package and as a single program](/cli/sform#install). Every command has `--help`, and the help says which role a command needs.
 
 ## Eleven commands to start with
 
@@ -50,6 +50,8 @@ Nobody types a code in a pipeline, so a pipeline signs in as a **machine**. Crea
 ::: tip No secrets in your CI at all
 A **federated** machine trusts the job's own token (GitHub Actions OIDC, Kubernetes service accounts, cloud identities) and stores no secret anywhere. See [Sign in from a pipeline](/cli/sform#sign-in-from-a-pipeline).
 :::
+
+With the scope `Secrets.Read` a machine gets the secrets, unless an Administrator keeps the project's secrets for some kinds of machines. [Secrets for machines](../auth-machine#secrets-for-machines) says how that works, and what to watch out for.
 
 ## The GitHub Action
 

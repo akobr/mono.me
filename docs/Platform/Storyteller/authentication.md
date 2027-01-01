@@ -577,8 +577,6 @@ A step can also read a configuration into the job. `sform story config export <k
 
 A step that starts one program needs no variables in the job: `sform run exe.northwind.invoicing.production -- ./deploy.sh` gives the values to that program alone, and refuses to start it without its secrets (see [Start an app with its configuration](https://42for.net/cli/sform#start-an-app-with-its-configuration)). It masks nothing, so a value that the program prints is in the log.
 
-`sform story config export` and `sform run` are newer than the `sform` on NuGet, which `--prerelease` installs in the jobs above and which ends such a step as an unrecognized argument. Until a release has it, install a `sform` packed from the repository, as [Until sform is published](https://42for.net/cli/github-action#until-sform-is-published) shows.
-
 **Secrets in CI.** A job that receives secret values, such as a resolved configuration with secret bindings, needs a machine with `Secrets.Read`. By default, every kind of machine gets the secrets of its project, so choose by what the job can keep:
 
 * **Recommended: a `Federated` machine** (GitHub OIDC), as in the second example. It needs no stored secret, only `permissions: id-token: write` and the machine id, a GUID, in `STORYTELLER_CLIENT_ID`. [GitHub Actions](#github-actions) shows the issuer and the rule.
