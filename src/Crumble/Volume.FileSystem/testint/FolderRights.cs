@@ -15,8 +15,33 @@ internal sealed class FolderRights : IDisposable
         _restore = restore;
     }
 
-    /// <summary>Gets a value indicating whether the tests run as a user whom the rights hold for. They do not for root.</summary>
-    public static bool AreChecked => OperatingSystem.IsWindows() || Environment.UserName != "root";
+    /// <summary>
+    /// Whether the rights of a folder hold for the user of the tests. They do not for root, and neither for an administrator of
+    /// Windows who has the privilege to back up files, as on the machines of GitHub.
+    /// </summary>
+    public static bool AreChecked(TemporaryFolder temporary)
+    {
+        var directory = temporary.FileSystem.Directory;
+        var probe = temporary.FileSystem.Path.Join(temporary.Outside, "probe");
+        directory.CreateDirectory(probe);
+
+        try
+        {
+            using (Deny(temporary, probe))
+            {
+                directory.GetFiles(probe);
+                return false;
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+        finally
+        {
+            directory.Delete(probe);
+        }
+    }
 
     public static IDisposable Deny(TemporaryFolder temporary, string folder)
     {

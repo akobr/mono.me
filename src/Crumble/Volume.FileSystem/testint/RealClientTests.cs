@@ -287,7 +287,7 @@ public sealed class RealClientTests : FileClientTests, IDisposable
     [Fact]
     public async Task What_may_not_be_read_is_an_exception_and_not_missing()
     {
-        Assert.SkipUnless(FolderRights.AreChecked, "The rights do not hold for root.");
+        Assert.SkipUnless(FolderRights.AreChecked(_temporary), "The rights of a folder do not hold for this user.");
         await WriteAsync("closed/a.txt", "{}");
         await WriteAsync("open/b.txt", "b");
 

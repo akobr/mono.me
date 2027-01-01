@@ -10,9 +10,8 @@ public class FolderRightsTests
     [Fact]
     public async Task A_folder_without_rights_keeps_its_files_and_its_old_ones_stay_old()
     {
-        Assert.SkipUnless(FolderRights.AreChecked, "The rights of a folder do not hold for root.");
-
         await using var cluster = new FileCluster();
+        Assert.SkipUnless(FolderRights.AreChecked(cluster.Temporary), "The rights of a folder do not hold for this user.");
         cluster.Write("rights", "first/old");
         cluster.Write("rights", "second/old");
         cluster.FileSystem.CreateFolderLink(cluster.GetPath("rights", "link"), cluster.Temporary.Outside);
