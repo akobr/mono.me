@@ -38,4 +38,7 @@ internal sealed class TimeEventSchedule(EventModel<TimeEventAttribute, DateTime>
     {
         return cron.GetOccurrences(start, end, timeZone, fromInclusive: false, toInclusive: true);
     }
+
+    /// <summary>Gives the first time after <paramref name="start"/>, if there is one.</summary>
+    public DateTime? GetNextOccurrence(DateTime start) => cron.GetNextOccurrence(start, timeZone);
 }

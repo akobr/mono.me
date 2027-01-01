@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using _42.Crumble.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
@@ -69,7 +70,7 @@ internal sealed class TestScheduler
 
     public FakeTimeProvider Clock { get; } = new();
 
-    public LogRecorder Log { get; } = new();
+    public LogRecorder<TimeEventsSchedulerGrain> Log { get; } = new();
 
     public Mock<IReminderRegistry> Reminders { get; } = new();
 

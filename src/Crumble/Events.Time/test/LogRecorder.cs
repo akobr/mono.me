@@ -1,10 +1,11 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 
-namespace _42.Crumble.Events.Time.Orleans.UnitTests;
+namespace _42.Crumble.Testing;
 
-/// <summary>Keeps the messages that the scheduler logs, each as "level: message".</summary>
-internal sealed class LogRecorder : ILogger<TimeEventsSchedulerGrain>
+/// <summary>Keeps the messages that a scheduler logs, each as "level: message". The tests of the scheduler on Orleans link this file.</summary>
+/// <typeparam name="TCategory">The class that logs.</typeparam>
+internal sealed class LogRecorder<TCategory> : ILogger<TCategory>
 {
     private readonly ConcurrentQueue<string> _entries = new();
 

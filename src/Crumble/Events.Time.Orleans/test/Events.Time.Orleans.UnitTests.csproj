@@ -29,6 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Events.Time\test\LogRecorder.cs" Link="LogRecorder.cs" />
     <Compile Include="..\..\Runtime.Core\test\MetricRecorder.cs" Link="MetricRecorder.cs" />
   </ItemGroup>
 

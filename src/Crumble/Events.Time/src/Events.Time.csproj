@@ -10,12 +10,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
 
     <IsPackable>true</IsPackable>
-    <Description>The part of the time events of Crumble that does not depend on a host: when an event is due, and the start of its crumb. An application references the package of its host instead, such as 42.Crumble.Events.Time.TickerQ.</Description>
+    <Description>The part of the time events of Crumble that does not depend on a host: when an event is due, the start of its crumb, and a scheduler for a host of one process. An application references the package of its host instead, such as 42.Crumble.Events.Time.TickerQ.</Description>
     <PackageTags>$(PackageTags);crumble;cron</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Cronos" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
   </ItemGroup>
 
   <ItemGroup>
@@ -25,6 +26,8 @@
   <ItemGroup>
     <!-- the events of each host, because nothing in here is for users -->
     <InternalsVisibleTo Include="42.Crumble.Events.Time.Orleans" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Time.TickerQ" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Time.UnitTests" />
   </ItemGroup>
 
 </Project>

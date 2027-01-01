@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.Events.Time.TickerQ</AssemblyName>
+    <RootNamespace>_42.Crumble</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>true</IsPackable>
+    <Description>Time events of Crumble for standalone applications on TickerQ: starts the crumbs with a [TimeEvent] when they are due, with CRON expressions and time zones.</Description>
+    <PackageTags>$(PackageTags);crumble;tickerq;cron</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Events.Time\src\Events.Time.csproj" />
+    <ProjectReference Include="..\..\Runtime.TickerQ\src\Runtime.TickerQ.csproj" />
+  </ItemGroup>
+
+</Project>
