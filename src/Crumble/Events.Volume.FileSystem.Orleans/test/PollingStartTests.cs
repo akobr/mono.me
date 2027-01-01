@@ -250,12 +250,12 @@ public class PollingStartTests
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
-    public async Task A_silo_that_does_not_have_the_volume_lists_nothing(bool hasVolume, bool hasFileSystem)
+    public async Task A_silo_that_does_not_have_the_folder_lists_nothing(bool hasVolume, bool hasFileSystem)
     {
         var polling = await CreateStartedAsync(On(null));
         polling.Folder.Write("a");
         polling.Folder.Listings.Clear();
-        polling.Map = hasVolume ? polling.Map : new VolumeMap { StoreOfAll = "another store" };
+        polling.Map = hasVolume ? polling.Map : new VolumeMap();
         polling.Restart(hasFileSystem ? polling.Folder : null, On(null));
 
         await polling.StartAndSweepAsync();

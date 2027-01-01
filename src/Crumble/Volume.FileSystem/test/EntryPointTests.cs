@@ -44,6 +44,8 @@ public class EntryPointTests
     [InlineData("./scans")]
     [InlineData(@"\\?\C:\scans")]
     [InlineData(@"\\.\C:\scans")]
+    [InlineData("//?/C:/scans")]
+    [InlineData(@"\??\C:\scans")]
     public void A_folder_without_its_full_path_stops_the_start_of_the_host(string folder)
     {
         using var services = CreateServices().AddFileVolume("fine", Folder).AddFileVolume("scans", folder).BuildServiceProvider();

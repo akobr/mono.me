@@ -198,6 +198,7 @@ public class PollingStartTests
         await polling.PassAndSweepAsync();
 
         polling.Started.ShouldBeEmpty();
-        polling.Log.Entries.ShouldHaveSingleItem().ShouldStartWith("Warning: The volume 'documents' is not polled");
+        polling.Reminders.Verify(static it => it.UnregisterReminder(It.IsAny<GrainId>(), It.IsAny<IGrainReminder>()), Times.Never);
+        polling.Log.Entries.ShouldBe(["Information: The volume 'documents' is in the other store now, and no longer in the Azure Blob Storage. This polling of the old place does nothing."]);
     }
 }

@@ -176,6 +176,49 @@ public abstract class FileClientTests
         (await ReadAsync(listed[1_234])).ShouldBe(listed[1_234]);
     }
 
+    /// <summary>The folders are listed while the caller works on the files before them, which can take long.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_disk_that_is_removed_during_a_listing_is_an_exception_and_not_a_short_list(bool keepsFolder)
+    {
+        WriteThreeFolders();
+        var listed = 0;
+
+        await Should.ThrowAsync<DirectoryNotFoundException>(async () =>
+        {
+            await foreach (var path in Client.GetItems(string.Empty, Cancellation))
+            {
+                if (listed++ == 0)
+                {
+                    FileSystem.Directory.Move(Folder, Folder + "-away");
+                    _ = keepsFolder ? FileSystem.Directory.CreateDirectory(Folder) : null;
+                }
+            }
+        });
+
+        listed.ShouldBe(1_000);
+    }
+
+    [Fact]
+    public async Task A_folder_that_is_deleted_during_a_listing_is_left_out()
+    {
+        WriteThreeFolders();
+        var listed = new List<string>();
+
+        await foreach (var path in Client.GetItems(string.Empty, Cancellation))
+        {
+            if (listed.Count == 0)
+            {
+                FileSystem.Directory.Delete(PathOf(path[0] == '0' ? "1" : "0"), recursive: true);
+            }
+
+            listed.Add(path);
+        }
+
+        listed.Count.ShouldBe(2_000);
+    }
+
     [Fact]
     public async Task A_cancelled_listing_is_an_exception_and_not_a_short_list()
     {
@@ -267,6 +310,20 @@ public abstract class FileClientTests
         await Should.ThrowAsync<DirectoryNotFoundException>(() => WriteAsync("in/a.txt", "a"));
         await Should.ThrowAsync<DirectoryNotFoundException>(() => ListAsync("in/"));
         FileSystem.Directory.Exists(Folder).ShouldBeFalse();
+    }
+
+    /// <summary>As many files as a listing hands over at once in each of the folders 0, 1 and 2.</summary>
+    protected void WriteThreeFolders()
+    {
+        foreach (var folder in new[] { "0", "1", "2" })
+        {
+            FileSystem.Directory.CreateDirectory(PathOf(folder));
+
+            for (var number = 0; number < 1_000; number++)
+            {
+                FileSystem.File.WriteAllText(PathOf($"{folder}/{number}.txt"), string.Empty);
+            }
+        }
     }
 
     protected string PathOf(string name) => FileSystem.Path.Join(Folder, name.Replace('/', FileSystem.Path.DirectorySeparatorChar));

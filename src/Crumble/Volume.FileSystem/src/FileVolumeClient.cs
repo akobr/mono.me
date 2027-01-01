@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Abstractions;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -15,8 +16,8 @@ internal sealed class FileVolumeClient(IFileSystem fileSystem, VolumeFolder fold
     /// <summary>A listing hands over about this many files at once.</summary>
     private const int BatchSize = 1_000;
 
-    /// <summary>How long a file that is open can keep a new content waiting on Windows: two seconds.</summary>
-    private const int ReplaceAttempts = 100;
+    /// <summary>How long a file that is open can keep a new content waiting on Windows.</summary>
+    private static readonly TimeSpan ReplaceTimeout = TimeSpan.FromSeconds(2);
 
     private static readonly TimeSpan ReplacePause = TimeSpan.FromMilliseconds(20);
 
@@ -95,10 +96,28 @@ internal sealed class FileVolumeClient(IFileSystem fileSystem, VolumeFolder fold
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var listing = listings.Current;
+                CheckListing(listing);
                 batch.AddRange(listing.Files.Select(file => listing.Path + file.Name));
             }
 
             return batch.Count > 0;
+        }
+    }
+
+    /// <summary>
+    /// A listing that leaves something out must not look like a complete one. Only a folder that the application may not
+    /// read is left out, and one that somebody has deleted.
+    /// </summary>
+    private void CheckListing(FolderListing listing)
+    {
+        if (listing.IsGone)
+        {
+            // the files before this one were listed long ago when the caller works on each, so the whole disk can be away now
+            folder.CheckContent();
+        }
+        else if (listing.Problem is IOException problem)
+        {
+            throw new IOException($"The folder '{listing.Path}' of the volume cannot be read: {problem.Message}", problem);
         }
     }
 
@@ -108,7 +127,7 @@ internal sealed class FileVolumeClient(IFileSystem fileSystem, VolumeFolder fold
         {
             return folder.Open(folder.GetFile(name));
         }
-        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException or PathTooLongException)
         {
             // without the whole volume it would be wrong to say that the file is missing
             folder.Check();
@@ -149,7 +168,9 @@ internal sealed class FileVolumeClient(IFileSystem fileSystem, VolumeFolder fold
     /// <summary>Windows does not replace a file while somebody has it open, and most readers are short.</summary>
     private async Task ReplaceAsync(string partial, IFileInfo file, string name, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; ; attempt++)
+        var start = Stopwatch.GetTimestamp();
+
+        while (true)
         {
             try
             {
@@ -158,9 +179,9 @@ internal sealed class FileVolumeClient(IFileSystem fileSystem, VolumeFolder fold
             }
             catch (Exception exception) when (OperatingSystem.IsWindows() && IsMaybeOpen(exception, file))
             {
-                if (attempt == ReplaceAttempts)
+                if (Stopwatch.GetElapsedTime(start) >= ReplaceTimeout)
                 {
-                    throw new IOException($"The entity '{name}' cannot be replaced, because the file is open. A crumb that has read it must close its stream first.", exception);
+                    throw new IOException($"The entity '{name}' cannot be replaced, because the file is open or the application has no right to delete it. A crumb that has read it must close its stream first.", exception);
                 }
             }
 
@@ -168,13 +189,16 @@ internal sealed class FileVolumeClient(IFileSystem fileSystem, VolumeFolder fold
         }
     }
 
-    /// <summary>The same exception also stands for a file that may not be written, which waiting does not change.</summary>
+    /// <summary>
+    /// The same exception also stands for a file that may not be written, which waiting does not change. A file that is not
+    /// there any more was open in this moment, by somebody who has deleted it.
+    /// </summary>
     private static bool IsMaybeOpen(Exception exception, IFileInfo file)
     {
         const int SharingViolation = unchecked((int)0x80070020);
 
         file.Refresh();
-        return exception.HResult == SharingViolation || (exception is UnauthorizedAccessException && !file.Attributes.HasFlag(FileAttributes.ReadOnly));
+        return exception.HResult == SharingViolation || (exception is UnauthorizedAccessException && (!file.Exists || !file.Attributes.HasFlag(FileAttributes.ReadOnly)));
     }
 
     private void TryDelete(string partial)

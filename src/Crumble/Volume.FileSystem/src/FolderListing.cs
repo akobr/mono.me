@@ -3,7 +3,7 @@ namespace _42.Crumble;
 /// <summary>What one folder of a volume has.</summary>
 /// <param name="Path">The path of the folder in the volume with a <c>/</c> at its end, or an empty text for the volume itself.</param>
 /// <param name="Files">The files that the walk was for. Links, refused names and temporary files are not there.</param>
-/// <param name="Folders">The paths of all folders, also of the ones that the walk leaves out. A link is none.</param>
+/// <param name="Folders">The paths of all folders, also of the ones that the walk leaves out. A link that it was for is none.</param>
 internal sealed record FolderListing(string Path, FileEntry[] Files, string[] Folders)
 {
     /// <summary>Gets a value indicating whether the folder has nothing at all, also nothing that a walk skips.</summary>

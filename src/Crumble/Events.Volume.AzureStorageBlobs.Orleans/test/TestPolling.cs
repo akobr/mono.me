@@ -121,6 +121,27 @@ internal sealed class TestPolling
             client);
     }
 
+    /// <summary>Orleans moves the grain to another silo with what it has in memory.</summary>
+    /// <returns>What goes along besides the state.</returns>
+    public string[] Move(params EventModel<VolumeEventAttribute, string>[] events)
+    {
+        var values = new Dictionary<string, bool>();
+        var packing = new Mock<IDehydrationContext>();
+        packing.Setup(static it => it.TryAddValue(It.IsAny<string>(), It.IsAny<bool>())).Returns((string name, bool value) => values.TryAdd(name, value));
+        _grain.OnDehydrate(packing.Object);
+        var state = _state.Object.State;
+
+        Restart(events);
+        _state.Object.State = state;
+        var unpacking = new Mock<IRehydrationContext>();
+        unpacking
+            .Setup(static it => it.TryGetValue(It.IsAny<string>(), out It.Ref<bool>.IsAny))
+            .Returns((string name, out bool value) => values.TryGetValue(name, out value));
+        _grain.OnRehydrate(unpacking.Object);
+
+        return [.. values.Select(static pair => $"{pair.Key}: {pair.Value}")];
+    }
+
     /// <summary>Lets the time pass, for the silo and for the storage.</summary>
     public void Pass(TimeSpan time)
     {

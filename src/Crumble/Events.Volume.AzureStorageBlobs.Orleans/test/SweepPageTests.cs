@@ -99,6 +99,27 @@ public class SweepPageTests
         polling.Started.ShouldBe(SevenStarts);
     }
 
+    /// <summary>
+    /// Orleans can move a grain to another silo with its state from memory. The name of the mark is the one of the version
+    /// before, whose silos are in the same cluster during an update.
+    /// </summary>
+    [Fact]
+    public async Task A_grain_that_moves_knows_that_its_position_is_not_stored()
+    {
+        var polling = await StartWithSevenAsync();
+        polling.OnWrite = static () => throw new InvalidOperationException("storage");
+        await polling.TickAsync();
+        await polling.TurnAsync();
+
+        polling.Move(On(null)).ShouldBe(["_isStored: False"]);
+        await polling.SweepAsync();
+        polling.Started.ShouldBe(SevenStarts[..3]);
+
+        polling.OnWrite = static () => Task.CompletedTask;
+        await polling.SweepAsync();
+        polling.Started.ShouldBe(SevenStarts);
+    }
+
     [Fact]
     public async Task The_end_of_a_sweep_that_cannot_be_stored_starts_nothing_again()
     {

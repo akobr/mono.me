@@ -73,6 +73,13 @@ public class FileStorageTests
         FileStorage.IsPrefix($"{name}/").ShouldBeFalse();
     }
 
+    [Fact]
+    public void A_name_has_at_most_255_characters()
+    {
+        FileStorage.IsName(new string('a', 255)).ShouldBeTrue();
+        FileStorage.IsName(new string('a', 256)).ShouldBeFalse();
+    }
+
     /// <summary>In a method, because the results of a theory cannot be stored with half of a character.</summary>
     [Fact]
     public void A_name_with_half_of_a_character_is_refused()

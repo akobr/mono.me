@@ -6,6 +6,8 @@ namespace _42.Crumble;
 /// <summary>Stops the start of a host whose volumes would depend on its current directory.</summary>
 internal sealed class FileVolumeValidator(IFileSystem fileSystem) : IValidateOptions<VolumeMap>
 {
+    private static readonly string[] DeviceStarts = [@"\\?\", @"\\.\", @"\??\"];
+
     public ValidateOptionsResult Validate(string? name, VolumeMap options)
     {
         var failures = options.Volumes
@@ -16,11 +18,10 @@ internal sealed class FileVolumeValidator(IFileSystem fileSystem) : IValidateOpt
         return failures.Length > 0 ? ValidateOptionsResult.Fail(failures) : ValidateOptionsResult.Success;
     }
 
-    /// <remarks>Windows does not resolve a path that starts with <c>\\?\</c>, so a file could be opened by another name.</remarks>
+    /// <remarks>Windows does not resolve a path that starts like the one of a device, so a file could be opened by another name.</remarks>
     private bool IsFullPath(string? folder)
     {
         return fileSystem.Path.IsPathFullyQualified(folder ?? string.Empty)
-            && !folder!.StartsWith(@"\\?\", StringComparison.Ordinal)
-            && !folder.StartsWith(@"\\.\", StringComparison.Ordinal);
+            && !(fileSystem.Path.DirectorySeparatorChar == '\\' && DeviceStarts.Any(folder!.Replace('/', '\\').StartsWith));
     }
 }

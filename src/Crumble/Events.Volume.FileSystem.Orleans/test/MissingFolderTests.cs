@@ -317,6 +317,28 @@ public class MissingFolderTests
         polling.Warnings.ShouldBe([Unreadable]);
     }
 
+    /// <summary>One dead mount must not stop the events of the whole volume, and none at all when no filter needs it.</summary>
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData("in/**", 0)]
+    public async Task A_mount_that_is_dead_leaves_the_other_folders_alone(string? filter, int warnings)
+    {
+        var polling = await CreateStartedAsync(On(filter));
+        polling.Folder.Write("mount/1");
+        await polling.PassAndSweepAsync();
+        var started = polling.Started.ToArray();
+        polling.Folder.Kill("mount/");
+        polling.Folder.Write("in/2");
+
+        await polling.PassAndSweepAsync();
+        polling.Started.ShouldBe([.. started, "crumb in/2"]);
+        polling.Warnings.Count().ShouldBe(warnings);
+        polling.Folder.Kill("mount/", isDead: false);
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe([.. started, "crumb in/2"]);
+    }
+
     [Fact]
     public async Task A_folder_that_is_deleted_during_the_sweep_is_no_problem()
     {

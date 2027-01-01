@@ -36,6 +36,9 @@ internal abstract class VolumePoolingGrain<TState>(
 
     private const string ReminderName = "VolumePooling";
 
+    /// <summary>The name in a migration. Silos of two versions have to agree on it, so it is not the one of a member.</summary>
+    private const string IsStoredKey = "_isStored";
+
     /// <summary>Runs as long as a sweep has a next page.</summary>
     private IGrainTimer? _timer;
 
@@ -128,6 +131,13 @@ internal abstract class VolumePoolingGrain<TState>(
 
     public async Task ReceiveReminder(string reminderName, TickStatus status)
     {
+        if (Registration is not null && Registration.Store != store)
+        {
+            // the reminder stays here too, for the silos that still have the volume in this store
+            logger.LogInformation("The volume '{VolumeKey}' is in the {Store} now, and no longer in the {OldStore}. This polling of the old place does nothing.", VolumeKey, Registration.Store, store);
+            return;
+        }
+
         if (!IsAble)
         {
             // The reminder stays: this can be a silo of the old version during an update, and the ones that know the volume
@@ -156,12 +166,12 @@ internal abstract class VolumePoolingGrain<TState>(
     /// </remarks>
     public void OnDehydrate(IDehydrationContext dehydrationContext)
     {
-        dehydrationContext.TryAddValue(nameof(IsStored), IsStored);
+        dehydrationContext.TryAddValue(IsStoredKey, IsStored);
     }
 
     public void OnRehydrate(IRehydrationContext rehydrationContext)
     {
-        if (rehydrationContext.TryGetValue<bool>(nameof(IsStored), out var isStored))
+        if (rehydrationContext.TryGetValue<bool>(IsStoredKey, out var isStored))
         {
             IsStored = isStored;
         }

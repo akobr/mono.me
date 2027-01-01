@@ -10,6 +10,7 @@ internal sealed class TestFolder : MockFileSystem
 {
     private readonly FakeTimeProvider _clock;
     private readonly HashSet<string> _denied = [];
+    private readonly HashSet<string> _dead = [];
 
     public TestFolder(FakeTimeProvider clock)
     {
@@ -119,6 +120,20 @@ internal sealed class TestFolder : MockFileSystem
         _ = isDenied ? _denied.Add(path) : _denied.Remove(path);
     }
 
+    /// <summary>The folder is the place of a mount whose server is gone: nothing can be read of it, also not by the one above it.</summary>
+    public void Kill(string path, bool isDead = true)
+    {
+        _ = isDead ? _dead.Add(path) : _dead.Remove(path);
+    }
+
+    private static IFileSystemInfo CreateDeadEntry(string name)
+    {
+        var entry = new Mock<IDirectoryInfo>();
+        entry.Setup(static it => it.Name).Returns(name);
+        entry.Setup(static it => it.Attributes).Throws(static () => new IOException("Transport endpoint is not connected"));
+        return entry.Object;
+    }
+
     private void Put(string path, DateTime lastWriteTimeUtc, string content)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(GetPath(path))!);
@@ -142,12 +157,17 @@ internal sealed class TestFolder : MockFileSystem
                 throw new UnauthorizedAccessException($"Access to the path '{fullPath}' is denied.");
             }
 
+            if (_dead.Contains(path))
+            {
+                throw new IOException("Transport endpoint is not connected");
+            }
+
             var entries = base.DirectoryInfo.New(fullPath).EnumerateFileSystemInfos().ToArray();
 
             // the values of a listing are the ones of its time
             Array.ForEach(entries, static entry => _ = entry.LastWriteTimeUtc);
             AfterListing(path);
-            return entries;
+            return entries.Select(entry => _dead.Contains($"{path}{entry.Name}/") ? CreateDeadEntry(entry.Name) : entry);
         });
 
         return folder.Object;

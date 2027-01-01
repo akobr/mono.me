@@ -19,8 +19,8 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
         }
 
         // resolved each time: a folder that is mounted later can change what a short name in the path stands for
-        var path = GetRoot();
-        var expected = Combine(path, name);
+        var root = GetRoot();
+        var expected = Combine(root, name);
 
         // Windows has more names for a file than the one it was created with, such as LONGFI~1.TXT
         if (!string.Equals(fileSystem.Path.GetFullPath(expected), expected, StringComparison.OrdinalIgnoreCase))
@@ -28,17 +28,9 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
             throw new ArgumentException($"The path '{name}' is another name of '{fileSystem.Path.GetFullPath(expected)}'.", nameof(name));
         }
 
-        foreach (var part in name.Split('/'))
-        {
-            path = fileSystem.Path.Join(path, part);
-
-            if (fileSystem.FileInfo.New(path).LinkTarget is not null)
-            {
-                throw new ArgumentException($"The path '{name}' goes through the link '{part}', which can lead out of the volume.", nameof(name));
-            }
-        }
-
-        return fileSystem.FileInfo.New(path);
+        return FindLink(root, name) is { } link
+            ? throw new ArgumentException($"The path '{name}' goes through the link '{link}', which can lead out of the volume.", nameof(name))
+            : fileSystem.FileInfo.New(expected);
     }
 
     /// <summary>Opens a file for reading, next to everybody who shares it.</summary>
@@ -120,9 +112,16 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
     /// <remarks>The whole folder at once: a listing that stays open can miss a file that is replaced in the meantime.</remarks>
     private FolderListing ListFolder(string path, IReadOnlyCollection<string> prefixes)
     {
+        var root = GetRoot();
+
         if (path.Length == 0)
         {
             Check();
+        }
+        else if (FindLink(root, path.TrimEnd('/')) is not null)
+        {
+            // it was a folder when the one above was listed, which can be long ago when crumbs work on the files in between
+            return new FolderListing(path, [], []);
         }
 
         var files = new List<FileEntry>();
@@ -130,7 +129,7 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
         var refused = new List<string>();
         var isEmpty = true;
 
-        foreach (var entry in fileSystem.DirectoryInfo.New(Combine(GetRoot(), path)).EnumerateFileSystemInfos())
+        foreach (var entry in fileSystem.DirectoryInfo.New(Combine(root, path)).EnumerateFileSystemInfos())
         {
             isEmpty = false;
             var name = path + entry.Name;
@@ -146,7 +145,8 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
             }
             else if (entry is IDirectoryInfo)
             {
-                if (!IsLink(entry))
+                // nothing is read of a folder that the walk leaves out: it can be the place of a disk that does not answer
+                if (!isWanted || !IsLinkedFolder(entry))
                 {
                     folders.Add(name + '/');
                 }
@@ -173,12 +173,46 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
         }
     }
 
+    /// <summary>
+    /// A folder of which nothing can be read, such as the place of a dead mount, counts as one that is no link. So it has a
+    /// listing with the problem, and the folder above it has its own one.
+    /// </summary>
+    private static bool IsLinkedFolder(IFileSystemInfo entry)
+    {
+        try
+        {
+            return IsLink(entry);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>The listing already has the attribute, and each link has it. The target opens the file on Windows.</summary>
     private static bool IsLink(IFileSystemInfo entry) => entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.LinkTarget is not null;
 
     private static ArgumentException CreateRefusal(string name)
     {
         return new ArgumentException($"The path '{name}' cannot be used in a volume of files. For each of its parts, {FileStorage.NameRule}.", nameof(name));
+    }
+
+    /// <summary>Gets the first part of the path that is a link.</summary>
+    private string? FindLink(string root, string name)
+    {
+        var path = root;
+
+        foreach (var part in name.Split('/'))
+        {
+            path = fileSystem.Path.Join(path, part);
+
+            if (IsLink(fileSystem.FileInfo.New(path)))
+            {
+                return part;
+            }
+        }
+
+        return null;
     }
 
     private string GetRoot() => fileSystem.Path.GetFullPath(folder);

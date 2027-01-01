@@ -66,6 +66,32 @@ public sealed class RealClientTests : FileClientTests, IDisposable
         FileSystem.File.ReadAllText(Secret).ShouldBe("secret");
     }
 
+    /// <summary>A listing remembers the folders, and opens each one when the caller has worked on the files before it.</summary>
+    [Fact]
+    public async Task A_folder_that_becomes_a_link_during_a_listing_is_left_out()
+    {
+        FileSystem.File.WriteAllText(Secret, "secret");
+        WriteThreeFolders();
+        var listed = new List<string>();
+
+        await foreach (var path in Client.GetItems(string.Empty, Cancellation))
+        {
+            if (listed.Count == 0)
+            {
+                foreach (var other in new[] { "0", "1", "2" }.Where(folder => folder[0] != path[0]))
+                {
+                    FileSystem.Directory.Delete(PathOf(other), recursive: true);
+                    FileSystem.CreateFolderLink(PathOf(other), _temporary.Outside);
+                }
+            }
+
+            listed.Add(path);
+        }
+
+        listed.Count.ShouldBe(1_000);
+        listed.ShouldNotContain(static path => path.Contains("secret"));
+    }
+
     [Fact]
     public async Task The_folder_of_the_volume_can_be_a_link()
     {
@@ -148,6 +174,64 @@ public sealed class RealClientTests : FileClientTests, IDisposable
         time.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(1));
         GetNames(string.Empty).ShouldBe(["a.txt"]);
         FileSystem.File.SetAttributes(PathOf("a.txt"), FileAttributes.Normal);
+    }
+
+    /// <summary>The usual way to hand over files. The other program can have the old file open, and delete it before anybody looks.</summary>
+    [Fact]
+    public async Task A_program_that_reads_and_deletes_each_file_does_not_disturb_the_writers()
+    {
+        using var end = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        end.CancelAfter(TimeSpan.FromSeconds(3));
+        var reading = Task.Run(
+            () =>
+            {
+                while (!end.IsCancellationRequested)
+                {
+                    try
+                    {
+                        FileSystem.File.ReadAllText(PathOf("a.txt"));
+                        FileSystem.File.Delete(PathOf("a.txt"));
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        // nothing is there, or the next one is just coming
+                    }
+                }
+            },
+            Cancellation);
+        var writers = Enumerable.Range(0, 2).Select(_ => Task.Run(
+            async () =>
+            {
+                while (!end.IsCancellationRequested)
+                {
+                    await WriteAsync("a.txt", "text");
+                }
+            },
+            Cancellation)).ToArray();
+
+        await Task.WhenAll([reading, .. writers]);
+
+        GetNames(string.Empty).ShouldBeSubsetOf(["a.txt"]);
+    }
+
+    /// <summary>For Linux the name is too long in its bytes, and Windows has room for it.</summary>
+    [Fact]
+    public async Task A_file_whose_name_is_too_long_for_the_system_is_not_there()
+    {
+        var name = new string('\u017E', 200);
+
+        (await ReadAsync(name)).ShouldBeNull();
+        (await ReadAsync($"{name}/a.txt")).ShouldBeNull();
+
+        if (OperatingSystem.IsWindows())
+        {
+            await WriteAsync(name, "text");
+            (await ReadAsync(name)).ShouldBe("text");
+        }
+        else
+        {
+            await Should.ThrowAsync<PathTooLongException>(() => WriteAsync(name, "text"));
+        }
     }
 
     [Fact]
