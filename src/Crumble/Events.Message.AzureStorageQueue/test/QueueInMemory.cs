@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Azure;
 using Azure.Storage.Queues;
 using Azure.Storage.Queues.Models;
@@ -28,7 +29,7 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
     public IEnumerable<BinaryData?> Bodies => _entries.Select(static entry => entry.Body);
 
     /// <summary>Gets the sizes and the visibility timeouts of the polls.</summary>
-    public List<(int? MaxMessages, TimeSpan? VisibilityTimeout)> Polls { get; } = [];
+    public ConcurrentQueue<(int? MaxMessages, TimeSpan? VisibilityTimeout)> Polls { get; } = [];
 
     /// <summary>Gets or sets what each poll does instead of an answer.</summary>
     public Exception? ReceiveFailure { get; set; }
@@ -63,7 +64,7 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
     public override async Task<Response<QueueMessage[]>> ReceiveMessagesAsync(
         int? maxMessages = null, TimeSpan? visibilityTimeout = null, CancellationToken cancellationToken = default)
     {
-        Polls.Add((maxMessages, visibilityTimeout));
+        Polls.Enqueue((maxMessages, visibilityTimeout));
 
         if (ReceiveFailure is not null)
         {

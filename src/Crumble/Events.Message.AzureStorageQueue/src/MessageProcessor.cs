@@ -12,13 +12,18 @@ namespace _42.Crumble;
 /// any of its deliveries. A crumb that has succeeded does not run for it again, and after the last delivery the message
 /// goes to the poison queue.
 /// </summary>
+/// <remarks>
+/// On Orleans the call of a crumb fails after the response timeout. A host without one waits as long as the crumb runs, and a
+/// crumb that never ends would stop its queue for good. So there the processor ends the wait, after the visibility timeout:
+/// the message is visible again by then in any case.
+/// </remarks>
 internal sealed class MessageProcessor(
     string queueKey,
     QueueServiceClient client,
     EventModel<MessageEventAttribute, MessageModel>[] receivers,
     IMessageProgress progress,
     IServiceProvider services,
-    TimeSpan responseTimeout,
+    TimeSpan? responseTimeout,
     TimeProvider time,
     ILogger logger)
 {
@@ -52,7 +57,8 @@ internal sealed class MessageProcessor(
         var isTooLate = message.DequeueCount > settings.MaxDequeueCount;
 
         // it expires while it is hidden, or can expire before the next poll: a pause, and a crumb that holds up the poll
-        var isExpiring = message.ExpiresOn - message.NextVisibleOn <= settings.PoolingMaxInterval + responseTimeout;
+        var longestRun = responseTimeout ?? settings.VisibilityTimeout;
+        var isExpiring = message.ExpiresOn - message.NextVisibleOn <= settings.PoolingMaxInterval + longestRun;
 
         var canRun = !isTooLate;
         string[]? saved = null;
@@ -83,7 +89,7 @@ internal sealed class MessageProcessor(
 
         if (left.Length > 0 && canRun)
         {
-            left = await Run(left, message);
+            left = await Run(left, message, settings.VisibilityTimeout);
 
             if (left.Length > 0 && !isExpiring && message.DequeueCount != settings.MaxDequeueCount)
             {
@@ -121,13 +127,13 @@ internal sealed class MessageProcessor(
     }
 
     /// <summary>Runs the crumbs and gives back those that did not succeed.</summary>
-    private async Task<string[]> Run(string[] crumbKeys, QueueMessage message)
+    private async Task<string[]> Run(string[] crumbKeys, QueueMessage message, TimeSpan visibilityTimeout)
     {
-        var succeeded = await Task.WhenAll(crumbKeys.Select(crumbKey => Run(crumbKey, message)));
+        var succeeded = await Task.WhenAll(crumbKeys.Select(crumbKey => Run(crumbKey, message, visibilityTimeout)));
         return [.. crumbKeys.Where((_, index) => !succeeded[index])];
     }
 
-    private async Task<bool> Run(string crumbKey, QueueMessage message)
+    private async Task<bool> Run(string crumbKey, QueueMessage message, TimeSpan visibilityTimeout)
     {
         var receiver = receivers.FirstOrDefault(receiver => receiver.CrumbKey == crumbKey);
 
@@ -154,17 +160,28 @@ internal sealed class MessageProcessor(
 
         try
         {
-            var context = new CrumbExecutionContext();
-            context.SetEvent(EventKeys.Message, queueKey, message.MessageId);
-            using var running = RunningCrumbContext.Enter(context);
+            var run = Call(receiver, message);
 
-            // a host has no scope around a message
-            await using var scope = services.CreateAsyncScope();
-            await receiver.Executor(scope.ServiceProvider, new MessageModel
+            if (responseTimeout is null)
             {
-                MessageId = message.MessageId,
-                MessageText = message.MessageText ?? string.Empty,
-            });
+                await run.WaitAsync(visibilityTimeout, time).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+                if (!run.IsCompleted)
+                {
+                    activity?.SetStatus(ActivityStatusCode.Error, "The crumb has not ended within the VisibilityTimeout.");
+                    CountRun("failure");
+                    logger.LogWarning(
+                        "The crumb '{CrumbKey}' has not ended within {VisibilityTimeout} for the message '{MessageId}' from the queue '{QueueKey}' in its delivery {DequeueCount}. It goes on, but this run counts as failed. The VisibilityTimeout must be longer than the longest crumb.",
+                        crumbKey,
+                        visibilityTimeout,
+                        message.MessageId,
+                        queueKey,
+                        message.DequeueCount);
+                    return false;
+                }
+            }
+
+            await run;
         }
         catch (Exception exception)
         {
@@ -182,6 +199,22 @@ internal sealed class MessageProcessor(
 
         CountRun("success");
         return true;
+    }
+
+    /// <summary>Calls a crumb with a context and a scope that last until its end, also when nobody waits for it any more.</summary>
+    private async Task Call(EventModel<MessageEventAttribute, MessageModel> receiver, QueueMessage message)
+    {
+        var context = new CrumbExecutionContext();
+        context.SetEvent(EventKeys.Message, queueKey, message.MessageId);
+        using var running = RunningCrumbContext.Enter(context);
+
+        // a host has no scope around a message
+        await using var scope = services.CreateAsyncScope();
+        await receiver.Executor(scope.ServiceProvider, new MessageModel
+        {
+            MessageId = message.MessageId,
+            MessageText = message.MessageText ?? string.Empty,
+        });
     }
 
     private void CountRun(string outcome)

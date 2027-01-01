@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace _42.Crumble;
@@ -22,6 +23,15 @@ internal static class MessageEventsRegistration
 
         @this.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MessagePoolingSettings>, MessagePoolingSettingsValidator>());
         @this.TryAddSingleton(TimeProvider.System);
+
+        return @this;
+    }
+
+    /// <summary>Registers all message events of a host of one process, which has to have a <see cref="ICrumbHostState"/>.</summary>
+    public static IServiceCollection AddMessageEventsOfOneProcess(this IServiceCollection @this, Action<MessagePoolingSettings>? configure)
+    {
+        @this.AddMessagePolling(configure);
+        @this.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, MessageEventsService>());
 
         return @this;
     }

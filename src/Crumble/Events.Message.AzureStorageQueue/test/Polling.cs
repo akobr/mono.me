@@ -42,6 +42,9 @@ internal sealed class Polling
 
     public FakeTimeProvider Clock { get; } = new();
 
+    /// <summary>Gets the state of a host of one process, or null on Orleans, which has the <see cref="ResponseTimeout"/> instead.</summary>
+    public HostState? Host { get; init; }
+
     public RecordingLogger<MessageQueuePolling> Log { get; } = new();
 
     /// <summary>Adds a crumb that listens to the queue.</summary>
@@ -107,9 +110,9 @@ internal sealed class Polling
         var client = Mock.Of<QueueServiceClient>(client =>
             client.GetQueueClient("orders") == Queue && client.GetQueueClient("orders-poison") == PoisonQueue);
         var services = new ServiceCollection().AddScoped<ScopedService>().BuildServiceProvider(validateScopes: true);
-        var processor = new MessageProcessor("orders", client, [.. _receivers], new Progress(this), services, ResponseTimeout, Clock, Log);
+        var processor = new MessageProcessor("orders", client, [.. _receivers], new Progress(this), services, Host is null ? ResponseTimeout : null, Clock, Log);
 
-        return new MessageQueuePolling("orders", client, processor, settings.Object, Clock, Log);
+        return new MessageQueuePolling("orders", client, processor, Host, settings.Object, Clock, Log);
     }
 
     private sealed class Progress(Polling polling) : IMessageProgress

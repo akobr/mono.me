@@ -42,7 +42,7 @@ internal sealed class MessageEventsBootstrap(
         }
 
         var patience = messaging.Value.ResponseTimeout;
-        _pollings = new MessagePollings(client, new MessageProgressGrains(grains), services, patience, settings, time, logger);
+        _pollings = new MessagePollings(client, new MessageProgressGrains(grains), services, patience, hostState: null, settings, time, logger);
         _pollings.Create(queues);
 
         // only a message whose crumb failed needs it, and that is too late to learn that there is none

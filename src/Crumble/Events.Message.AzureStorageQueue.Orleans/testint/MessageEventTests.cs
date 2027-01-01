@@ -1,10 +1,13 @@
 using Shouldly;
 using Xunit;
 
-namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.IntegrationTests;
+namespace _42.Crumble.Events.Message.AzureStorageQueue.IntegrationTests;
 
-/// <summary>Messages in queues of Azurite run the crumbs of a cluster with <c>AddMessageEvents()</c>.</summary>
-public class MessageEventTests(QueueClusterFixture fixture) : QueueTest, IClassFixture<QueueClusterFixture>
+/// <summary>
+/// Messages in queues of Azurite run the crumbs of a host with <c>AddMessageEvents()</c>. The tests of each host have this file
+/// and a <see cref="QueueHostFixture"/> of their own.
+/// </summary>
+public class MessageEventTests(QueueHostFixture fixture) : QueueTest, IClassFixture<QueueHostFixture>
 {
     [Fact]
     public async Task Messages_run_their_crumb_as_text_and_are_deleted()
@@ -85,7 +88,7 @@ public class MessageEventTests(QueueClusterFixture fixture) : QueueTest, IClassF
     }
 
     [Fact]
-    public async Task A_queue_that_is_created_after_the_silos_works_too()
+    public async Task A_queue_that_is_created_after_the_start_works_too()
     {
         var queue = fixture.Queues.GetQueueClient("late");
         await Task.Delay(TimeSpan.FromSeconds(1), Cancellation);

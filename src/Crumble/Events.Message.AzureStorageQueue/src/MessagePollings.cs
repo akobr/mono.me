@@ -8,11 +8,16 @@ namespace _42.Crumble;
 /// The pollings of one host, one for each queue that its crumbs listen to. The host starts them as its last step, when it can
 /// run crumbs, and stops them as its first one.
 /// </summary>
+/// <remarks>
+/// A silo of Orleans has a response timeout, and no state: it takes calls as long as it polls. A host of one process has a
+/// state, and no timeout.
+/// </remarks>
 internal sealed class MessagePollings(
     QueueServiceClient client,
     IMessageProgress progress,
     IServiceProvider services,
-    TimeSpan responseTimeout,
+    TimeSpan? responseTimeout,
+    ICrumbHostState? hostState,
     IOptionsMonitor<MessagePoolingSettings> settings,
     TimeProvider time,
     ILogger logger)
@@ -60,6 +65,6 @@ internal sealed class MessagePollings(
     private MessageQueuePolling Create(string queueKey, EventModel<MessageEventAttribute, MessageModel>[] receivers)
     {
         var processor = new MessageProcessor(queueKey, client, receivers, progress, services, responseTimeout, time, logger);
-        return new MessageQueuePolling(queueKey, client, processor, settings, time, logger);
+        return new MessageQueuePolling(queueKey, client, processor, hostState, settings, time, logger);
     }
 }

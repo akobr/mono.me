@@ -1,16 +1,16 @@
 using Orleans.TestingHost;
 
-namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.IntegrationTests;
+namespace _42.Crumble.Events.Message.AzureStorageQueue.IntegrationTests;
 
 /// <summary>Two silos that share the messages of the queues.</summary>
-public sealed class QueueClusterFixture : AzuriteFixture
+public sealed class QueueHostFixture : AzuriteFixture
 {
     private TestCluster? _cluster;
 
     public override async ValueTask InitializeAsync()
     {
         await base.InitializeAsync();
-        _cluster = await StartClusterAsync(silos: 2);
+        _cluster = await QueueCluster.StartAsync(this, silos: 2);
     }
 
     public override async ValueTask DisposeAsync()

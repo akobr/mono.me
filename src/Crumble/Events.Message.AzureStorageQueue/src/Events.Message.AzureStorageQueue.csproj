@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <PackageReference Include="Azure.Storage.Queues" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
   </ItemGroup>
 
   <ItemGroup>
@@ -24,6 +25,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="42.Crumble.Events.Message.AzureStorageQueue.Orleans" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Message.AzureStorageQueue.TickerQ" />
     <InternalsVisibleTo Include="42.Crumble.Events.Message.AzureStorageQueue.UnitTests" />
   </ItemGroup>
 

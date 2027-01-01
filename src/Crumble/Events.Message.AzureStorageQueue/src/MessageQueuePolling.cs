@@ -11,6 +11,7 @@ internal sealed class MessageQueuePolling(
     string queueKey,
     QueueServiceClient client,
     MessageProcessor processor,
+    ICrumbHostState? hostState,
     IOptionsMonitor<MessagePoolingSettings> monitor,
     TimeProvider time,
     ILogger logger)
@@ -36,6 +37,13 @@ internal sealed class MessageQueuePolling(
     {
         try
         {
+            if (hostState is { TakesCalls: false })
+            {
+                // a message that is received now would lose a delivery without a run of its crumbs; asking the host again costs
+                // nothing, so the pause stays short
+                return _settings.PoolingMinInterval;
+            }
+
             ReadSettings();
             var messages = await Receive(stop);
             await Task.WhenAll(messages.Select(message => processor.Process(message, _settings, stop)));
