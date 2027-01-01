@@ -29,7 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\Runtime.Orleans\test\MetricRecorder.cs" Link="MetricRecorder.cs" />
+    <Compile Include="..\..\Runtime.Core\test\MetricRecorder.cs" Link="MetricRecorder.cs" />
   </ItemGroup>
 
 </Project>

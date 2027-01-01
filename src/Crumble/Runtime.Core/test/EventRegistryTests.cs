@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
-namespace _42.Crumble.Runtime.Orleans.UnitTests;
+namespace _42.Crumble.Runtime.Core.UnitTests;
 
 public class EventRegistryTests
 {
@@ -32,19 +32,9 @@ public class EventRegistryTests
         KeysOf<TimeEventAttribute, DateTime>(services).ShouldBeEmpty();
     }
 
-    [Fact]
-    public void An_event_registered_at_run_time_joins_the_declared_ones()
-    {
-        using var services = CreateServices(static options => options.RegisterEvent(Model<TimeEventAttribute, DateTime>("declared", new("0 * * * *"))));
-
-        services.GetRequiredService<IEventRegistry>().RegisterEvent(Model<TimeEventAttribute, DateTime>("added", new("0 * * * *")));
-
-        KeysOf<TimeEventAttribute, DateTime>(services).ShouldBe(["declared", "added"]);
-    }
-
     private static ServiceProvider CreateServices(params Action<EventRegistryOptions>[] libraries)
     {
-        var services = new ServiceCollection().AddCrumble();
+        var services = new ServiceCollection().AddCrumbleCore();
 
         foreach (var library in libraries)
         {

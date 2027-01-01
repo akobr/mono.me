@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 
-namespace _42.Crumble.Runtime.Orleans.UnitTests;
+namespace _42.Crumble.Runtime.Core.UnitTests;
 
 /// <summary>Keeps the errors and the warnings that are logged.</summary>
 internal sealed class RunLog : ILoggerProvider, ILogger

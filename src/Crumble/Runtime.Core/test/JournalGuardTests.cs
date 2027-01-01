@@ -4,7 +4,7 @@ using Xunit;
 
 #pragma warning disable xUnit1069 // a record that hangs takes no token, so there is nothing to cancel at the time limit
 
-namespace _42.Crumble.Runtime.Orleans.UnitTests;
+namespace _42.Crumble.Runtime.Core.UnitTests;
 
 public class JournalGuardTests
 {

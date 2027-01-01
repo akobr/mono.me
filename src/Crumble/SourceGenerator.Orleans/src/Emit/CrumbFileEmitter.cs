@@ -106,7 +106,8 @@ internal static class CrumbFileEmitter
         source.AppendLine($"    private async {result} RunCrumb({Join(parameter, "global::System.Guid? executionId")})");
         source.AppendLine("    {");
         source.AppendLine("        await using var executor = executorFactory.CreateExecutor();");
-        source.AppendLine("        var executionContext = executor.PrepareExecutionContext(this, executionId);");
+        source.AppendLine("        var executionContext = global::_42.Crumble.OrleansCrumbExecutionContext.FromGrain(this, executionId);");
+        source.AppendLine("        executor.PrepareExecutionContext(executionContext);");
         source.AppendLine($"        var instance = executor.CreateCrumbInstance<{@class.GlobalPrefix}{GeneratedCode.Identifier(@class.Name)}>();");
 
         if (crumb.OutputType is not null)

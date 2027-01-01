@@ -28,6 +28,7 @@
     <Project Path="src/Crumble/Journal.AzureStorageTables/testint/Journal.AzureStorageTables.IntegrationTests.csproj" />
     <Project Path="src/Crumble/OpenTelemetry/src/OpenTelemetry.csproj" />
     <Project Path="src/Crumble/Runtime.Core/src/Runtime.Core.csproj" />
+    <Project Path="src/Crumble/Runtime.Core/test/Runtime.Core.UnitTests.csproj" />
     <Project Path="src/Crumble/Runtime.Orleans/src/Runtime.Orleans.csproj" />
     <Project Path="src/Crumble/Runtime.Orleans/test/Runtime.Orleans.UnitTests.csproj" />
     <Project Path="src/Crumble/Runtime.Orleans/testint/Runtime.Orleans.IntegrationTests.csproj" />

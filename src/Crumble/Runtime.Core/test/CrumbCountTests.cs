@@ -1,12 +1,10 @@
 using _42.Crumble.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
-using Orleans;
-using Orleans.Runtime;
 using Shouldly;
 using Xunit;
 
-namespace _42.Crumble.Runtime.Orleans.UnitTests;
+namespace _42.Crumble.Runtime.Core.UnitTests;
 
 /// <summary>Each run of a crumb is in the metric <c>crumble.crumbs</c> once, whatever happens in it.</summary>
 public sealed class CrumbCountTests : IDisposable
@@ -143,11 +141,9 @@ public sealed class CrumbCountTests : IDisposable
     [Fact]
     public async Task A_crumb_whose_class_cannot_be_created_is_one_failure()
     {
-        var services = new ServiceCollection().BuildServiceProvider();
-        var grainContext = Mock.Of<IGrainContext>(context =>
-            context.GrainId == GrainId.Create("crumb", "tenant-a") && context.ActivationServices == services);
+        await using var services = new ServiceCollection().BuildServiceProvider();
         await using var executor = new CrumbExecutor(services.CreateAsyncScope());
-        executor.PrepareExecutionContext(new CrumbGrain(grainContext));
+        executor.PrepareExecutionContext(new CrumbExecutionContext());
 
         Should.Throw<InvalidOperationException>(() => executor.CreateCrumbInstance<IncompleteCrumb>());
 
@@ -162,8 +158,6 @@ public sealed class CrumbCountTests : IDisposable
     private static void Fail() => throw Failure();
 
     private static InvalidOperationException Failure() => new("test");
-
-    private sealed class CrumbGrain(IGrainContext context) : Grain(context);
 
     /// <summary>Needs a service that is not registered.</summary>
     private sealed class IncompleteCrumb(IDisposable service)

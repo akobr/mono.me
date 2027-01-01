@@ -1,10 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace _42.Crumble.Runtime.Orleans.UnitTests;
+namespace _42.Crumble.Runtime.Core.UnitTests;
 
 /// <summary>
-/// One run of a crumb by the real executor, as a generated grain does it, with the services an application would register.
+/// One run of a crumb by the real executor, as generated code does it, with the services an application would register.
 /// </summary>
 internal sealed class CrumbRun
 {
@@ -17,7 +17,7 @@ internal sealed class CrumbRun
     public CrumbInnerExecutionContext Context { get; } = new()
     {
         CrumbKey = CrumbKey,
-        ExecutionContext = new OrleansCrumbExecutionContext { ContextKey = "tenant-a" },
+        ExecutionContext = new CrumbExecutionContext { ContextKey = "tenant-a" },
         Settings = new CrumbExecutionSetting(),
     };
 
@@ -51,7 +51,7 @@ internal sealed class CrumbRun
         await using var provider = _services
             .AddSingleton<ILoggerProvider>(Log)
             .AddLogging()
-            .AddCrumble()
+            .AddCrumbleCore()
             .BuildServiceProvider();
         await using var executor = new CrumbExecutor(provider.CreateAsyncScope());
 

@@ -1,7 +1,6 @@
 ﻿using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Orleans;
 
 namespace _42.Crumble;
 
@@ -35,20 +34,11 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
         _scope.Dispose();
     }
 
-    /// <summary>
-    /// Creates the context of the crumb: the key is the grain key, and the flags and properties come from the Orleans
-    /// request context, which carries them from the calling crumb.
-    /// </summary>
-    public ICrumbExecutionContext PrepareExecutionContext(Grain crumbGrain, Guid? executionId = null)
+    /// <inheritdoc/>
+    public void PrepareExecutionContext(ICrumbExecutionContext context)
     {
-        using var activity = Telemetry.ActivitySource.StartActivity("crumble.crumb.context-creation");
-        var contextKey = crumbGrain.GetPrimaryKeyString();
-
-        // TODO: [P2] work with flags and properties in a better way if possible
-        var context = OrleansCrumbExecutionContext.FromRequestContext(executionId);
-        context.ContextKey = contextKey;
+        ArgumentNullException.ThrowIfNull(context);
         _context = context;
-        return context;
     }
 
     /// <summary>

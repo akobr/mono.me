@@ -1,10 +1,13 @@
-﻿namespace _42.Crumble;
+namespace _42.Crumble;
 
 public class CrumbExecutionContext : ICrumbExecutionContext
 {
-    public Guid Id { get; } = Guid.CreateVersion7();
+    /// <summary>The context key of a call outside a crumb that has no other one.</summary>
+    public const string DefaultContextKey = "default";
 
-    public string ContextKey { get; set; } = "default";
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+
+    public string ContextKey { get; set; } = DefaultContextKey;
 
     public ISet<string> Flags { get; set; } = new HashSet<string>(StringComparer.Ordinal);
 

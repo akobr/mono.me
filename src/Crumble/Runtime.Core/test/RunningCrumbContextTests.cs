@@ -1,7 +1,7 @@
 using Shouldly;
 using Xunit;
 
-namespace _42.Crumble.Runtime.Orleans.UnitTests;
+namespace _42.Crumble.Runtime.Core.UnitTests;
 
 public class RunningCrumbContextTests
 {
