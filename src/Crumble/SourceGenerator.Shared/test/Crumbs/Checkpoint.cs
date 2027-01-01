@@ -11,6 +11,9 @@ public sealed class Checkpoint
     private readonly Channel<object> _arrivals = Channel.CreateUnbounded<object>();
     private readonly Channel<ContextReport> _reports = Channel.CreateUnbounded<ContextReport>();
 
+    /// <summary>How many crumbs arrived that <see cref="NextArrival"/> has not given yet.</summary>
+    public int MoreArrivals => _arrivals.Reader.Count;
+
     public void Open() => _opened.TrySetResult();
 
     /// <summary>Called by a crumb: says that it is here with <paramref name="input"/>, and waits.</summary>

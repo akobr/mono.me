@@ -4,7 +4,7 @@ namespace _42.Crumble.InProcess;
 
 /// <summary>
 /// The events of this host. It has no clock, queue or volume: a test says what happened, and the crumbs of it start as on a
-/// host that has a scheduler or a polling of its own.
+/// host that has a scheduler or a polling of its own. It has no path filter, and no span or metric.
 /// </summary>
 public sealed class InProcessEvents(IEventRegistry registry, IServiceProvider services)
 {
@@ -27,7 +27,7 @@ public sealed class InProcessEvents(IEventRegistry registry, IServiceProvider se
     public Task RaiseVolume(string volumeKey, string path)
     {
         return Raise<VolumeEventAttribute, string>(
-            model => model.Event.VolumeKey == volumeKey,
+            model => (model.Event.VolumeKey ?? VolumeKeys.Default) == volumeKey,
             (context, _) =>
             {
                 context.SetEvent(EventKeys.Volume, volumeKey, path);
@@ -42,7 +42,10 @@ public sealed class InProcessEvents(IEventRegistry registry, IServiceProvider se
         TInput input)
         where TEvent : EventAttribute
     {
-        return Task.WhenAll(registry.GetEvents<TEvent, TInput>().Where(isMeant).Select(async model =>
+        // a crumb that has several events for the same message or entity runs once for it
+        var models = registry.GetEvents<TEvent, TInput>().Where(isMeant).DistinctBy(static model => model.CrumbKey);
+
+        return Task.WhenAll(models.Select(async model =>
         {
             var context = new CrumbExecutionContext();
             setEvent(context, model);

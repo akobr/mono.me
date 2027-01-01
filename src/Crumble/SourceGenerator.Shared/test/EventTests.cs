@@ -25,13 +25,20 @@ public sealed class EventTests : IAsyncDisposable
         registry.GetEvents<MessageEventAttribute, MessageModel>()
             .Select(static model => (model.CrumbKey, model.Event.QueueKey))
             .ShouldBe(
-                [(CrumbKeys.EventCrumbs.Messaged, null), (CrumbKeys.EventCrumbs.Texted, "texts"), (CrumbKeys.EventCrumbs.Broken, "broken")],
+                [
+                    (CrumbKeys.EventCrumbs.Messaged, null),
+                    (CrumbKeys.EventCrumbs.Texted, "texts"),
+                    (CrumbKeys.EventCrumbs.Broken, "broken"),
+                    (CrumbKeys.EventCrumbs.NamedTwice, "twice"),
+                    (CrumbKeys.EventCrumbs.NamedTwice, "twice"),
+                ],
                 ignoreOrder: true);
 
-        var volume = registry.GetEvents<VolumeEventAttribute, string>().ShouldHaveSingleItem();
-        volume.CrumbKey.ShouldBe(CrumbKeys.EventCrumbs.Filed);
-        volume.Event.VolumeKey.ShouldBe("invoices");
-        volume.Event.PathFilter.ShouldBe("in/*.json");
+        registry.GetEvents<VolumeEventAttribute, string>()
+            .Select(static model => (model.CrumbKey, model.Event.VolumeKey, model.Event.PathFilter))
+            .ShouldBe(
+                [(CrumbKeys.EventCrumbs.Filed, "invoices", "in/*.json"), (CrumbKeys.EventCrumbs.FiledByDefault, null, null)],
+                ignoreOrder: true);
     }
 
     [Fact]
@@ -54,6 +61,27 @@ public sealed class EventTests : IAsyncDisposable
         (await Checkpoint.NextArrival()).ShouldBe("in/a.json");
         var report = await ShouldReport(EventKeys.Volume, "invoices/in/a.json");
         report.Properties[VolumeKeys.PropertyName].ShouldBe("invoices");
+    }
+
+    [Fact]
+    public async Task A_volume_event_without_a_volume_is_for_the_default_one()
+    {
+        await _application.Events.RaiseVolume(VolumeKeys.Default, "a.txt");
+
+        (await Checkpoint.NextArrival()).ShouldBe("a.txt");
+        await ShouldReport(EventKeys.Volume, "default/a.txt");
+    }
+
+    [Fact]
+    public async Task A_crumb_with_two_events_for_one_message_runs_once()
+    {
+        Checkpoint.Open();
+
+        // it ends after all runs of the message
+        await _application.Events.RaiseMessage("twice", new MessageModel { MessageId = "m-4", MessageText = "hello" });
+
+        (await Checkpoint.NextArrival()).ShouldBe("hello");
+        Checkpoint.MoreArrivals.ShouldBe(0);
     }
 
     [Fact]

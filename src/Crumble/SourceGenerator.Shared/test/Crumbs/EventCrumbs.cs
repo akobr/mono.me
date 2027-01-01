@@ -20,8 +20,17 @@ public class EventCrumbs(ICrumbExecutionContextProvider contextProvider, Checkpo
     public Task Broken(string text) => Task.FromException(new InvalidOperationException(text));
 
     [Crumb]
+    [MessageEvent(QueueKey = "twice")]
+    [MessageEvent(QueueKey = "twice")]
+    public Task NamedTwice(string text) => PassAndReport(text);
+
+    [Crumb]
     [VolumeEvent(VolumeKey = "invoices", PathFilter = "in/*.json")]
     public Task Filed(string path) => PassAndReport(path);
+
+    [Crumb]
+    [VolumeEvent]
+    public Task FiledByDefault(string path) => PassAndReport(path);
 
     private async Task PassAndReport(object input)
     {
