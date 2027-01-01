@@ -153,7 +153,9 @@ internal sealed class MessageProcessor(
 
         try
         {
-            OrleansCrumbExecutionContext.FromRequestContext().SetEvent(EventKeys.Message, queueKey, message.MessageId);
+            var context = new CrumbExecutionContext();
+            context.SetEvent(EventKeys.Message, queueKey, message.MessageId);
+            using var running = RunningCrumbContext.Enter(context);
 
             // the silo has no scope around a message, as a grain has one around its activation
             await using var scope = services.CreateAsyncScope();

@@ -21,7 +21,7 @@ public class StartContextTests
         await polling.Poll();
 
         events.ShouldBe([.. ids.SelectMany(static id => new[] { $"{id}: message orders/{id}", $"{id}: message orders/{id}" })], ignoreOrder: true);
-        GetProperties().ShouldBeEmpty();
+        RunningCrumbContext.Current.ShouldBeNull();
 
         async Task RunAsync(MessageModel message)
         {
@@ -30,16 +30,14 @@ public class StartContextTests
                 allRun.SetResult();
             }
 
-            // then all of them have set their properties
+            // then all of them have entered their contexts
             await allRun.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-            var properties = GetProperties();
+            var properties = RunningCrumbContext.Current.ShouldNotBeNull().Properties;
 
             lock (events)
             {
                 events.Add($"{message.MessageId}: {properties[EventKeys.TypePropertyName]} {properties[EventKeys.IdPropertyName]}");
             }
         }
-
-        static IDictionary<string, object> GetProperties() => OrleansCrumbExecutionContext.FromRequestContext().Properties;
     }
 }

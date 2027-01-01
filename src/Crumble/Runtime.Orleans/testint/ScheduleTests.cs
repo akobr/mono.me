@@ -25,6 +25,28 @@ public class ScheduleTests
         cluster.Reminders.ShouldHaveSingleItem().Period.ShouldBe(TimeSpan.FromMinutes(10));
     }
 
+    /// <summary>The scheduler enters a context that knows nothing of Orleans, and only starts the crumb.</summary>
+    [Fact]
+    public async Task A_crumb_gets_the_event_that_started_it_with_its_context()
+    {
+        await using var cluster = new SchedulerCluster("2026-07-01 11:58");
+        await cluster.StartAsync();
+
+        await cluster.TickAsync("2026-07-01 12:00:01");
+        await cluster.Log.ShouldHaveRunAsync(nameof(ScheduledCrumbs.EveryFiveMinutes), "2026-07-01 12:00");
+
+        var context = cluster.Log.Contexts.ShouldHaveSingleItem();
+        context.ContextKey.ShouldBe(CrumbExecutionContext.DefaultContextKey);
+        context.Flags.ShouldBeEmpty();
+        context.Properties.ShouldBe(
+            new Dictionary<string, object>
+            {
+                [EventKeys.TypePropertyName] = EventKeys.Time,
+                [EventKeys.IdPropertyName] = $"{CrumbKeys.ScheduledCrumbs.EveryFiveMinutes}/2026-07-01T12:00:00.0000000Z",
+            },
+            ignoreOrder: true);
+    }
+
     /// <summary>The crumb is due at 02:30 in New York. On this day the clocks go from 02:00 to 03:00, which is 07:00 UTC.</summary>
     [Fact]
     public async Task A_crumb_runs_in_its_time_zone_when_daylight_saving_starts()

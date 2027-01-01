@@ -15,17 +15,18 @@ public class StartContextTests
     {
         var volumes = new List<string>();
         var events = new List<string>();
-        var left = new List<int>();
+        var left = new List<ICrumbExecutionContext?>();
         var polling = new TestPolling(On(null));
         polling.OnStart = () =>
         {
-            volumes.Add(GetContext().GetVolumeKey());
-            events.Add($"{GetContext().Properties[EventKeys.TypePropertyName]} {GetContext().Properties[EventKeys.IdPropertyName]}");
+            var context = RunningCrumbContext.Current.ShouldNotBeNull();
+            volumes.Add(context.GetVolumeKey());
+            events.Add($"{context.Properties[EventKeys.TypePropertyName]} {context.Properties[EventKeys.IdPropertyName]}");
             return Task.CompletedTask;
         };
         polling.OnWrite = () =>
         {
-            left.Add(GetContext().Properties.Count);
+            left.Add(RunningCrumbContext.Current);
             return Task.CompletedTask;
         };
         await polling.StartAsync();
@@ -35,8 +36,6 @@ public class StartContextTests
 
         volumes.ShouldBe(["documents", "documents"]);
         events.ShouldBe(["volume documents/a", "volume documents/b"]);
-        left.ShouldBe([0, 0]);
-
-        static ICrumbExecutionContext GetContext() => OrleansCrumbExecutionContext.FromRequestContext();
+        left.ShouldBe([null, null]);
     }
 }

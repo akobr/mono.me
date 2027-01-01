@@ -13,22 +13,23 @@ public class StartContextTests
     public async Task A_crumb_starts_with_its_event_and_the_occurrence()
     {
         var events = new List<object>();
-        var left = new List<int>();
+        var left = new List<ICrumbExecutionContext?>();
         var scheduler = new TestScheduler("0 12 * * *", "0 * * * *")
         {
             OnStart = async _ =>
             {
                 await Task.Yield();
-                var properties = GetProperties();
+                var context = RunningCrumbContext.Current.ShouldNotBeNull();
+                context.ContextKey.ShouldBe(CrumbExecutionContext.DefaultContextKey);
 
                 lock (events)
                 {
-                    events.Add($"{properties[EventKeys.TypePropertyName]} {properties[EventKeys.IdPropertyName]}");
+                    events.Add($"{context.Properties[EventKeys.TypePropertyName]} {context.Properties[EventKeys.IdPropertyName]}");
                 }
             },
             OnWrite = () =>
             {
-                left.Add(GetProperties().Count);
+                left.Add(RunningCrumbContext.Current);
                 return Task.CompletedTask;
             },
         };
@@ -39,9 +40,7 @@ public class StartContextTests
             ["time 0 12 * * */2026-12-24T12:00:00.0000000Z", "time 0 * * * */2026-12-24T12:00:00.0000000Z"],
             ignoreOrder: true);
         left.ShouldNotBeEmpty();
-        left.ShouldAllBe(static count => count == 0);
-        GetProperties().ShouldBeEmpty();
-
-        static IDictionary<string, object> GetProperties() => OrleansCrumbExecutionContext.FromRequestContext().Properties;
+        left.ShouldAllBe(static context => context == null);
+        RunningCrumbContext.Current.ShouldBeNull();
     }
 }

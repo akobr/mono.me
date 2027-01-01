@@ -43,11 +43,15 @@ public class ClusterTests(AzuriteFixture azurite) : IClassFixture<AzuriteFixture
         (await reader.ReadOutputAsync<string>(pack, Cancellation)).ShouldBe("A-1 with 2 items");
 
         // a run of a tenant, in a volume
-        var crumbs = new ServiceCollection().AddCrumble().AddCrumbs().BuildServiceProvider().GetRequiredService<ICrumbToGrainProvider>();
-        OrleansCrumbExecutionContext.FromRequestContext().Properties[VolumeKeys.PropertyName] = "archive";
-        var tenant = new OrleansFlowClient(cluster.Client, crumbs, CrumbExecutionContextProvider.FromContextKey("tenant-a"));
-        await tenant.ExecuteCrumbAsync(CrumbKeys.OrderCrumbs.Pack, new Order("B-2", [3]));
-        OrleansCrumbExecutionContext.FromRequestContext().Properties.Remove(VolumeKeys.PropertyName);
+        var flow = cluster.Client.ServiceProvider.GetRequiredService<IFlowClient>();
+        var tenant = new CrumbExecutionContext { ContextKey = "tenant-a" };
+        tenant.Properties[VolumeKeys.PropertyName] = "archive";
+
+        using (RunningCrumbContext.Enter(tenant))
+        {
+            await flow.ExecuteCrumbAsync(CrumbKeys.OrderCrumbs.Pack, new Order("B-2", [3]));
+        }
+
         var first = await WaitForAsync(reader, CrumbKeys.OrderCrumbs.Pack, static run => run.ContextKey == "tenant-a");
 
         // the second one has no volume, and must not get the one of the first
@@ -69,25 +73,24 @@ public class ClusterTests(AzuriteFixture azurite) : IClassFixture<AzuriteFixture
             ("A-1", "default", "default"),
         ]);
 
-        // the example of the documentation; not async, so that what it leaves behind stays for the next run
-        Task<CrumbRecordEntity> StartAgainAsync(CrumbRecordEntity run)
+        // the example of the documentation
+        async Task<CrumbRecordEntity> StartAgainAsync(CrumbRecordEntity run)
         {
-            var properties = OrleansCrumbExecutionContext.FromRequestContext().Properties;
-            properties.Remove(VolumeKeys.PropertyName);
+            var input = await reader.ReadInputAsync<Order>(run, Cancellation);
+            var context = new CrumbExecutionContext { ContextKey = run.ContextKey };
 
             if (run.VolumeKey is not null)
             {
-                properties[VolumeKeys.PropertyName] = run.VolumeKey;
+                context.Properties[VolumeKeys.PropertyName] = run.VolumeKey;
             }
 
-            var flow = new OrleansFlowClient(cluster.Client, crumbs, CrumbExecutionContextProvider.FromContextKey(run.ContextKey));
-            return StartAndWaitAsync(flow, run);
-        }
+            Guid id;
 
-        async Task<CrumbRecordEntity> StartAndWaitAsync(OrleansFlowClient flow, CrumbRecordEntity run)
-        {
-            var input = await reader.ReadInputAsync<Order>(run, Cancellation);
-            var id = Guid.Parse(await flow.StartCrumbAsync(run.CrumbKey, input));
+            using (RunningCrumbContext.Enter(context))
+            {
+                id = Guid.Parse(await flow.StartCrumbAsync(run.CrumbKey, input));
+            }
+
             id.ShouldNotBe(run.CrumbId);
             return await WaitForAsync(reader, run.CrumbKey, found => found.CrumbId == id);
         }
@@ -130,6 +133,7 @@ public class ClusterTests(AzuriteFixture azurite) : IClassFixture<AzuriteFixture
             .AddCrumbs()
             .AddTableJournal()
             .AddMessageEvents(static settings => settings.PoolingMaxInterval = TimeSpan.FromMilliseconds(500)));
+        builder.ConfigureClient(static client => client.Services.AddCrumble().AddCrumbs());
         var cluster = builder.Build();
         await cluster.DeployAsync();
         return cluster;
