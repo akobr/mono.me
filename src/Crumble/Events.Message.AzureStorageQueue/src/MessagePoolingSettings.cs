@@ -25,8 +25,9 @@ public class MessagePoolingSettings
     /// <summary>
     /// How long a message stays hidden after it was received, and so the time until a message whose crumb failed comes again.
     /// It must be longer than the crumbs run, or the message is received again in the meantime. An application of one process
-    /// does not wait longer than this for a crumb, which then goes on but counts as failed. On Orleans it does not give the
-    /// crumbs more time: that is <c>SiloMessagingOptions.ResponseTimeout</c>, 30 seconds by default.
+    /// does not wait longer than this for a crumb. The run counts as failed then: a crumb that has begun goes on, and one that
+    /// still waits for its turn does not begin. On Orleans this does not give the crumbs more time: that is
+    /// <c>SiloMessagingOptions.ResponseTimeout</c>, 30 seconds by default.
     /// </summary>
     public TimeSpan VisibilityTimeout { get; set; } = TimeSpan.FromMinutes(15);
 

@@ -40,8 +40,27 @@ public class OneProcessTests
         runs.Outcomes.ShouldBe(["success", "failure"]);
         var warning = _polling.Log.Warnings.ShouldHaveSingleItem();
         warning.ShouldContain("The crumb 'endless' has not ended within 00:15:00");
-        warning.ShouldContain("It goes on");
-        warning.ShouldContain("The VisibilityTimeout must be longer than the longest crumb.");
+        warning.ShouldContain("a crumb that has begun goes on");
+        warning.ShouldContain("The VisibilityTimeout must be longer than the longest crumb");
+    }
+
+    [Fact]
+    public async Task A_crumb_has_to_begin_within_the_visibility_timeout()
+    {
+        var turnLimit = CancellationToken.None;
+        _polling.With("slow", _ =>
+        {
+            turnLimit = GetTurnLimit();
+            return _end.Task;
+        });
+        _polling.Queue.Put("text");
+
+        var poll = _polling.Poll();
+        _polling.Clock.Advance(_polling.Settings.VisibilityTimeout - TimeSpan.FromSeconds(1));
+        turnLimit.IsCancellationRequested.ShouldBeFalse();
+        _polling.Clock.Advance(TimeSpan.FromSeconds(1));
+        turnLimit.IsCancellationRequested.ShouldBeTrue();
+        await End(poll);
     }
 
     [Fact]
@@ -97,12 +116,18 @@ public class OneProcessTests
     [Fact]
     public async Task On_Orleans_only_the_response_timeout_ends_a_crumb()
     {
-        var polling = new Polling { Host = null }.With("slow", _ => _end.Task);
+        var turnLimit = new CancellationToken(canceled: true);
+        var polling = new Polling { Host = null }.With("slow", _ =>
+        {
+            turnLimit = GetTurnLimit();
+            return _end.Task;
+        });
         polling.Queue.Put("text");
 
         var poll = polling.Poll();
         polling.Clock.Advance(TimeSpan.FromDays(7));
         poll.IsCompleted.ShouldBeFalse();
+        turnLimit.CanBeCanceled.ShouldBeFalse();
 
         _end.SetResult();
         await End(poll);
@@ -156,6 +181,8 @@ public class OneProcessTests
 
         (await _polling.Poll()).ShouldBe(Min);
     }
+
+    private static CancellationToken GetTurnLimit() => RunningCrumbContext.Current.ShouldBeOfType<CrumbExecutionContext>().TurnLimit;
 
     /// <summary>Waits for the end of a poll, which would never come without the limit.</summary>
     private static Task End(Task poll) => poll.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);

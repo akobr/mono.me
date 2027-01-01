@@ -3,7 +3,7 @@ using Xunit;
 
 namespace _42.Crumble.Events.Message.AzureStorageQueue.IntegrationTests;
 
-/// <summary>The messages of an application that stops, or whose TickerQ is stopped.</summary>
+/// <summary>The messages of an application that stops, whose TickerQ is stopped, or that is too slow for them.</summary>
 public class ApplicationTests(AzuriteFixture azurite) : QueueTest, IClassFixture<AzuriteFixture>
 {
     [Fact]
@@ -45,5 +45,25 @@ public class ApplicationTests(AzuriteFixture azurite) : QueueTest, IClassFixture
         await application.TickerQ.StartAsync();
         await WaitForCount(queue, 0);
         RunsOf(nameof(PausedCrumbs.Paused)).ShouldBe(["text"]);
+    }
+
+    [Fact]
+    public async Task Messages_that_wait_too_long_for_a_synchronised_crumb_do_not_hold_up_the_next_ones()
+    {
+        var queue = azurite.Queues.GetQueueClient("pile");
+        await queue.CreateAsync(cancellationToken: Cancellation);
+        var texts = Enumerable.Range(0, 40).Select(static number => $"text {number}").ToArray();
+
+        foreach (var text in texts)
+        {
+            await queue.SendMessageAsync(text, Cancellation);
+        }
+
+        await using var application = await QueueApplication.StartAsync(azurite, static settings => (settings.BatchSize, settings.MaxDequeueCount) = (16, 5));
+        await WaitForCount(queue, 0);
+
+        // a run for a delivery that is over would take the time of a new one, until all messages end in the poison queue
+        (await azurite.Queues.GetQueueClient("pile-poison").ExistsAsync(Cancellation)).Value.ShouldBeFalse();
+        RunsOf(nameof(PiledCrumbs.Piled)).Distinct().ShouldBe(texts, ignoreOrder: true);
     }
 }

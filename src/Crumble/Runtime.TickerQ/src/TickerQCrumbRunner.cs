@@ -151,7 +151,10 @@ public sealed class TickerQCrumbRunner(
 
         var (request, inputType) = CreateRequest(crumbKey, crumb, input, contextProvider);
         var content = TickerHelper.CreateTickerRequest(request.ToBytes());
-        var call = new CrumbCall(Guid.CreateVersion7(), crumbKey, crumb, request, inputType, isAwaited, wantsOutput);
+        var call = new CrumbCall(Guid.CreateVersion7(), crumbKey, crumb, request, inputType, isAwaited, wantsOutput)
+        {
+            TurnLimit = isAwaited && RunningCrumbContext.Current is CrumbExecutionContext caller ? caller.TurnLimit : CancellationToken.None,
+        };
 
         try
         {
@@ -284,7 +287,17 @@ public sealed class TickerQCrumbRunner(
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.crumb.job", ActivityKind.Consumer, request.Trace);
         activity?.SetTag("crumbKey", call.CrumbKey);
 
-        await call.Turn;
+        try
+        {
+            await call.Turn.WaitAsync(call.TurnLimit);
+        }
+        catch (OperationCanceledException)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, "The turn of the crumb has not come in time.");
+            Complete(call, () => call.Fail(new TimeoutException(
+                $"The crumb '{call.CrumbKey}' does not run for this call. It runs once at a time under the context key '{call.ContextKey}', and its turn has not come in time.")));
+            return;
+        }
 
         var input = request.Input is { } json ? _values.Read(json, call.InputType!) : null;
         var context = CreateContext(call.Id, request);

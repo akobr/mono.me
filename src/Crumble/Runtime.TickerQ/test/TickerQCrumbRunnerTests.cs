@@ -17,6 +17,8 @@ public sealed class TickerQCrumbRunnerTests : IAsyncDisposable
 {
     private const string Key = "Crumbs.Count";
 
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
+
     private readonly Mock<ITimeTickerManager<TimeTickerEntity>> _jobs = new();
     private readonly Mock<ITickerPersistenceProvider<TimeTickerEntity, CronTickerEntity>> _store = new();
     private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -151,6 +153,55 @@ public sealed class TickerQCrumbRunnerTests : IAsyncDisposable
 
         (await call).ShouldBe(1);
         VerifyDeletes(Times.Once());
+    }
+
+    [Fact]
+    public async Task A_call_that_does_not_get_its_turn_in_time_never_runs()
+    {
+        using var limit = new CancellationTokenSource();
+        var first = Flow.ExecuteCrumbAsync<int>(Key);
+        var firstRun = _runner.RunAsync(Key, _added.Id);
+        Task<int> second;
+
+        using (RunningCrumbContext.Enter(new CrumbExecutionContext { TurnLimit = limit.Token }))
+        {
+            second = Flow.ExecuteCrumbAsync<int>(Key);
+        }
+
+        var secondRun = _runner.RunAsync(Key, _added.Id);
+        var third = Flow.ExecuteCrumbAsync<int>(Key);
+        var thirdRun = _runner.RunAsync(Key, _added.Id);
+        secondRun.IsCompleted.ShouldBeFalse();
+
+        await limit.CancelAsync();
+        (await Should.ThrowAsync<TimeoutException>(() => second.WaitAsync(Limit))).Message.ShouldContain(Key); // the text is not the one of the wait
+        await secondRun;
+        first.IsCompleted.ShouldBeFalse();
+
+        _gate.SetResult();
+        await Task.WhenAll(firstRun, thirdRun);
+        (await first).ShouldBe(1);
+        (await third).ShouldBe(2);
+        (await _runner.StopAsync(CancellationToken.None)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_crumb_that_has_begun_goes_on_after_the_limit_of_its_turn()
+    {
+        using var limit = new CancellationTokenSource();
+        Task<int> call;
+
+        using (RunningCrumbContext.Enter(new CrumbExecutionContext { TurnLimit = limit.Token }))
+        {
+            call = Flow.ExecuteCrumbAsync<int>(Key);
+        }
+
+        var run = _runner.RunAsync(Key, _added.Id);
+        await limit.CancelAsync();
+        _gate.SetResult();
+
+        await run;
+        (await call).ShouldBe(1);
     }
 
     [Fact]

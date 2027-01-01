@@ -15,7 +15,8 @@ namespace _42.Crumble;
 /// <remarks>
 /// On Orleans the call of a crumb fails after the response timeout. A host without one waits as long as the crumb runs, and a
 /// crumb that never ends would stop its queue for good. So there the processor ends the wait, after the visibility timeout:
-/// the message is visible again by then in any case.
+/// the message is visible again by then in any case. A crumb that still waits for its turn then does not run for this delivery.
+/// Otherwise the runs of old deliveries would hold up the new ones, until all messages go to the poison queue.
 /// </remarks>
 internal sealed class MessageProcessor(
     string queueKey,
@@ -160,7 +161,7 @@ internal sealed class MessageProcessor(
 
         try
         {
-            var run = Call(receiver, message);
+            var run = Call(receiver, message, visibilityTimeout);
 
             if (responseTimeout is null)
             {
@@ -171,7 +172,7 @@ internal sealed class MessageProcessor(
                     activity?.SetStatus(ActivityStatusCode.Error, "The crumb has not ended within the VisibilityTimeout.");
                     CountRun("failure");
                     logger.LogWarning(
-                        "The crumb '{CrumbKey}' has not ended within {VisibilityTimeout} for the message '{MessageId}' from the queue '{QueueKey}' in its delivery {DequeueCount}. It goes on, but this run counts as failed. The VisibilityTimeout must be longer than the longest crumb.",
+                        "The crumb '{CrumbKey}' has not ended within {VisibilityTimeout} for the message '{MessageId}' from the queue '{QueueKey}' in its delivery {DequeueCount}. This run counts as failed, although a crumb that has begun goes on. The VisibilityTimeout must be longer than the longest crumb, with its wait for its turn.",
                         crumbKey,
                         visibilityTimeout,
                         message.MessageId,
@@ -197,9 +198,10 @@ internal sealed class MessageProcessor(
     }
 
     /// <summary>Calls a crumb with a context and a scope that last until its end, also when nobody waits for it any more.</summary>
-    private async Task Call(EventModel<MessageEventAttribute, MessageModel> receiver, QueueMessage message)
+    private async Task Call(EventModel<MessageEventAttribute, MessageModel> receiver, QueueMessage message, TimeSpan visibilityTimeout)
     {
-        var context = new CrumbExecutionContext();
+        using var turnLimit = responseTimeout is null ? new CancellationTokenSource(visibilityTimeout, time) : null;
+        var context = new CrumbExecutionContext { TurnLimit = turnLimit?.Token ?? CancellationToken.None };
         context.SetEvent(EventKeys.Message, queueKey, message.MessageId);
         using var running = RunningCrumbContext.Enter(context);
 

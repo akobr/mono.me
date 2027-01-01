@@ -15,9 +15,10 @@ public static class EntryPoint
     /// <c>QueueServiceClient</c> in its services. The queues must exist, only a missing poison queue is created.
     /// </para>
     /// <para>
-    /// Make <see cref="MessagePoolingSettings.VisibilityTimeout"/> longer than the longest crumb. One that takes longer goes on,
-    /// but counts as failed, and its message comes again. Which crumbs are left for a message is kept in memory, so after a
-    /// restart all of them run again.
+    /// Make <see cref="MessagePoolingSettings.VisibilityTimeout"/> longer than the longest crumb, with the wait of a synchronised
+    /// one for its turn. A crumb that takes longer goes on, but counts as failed, and its message comes again. One that has not
+    /// begun by then does not run for this delivery. Which crumbs are left for a message is kept in memory, so after a restart
+    /// all of them run again.
     /// </para>
     /// </remarks>
     public static IServiceCollection AddMessageEvents(this IServiceCollection @this, Action<MessagePoolingSettings>? configure = null)

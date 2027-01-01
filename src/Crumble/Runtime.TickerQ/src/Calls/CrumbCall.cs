@@ -50,6 +50,9 @@ internal sealed class CrumbCall
 
     public bool WantsOutput { get; }
 
+    /// <summary>Ends the wait for the turn. After it the crumb does not begin, but one that has begun goes on.</summary>
+    public CancellationToken TurnLimit { get; init; }
+
     /// <summary>The key that the crumb runs under.</summary>
     public string ContextKey => Request.ContextKey;
 
