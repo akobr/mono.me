@@ -84,7 +84,7 @@ What happens to a message:
 - A crumb can get the same message twice, for example when your application crashes. Write it so that a second run does no harm.
 - The next messages of a queue are received only when the crumbs of the last ones have ended.
 - On Orleans, a crumb has 30 seconds, the response timeout. A crumb that takes longer counts as failed and runs again. For longer work, raise `SiloMessagingOptions.ResponseTimeout`.
-- On TickerQ, a crumb has the 15 minutes of `VisibilityTimeout`. For longer work, raise it: `AddMessageEvents(s => s.VisibilityTimeout = TimeSpan.FromHours(1))`. Which crumbs of a message are left is kept in memory, so after a restart of the application all of them run again.
+- On TickerQ, a crumb has the 15 minutes of `VisibilityTimeout`, and its wait for its turn counts too when it is synchronised. For longer work, raise it: `AddMessageEvents(s => s.VisibilityTimeout = TimeSpan.FromHours(1))`. Which crumbs of a message are left is kept in memory, so after a restart of the application all of them run again.
 
 ## Volume event
 

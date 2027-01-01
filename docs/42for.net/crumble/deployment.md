@@ -20,6 +20,11 @@ dotnet add package 42.Crumble.Volume.AzureStorageBlobs
 ```
 
 ```csharp
+using _42.Crumble;
+using MyApplication.Crumbs; // the namespace of your crumbs, for AddCrumbs()
+using TickerQ.DependencyInjection;
+
+var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddTickerQ();
 builder.Services
     .AddCrumble()
@@ -38,21 +43,23 @@ The [events](/crumble/events) page says what each event needs, such as a client 
 Call `AddTickerQ()` before `AddCrumble()`, otherwise the application does not start. The order decides what stops first, and the crumbs have to end before TickerQ does.
 
 ::: warning The license of TickerQ
-Crumble uses TickerQ **10.4.0**, the last version under an open-source license (MIT or Apache 2.0). Newer versions need a commercial license, so this runtime stays at 10.4.0, which gets no more updates, not even for security. If you add another package of TickerQ, such as its dashboard or its Entity Framework store, take version 10.4.0 of it too. A newer one does not work with this runtime.
+Crumble uses TickerQ **10.4.0**, the last version under an open-source license (MIT or Apache 2.0). Newer versions need a commercial license, so this runtime stays at 10.4.0, which gets no more updates, not even for security. If you add another package of TickerQ, such as its dashboard or its Entity Framework store, take version 10.4.0 of it too. A newer one does not work with this runtime: the restore fails with `NU1107`.
 :::
 
 ### Move from Orleans
 
 Your crumbs stay as they are. Change the packages, and replace the setup of the silo with the one above.
 
-If your models have the attributes of Orleans, such as `[GenerateSerializer]`, either delete them, or add the small package that contains them, `Microsoft.Orleans.Serialization.Abstractions`. Your files may also need `using Orleans;`, which the big package of Orleans adds to all of them.
+If your models have the attributes of Orleans, such as `[GenerateSerializer]` and `[Id]`, keep them and add the small package that contains them, `Microsoft.Orleans.Serialization.Abstractions`. Your files may also need `using Orleans;`, which the big package of Orleans adds to all of them. Delete the attributes only when every member with `[Id]` is public and has no `[JsonIgnore]`. The others arrive only because of their `[Id]`, and without it they are lost without an error.
+
+A few models need a change or a converter, because their values travel as JSON here. Examples are a class without a public constructor, a sorted dictionary that is declared as `IDictionary`, or a member that is declared as `object` and holds a model. The call of the crumb fails then, and says why.
 
 ### Good to know
 
 - **Run one instance of the application.** Two instances do not know about each other: each would run every time event and check every volume, and a synchronised crumb could run in both. Only the messages of a queue can be shared.
 - **Waiting work is kept in memory.** When the application crashes, crumbs that run or wait are lost. This is also so when TickerQ has a database, because Crumble never runs a job of an earlier process. Use a [message event](/crumble/events#message-event) when the work must not be lost.
 - **A stop waits for the crumbs**, for 30 seconds by default. Give them more time with `HostOptions.ShutdownTimeout`.
-- **Inputs and outputs are copied as JSON.** When something would be lost on the way, the call fails and says what. A converter helps, or a change of the model: `services.Configure<TickerQCrumbSettings>(s => s.SerializerOptions.Converters.Add(...))`. For objects that refer to each other, set `ReferenceHandler.Preserve` there. Only private data and members with `[JsonIgnore]` are lost without an error.
+- **Inputs and outputs are copied as JSON.** When something would be lost on the way, the call fails and says what. A converter helps, or a change of the model: `services.Configure<TickerQCrumbSettings>(s => s.SerializerOptions.Converters.Add(...))`. For objects that refer to each other, set `ReferenceHandler.Preserve` there. It counts for all crumbs, and with it a constructor cannot take objects or lists, so records with them need `init` properties. Only private data and members with `[JsonIgnore]` are lost without an error, when they have no `[Id]` of Orleans.
 - **A call has no time limit.** On Orleans it ends after 30 seconds by default.
 - **A synchronised crumb cannot call itself**, not even through other crumbs. Such a call fails at once, because it would wait for itself. Start the crumb with `StartCrumbAsync` instead.
 - **Many starts of one crumb wait for each other.** As many run at once as the computer has processors. Change it with `TickerQCrumbSettings.MaxRunningStarts`.
