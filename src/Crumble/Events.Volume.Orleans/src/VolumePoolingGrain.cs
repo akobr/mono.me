@@ -43,6 +43,9 @@ internal abstract class VolumePoolingGrain<TState>(
 
     protected string VolumeKey { get; } = GetVolumeKey(context);
 
+    /// <summary>Gets where this silo has the volume, or <see langword="null"/> when it does not know it.</summary>
+    protected VolumeRegistration? Registration { get; } = map.Value.Find(GetVolumeKey(context));
+
     /// <summary>Gets the crumbs of the volume, or none when this silo has the volume in another store.</summary>
     protected VolumeCrumb[] Crumbs { get; } = map.Value.Find(GetVolumeKey(context))?.Store == store ? [.. registry.GetVolumes()[GetVolumeKey(context)]] : [];
 

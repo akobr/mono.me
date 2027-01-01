@@ -1,0 +1,370 @@
+using Shouldly;
+using Xunit;
+using static _42.Crumble.Events.Volume.FileSystem.Orleans.UnitTests.TestPolling;
+
+namespace _42.Crumble.Events.Volume.FileSystem.Orleans.UnitTests;
+
+/// <summary>A disk that is not mounted, and folders that are gone or that the application may not read.</summary>
+public class MissingFolderTests
+{
+    private const string Empty =
+        "The volume 'documents' had files, and now it has nothing at all. Its disk may not be mounted, so nothing is forgotten. A file that comes back with another time or length is new.";
+
+    private const string Unreadable = "The volume 'documents' cannot be read. Nothing is forgotten, and the next tick tries again.";
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_disk_that_comes_back_starts_nothing(bool keepsFolder)
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("a");
+        polling.Folder.Write("in/b");
+        await polling.PassAndSweepAsync();
+
+        var mount = polling.Folder.Unmount(keepsFolder);
+        await polling.PassAndSweepAsync();
+        await polling.PassAndSweepAsync();
+        mount();
+        await polling.PassAndSweepAsync();
+
+        polling.Started.Count().ShouldBe(2);
+        polling.Warnings.ShouldBe(keepsFolder ? [Empty] : [Unreadable, Unreadable]);
+        polling.Stored.WasEmpty.ShouldBeFalse();
+    }
+
+    /// <summary>The folder is an inbox that a program empties each day. Without the mark the file would only be a changed one.</summary>
+    [Fact]
+    public async Task A_file_with_the_same_name_each_day_is_new_each_day()
+    {
+        var polling = await CreateStartedAsync(On("*.csv", "once"), On("*.csv", "each", synchronized: true));
+        polling.Folder.Write("report.csv");
+        await polling.PassAndSweepAsync();
+
+        for (var day = 0; day < 2; day++)
+        {
+            polling.Folder.Delete("report.csv");
+            await polling.PassAndSweepAsync();
+            polling.Stored.WasEmpty.ShouldBeTrue();
+            polling.Restart(On("*.csv", "once"), On("*.csv", "each", synchronized: true));
+            polling.Folder.Write("report.csv");
+            await polling.PassAndSweepAsync();
+            await polling.PassAndSweepAsync();
+        }
+
+        polling.Started.ShouldBe(["once report.csv", "each report.csv", "once report.csv", "each report.csv", "once report.csv", "each report.csv"]);
+        polling.Stored.WasEmpty.ShouldBeFalse();
+    }
+
+    /// <summary>While it waits it must not become a known file, or the next sweep finds only a change.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_file_that_waits_after_an_empty_volume_is_still_new(bool isLocked)
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("a");
+        await polling.PassAndSweepAsync();
+        polling.Folder.Delete("a");
+        await polling.PassAndSweepAsync();
+        polling.Folder.Write("a", "another");
+
+        if (isLocked)
+        {
+            polling.Pass(polling.Settings.PoolingInterval);
+            polling.Folder.Lock("a");
+        }
+
+        await polling.SweepAsync();
+        polling.Stored.WasEmpty.ShouldBeFalse();
+        polling.Folder.Lock("a", isLocked: false);
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe(["crumb a", "crumb a"]);
+    }
+
+    /// <summary>The sweep that ends is the one that clears the mark: after a crash in the middle the other files are still new.</summary>
+    [Fact]
+    public async Task The_mark_of_an_empty_volume_stays_until_a_sweep_is_complete()
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("a");
+        polling.Folder.Write("b");
+        await polling.PassAndSweepAsync();
+        polling.Folder.Delete("a");
+        polling.Folder.Delete("b");
+        await polling.PassAndSweepAsync();
+        polling.Folder.Write("a", "another");
+        polling.Folder.Write("b", "another");
+
+        polling.Settings.PageSize = 2;
+        polling.Pass(polling.Settings.PoolingInterval);
+        await polling.TickAsync();
+        await polling.TurnAsync();
+        polling.Started.Count().ShouldBe(3);
+        polling.Stored.WasEmpty.ShouldBeTrue();
+        polling.Restart(On(null));
+        await polling.PassAndSweepAsync();
+
+        polling.Started.Skip(2).ShouldBe(["crumb a", "crumb b"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task A_volume_that_never_had_a_file_can_be_empty()
+    {
+        var polling = await CreateStartedAsync(On(null));
+
+        await polling.PassAndSweepAsync();
+
+        polling.Calls.ShouldBeEmpty();
+        polling.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>Something else is in the volume, so its disk is there, and the file was deleted.</summary>
+    [Fact]
+    public async Task A_volume_with_anything_in_it_is_not_empty()
+    {
+        var polling = await CreateStartedAsync(On("in/**"));
+        polling.Folder.Write("in/a");
+        polling.Folder.Write("lost+found/x");
+        await polling.PassAndSweepAsync();
+
+        polling.Folder.Delete("in/");
+        await polling.PassAndSweepAsync();
+
+        polling.Warnings.ShouldBeEmpty();
+        new KnownFiles(polling.Stored.Files).Count.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_folder_that_cannot_be_read_for_a_while_keeps_its_files_and_the_ones_below()
+    {
+        var polling = await CreateStartedAsync(On("in/**"));
+        polling.Folder.Write("in/a/1");
+        polling.Folder.Write("in/a/below/2");
+        polling.Folder.Write("in/b/3");
+        await polling.PassAndSweepAsync();
+        polling.Folder.Deny("in/a/");
+        polling.Folder.Write("in/a/below/4");
+        polling.Folder.Write("in/b/5");
+
+        await polling.PassAndSweepAsync();
+        polling.Started.Skip(3).ShouldBe(["crumb in/b/5"]);
+        polling.Stored.Unlisted.ShouldBe([]);
+        polling.Folder.Deny("in/a/", isDenied: false);
+        await polling.PassAndSweepAsync();
+
+        // it was listed before, so the file that came in the meantime is new
+        polling.Started.Skip(4).ShouldBe(["crumb in/a/below/4"]);
+        polling.Warnings.ShouldBe(["The folder 'in/a/' of the volume 'documents' cannot be read. What is known of its files stays as it is."]);
+    }
+
+    /// <summary>When a right is given later, the files that were always there must not start their crumbs all at once.</summary>
+    [Fact]
+    public async Task The_files_of_a_folder_that_no_sweep_could_read_are_old()
+    {
+        var polling = new TestPolling(On("in/**"));
+        polling.Folder.Write("in/a/old");
+        polling.Folder.Write("in/a/below/old");
+        polling.Folder.Write("in/b/old");
+        polling.Folder.Deny("in/a/");
+        await polling.StartAndSweepAsync();
+        polling.Stored.Unlisted.ShouldBe(["in/a/"]);
+
+        await polling.PassAndSweepAsync();
+        polling.Stored.Unlisted.ShouldBe(["in/a/"]);
+        polling.Folder.Deny("in/a/", isDenied: false);
+        await polling.PassAndSweepAsync();
+        polling.Started.ShouldBeEmpty();
+        polling.Stored.Unlisted.ShouldBe([]);
+
+        polling.Folder.Write("in/a/below/new");
+        await polling.PassAndSweepAsync();
+        polling.Started.ShouldBe(["crumb in/a/below/new"]);
+    }
+
+    /// <summary>The folder above can be read now, and one below cannot. So only that one is left.</summary>
+    [Fact]
+    public async Task A_folder_below_an_unlisted_one_can_be_the_next_unlisted_one()
+    {
+        var polling = new TestPolling(On(null));
+        polling.Folder.Write("a/old");
+        polling.Folder.Write("a/b/old");
+        polling.Folder.Deny("a/");
+        polling.Folder.Deny("a/b/");
+        await polling.StartAndSweepAsync();
+        polling.Folder.Deny("a/", isDenied: false);
+
+        await polling.PassAndSweepAsync();
+        polling.Stored.Unlisted.ShouldBe(["a/b/"]);
+        polling.Folder.Deny("a/b/", isDenied: false);
+        polling.Folder.Write("a/new");
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe(["crumb a/new"]);
+        polling.Stored.Unlisted.ShouldBe([]);
+    }
+
+    /// <summary>After a crash in the middle, the rest of its files must still be old.</summary>
+    [Fact]
+    public async Task An_unlisted_folder_stays_one_until_the_sweep_that_reads_it_is_complete()
+    {
+        var polling = new TestPolling(On("in/**"), On("other/**"));
+        polling.Folder.Write("in/old");
+        polling.Folder.Write("other/old");
+        polling.Folder.Deny("in/");
+        await polling.StartAndSweepAsync();
+        polling.Folder.Deny("in/", isDenied: false);
+        polling.Folder.Write("other/new");
+
+        polling.Settings.PageSize = 1;
+        polling.Pass(polling.Settings.PoolingInterval);
+        await polling.TickAsync();
+
+        while (!polling.Started.Any())
+        {
+            await polling.TurnAsync();
+        }
+
+        polling.Stored.Unlisted.ShouldBe(["in/"]);
+        polling.Restart(On("in/**"), On("other/**"));
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe(["crumb other/new"]);
+        polling.Stored.Unlisted.ShouldBe([]);
+    }
+
+    [Fact]
+    public async Task An_unlisted_folder_that_is_deleted_is_none_any_more()
+    {
+        var polling = new TestPolling(On(null));
+        polling.Folder.Write("a/b/old");
+        polling.Folder.Write("c");
+        polling.Folder.Deny("a/b/");
+        await polling.StartAndSweepAsync();
+        polling.Stored.Unlisted.ShouldBe(["a/b/"]);
+
+        polling.Folder.Delete("a/");
+        await polling.PassAndSweepAsync();
+        polling.Stored.Unlisted.ShouldBe([]);
+        polling.Folder.Deny("a/b/", isDenied: false);
+        polling.Folder.Write("a/b/new");
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe(["crumb a/b/new"]);
+    }
+
+    /// <summary>The folder that cannot be read is above the ones of the filters, and nobody knows whether these are there.</summary>
+    [Fact]
+    public async Task The_parts_below_a_folder_that_cannot_be_read_are_unlisted()
+    {
+        var polling = new TestPolling(On("data/in/**"), On("data/out/**"), On("other/**"));
+        polling.Folder.Write("data/in/old");
+        polling.Folder.Deny("data/");
+        await polling.StartAndSweepAsync();
+        polling.Stored.Unlisted.ShouldBe(["data/in/", "data/out/"]);
+        polling.Folder.Deny("data/", isDenied: false);
+
+        await polling.PassAndSweepAsync();
+        polling.Stored.Unlisted.ShouldBe([]);
+        polling.Folder.Write("data/in/new");
+        polling.Folder.Write("data/out/new");
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe(["crumb data/in/new", "crumb data/out/new"], ignoreOrder: true);
+    }
+
+    /// <summary>The filter needs only a folder below the unlisted one. It is listed now, whatever the one above is.</summary>
+    [Fact]
+    public async Task A_narrower_filter_below_an_unlisted_folder_finds_new_files()
+    {
+        var polling = new TestPolling(On("a/**"));
+        polling.Folder.Write("a/b/old");
+        polling.Folder.Deny("a/");
+        await polling.StartAndSweepAsync();
+        polling.Folder.Deny("a/", isDenied: false);
+
+        polling.Restart(On("a/b/**"));
+        await polling.StartAndSweepAsync();
+        await polling.PassAndSweepAsync();
+        polling.Started.ShouldBeEmpty();
+        polling.Folder.Write("a/b/new");
+        polling.Folder.Write("a/old");
+        await polling.PassAndSweepAsync();
+        polling.Started.ShouldBe(["crumb a/b/new"]);
+
+        polling.Restart(On("a/**"));
+        polling.Folder.Write("a/b/newer");
+        await polling.PassAndSweepAsync();
+        polling.Started.ShouldBe(["crumb a/b/new", "crumb a/b/newer"]);
+        polling.Stored.Parts.ShouldBe(["a/"]);
+    }
+
+    /// <summary>The volume itself is a part, and one day it cannot be read.</summary>
+    [Fact]
+    public async Task A_volume_that_cannot_be_read_forgets_nothing()
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("a");
+        await polling.PassAndSweepAsync();
+        polling.Folder.Deny(string.Empty);
+
+        await polling.PassAndSweepAsync();
+        polling.Folder.Deny(string.Empty, isDenied: false);
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe(["crumb a"]);
+        polling.Warnings.ShouldBe([Unreadable]);
+    }
+
+    [Fact]
+    public async Task A_folder_that_is_deleted_during_the_sweep_is_no_problem()
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("a/1");
+        polling.Folder.Write("b/2");
+        await polling.PassAndSweepAsync();
+        DeleteAfterListing(polling, () => polling.Folder.Delete("a/"));
+        polling.Folder.Write("b/3");
+
+        await polling.PassAndSweepAsync();
+        polling.Started.Skip(2).ShouldBe(["crumb b/3"]);
+        new KnownFiles(polling.Stored.Files).Count.ShouldBe(3);
+        await polling.PassAndSweepAsync();
+
+        new KnownFiles(polling.Stored.Files).Folders.ShouldBe(["b/"]);
+        polling.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>It looks like the folders are deleted one by one, but the whole disk was removed.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_disk_that_is_removed_during_the_sweep_forgets_nothing(bool keepsFolder)
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("a/1");
+        polling.Folder.Write("b/2");
+        await polling.PassAndSweepAsync();
+        var stored = polling.Stored;
+        var mount = static () => { };
+        DeleteAfterListing(polling, () => mount = polling.Folder.Unmount(keepsFolder));
+
+        await polling.PassAndSweepAsync();
+        polling.Stored.ShouldBe(stored);
+        polling.Warnings.ShouldBe([Unreadable]);
+        mount();
+        await polling.PassAndSweepAsync();
+
+        polling.Started.Count().ShouldBe(2);
+    }
+
+    private static void DeleteAfterListing(TestPolling polling, Action delete)
+    {
+        polling.Folder.AfterListing = _ =>
+        {
+            polling.Folder.AfterListing = static _ => { };
+            delete();
+        };
+    }
+}

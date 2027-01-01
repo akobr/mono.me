@@ -20,8 +20,8 @@ public sealed class AzuriteFixture : IAsyncLifetime
         await _container.StartAsync();
         Blobs = CreateClient(new BlobClientOptions());
 
-        // not "late"
-        foreach (var volume in new[] { "files", "pages", "changes", "stopping", "scans" })
+        // not "late", and not "inbox", which is a folder
+        foreach (var volume in new[] { "files", "pages", "changes", "stopping", "scans", "archive" })
         {
             await Blobs.CreateBlobContainerAsync(volume);
         }

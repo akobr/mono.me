@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.Events.Volume.FileSystem.Orleans</AssemblyName>
+    <RootNamespace>_42.Crumble</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- All access to files goes through IFileSystem. The types of System.IO in this list do not build. -->
+    <WarningsAsErrors>$(WarningsAsErrors);RS0030</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Orleans.Reminders" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="..\..\Volume.FileSystem\BannedSymbols.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Events.Volume.Orleans\src\Events.Volume.Orleans.csproj" />
+    <ProjectReference Include="..\..\Volume.FileSystem\src\Volume.FileSystem.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.IntegrationTests" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.FileSystem.Orleans.UnitTests" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.FileSystem.Orleans.IntegrationTests" />
+    <!-- Moq builds the mocks of internal interfaces in this assembly -->
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+
+</Project>

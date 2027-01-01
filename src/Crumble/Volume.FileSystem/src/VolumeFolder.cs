@@ -62,6 +62,26 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
         }
     }
 
+    /// <summary>Makes sure that the folder has something in it. An empty one can be the place of a disk that is not mounted.</summary>
+    /// <exception cref="DirectoryNotFoundException">It is empty, or it does not exist.</exception>
+    public void CheckContent()
+    {
+        Check();
+
+        if (!fileSystem.Directory.EnumerateFileSystemEntries(GetRoot()).Any())
+        {
+            throw new DirectoryNotFoundException($"The folder '{folder}' of the volume has nothing in it any more.");
+        }
+    }
+
+    /// <summary>Gets a file that a listing had, with the time and the length that it has now.</summary>
+    /// <exception cref="FileNotFoundException">Somebody has replaced it by a link.</exception>
+    public IFileInfo GetListedFile(string name)
+    {
+        var file = fileSystem.FileInfo.New(Combine(GetRoot(), name));
+        return IsLink(file) ? throw new FileNotFoundException($"The file '{name}' is a link.", name) : file;
+    }
+
     /// <summary>Lists the folder of the volume and the folders below it, as far as they can have names with these prefixes.</summary>
     /// <remarks>
     /// It goes down by the names that the listings have, and never opens the folder of a prefix directly. So upper and lower

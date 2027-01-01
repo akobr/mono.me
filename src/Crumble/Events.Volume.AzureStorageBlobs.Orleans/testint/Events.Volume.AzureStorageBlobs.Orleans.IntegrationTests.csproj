@@ -27,12 +27,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\src\Events.Volume.AzureStorageBlobs.Orleans.csproj" />
+    <ProjectReference Include="..\..\Events.Volume.FileSystem.Orleans\src\Events.Volume.FileSystem.Orleans.csproj" />
     <ProjectReference Include="..\..\SourceGenerator.Orleans\src\SourceGenerator.Orleans.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" SetTargetFramework="TargetFramework=netstandard2.0" />
   </ItemGroup>
 
   <ItemGroup>
     <Compile Include="..\..\Runtime.Orleans\testint\KeptReminders.cs" Link="KeptReminders.cs" />
     <Compile Include="..\..\Runtime.Orleans\testint\KeptStates.cs" Link="KeptStates.cs" />
+    <Compile Include="..\..\Volume.FileSystem\testint\Links.cs" Link="Links.cs" />
+    <Compile Include="..\..\Volume.FileSystem\testint\TemporaryFolder.cs" Link="TemporaryFolder.cs" />
   </ItemGroup>
 
   <!-- A project reference does not bring the build files of a package; the NuGet package imports this by itself. -->

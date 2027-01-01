@@ -25,7 +25,11 @@ internal sealed class VolumeCluster : IAsyncDisposable
     private readonly KeptStates _states = new();
     private InProcessTestCluster? _cluster;
 
-    public async Task StartAsync(BlobServiceClient blobs, short silos = 2)
+    /// <summary>Starts the silos.</summary>
+    /// <param name="blobs">Where the blobs are.</param>
+    /// <param name="silos">How many silos.</param>
+    /// <param name="inbox">The folder of the volume <c>inbox</c>, or nothing for a cluster that has only blobs.</param>
+    public async Task StartAsync(BlobServiceClient blobs, short silos = 2, string? inbox = null)
     {
         var builder = new InProcessTestClusterBuilder(silos);
         builder.Options.ConfigureFileLogging = false;
@@ -39,18 +43,30 @@ internal sealed class VolumeCluster : IAsyncDisposable
                 .AddSingleton(blobs)
                 .AddCrumble()
                 .AddCrumbs()
-                .AddBlobVolumes()
-                .AddBlobVolumeEvents(static settings =>
+                .AddBlobVolumeEvents()
+                .ConfigureAll<VolumePoolingSettings>(static settings =>
                 {
                     settings.PoolingInterval = Interval;
                     settings.SettlingTime = SettlingTime;
                     settings.PageSize = PageSize;
                 });
+
+            if (inbox is null)
+            {
+                silo.Services.AddBlobVolumes();
+                return;
+            }
+
+            Array.ForEach(["files", "pages", "changes", "late", "stopping", "scans", "archive"], volume => silo.Services.AddBlobVolume(volume));
+            silo.Services.AddFileVolume("inbox", inbox).AddFileVolumeEvents();
         });
 
         _cluster = builder.Build();
         await _cluster.DeployAsync();
     }
+
+    /// <returns>Whether each file that comes into the folder from now on is new.</returns>
+    public bool IsInboxListed() => _states.Find<FileVolumeEventPoolingState>("VolumePooling:inbox")?.Parts is { Length: > 0 };
 
     /// <returns>Whether the storage of the grains has a position that is behind all blobs of the volume from this time.</returns>
     public bool IsSwept(string volumeKey, DateTimeOffset time) =>
