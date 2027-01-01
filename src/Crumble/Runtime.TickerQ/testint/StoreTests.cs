@@ -19,14 +19,26 @@ using SharedKeys = _42.Crumble.SourceGenerator.Shared.UnitTests.CrumbKeys;
 namespace _42.Crumble.Runtime.TickerQ.IntegrationTests;
 
 /// <summary>An application whose TickerQ keeps its jobs in a database.</summary>
-public sealed class StoreTests : IDisposable
+public sealed class StoreTests : IAsyncDisposable
 {
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"crumble-{Guid.NewGuid():N}.db");
 
-    public void Dispose()
+    /// <summary>TickerQ does not wait for its workers, so one can have the file open for a moment. Windows does not delete it then.</summary>
+    public async ValueTask DisposeAsync()
     {
-        SqliteConnection.ClearAllPools();
-        File.Delete(_path);
+        for (var attempts = 1; File.Exists(_path); attempts++)
+        {
+            SqliteConnection.ClearAllPools();
+
+            try
+            {
+                File.Delete(_path);
+            }
+            catch (IOException) when (attempts < 100)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100));
+            }
+        }
     }
 
     [Fact]
