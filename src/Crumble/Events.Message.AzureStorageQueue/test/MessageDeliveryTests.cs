@@ -2,7 +2,7 @@ using Azure;
 using Shouldly;
 using Xunit;
 
-namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.UnitTests;
+namespace _42.Crumble.Events.Message.AzureStorageQueue.UnitTests;
 
 /// <summary>What happens to one message in each of its deliveries.</summary>
 public class MessageDeliveryTests
@@ -25,7 +25,7 @@ public class MessageDeliveryTests
         got.ShouldBe(new MessageModel { MessageId = id, MessageText = "text" });
         _polling.Events.ShouldBe([$"{id} deleted"]);
 
-        // most messages succeed at once, and those must not need the grain storage
+        // most messages succeed at once, and those must not need the storage of the progress
         _polling.ProgressOf(id).Calls.ShouldBeEmpty();
     }
 
@@ -85,7 +85,7 @@ public class MessageDeliveryTests
         _polling.Runs.ShouldBe(["slow:text", "quick:text"]);
         _polling.Events.ShouldBeEmpty();
 
-        // the poll is not over, so this silo receives nothing else in the meantime
+        // the poll is not over, so this host receives nothing else in the meantime
         poll.IsCompleted.ShouldBeFalse();
 
         slow.SetResult();
@@ -240,9 +240,9 @@ public class MessageDeliveryTests
     }
 
     [Fact]
-    public async Task A_message_waits_for_a_crumb_that_only_another_silo_has()
+    public async Task A_message_waits_for_a_crumb_that_only_another_host_has()
     {
-        // a rolling deployment, or a step back to the version before: the crumb 'new' failed on another silo
+        // a rolling deployment, or a step back to the version before: the crumb 'new' failed on another host
         _polling.With("old");
         var id = _polling.Queue.Put("text", deliveries: 1);
         await _polling.ProgressOf(id).SaveCrumbsLeft(["new"]);
@@ -328,7 +328,7 @@ public class MessageDeliveryTests
     [Theory]
     [InlineData(404)]
     [InlineData(400)]
-    public async Task A_message_that_another_silo_can_have_received_leaves_what_that_silo_needs(int status)
+    public async Task A_message_that_another_host_can_have_received_leaves_what_that_host_needs(int status)
     {
         // the crumb took longer than its message was hidden: Azurite answers 400, and the service can answer 404
         _polling.Settings.VisibilityTimeout = TimeSpan.Zero;
@@ -339,7 +339,7 @@ public class MessageDeliveryTests
 
         await _polling.Poll();
 
-        // all crumbs have succeeded here, so the other silo does not have to run one again
+        // all crumbs have succeeded here, so the other host does not have to run one again
         _polling.Runs.ShouldBe(["weak:text"]);
         _polling.ProgressOf(id).Left.ShouldBe([]);
         _polling.Log.Warnings.ShouldHaveSingleItem().ShouldContain("The VisibilityTimeout must be longer.");

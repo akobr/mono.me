@@ -1,18 +1,19 @@
 using Azure.Storage.Queues;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
-using Orleans;
+using Xunit;
 
-namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.UnitTests;
+namespace _42.Crumble.Events.Message.AzureStorageQueue.UnitTests;
 
-/// <summary>The polling of the queue <c>orders</c> on one silo, with everything around it in the memory.</summary>
+/// <summary>The polling of the queue <c>orders</c> on one host, with everything around it in the memory.</summary>
 internal sealed class Polling
 {
     public static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(30);
 
     private readonly List<EventModel<MessageEventAttribute, MessageModel>> _receivers = [];
-    private readonly Dictionary<string, ProgressInMemory> _progress = [];
+    private readonly Dictionary<string, RecordedProgress> _progress = [];
     private MessageQueuePolling? _polling;
 
     public Polling()
@@ -39,6 +40,8 @@ internal sealed class Polling
     /// <summary>Gets or sets what reading the settings throws, as the options do when a changed value is not valid.</summary>
     public Exception? SettingsFailure { get; set; }
 
+    public FakeTimeProvider Clock { get; } = new();
+
     public RecordingLogger<MessageQueuePolling> Log { get; } = new();
 
     /// <summary>Adds a crumb that listens to the queue.</summary>
@@ -58,11 +61,11 @@ internal sealed class Polling
         return this;
     }
 
-    public ProgressInMemory ProgressOf(string messageId)
+    public RecordedProgress ProgressOf(string messageId)
     {
         if (!_progress.TryGetValue(messageId, out var progress))
         {
-            _progress[messageId] = progress = new ProgressInMemory();
+            _progress[messageId] = progress = new RecordedProgress();
         }
 
         return progress;
@@ -80,12 +83,23 @@ internal sealed class Polling
 
     public Task Run(CancellationToken stop) => (_polling ??= Create()).Run(stop);
 
+    /// <summary>Waits for the end of <paramref name="run"/>, while a second of the polling is only a moment of the test.</summary>
+    public async Task WaitForEnd(Task run)
+    {
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        patience.CancelAfter(TimeSpan.FromSeconds(10));
+
+        while (!run.IsCompleted)
+        {
+            Clock.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromMilliseconds(10), patience.Token);
+        }
+
+        await run;
+    }
+
     private MessageQueuePolling Create()
     {
-        var grains = new Mock<IGrainFactory>();
-        grains
-            .Setup(static factory => factory.GetGrain<IMessageProgressGrain>(It.IsAny<string>(), null))
-            .Returns((string key, string _) => ProgressOf(key["orders:".Length..]));
         var settings = new Mock<IOptionsMonitor<MessagePoolingSettings>>();
         settings
             .SetupGet(static monitor => monitor.CurrentValue)
@@ -93,8 +107,19 @@ internal sealed class Polling
         var client = Mock.Of<QueueServiceClient>(client =>
             client.GetQueueClient("orders") == Queue && client.GetQueueClient("orders-poison") == PoisonQueue);
         var services = new ServiceCollection().AddScoped<ScopedService>().BuildServiceProvider(validateScopes: true);
-        var processor = new MessageProcessor("orders", client, [.. _receivers], grains.Object, services, ResponseTimeout, Log);
+        var processor = new MessageProcessor("orders", client, [.. _receivers], new Progress(this), services, ResponseTimeout, Clock, Log);
 
-        return new MessageQueuePolling("orders", client, processor, settings.Object, Log);
+        return new MessageQueuePolling("orders", client, processor, settings.Object, Clock, Log);
+    }
+
+    private sealed class Progress(Polling polling) : IMessageProgress
+    {
+        public Task<string[]?> GetCrumbsLeft(string key) => Find(key).GetCrumbsLeft();
+
+        public Task SaveCrumbsLeft(string key, string[] crumbKeys) => Find(key).SaveCrumbsLeft(crumbKeys);
+
+        public Task Clear(string key) => Find(key).Clear();
+
+        private RecordedProgress Find(string key) => polling.ProgressOf(key["orders:".Length..]);
     }
 }

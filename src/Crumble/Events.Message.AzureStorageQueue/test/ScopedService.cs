@@ -1,4 +1,4 @@
-namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.UnitTests;
+namespace _42.Crumble.Events.Message.AzureStorageQueue.UnitTests;
 
 internal sealed class ScopedService : IDisposable
 {

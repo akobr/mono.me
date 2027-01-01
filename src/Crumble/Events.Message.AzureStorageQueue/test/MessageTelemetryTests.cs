@@ -4,7 +4,7 @@ using Azure;
 using Shouldly;
 using Xunit;
 
-namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.UnitTests;
+namespace _42.Crumble.Events.Message.AzureStorageQueue.UnitTests;
 
 /// <summary>Each run of a crumb by a message is in the metric <c>crumble.events</c> once, and has a span.</summary>
 public sealed class MessageTelemetryTests : IDisposable

@@ -18,11 +18,11 @@ internal sealed class MessageEventsBootstrap(
     IServiceProvider services,
     IOptionsMonitor<MessagePoolingSettings> settings,
     IOptions<SiloMessagingOptions> messaging,
+    TimeProvider time,
     ILogger<MessageEventsBootstrap> logger)
     : ILifecycleParticipant<ISiloLifecycle>, ILifecycleObserver
 {
-    private readonly CancellationTokenSource _stop = new();
-    private Task _polling = Task.CompletedTask;
+    private MessagePollings? _pollings;
 
     /// <summary>
     /// The last stage to start and the first one to stop: a silo that stops finishes its messages while it can still
@@ -41,10 +41,9 @@ internal sealed class MessageEventsBootstrap(
             return Task.CompletedTask;
         }
 
-        foreach (var queue in queues)
-        {
-            MessageQueues.ThrowIfNotQueueName(queue.Key, queue.First().CrumbKey);
-        }
+        var patience = messaging.Value.ResponseTimeout;
+        _pollings = new MessagePollings(client, new MessageProgressGrains(grains), services, patience, settings, time, logger);
+        _pollings.Create(queues);
 
         // only a message whose crumb failed needs it, and that is too late to learn that there is none
         if (services.GetService<IGrainStorage>() is null)
@@ -53,7 +52,7 @@ internal sealed class MessageEventsBootstrap(
                 "Message events need a default grain storage. It keeps which crumbs are left for a message when some have failed.");
         }
 
-        var (hidden, patience) = (settings.CurrentValue.VisibilityTimeout, messaging.Value.ResponseTimeout);
+        var hidden = settings.CurrentValue.VisibilityTimeout;
 
         if (hidden <= patience)
         {
@@ -63,33 +62,10 @@ internal sealed class MessageEventsBootstrap(
                 patience);
         }
 
-        // here and not in the tasks: what cannot be created must stop the start, and not leave a queue without its polling
-        var pollings = queues.Select(queue => Create(queue.Key, [.. queue])).ToArray();
-
-        // an activity of the start would be the parent of all messages, as long as the silo runs
-        using (ExecutionContext.SuppressFlow())
-        {
-            _polling = Task.WhenAll(pollings.Select(polling => Task.Run(() => polling.Run(_stop.Token), CancellationToken.None)));
-        }
-
+        _pollings.Start();
         return Task.CompletedTask;
     }
 
     /// <summary>Waits for the crumbs that run, as long as the shutdown of the silo allows.</summary>
-    public async Task OnStop(CancellationToken cancellationToken = default)
-    {
-        await _stop.CancelAsync();
-        await _polling.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-
-        if (!_polling.IsCompleted)
-        {
-            logger.LogWarning("The silo stops before all its messages are settled. Those that are not come again.");
-        }
-    }
-
-    private MessageQueuePolling Create(string queueKey, EventModel<MessageEventAttribute, MessageModel>[] receivers)
-    {
-        var processor = new MessageProcessor(queueKey, client, receivers, grains, services, messaging.Value.ResponseTimeout, logger);
-        return new MessageQueuePolling(queueKey, client, processor, settings, logger);
-    }
+    public Task OnStop(CancellationToken cancellationToken = default) => _pollings?.Stop(cancellationToken) ?? Task.CompletedTask;
 }

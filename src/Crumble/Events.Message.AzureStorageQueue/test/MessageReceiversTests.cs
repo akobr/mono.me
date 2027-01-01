@@ -2,7 +2,7 @@ using Moq;
 using Shouldly;
 using Xunit;
 
-namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.UnitTests;
+namespace _42.Crumble.Events.Message.AzureStorageQueue.UnitTests;
 
 public class MessageReceiversTests
 {

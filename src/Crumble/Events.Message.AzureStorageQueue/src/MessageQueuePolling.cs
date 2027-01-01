@@ -6,12 +6,13 @@ using Microsoft.Extensions.Options;
 
 namespace _42.Crumble;
 
-/// <summary>Polls one queue on one silo.</summary>
+/// <summary>Polls one queue on one host.</summary>
 internal sealed class MessageQueuePolling(
     string queueKey,
     QueueServiceClient client,
     MessageProcessor processor,
     IOptionsMonitor<MessagePoolingSettings> monitor,
+    TimeProvider time,
     ILogger logger)
 {
     private readonly QueueClient _queue = client.GetQueueClient(queueKey);
@@ -26,7 +27,7 @@ internal sealed class MessageQueuePolling(
         while (!stop.IsCancellationRequested)
         {
             var pause = await Poll(stop);
-            await Task.Delay(pause, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.Delay(pause, time, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
@@ -75,7 +76,7 @@ internal sealed class MessageQueuePolling(
     {
         try
         {
-            var response = await stop.Limit(cut => _queue.ReceiveMessagesAsync(_settings.BatchSize, _settings.VisibilityTimeout, cut));
+            var response = await stop.Limit(time, cut => _queue.ReceiveMessagesAsync(_settings.BatchSize, _settings.VisibilityTimeout, cut));
             _isQueueMissing = false;
             return response.Value;
         }

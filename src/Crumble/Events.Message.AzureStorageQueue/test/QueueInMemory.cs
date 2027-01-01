@@ -4,7 +4,7 @@ using Azure.Storage.Queues.Models;
 using Moq;
 using Shouldly;
 
-namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.UnitTests;
+namespace _42.Crumble.Events.Message.AzureStorageQueue.UnitTests;
 
 /// <summary>
 /// A queue whose time stands still: a message that was received stays hidden until the test calls

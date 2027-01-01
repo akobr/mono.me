@@ -1,7 +1,7 @@
-namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.UnitTests;
+namespace _42.Crumble.Events.Message.AzureStorageQueue.UnitTests;
 
 /// <summary>The crumbs that are left for one message, and the calls that its deliveries made.</summary>
-internal sealed class ProgressInMemory : IMessageProgressGrain
+internal sealed class RecordedProgress
 {
     public string[]? Left { get; private set; }
 

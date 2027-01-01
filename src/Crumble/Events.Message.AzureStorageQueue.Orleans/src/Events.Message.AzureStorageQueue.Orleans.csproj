@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Abstractions\src\Abstractions.csproj" />
+    <ProjectReference Include="..\..\Events.Message.AzureStorageQueue\src\Events.Message.AzureStorageQueue.csproj" />
     <ProjectReference Include="..\..\Runtime.Orleans\src\Runtime.Orleans.csproj" />
   </ItemGroup>
 

@@ -28,7 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\Runtime.Core\test\MetricRecorder.cs" Link="MetricRecorder.cs" />
+    <Compile Include="..\..\Events.Message.AzureStorageQueue\test\QueueInMemory.cs;..\..\Events.Message.AzureStorageQueue\test\RecordingLogger.cs" LinkBase="Shared" />
   </ItemGroup>
 
 </Project>

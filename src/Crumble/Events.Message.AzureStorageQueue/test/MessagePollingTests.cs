@@ -3,9 +3,9 @@ using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
 
-namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.UnitTests;
+namespace _42.Crumble.Events.Message.AzureStorageQueue.UnitTests;
 
-/// <summary>When a silo polls a queue, and what it does when that fails.</summary>
+/// <summary>When a host polls a queue, and what it does when that fails.</summary>
 public class MessagePollingTests
 {
     private static readonly TimeSpan Min = TimeSpan.FromMilliseconds(100);
@@ -153,7 +153,7 @@ public class MessagePollingTests
     }
 
     [Fact]
-    public async Task A_queue_that_does_not_answer_does_not_keep_the_silo_from_stopping()
+    public async Task A_queue_that_does_not_answer_does_not_keep_the_host_from_stopping()
     {
         _polling.Queue.ReceiveAnswer = new TaskCompletionSource().Task;
         using var stop = new CancellationTokenSource();
@@ -161,7 +161,7 @@ public class MessagePollingTests
 
         await stop.CancelAsync();
 
-        await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await _polling.WaitForEnd(run);
         _polling.Queue.Polls.ShouldHaveSingleItem();
         _polling.Log.Entries.ShouldBeEmpty();
     }
@@ -169,7 +169,7 @@ public class MessagePollingTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Messages_that_cannot_be_settled_do_not_keep_the_silo_from_stopping(bool hasPoisonQueue)
+    public async Task Messages_that_cannot_be_settled_do_not_keep_the_host_from_stopping(bool hasPoisonQueue)
     {
         var never = new TaskCompletionSource().Task;
         _polling.PoisonQueue.IsCreated = hasPoisonQueue;
@@ -184,16 +184,16 @@ public class MessagePollingTests
 
         await stop.CancelAsync();
 
-        await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await _polling.WaitForEnd(run);
         _polling.Queue.Bodies.Count().ShouldBe(4);
         _polling.Log.Errors.Count(static text => text.Contains("could not be settled", StringComparison.Ordinal)).ShouldBe(4);
 
-        // only the deletion is missing, and the next silo does nothing else
+        // only the deletion is missing, and the next host does nothing else
         _polling.ProgressOf(good).Left.ShouldBe([]);
     }
 
     [Fact]
-    public async Task A_record_that_cannot_be_cleared_does_not_keep_the_silo_from_stopping()
+    public async Task A_record_that_cannot_be_cleared_does_not_keep_the_host_from_stopping()
     {
         // the storage hangs only after it has said which crumbs are left
         var id = _polling.Queue.Put("text", deliveries: 1);
@@ -208,7 +208,7 @@ public class MessagePollingTests
 
         await stop.CancelAsync();
 
-        await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await _polling.WaitForEnd(run);
         _polling.Events.ShouldBe([$"{id} deleted"]);
         _polling.Log.Errors.ShouldBeEmpty();
         _polling.Log.Warnings.ShouldHaveSingleItem().ShouldContain("its record could not be cleared");

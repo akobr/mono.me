@@ -16,9 +16,10 @@ internal sealed class MessageProcessor(
     string queueKey,
     QueueServiceClient client,
     EventModel<MessageEventAttribute, MessageModel>[] receivers,
-    IGrainFactory grains,
+    IMessageProgress progress,
     IServiceProvider services,
     TimeSpan responseTimeout,
+    TimeProvider time,
     ILogger logger)
 {
     private readonly QueueClient _queue = client.GetQueueClient(queueKey);
@@ -44,10 +45,10 @@ internal sealed class MessageProcessor(
 
     private async Task RunAndSettle(QueueMessage message, MessagePoolingSettings settings, CancellationToken stop)
     {
-        var received = Stopwatch.GetTimestamp();
-        var progress = grains.GetGrain<IMessageProgressGrain>($"{queueKey}:{message.MessageId}");
+        var received = time.GetTimestamp();
+        var progressKey = $"{queueKey}:{message.MessageId}";
 
-        // the delivery before was the last one, and it never ended, for example because the silo crashed
+        // the delivery before was the last one, and it never ended, for example because its host crashed
         var isTooLate = message.DequeueCount > settings.MaxDequeueCount;
 
         // it expires while it is hidden, or can expire before the next poll: a pause, and a crumb that holds up the poll
@@ -63,7 +64,7 @@ internal sealed class MessageProcessor(
         {
             try
             {
-                saved = await stop.Limit(cut => progress.GetCrumbsLeft().WaitAsync(cut));
+                saved = await stop.Limit(time, cut => progress.GetCrumbsLeft(progressKey).WaitAsync(cut));
                 canHaveRecord = saved is not null;
             }
             catch (Exception exception) when (isTooLate || isExpiring)
@@ -88,7 +89,7 @@ internal sealed class MessageProcessor(
             {
                 if (left.Length != saved?.Length)
                 {
-                    await stop.Limit(progress.SaveCrumbsLeft(left));
+                    await stop.Limit(time, progress.SaveCrumbsLeft(progressKey, left));
                 }
 
                 return;
@@ -104,18 +105,18 @@ internal sealed class MessageProcessor(
             catch when (canRun && left.Length != saved?.Length)
             {
                 // it can come again, and must not run the crumbs that have succeeded now
-                await stop.Limit(progress.SaveCrumbsLeft(left));
+                await stop.Limit(time, progress.SaveCrumbsLeft(progressKey, left));
                 throw;
             }
         }
 
-        // until then no other silo can have received it
-        var isHidden = () => Stopwatch.GetElapsedTime(received) < settings.VisibilityTimeout;
-        var isGone = await Delete(message, progress, isHidden, stop);
+        // until then nobody else can have received it
+        var isHidden = () => time.GetElapsedTime(received) < settings.VisibilityTimeout;
+        var isGone = await Delete(message, progressKey, isHidden, stop);
 
         if (isGone && canHaveRecord)
         {
-            await Clear(message, progress, stop);
+            await Clear(message, progressKey, stop);
         }
     }
 
@@ -132,9 +133,9 @@ internal sealed class MessageProcessor(
 
         if (receiver is null)
         {
-            // it failed on another silo of a rolling deployment, or it is gone from the code
+            // it failed on another host of a rolling deployment, or it is gone from the code
             logger.LogWarning(
-                "The crumb '{CrumbKey}' has not succeeded for the message '{MessageId}' from the queue '{QueueKey}', and this silo does not have it.",
+                "The crumb '{CrumbKey}' has not succeeded for the message '{MessageId}' from the queue '{QueueKey}', and this host does not have it.",
                 crumbKey,
                 message.MessageId,
                 queueKey);
@@ -157,7 +158,7 @@ internal sealed class MessageProcessor(
             context.SetEvent(EventKeys.Message, queueKey, message.MessageId);
             using var running = RunningCrumbContext.Enter(context);
 
-            // the silo has no scope around a message, as a grain has one around its activation
+            // a host has no scope around a message
             await using var scope = services.CreateAsyncScope();
             await receiver.Executor(scope.ServiceProvider, new MessageModel
             {
@@ -201,7 +202,7 @@ internal sealed class MessageProcessor(
         catch (RequestFailedException exception) when (exception.ErrorCode == QueueErrorCode.QueueNotFound)
         {
             // only now: creating it needs a right that sending does not, also when the queue exists
-            await stop.Limit(cut => _poisonQueue.CreateIfNotExistsAsync(cancellationToken: cut));
+            await stop.Limit(time, cut => _poisonQueue.CreateIfNotExistsAsync(cancellationToken: cut));
             await Send();
         }
 
@@ -214,7 +215,7 @@ internal sealed class MessageProcessor(
             string.Join(", ", crumbsLeft));
 
         // the body, not the text, which is not the same for bytes; and without an end, because nothing else has the message
-        Task Send() => stop.Limit(cut => _poisonQueue.SendMessageAsync(
+        Task Send() => stop.Limit(time, cut => _poisonQueue.SendMessageAsync(
             message.Body ?? BinaryData.Empty,
             visibilityTimeout: null,
             timeToLive: TimeSpan.FromSeconds(-1),
@@ -226,11 +227,11 @@ internal sealed class MessageProcessor(
     /// delivery only deletes it.
     /// </summary>
     /// <returns>Whether nobody needs any more what is saved for the message.</returns>
-    private async Task<bool> Delete(QueueMessage message, IMessageProgressGrain progress, Func<bool> isHidden, CancellationToken stop)
+    private async Task<bool> Delete(QueueMessage message, string progressKey, Func<bool> isHidden, CancellationToken stop)
     {
         try
         {
-            await stop.Limit(cut => _queue.DeleteMessageAsync(message.MessageId, message.PopReceipt, cut));
+            await stop.Limit(time, cut => _queue.DeleteMessageAsync(message.MessageId, message.PopReceipt, cut));
             return true;
         }
         catch (RequestFailedException exception) when (exception.ErrorCode == QueueErrorCode.MessageNotFound && isHidden())
@@ -244,32 +245,32 @@ internal sealed class MessageProcessor(
         catch (RequestFailedException exception) when (exception.ErrorCode == QueueErrorCode.MessageNotFound || exception.ErrorCode == QueueErrorCode.PopReceiptMismatch)
         {
             // the service gives either answer for the receipt of a message that somebody else has received since then
-            await stop.Limit(progress.SaveCrumbsLeft([]));
+            await stop.Limit(time, progress.SaveCrumbsLeft(progressKey, []));
             logger.LogWarning(
-                "The message '{MessageId}' from the queue '{QueueKey}' was hidden for less time than its crumbs ran, so another silo can have received it too. The VisibilityTimeout must be longer.",
+                "The message '{MessageId}' from the queue '{QueueKey}' was hidden for less time than its crumbs ran, so somebody else can have received it too. The VisibilityTimeout must be longer.",
                 message.MessageId,
                 queueKey);
             return false;
         }
         catch
         {
-            await stop.Limit(progress.SaveCrumbsLeft([]));
+            await stop.Limit(time, progress.SaveCrumbsLeft(progressKey, []));
             throw;
         }
     }
 
     /// <summary>Clears what is saved for a message that does not come again. When that fails, the message is settled all the same.</summary>
-    private async Task Clear(QueueMessage message, IMessageProgressGrain progress, CancellationToken stop)
+    private async Task Clear(QueueMessage message, string progressKey, CancellationToken stop)
     {
         try
         {
-            await stop.Limit(progress.Clear());
+            await stop.Limit(time, progress.Clear(progressKey));
         }
         catch (Exception exception)
         {
             logger.LogWarning(
                 exception,
-                "The message '{MessageId}' from the queue '{QueueKey}' is settled, but its record could not be cleared and can stay in the grain storage.",
+                "The message '{MessageId}' from the queue '{QueueKey}' is settled, but its record could not be cleared and can stay in its storage.",
                 message.MessageId,
                 queueKey);
         }
