@@ -1,16 +1,19 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
 import { useToast } from '@nuxt/ui/composables'
-import type { QueryClient } from '@tanstack/vue-query'
+import { QueryClient } from '@tanstack/vue-query'
 import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import {
   configureStoryteller,
+  getMachineAuthentication,
+  getOrganizationFeatures,
   getStorytellerConfig,
   type KeyValuePolicyUpdate,
   type MachineAuthenticationPolicy,
   type MachineCredentialKind,
 } from '@42for.net/2splatform.sdk'
+import { getGetMachineAuthenticationQueryKey, getGetOrganizationFeaturesQueryKey } from '@42for.net/2splatform.sdk/vue-query'
 import { mockHandlers } from '@/mock/all-handlers'
 import { createSeed, loadDb, saveDb, type MockDb } from '@/mock/db'
 import type { MockPlan } from '@/mock/features'
@@ -1030,16 +1033,25 @@ describe('a deployment that leaves out what it does not offer (424-607)', () => 
       return undefined
     }
     server.use(http.get('*/features', answer), http.get('*/machine-authentication', answer))
-    const before = await mountSettings()
-    expect(heading('Certificate authority')).toBe(true)
-    before.host.unmount()
-    mounted.pop()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    await expect(
+      queryClient.fetchQuery({
+        queryKey: getGetOrganizationFeaturesQueryKey(key),
+        queryFn: () => getOrganizationFeatures(key),
+      }),
+    ).rejects.toThrow('Down.')
+    await expect(
+      queryClient.fetchQuery({
+        queryKey: getGetMachineAuthenticationQueryKey(key),
+        queryFn: () => getMachineAuthentication(key),
+      }),
+    ).rejects.toThrow('Down.')
 
     down = false
     const seen = new Set<boolean>()
     const watcher = new MutationObserver(() => seen.add(heading('Certificate authority')))
     watcher.observe(document.body, { childList: true, subtree: true })
-    await mountSettings(accessMap, '', before.queryClient)
+    await mountSettings(accessMap, '', queryClient)
     await vi.waitFor(() => expect(shownKinds()).toEqual(['ApiKey', 'Federated']))
     watcher.disconnect()
     expect([...seen]).toEqual([false])
