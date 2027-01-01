@@ -7,6 +7,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 // AuthKit. The mock asks no AuthKit, so a run on it never comes here. The real page object against a stand-in of the
 // landing and of AuthKit, in a headless Chromium (StandInPage).
 [Category(PlatformCategories.ChromiumChecks)]
+[ParallelLimiter<StandInPageLimit>]
 [Unreported]
 public sealed class InvitationLandingPageTests
 {

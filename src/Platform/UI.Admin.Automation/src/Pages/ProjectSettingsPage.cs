@@ -34,8 +34,8 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 // disposable project.
 public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
 {
-    // The credential kinds that the admin UI knows; a card with fewer leaves some out.
-    private const int CredentialKindCount = 5;
+    // Every credential kind, by its API name, which is also the name of its checkbox.
+    private static readonly string[] CredentialKinds = ["ApiKey", "Certificate", "CertificateAndApiKey", "ClientCredentials", "Federated"];
 
     public ILocator ProjectHeading => app.Page.GetByRole(AriaRole.Heading, new() { Name = "Project", Exact = true, Level = 2 });
 
@@ -86,7 +86,11 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
     // The checkboxes of "Enabled credential kinds" and the switches "Allow <level>" that the page shows.
     private ILocator KindBoxes => MachineAuthenticationCard.GetByRole(AriaRole.Checkbox);
 
+    private ILocator KnownKindBoxes => CredentialKinds.Select(CredentialKind).Aggregate((all, box) => all.Or(box));
+
     private ILocator LevelSwitches => AllowedLevelsCard.GetByRole(AriaRole.Switch);
+
+    private ILocator KnownLevelSwitches => ProtectionLevels.Labels.Select(AllowLevel).Aggregate((all, level) => all.Or(level));
 
     // A checkbox of "Enabled credential kinds", by the kind's API name: ApiKey, Certificate, CertificateAndApiKey,
     // ClientCredentials or Federated.
@@ -107,7 +111,7 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
     // project doesn't enable it.
     public Task<bool> LeavesOutCredentialKindAsync(string kind)
     {
-        return FeatureLimits.IsLeftOutAsync(CredentialKind(kind), KindBoxes, CredentialKindCount, SaveMachinePolicyButton);
+        return FeatureLimits.IsLeftOutAsync(CredentialKind(kind), KindBoxes, KnownKindBoxes, SaveMachinePolicyButton);
     }
 
     // Whether the settings show what belongs to machines with a certificate: a kind of them for an Administrator, and below
@@ -123,11 +127,12 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
         return await shown.CountAsync() > 0;
     }
 
-    // Whether Allowed levels shows the level: a deployment can leave out one that it doesn't offer (424-607), and with it
-    // its card ("Bring your own key", "Recipients (HYOK)") or its row of "Key-encryption keys" (HSM).
+    // Whether Allowed levels shows the level: a deployment can leave out one that it doesn't offer (424-607). Its card
+    // ("Bring your own key", "Recipients (HYOK)") or its row of "Key-encryption keys" (HSM) is then gone too, unless the
+    // project still has a customer key, a recipient or an HSM key.
     public async Task<bool> ShowsLevelAsync(string level)
     {
-        return !await FeatureLimits.IsLeftOutAsync(AllowLevel(level), LevelSwitches, ProtectionLevels.Count, AllowLevel("Public"));
+        return !await FeatureLimits.IsLeftOutAsync(AllowLevel(level), LevelSwitches, KnownLevelSwitches, AllowLevel("Public"));
     }
 
     // The row of a recipient in the Recipients table, by its exact id.
@@ -164,7 +169,7 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
     public async Task EnableCredentialKindAsync(string kind)
     {
         var (control, what) = (CredentialKind(kind), $"the credential kind {kind}");
-        await FeatureLimits.SkipWhenLeftOutAsync(control, KindBoxes, CredentialKindCount, SaveMachinePolicyButton, what);
+        await FeatureLimits.SkipWhenLeftOutAsync(control, KindBoxes, KnownKindBoxes, SaveMachinePolicyButton, what);
         await FeatureLimits.TurnOnAsync(control, what);
     }
 
@@ -207,7 +212,7 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
     // looks at the level before it allows it.
     public async Task SkipWithoutLevelAsync(string level)
     {
-        await FeatureLimits.SkipWhenLeftOutAsync(AllowLevel(level), LevelSwitches, ProtectionLevels.Count, AllowLevel("Public"), WhatLevel(level));
+        await FeatureLimits.SkipWhenLeftOutAsync(AllowLevel(level), LevelSwitches, KnownLevelSwitches, AllowLevel("Public"), WhatLevel(level));
     }
 
     // Saves Allowed levels, the default level and the machines that get secrets, and waits for the toast "Secrets policy
@@ -224,12 +229,14 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
     }
 
     // Adds a HYOK recipient: "Add recipient", Name, Id (optional; null lets the API generate one) and Public key (PEM or
-    // JWK), then "Add". Returns once the toast "Recipient <id> added" showed and the form closed.
+    // JWK), then "Add". Returns once the toast "Recipient <id> added" showed and the form closed. Skips the test when the
+    // deployment leaves out HYOK, and its card with it.
     public async Task AddRecipientAsync(string name, string? id, string publicKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(publicKey);
 
+        await SkipWithoutLevelAsync("HYOK");
         await AddRecipientButton.ClickAsync();
         await RecipientName.FillAsync(name);
         if (id is not null)

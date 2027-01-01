@@ -334,6 +334,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
 
         await Step(1, "Open Settings#secrets");
         await settings.ReloadAsync("secrets");
+        await settings.SkipWithoutLevelAsync("HYOK");
         await Expect(federated).ToBeEnabledAsync();
         await Expect(federated).Not.ToBeCheckedAsync();
         await Expect(recipients.NoRecipients).ToBeVisibleAsync();
