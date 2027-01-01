@@ -1,12 +1,12 @@
 {
   "general": {
-    "baseUrl": "http://localhost:7071/api",
+    "baseUrl": "https://api.2s.42for.net/api",
     "userAgent": "42.sform.cli",
     "showHelpLinks": true
   },
   "authentication": {
     "provider": "AuthKit",
-    "clientId": "client_01M3MMV9SP2W3D7VDZ3242KJNR"
+    "clientId": "client_01M3MMVAP9HG798GFH9WS2NB8J"
   },
   "logging": {
     "logFilePath": "logs/cli.log"
