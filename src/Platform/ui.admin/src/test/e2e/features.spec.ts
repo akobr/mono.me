@@ -236,7 +236,7 @@ test('a deployment shows what it does not offer, or leaves it out (424-607)', as
   const card = (name: string) => page.getByRole('heading', { name, exact: true })
   const box = page.getByRole('checkbox', { name: 'Machines with a certificate' })
 
-  // The hosted platform: two of the five kinds and two levels are offered. Shipping enables only API keys.
+  // As on the hosted platform, two of the five kinds are offered; billing uses both, and none of the others.
   await openApp(page, settings)
   await page.evaluate((off) => {
     window.storytellerMock!.turnOffCredentialKinds([...off, 'ClientCredentials'])

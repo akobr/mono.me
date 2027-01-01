@@ -385,7 +385,13 @@ const secretsPolicy = useKeyValuePolicy()
 const recipients = computed(() => secretsPolicy.data.value?.Recipients ?? [])
 const hyokAllowed = computed(() => !!secretsPolicy.data.value?.AllowedProtections?.includes('Hyok'))
 
-const { kindState, levelState, isHidden, isAwaited: awaitsFeatures } = useOrganizationFeatures(() => context.projectKey)
+const {
+  kindState,
+  levelState,
+  isHidden,
+  hidesNotOffered,
+  isAwaited: awaitsFeatures,
+} = useOrganizationFeatures(() => context.projectKey)
 // A key or a recipient that is saved, and a level that is allowed, keep their card in a deployment that leaves out what
 // it doesn't offer.
 const showByok = computed(
@@ -399,14 +405,15 @@ const showRecipients = computed(
 )
 
 // #secrets (the old Secrets page and the BYOK banner link here) and #machine-authentication (the machines that get
-// secrets link there) scroll once the cards above them have their final size.
+// secrets link there) scroll once the cards above them have their final size. Below Administrator the kinds of the project
+// change that only where the certificate authority may be left out.
 useHashScroll(
   () =>
     !projects.isPending.value &&
     !settingsQuery.isPending.value &&
     !secretsPolicy.isPending.value &&
     !awaitsFeatures.value &&
-    !(canReadMachinePolicy.value && machinePolicy.isPending.value) &&
+    !(canReadMachinePolicy.value && (canAdmin.value || hidesNotOffered.value) && machinePolicy.isPending.value) &&
     !(canAdmin.value && accessPoint.isPending.value),
 )
 
@@ -472,7 +479,7 @@ const showCertificateAuthority = computed(
     !awaitsFeatures.value &&
     (credentialKinds.some((kind) => issuesCertificates(kind) && !isHidden(kindState(kind))) ||
       [...savedKinds.value, ...turnedOffKinds.value].some(issuesCertificates) ||
-      (machinePolicy.isFetched.value && !machinePolicy.data.value)),
+      (machinePolicy.isFetchedAfterMount.value && !machinePolicy.data.value)),
 )
 
 // The default is one of the enabled kinds; unchecking it moves the default to the first enabled kind, one that new

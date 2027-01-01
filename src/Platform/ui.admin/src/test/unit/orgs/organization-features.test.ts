@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
+import type { QueryClient } from '@tanstack/vue-query'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { useOrganizationFeatures } from '@/composables/useOrganizationFeatures'
@@ -29,7 +30,7 @@ afterAll(() => server.close())
 
 const mounted: { host: { unmount: () => void } }[] = []
 
-async function mountFeatures(key: string | undefined, change?: (db: MockDb) => void) {
+async function mountFeatures(key: string | undefined, change?: (db: MockDb) => void, queryClient?: QueryClient) {
   const db = resetDb('default')
   change?.(db)
   saveDb(db)
@@ -41,7 +42,7 @@ async function mountFeatures(key: string | undefined, change?: (db: MockDb) => v
       return () => null
     },
   })
-  const view = await mountScreen(Page, {}, { path: '/acme', account: loadDb().account })
+  const view = await mountScreen(Page, {}, { path: '/acme', account: loadDb().account, queryClient })
   mounted.push(view)
   return { ...result, current, queryClient: view.queryClient }
 }
@@ -153,6 +154,31 @@ describe('what a deployment leaves out (424-607)', () => {
     await vi.waitFor(() => expect(result.isAwaited.value).toBe(false))
     expect(result.hidesNotOffered.value).toBe(false)
     expect(result.isHidden({ Name: 'ClientCredentials', State: 'NotOffered' })).toBe(false)
+  })
+
+  it('is awaited again by a page that opens after another one failed to read it', async () => {
+    setShowNotOffered(false)
+    let down = true
+    server.use(http.get(url, () => (down ? HttpResponse.json({ Message: 'Down.' }, { status: 500 }) : undefined)))
+    const before = await mountFeatures('acme', offers)
+    await vi.waitFor(() => expect(before.isAwaited.value).toBe(false))
+
+    down = false
+    const result = await mountFeatures('acme', offers, before.queryClient)
+    expect(result.features.value).toBeUndefined()
+    expect(result.isAwaited.value).toBe(true)
+    await vi.waitFor(() => expect(result.isAwaited.value).toBe(false))
+    expect(result.hidesNotOffered.value).toBe(true)
+  })
+
+  it('is not awaited by a page that opens with an answer', async () => {
+    setShowNotOffered(false)
+    const before = await mountFeatures('acme', offers)
+    await vi.waitFor(() => expect(before.features.value).toBeDefined())
+
+    const result = await mountFeatures('acme', offers, before.queryClient)
+    expect(result.isAwaited.value).toBe(false)
+    expect(result.hidesNotOffered.value).toBe(true)
   })
 
   it('is nothing to wait for without a key', async () => {
