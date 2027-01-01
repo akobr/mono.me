@@ -58,4 +58,29 @@ public class EventBasedCrumbs(IVolumeClient volume)
         Console.WriteLine($"File received: {filePath}");
         Console.WriteLine(await reader.ReadToEndAsync());
     }
+
+    /// <summary>
+    /// The volume <c>drop</c> is a folder, which makes no difference for the crumb. What it writes goes into the same volume,
+    /// and the filter leaves it out.
+    /// </summary>
+    [VolumeEvent(VolumeKey = "drop", PathFilter = "in/**/*.txt")]
+    [Crumb]
+    public async Task Dropped(string filePath)
+    {
+        await using var content = await volume.GetContent(filePath);
+
+        if (content is null)
+        {
+            Console.WriteLine($"File dropped, and it is gone already: {filePath}");
+            return;
+        }
+
+        using var reader = new StreamReader(content);
+        var text = await reader.ReadToEndAsync();
+        var summaryPath = $"out/{filePath["in/".Length..]}.json";
+        await volume.WriteModel(summaryPath, new DroppedFile(filePath, text.Length, text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length));
+        Console.WriteLine($"File dropped: {filePath}, and what is in it is in {summaryPath}");
+    }
+
+    public sealed record DroppedFile(string Path, int Characters, int Words);
 }
