@@ -44,9 +44,12 @@ export function useOrganizationFeatures(key: MaybeRefOrGetter<string | undefined
     /** Whether this feature, kind or level is left out, as long as nothing uses it; never one that is not in the plan. */
     isHidden: (state: FeatureState | undefined) => hidesNotOffered.value && state?.State === 'NotOffered',
     /**
-     * Whether the page must wait for the features before it shows what may be left out. Only for their first answer, also
-     * a failed one: whatever a page shows after a failure asks again, and a page that waited for that would take it away.
+     * Whether the page must wait for the features before it shows what may be left out. Only for the first answer that the
+     * page itself gets, also a failed one: whatever it shows after a failure asks again, and a page that waited for that
+     * would take it away. A failure from before the page doesn't count, because the page asks again when it opens.
      */
-    isAwaited: computed(() => !showsNotOffered() && !!toValue(key) && !query.isFetched.value),
+    isAwaited: computed(
+      () => !showsNotOffered() && !!toValue(key) && query.isPending.value && !query.isFetchedAfterMount.value,
+    ),
   }
 }

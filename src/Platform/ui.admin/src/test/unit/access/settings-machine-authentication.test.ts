@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
 import { useToast } from '@nuxt/ui/composables'
+import type { QueryClient } from '@tanstack/vue-query'
 import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import {
@@ -89,11 +90,16 @@ function arrange(
   })
 }
 
-async function mountSettings(access = accessMap) {
+async function mountSettings(access = accessMap, hash = '', queryClient?: QueryClient) {
   const view = await mountScreen(
     SettingsPage,
     {},
-    { path: '/acme/billing/settings', scope: { org: 'acme', project: 'billing', view: 'default' }, accessMap: access },
+    {
+      path: `/acme/billing/settings${hash}`,
+      scope: { org: 'acme', project: 'billing', view: 'default' },
+      accessMap: access,
+      queryClient,
+    },
   )
   mounted.push(view)
   useContextStore().set({ org: 'acme', project: 'billing' })
@@ -1010,6 +1016,66 @@ describe('a deployment that leaves out what it does not offer (424-607)', () => 
     // the cards ask again when they appear, and the page doesn't take them away for that
     await settle(10)
     expect(asked).toBeLessThan(5)
+  })
+
+  it('shows nothing that it takes away again after another page failed to read the features and the kinds', async () => {
+    setShowNotOffered(false)
+    arrange(['ApiKey', 'Federated'], [], hosted)
+    let down = true
+    const answer = async () => {
+      if (down) {
+        return HttpResponse.json({ Message: 'Down.' }, { status: 500 })
+      }
+      await delay(50)
+      return undefined
+    }
+    server.use(http.get('*/features', answer), http.get('*/machine-authentication', answer))
+    const before = await mountSettings()
+    expect(heading('Certificate authority')).toBe(true)
+    before.host.unmount()
+    mounted.pop()
+
+    down = false
+    const seen = new Set<boolean>()
+    const watcher = new MutationObserver(() => seen.add(heading('Certificate authority')))
+    watcher.observe(document.body, { childList: true, subtree: true })
+    await mountSettings(accessMap, '', before.queryClient)
+    await vi.waitFor(() => expect(shownKinds()).toEqual(['ApiKey', 'Federated']))
+    watcher.disconnect()
+    expect([...seen]).toEqual([false])
+  })
+
+  // Only an Administrator has the card with the kinds; for a Contributor they decide about the certificate authority.
+  it.each([
+    [true, 'Contributor', ['secrets']],
+    [false, 'Contributor', []],
+    [true, 'Owner', []],
+  ])('with the setting %s, a %s whose kinds do not load scrolls to %j', async (show, role, expected) => {
+    setShowNotOffered(show)
+    arrange(['ApiKey'], [], hosted)
+    let answer = () => {}
+    const asked = new Promise<void>((resolve) => (answer = resolve))
+    server.use(
+      http.get('*/machine-authentication', async () => {
+        await asked
+        return undefined
+      }),
+    )
+    const scrolls: string[] = []
+    const original = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolls.push(this.id)
+    }
+    try {
+      await mountSettings({ ...accessMap, [key]: role }, '#secrets')
+      await settle(20)
+      expect(scrolls).toEqual(expected)
+
+      answer()
+      await vi.waitFor(() => expect(scrolls).toEqual(['secrets']))
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original
+    }
   })
 
   it.each([
