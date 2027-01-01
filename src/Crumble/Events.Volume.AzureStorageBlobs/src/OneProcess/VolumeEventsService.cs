@@ -8,18 +8,20 @@ namespace _42.Crumble;
 
 /// <summary>
 /// Polls the volumes of the crumbs while a host of one process runs. Each volume has a loop of its own, so that one that fails
-/// or is slow does not hold up the others.
+/// or is slow does not hold up the others. At the signal of the stop they end, also while another service still waits for its
+/// work: a crumb that starts then can be lost, and its blob would not be new any more at the next start.
 /// </summary>
 internal sealed class VolumeEventsService(
     IEventRegistry registry,
     ICrumbHostState host,
     IServiceProvider services,
     IHostEnvironment environment,
+    IHostApplicationLifetime lifetime,
     IOptionsMonitor<VolumePoolingSettings> settings,
     TimeProvider clock,
     ILogger<VolumeEventsService> logger) : IHostedLifecycleService, IDisposable
 {
-    private readonly CancellationTokenSource _stopping = new();
+    private readonly CancellationTokenSource _stopping = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
     private VolumePolling[] _pollings = [];
     private Task[] _loops = [];
 

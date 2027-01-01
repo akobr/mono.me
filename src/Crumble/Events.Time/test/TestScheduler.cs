@@ -11,8 +11,9 @@ namespace _42.Crumble.Events.Time.UnitTests;
 /// The scheduler for one process, registered as a host does it. It keeps what the events start, and the test moves its clock.
 /// All times are UTC.
 /// </summary>
-internal sealed class TestScheduler : ICrumbHostState, IAsyncDisposable
+internal sealed class TestScheduler : ICrumbHostState, IHostApplicationLifetime, IAsyncDisposable
 {
+    private readonly CancellationTokenSource _stopping = new();
     private readonly ConcurrentQueue<(string Crumb, DateTime Occurrence, DateTime Time)> _starts = new();
     private readonly ServiceProvider _services;
     private readonly IHostedLifecycleService _scheduler;
@@ -33,6 +34,7 @@ internal sealed class TestScheduler : ICrumbHostState, IAsyncDisposable
         _services = new ServiceCollection()
             .Configure<EventRegistryOptions>(registry => Array.ForEach(events, timeEvent => registry.RegisterEvent(CreateModel(timeEvent))))
             .AddSingleton<ICrumbHostState>(this)
+            .AddSingleton<IHostApplicationLifetime>(this)
             .AddSingleton<TimeProvider>(Clock)
             .AddSingleton<ILogger<TimeEventsScheduler>>(Log)
             .AddScoped<ScopedService>()
@@ -54,6 +56,12 @@ internal sealed class TestScheduler : ICrumbHostState, IAsyncDisposable
     public Func<bool> OnTakesCalls { get; set; } = static () => true;
 
     bool ICrumbHostState.TakesCalls => OnTakesCalls();
+
+    CancellationToken IHostApplicationLifetime.ApplicationStarted => CancellationToken.None;
+
+    CancellationToken IHostApplicationLifetime.ApplicationStopping => _stopping.Token;
+
+    CancellationToken IHostApplicationLifetime.ApplicationStopped => CancellationToken.None;
 
     /// <summary>Gets when the started occurrences were due, in the order of their start.</summary>
     public IEnumerable<string> Started => _starts.Select(static start => start.Occurrence.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture));
@@ -80,6 +88,9 @@ internal sealed class TestScheduler : ICrumbHostState, IAsyncDisposable
         await _scheduler.StartedAsync(CancellationToken.None);
         await Clock.WaitForPauseAsync();
     }
+
+    /// <summary>Gives the signal of the stop, before the host stops its services.</summary>
+    public void StopApplication() => _stopping.Cancel();
 
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {

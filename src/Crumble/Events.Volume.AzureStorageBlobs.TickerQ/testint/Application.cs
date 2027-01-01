@@ -29,7 +29,9 @@ internal sealed class Application : IAsyncDisposable
         VolumeLog log,
         string name = "shop",
         TickerQStartMode startMode = TickerQStartMode.Immediate,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        Action<IServiceCollection>? addBefore = null,
+        Action<IServiceCollection>? addAfter = null)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ApplicationName = name, EnvironmentName = Environments.Development });
         builder.Logging.ClearProviders();
@@ -41,13 +43,15 @@ internal sealed class Application : IAsyncDisposable
             .AddSingleton(clock ?? TimeProvider.System)
             .AddCrumble()
             .AddCrumbs()
-            .AddBlobVolumes()
-            .AddVolumeEvents(static settings =>
-            {
-                settings.PoolingInterval = Interval;
-                settings.SettlingTime = SettlingTime;
-                settings.PageSize = 10;
-            });
+            .AddBlobVolumes();
+        addBefore?.Invoke(builder.Services);
+        builder.Services.AddVolumeEvents(static settings =>
+        {
+            settings.PoolingInterval = Interval;
+            settings.SettlingTime = SettlingTime;
+            settings.PageSize = 10;
+        });
+        addAfter?.Invoke(builder.Services);
 
         var host = builder.Build();
         host.UseTickerQ(startMode);
@@ -58,6 +62,8 @@ internal sealed class Application : IAsyncDisposable
     public Task StartTickerQAsync() => TickerQ.StartAsync();
 
     public Task StopTickerQAsync() => TickerQ.StopAsync();
+
+    public Task StopAsync() => _host.StopAsync();
 
     public async ValueTask DisposeAsync()
     {

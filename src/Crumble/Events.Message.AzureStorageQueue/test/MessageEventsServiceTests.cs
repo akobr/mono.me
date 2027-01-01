@@ -61,8 +61,9 @@ public sealed class MessageEventsServiceTests : IDisposable
         var stop = host.StopAsync(Cancellation);
         (await Task.WhenAny(stop, Task.Delay(TimeSpan.FromMilliseconds(200), Cancellation))).ShouldNotBe(stop);
 
-        // a crumb can need any service until it has ended
+        // a crumb can need any service until it has ended, but the other events must not start new ones
         late.IsStopped.ShouldBeFalse();
+        host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested.ShouldBeTrue();
         end.SetResult();
         await stop.WaitAsync(Patience, Cancellation);
 

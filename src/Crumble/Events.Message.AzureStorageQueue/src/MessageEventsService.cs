@@ -14,6 +14,7 @@ internal sealed class MessageEventsService(
     IEventRegistry registry,
     ICrumbHostState hostState,
     IServiceProvider services,
+    IHostApplicationLifetime lifetime,
     IOptionsMonitor<MessagePoolingSettings> settings,
     TimeProvider time,
     ILogger<MessageEventsService> logger) : IHostedLifecycleService, IDisposable
@@ -48,7 +49,18 @@ internal sealed class MessageEventsService(
         return Task.CompletedTask;
     }
 
-    public Task StoppingAsync(CancellationToken cancellationToken) => _pollings?.Stop(cancellationToken) ?? Task.CompletedTask;
+    public Task StoppingAsync(CancellationToken cancellationToken)
+    {
+        if (_pollings is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        // The host comes to the services that were registered before this one only when all messages have ended. The signal
+        // reaches the other events now, so that they take nothing more. Without it a direct stop of the host gives it later.
+        lifetime.StopApplication();
+        return _pollings.Stop(cancellationToken);
+    }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 

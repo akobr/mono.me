@@ -114,6 +114,9 @@ internal sealed class TestApplication : ICrumbHostState, IAsyncDisposable
         }
     }
 
+    /// <summary>Gives the signal of the stop, before the host stops its services.</summary>
+    public void SignalStop() => _host!.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+
     /// <summary>Disposes the host as it is after a start that failed.</summary>
     public void DisposeWithoutStop()
     {

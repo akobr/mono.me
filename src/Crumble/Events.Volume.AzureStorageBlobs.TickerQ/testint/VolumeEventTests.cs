@@ -1,4 +1,5 @@
 using Azure.Storage.Blobs;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using TickerQ.Utilities.Enums;
 using Xunit;
@@ -116,6 +117,39 @@ public class VolumeEventTests(AzuriteFixture azurite) : IClassFixture<AzuriteFix
         await WaitForPathsAsync(1);
 
         _log.Paths.ShouldBe(["manual/a"]);
+    }
+
+    /// <summary>The host stops what was registered last first, and the messages wait for their crumbs then.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task While_the_stop_waits_for_a_message_no_blob_starts_a_crumb_and_none_is_lost(bool messagesFirst)
+    {
+        var name = messagesFirst ? "held-first" : "held-last";
+        await azurite.Queues.GetQueueClient("held").SendMessageAsync("text", Cancellation);
+        await using var application = await Application.StartAsync(
+            azurite.Blobs,
+            _log,
+            name,
+            addBefore: messagesFirst ? AddMessages : null,
+            addAfter: messagesFirst ? null : AddMessages);
+        await _log.MessageArrived.Task.WaitAsync(TimeSpan.FromSeconds(30), Cancellation);
+        await UploadAsync(Files, $"{name}/a");
+        await WaitForPathsAsync(1); // and so the volume has a position
+
+        var stop = application.StopAsync();
+        await UploadAsync(Files, $"{name}/b");
+        await WaitForMoreSweepsAsync();
+        _log.Paths.ShouldBe([$"{name}/a"]);
+        stop.IsCompleted.ShouldBeFalse();
+        _log.MessageEnd.SetResult();
+        await stop.WaitAsync(TimeSpan.FromSeconds(30), Cancellation);
+
+        await using var next = await StartAsync(name);
+        await WaitForPathsAsync(2);
+        _log.Paths.ShouldBe([$"{name}/a", $"{name}/b"]);
+
+        void AddMessages(IServiceCollection services) => services.AddSingleton(azurite.Queues).AddMessageEvents();
     }
 
     /// <summary>A computer that slept can be some seconds wrong. What is new is for the storage to say.</summary>

@@ -6,12 +6,13 @@ namespace _42.Crumble;
 
 /// <summary>
 /// Starts the crumbs of the time events on a host of one process, each one when it is due. What was due while the application
-/// did not run is skipped.
+/// did not run is skipped. At the signal of the stop it starts nothing more, also while another service still waits for its work.
 /// </summary>
 internal sealed class TimeEventsScheduler(
     IEventRegistry registry,
     ICrumbHostState host,
     IServiceProvider services,
+    IHostApplicationLifetime lifetime,
     TimeProvider clock,
     ILogger<TimeEventsScheduler> logger) : IHostedLifecycleService, IDisposable
 {
@@ -35,7 +36,7 @@ internal sealed class TimeEventsScheduler(
         },
         logger);
 
-    private readonly CancellationTokenSource _stop = new();
+    private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
     private TimeEventSchedule[] _schedules = [];
     private DateTime _lastLook;
     private Task _scheduling = Task.CompletedTask;

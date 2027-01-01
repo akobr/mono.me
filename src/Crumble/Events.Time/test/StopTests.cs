@@ -21,6 +21,20 @@ public class StopTests
         scheduler.Log.Entries.ShouldBeEmpty();
     }
 
+    /// <summary>The host stops one service after the other, and another one can wait for its work until the shutdown is over.</summary>
+    [Fact]
+    public async Task After_the_signal_of_the_stop_nothing_starts()
+    {
+        await using var scheduler = new TestScheduler("2026-12-24 11:59:50", "* * * * *");
+        await scheduler.StartAsync();
+
+        scheduler.StopApplication();
+        scheduler.Clock.Advance(TimeSpan.FromMinutes(5));
+        await scheduler.StopAsync().WaitAsync(Limit, TestContext.Current.CancellationToken);
+
+        scheduler.Started.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task The_stop_waits_for_the_crumbs_that_are_due()
     {

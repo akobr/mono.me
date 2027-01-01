@@ -130,6 +130,24 @@ public class PollingStopTests
         application.Started.ShouldBe([.. before, .. FourStarts]);
     }
 
+    /// <summary>The host stops one service after the other, and another one can wait for its work until the shutdown is over.</summary>
+    [Fact]
+    public async Task After_the_signal_of_the_stop_no_crumb_starts_and_the_position_stays()
+    {
+        await using var application = await StartWithFourAsync();
+        var stored = application.Stored;
+
+        application.SignalStop();
+        application.Pass(TimeSpan.FromMinutes(10));
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Cancellation);
+        application.Started.ShouldBeEmpty();
+        application.Stored.ShouldBe(stored);
+
+        await application.StopAsync(Cancellation);
+        await application.StartAndWaitAsync();
+        application.Started.ShouldBe(FourStarts);
+    }
+
     [Fact]
     public async Task The_stop_does_not_wait_for_a_listing()
     {

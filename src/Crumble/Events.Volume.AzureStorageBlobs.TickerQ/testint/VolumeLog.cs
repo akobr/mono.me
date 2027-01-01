@@ -11,5 +11,11 @@ public sealed class VolumeLog
 
     public IEnumerable<string> Paths => _starts.Select(static start => start.Path);
 
+    /// <summary>Ends when the crumb of a message has begun.</summary>
+    public TaskCompletionSource MessageArrived { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Ends the crumb of a message.</summary>
+    public TaskCompletionSource MessageEnd { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public void Add(VolumeStart start) => _starts.Enqueue(start);
 }

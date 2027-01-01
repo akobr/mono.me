@@ -1,10 +1,11 @@
 using Azure.Storage.Blobs;
+using Azure.Storage.Queues;
 using Testcontainers.Azurite;
 using Xunit;
 
 namespace _42.Crumble.Events.Volume.AzureStorageBlobs.TickerQ.IntegrationTests;
 
-/// <summary>Azurite in a container (needs Docker), with the volumes of the crumbs.</summary>
+/// <summary>Azurite in a container (needs Docker), with the volumes and the queue of the crumbs.</summary>
 public sealed class AzuriteFixture : IAsyncLifetime
 {
     // The SDK can ask for a newer version of the storage API than the emulator knows.
@@ -15,6 +16,8 @@ public sealed class AzuriteFixture : IAsyncLifetime
 
     public BlobServiceClient Blobs { get; private set; } = null!;
 
+    public QueueServiceClient Queues { get; private set; } = null!;
+
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync();
@@ -24,6 +27,9 @@ public sealed class AzuriteFixture : IAsyncLifetime
         {
             await Blobs.CreateBlobContainerAsync(volume);
         }
+
+        Queues = new QueueServiceClient(_container.GetConnectionString());
+        await Queues.CreateQueueAsync("held");
     }
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
