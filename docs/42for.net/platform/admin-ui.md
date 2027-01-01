@@ -89,7 +89,7 @@ Not every organization can use everything. **Plan and features**, below the proj
 | **Included** | The plan has it. |
 | **Add-on** | The operator of the platform added it to the plan. |
 | **Not in the plan** | You can't create anything new with it. **Can be added** says that the operator can add it, and **Existing machines work until** names the last day of the machines you have. |
-| **Not offered** | This platform doesn't have it, whatever the plan. |
+| **Not offered** | This platform doesn't have it, whatever the plan. Not every platform lists these features. |
 
 A feature with an end shows the day it ends. To change the plan or to add a feature, ask the operator of the platform.
 
@@ -441,7 +441,7 @@ The **Project** card on Settings shows the description of the project to every m
 
 **Machine authentication** on Settings (Administrator) enables the credential kinds the project's machines may use: API keys, client certificates (mTLS), both together, client credentials of the identity provider, or federated tokens. It also sets the default kind and the default certificate lifetime of new machines. **New machine** on Machines preselects both, and lets you pick any other enabled kind and lifetime. Machines keep the kind they were created with; disabling a kind stops every machine that uses it until it is enabled again. The machine list and detail name the kind in words (`API key`, `Certificate and API key`, `Federated`), and the detail shows the certificate lifetime and when the certificate expires.
 
-A kind can't be enabled when the platform doesn't offer it, or when [the plan of the organization](#the-type-and-the-plan-of-an-organization) doesn't include it. Its box is disabled then, and the text below it says why. Two kinds stay ticked in a project that has them already:
+A kind can't be enabled when the platform doesn't offer it, or when [the plan of the organization](#the-type-and-the-plan-of-an-organization) doesn't include it. Its box is disabled then, and the text below it says why. Some platforms, such as the hosted one, don't show what they don't offer: then the box is not there, and neither are the settings that belong only to it, such as **Certificate authority** on a platform without certificates. Two kinds stay ticked in a project that has them already:
 
 - **A kind that left the plan** can only be turned off: after you turn it off and save, you can't turn it on again. While it is on, its machines work until the day that Settings names. **Machines** and the detail of such a machine name the day too. After it, they say since when the machines don't work.
 - **A kind that the platform turned off** stays in the project, and its box can't be changed. Its machines don't work now, and they work again once the platform offers the kind again. Until then none of them can be reset: the message says why.
@@ -528,13 +528,13 @@ New credentials (API keys, certificates with their password, client secrets) are
 
 ### Which machines get secrets
 
-**Only these machines get secrets**, a group in the **Secrets** section of Settings (Administrator), has two boxes: **Machines with a certificate** and **Federated machines**. Nothing is ticked at first, so every machine with a secrets scope gets the secrets of the project. With a box ticked, only machines of that kind read and write them; people are never affected. A box can be ticked only when the project enables a kind of machine for it under Machine authentication and the platform offers that kind; otherwise it is disabled and says why. Saving asks first when more kinds of machines would get the secrets, and when machines would lose them.
+**Only these machines get secrets**, a group in the **Secrets** section of Settings (Administrator), has two boxes: **Machines with a certificate** and **Federated machines**. Nothing is ticked at first, so every machine with a secrets scope gets the secrets of the project. With a box ticked, only machines of that kind read and write them; people are never affected. A box can be ticked only when the project enables a kind of machine for it under Machine authentication and the platform offers that kind; otherwise it is disabled and says why, or is not there when the platform leaves out what it doesn't offer. Saving asks first when more kinds of machines would get the secrets, and when machines would lose them.
 
 Turning off the last kind of machine of a ticked box under Machine authentication never opens the secrets to other machines by itself. Saving asks what you want. When no other box is ticked: **Open secrets to every machine**, **Keep them closed** or **Cancel**. When the other box stays ticked: **Untick the box**, **Keep it ticked** or **Cancel**; nothing opens to other machines then. While a box stays ticked without a kind, no machine gets the secrets through that box, and the Secrets section shows a warning.
 
 ### Which levels secrets can have
 
-**Allowed levels**, in the **Secrets** section of Settings (Administrator), turns on the levels that the secrets of the project can have. **HSM**, **BYOK** and **HYOK** can't be turned on when the platform doesn't offer them, or when [the plan of the organization](#the-type-and-the-plan-of-an-organization) doesn't include them, and the text below each level says why. When the project allows such a level already, you can only turn it off, once no secret has it: after you save, you can't turn it on again. What counts for its secrets until then:
+**Allowed levels**, in the **Secrets** section of Settings (Administrator), turns on the levels that the secrets of the project can have. **HSM**, **BYOK** and **HYOK** can't be turned on when the platform doesn't offer them, or when [the plan of the organization](#the-type-and-the-plan-of-an-organization) doesn't include them, and the text below each level says why. A platform that leaves out what it doesn't offer doesn't list such a level, unless the project allows it. When the project allows such a level already, you can only turn it off, once no secret has it: after you save, you can't turn it on again. What counts for its secrets until then:
 
 | Level | Secrets that have it | New secrets, and secrets of another level |
 | --- | --- | --- |

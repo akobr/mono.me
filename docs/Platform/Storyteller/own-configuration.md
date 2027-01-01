@@ -34,7 +34,7 @@ The API takes only these top-level sections of the document; the provider leaves
 | Section | Settings | Consumed by |
 | --- | --- | --- |
 | `Exhibition` | `Organization`, `Project`, `Owner` ([the exhibition](access.md#exhibition)); outside Development only with [its pins](#the-pins-of-the-exhibition) | `ExhibitionHttp`, through `IOptionsMonitor`, once per invocation, and `ExhibitionDeletionProtection`, on each question whether a target may be deleted or purged |
-| `Clients` | `Sform` and `AdminUi`, each with `SentryDsn`, `PostHogProjectToken` and `PostHogHost` ([the clients](#the-clients)) | `InternalClientsHttp`, through `IOptionsMonitor`, once per request |
+| `Clients` | `Sform` and `AdminUi`, each with `SentryDsn`, `PostHogProjectToken` and `PostHogHost`, and for `AdminUi` also `ShowNotOffered` ([the clients](#the-clients)) | `InternalClientsHttp`, through `IOptionsMonitor`, once per request |
 | `Availability` | `MachineKinds` and `SecretLevels`: [what the platform turns off](#what-the-platform-turns-off) | `PlatformAvailability`, which reads the section again at every change |
 
 `OwnConfigurationEntryPoint.Sections` (`Api.Functions/src/OwnConfiguration/`) is the list. A section is added only when:
@@ -139,7 +139,7 @@ The checks of the exhibition (its owner is the project's only Owner or Administr
 
 **Never delete the project the API reads itself from**, nor its organization (`42dotnet.main` and `42dotnet` of the platform's own deployments): nothing refuses it, only the exhibition is protected. A [deleted](access.md#deletion) project refuses the API's machine with `401`, so a running instance keeps its last values, and every instance that starts later has none: the clients' configuration stays `503 ClientsConfigurationUnavailable`, and an exhibition whose project the platform names is not offered. Restore the project within its window; after the purge the machine and the configuration have to be made again.
 
-With `Clients` a writer can turn the telemetry of `sform` and the admin UI off, or send it to a Sentry project and a PostHog project of their own: the error reports and the usage data that [sform](../../42for.net/cli/sform.md#telemetry) and the [admin UI](../../../src/Platform/ui.admin/README.md#telemetry) describe, never a token or a secret. A deployed admin UI sends only to the origins its deployment allows in the content security policy. No setting of the section reaches the sign-in or the address of the API.
+With `Clients` a writer can turn the telemetry of `sform` and the admin UI off, or send it to a Sentry project and a PostHog project of their own: the error reports and the usage data that [sform](../../42for.net/cli/sform.md#telemetry) and the [admin UI](../../../src/Platform/ui.admin/README.md#telemetry) describe, never a token or a secret. A deployed admin UI sends only to the origins its deployment allows in the content security policy. A writer can also choose whether the admin UI shows [what the deployment doesn't offer](#what-the-admin-ui-shows): that changes what people see, never what the API allows. No setting of the section reaches the sign-in or the address of the API.
 
 With `Availability` a writer can stop the machines and close the secrets of the kinds and levels that can be turned off, for every organization, until somebody corrects the document. Nothing is lost, and nobody gets more than the app settings allow.
 
@@ -196,13 +196,13 @@ curl -H "X-2S-Client-Key: 2s-client-e424f6210d0ab1435c3a1d64116a8af8" http://loc
 ```json
 {
   "Sform": { "SentryDsn": "https://<key>@<host>/<project>" },
-  "AdminUi": { "PostHogProjectToken": "phc_…", "PostHogHost": "https://eu.i.posthog.com" }
+  "AdminUi": { "PostHogProjectToken": "phc_…", "PostHogHost": "https://eu.i.posthog.com", "ShowNotOffered": false }
 }
 ```
 
-- A member that is missing: the platform says nothing, and the client uses its own value. An empty string: turned off. Without any setting the answer is `{}`, so a new deployment needs no step before its clients work.
+- A member that is missing: the platform says nothing, and the client uses its own value. An empty string: turned off. `ShowNotOffered` is a switch: `true` or `false`, and left out when its setting is missing or empty. Without any setting the answer is `{}`, so a new deployment needs no step before its clients work.
 - **The client key** is a constant of the code base (`ClientsContract` in `Abstractions.Access`; `app/boot/client-configuration.ts` in the admin UI, which a unit test compares with it). A missing or wrong one gets `401` with `ClientKeyInvalid`. **It protects nothing**: the repository is public, and the key ships in the tool and in the bundle. It keeps casual callers out, so every value of the answer must be fit for anybody to read.
-- **Only the listed fields leave the server.** The handler copies them one by one, so a member that somebody adds to the section stays in the API. The options accept only the public kind of each value: a DSN with a public key and no secret part, a project token of PostHog (`phc_…`, never a personal key), and an `https` host without a user name, a query or a fragment. A document that fails the rules is rolled back as a whole; until it is, the endpoint answers `503` with `ClientsConfigurationUnavailable`, and the clients keep what they have.
+- **Only the listed fields leave the server.** The handler copies them one by one, so a member that somebody adds to the section stays in the API. The options accept only the public kind of each value: a DSN with a public key and no secret part, a project token of PostHog (`phc_…`, never a personal key), an `https` host without a user name, a query or a fragment, and `true`, `false` or nothing for a switch. A document that fails the rules is rolled back as a whole; until it is, the endpoint answers `503` with `ClientsConfigurationUnavailable`, and the clients keep what they have.
 - **Before the first read:** a new instance starts its own configuration empty and reads it a few seconds later. Until that read, the endpoint answers `503` with `ClientsConfigurationUnavailable`, `Retry-After: 5` and `no-store`, never `{}`, which the clients would keep (the admin UI for 5 minutes, `sform` for an hour) as the platform's answer. Neither keeps a `503`: the admin UI starts that load with its own values and asks again on the next one, and `sform` keeps what it read before and asks again after 10 minutes. Without the own configuration the app settings are the answer at once.
 - **Caching:** the answer comes from memory, without a read of the database, with `Cache-Control: private, max-age=300` and an `ETag`; `If-None-Match` gets `304`.
 - **Rate limit:** 60 requests a minute per client address and instance of the API, counted before the key is checked. More get `429` with `RateLimited` and `Retry-After`.
@@ -220,6 +220,28 @@ As above, with an `sform` built from this repository.
 
 In any environment, as settings of the API, which win over the platform: `Clients__Sform__SentryDsn`, `Clients__AdminUi__PostHogProjectToken` and so on. An empty one turns the feature off in the clients, and one that breaks a rule above stops the start of the API. `main.bicep` writes the complete app settings of the Function App and has no parameter for these yet, so one that is set by hand is gone after its next deployment.
 
+### What the admin UI shows
+
+A deployment can turn off [machine kinds and secret levels](#what-the-platform-turns-off). `Clients:AdminUi:ShowNotOffered` decides what the admin UI does with them, for the whole deployment:
+
+| `ShowNotOffered` | What a project doesn't use and the deployment doesn't offer |
+| --- | --- |
+| `true`, or missing | Shown, disabled, with "This deployment doesn't offer it." |
+| `false` | Not shown, together with the settings that belong only to it |
+
+With `false` the settings of a project leave out the credential kind under **Machine authentication**, the level under **Allowed levels**, a box of **Only these machines get secrets** when none of its kinds is offered, the **Certificate authority** card when neither certificate kind is offered, the HSM row of **Key-encryption keys**, and the cards **Bring your own key** and **Recipients (HYOK)**. The page of the organization leaves out the features with **Not offered**.
+
+- **It decides nothing else.** What the deployment offers stays the decision of `MachineAuth:DisabledCredentialKinds`, `KeyValues:DisabledProtections` and the section `Availability`. The API refuses the same requests as before, with `409 FeatureNotOffered`. Once the deployment offers a kind or a level again, the admin UI shows it, with no change of this setting.
+- **What a project uses stays visible** with its warning, also with `false`: an enabled kind, an allowed level, a ticked box, a stored customer key, a recipient or an HSM key.
+- **What the plan of the organization doesn't include stays visible** too, because the organization could have it ([plans](plans.md)).
+- **When the admin UI can't read the features** of the organization, it shows everything.
+
+```sh
+sform story config set exe.42.storyteller.system -x "Clients.AdminUi.ShowNotOffered=false"
+```
+
+An open tab follows a change at its next page load, once the answer that it keeps is older than 5 minutes.
+
 ### The order of the sources
 
 Both clients use the same order, for each setting on its own: the built-in default < the platform < the local configuration.
@@ -227,17 +249,17 @@ Both clients use the same order, for each setting on its own: the built-in defau
 | Client | Built-in default | Local configuration, which always wins |
 | --- | --- | --- |
 | `sform` | `ClientConfigurationDefaults` of the tool | `logging.sentryDsn`, `telemetry.postHogProjectToken` and `telemetry.postHogHost` in `app.config.json`, the user secrets of Development, or `SFORM_logging__sentryDsn`, `SFORM_telemetry__postHogProjectToken` and `SFORM_telemetry__postHogHost` |
-| Admin UI | None in a build; `VITE_DEFAULT_*` of `.env.development` in a local run | `sentryDsn`, `posthogProjectToken` and `posthogHost` in `/app-config.json`, then `VITE_SENTRY_DSN`, `VITE_POSTHOG_PROJECT_TOKEN` and `VITE_POSTHOG_HOST` |
+| Admin UI | For the telemetry none in a build, and `VITE_DEFAULT_*` of `.env.development` in a local run; `ShowNotOffered` is `true` | `sentryDsn`, `posthogProjectToken`, `posthogHost` and `showNotOffered` in `/app-config.json`, then `VITE_SENTRY_DSN`, `VITE_POSTHOG_PROJECT_TOKEN`, `VITE_POSTHOG_HOST` and `VITE_SHOW_NOT_OFFERED` |
 
-A local value that is set but empty turns the feature off, whatever the platform says.
+A local value that is set but empty turns the feature off, whatever the platform says. For the switch `showNotOffered` only `true` and `false` count: anything else, and an empty value, says nothing.
 
 ### When a client asks
 
 Neither client needs the answer: without one, it uses what it read before or its own values, and nothing fails.
 
 - **`sform`** keeps the answer per API address in `client-configuration.cache.json`, next to the stored session. Only the first run against an API waits for it, 2 s at most; a later run uses the cache at once, and reads one that is older than an hour again in the background, for the next run. A failure is tried again after 10 minutes. It asks nobody when all three settings are local, or when `DO_NOT_TRACK` or `SFORM_TELEMETRY_OPTOUT` turns telemetry off.
-- **The admin UI** asks next to the sign-in, waits 3 s at most and keeps the answer in `sessionStorage` for 5 minutes. It asks nobody when all three settings are local, or in the mock mode. A deployment names the origins it lets the platform choose in `VITE_TELEMETRY_ORIGINS` ([README](../../../src/Platform/ui.admin/README.md#deployment)): the browser blocks any other.
+- **The admin UI** asks next to the sign-in, waits 3 s at most and keeps the answer in `sessionStorage` for 5 minutes. It asks nobody when all four settings are local. In the mock mode the mock API answers, and no telemetry starts there. A deployment names the origins it lets the platform choose in `VITE_TELEMETRY_ORIGINS` ([README](../../../src/Platform/ui.admin/README.md#deployment)): the browser blocks any other.
 
 ### Adding a setting
 
-Only when anybody may read it, and never the address of the API or a setting of the sign-in (`v1/auth/configuration` serves those). It needs a field in `ClientConfiguration`, a rule in `ClientsOptionsValidator`, a line in `InternalClientsHttp.Publish`, and a local override in the client.
+Only when anybody may read it, and never the address of the API or a setting of the sign-in (`v1/auth/configuration` serves those). It needs a field in `ClientConfiguration`, a rule in `ClientsOptionsValidator`, a line in `InternalClientsHttp.Publish`, and a local override in the client. A setting of the admin UI alone goes into `AdminUiClientConfiguration`, `AdminUiClientOptions` and `PublishAdminUi` instead, so the API never publishes it for `sform`. Keep the option of a switch a text, as `ShowNotOffered` is, and let the validator check it: a text that the binder can't turn into a boolean would fail the requests for the whole section instead of rolling back the document.
