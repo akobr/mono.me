@@ -90,7 +90,7 @@ public class InternalClientsHttp
     }
 
     // Exactly these settings, one by one: a member somebody adds to the section is not published until it is added here.
-    private static ClientConfiguration? Publish(ClientOptions? options)
+    private static ClientConfiguration? PublishSform(ClientOptions? options)
     {
         return options is null or { SentryDsn: null, PostHogProjectToken: null, PostHogHost: null }
             ? null
@@ -99,6 +99,26 @@ public class InternalClientsHttp
                 SentryDsn = options.SentryDsn?.Trim(),
                 PostHogProjectToken = options.PostHogProjectToken?.Trim(),
                 PostHogHost = options.PostHogHost?.Trim(),
+            };
+    }
+
+    private static AdminUiClientConfiguration? PublishAdminUi(AdminUiClientOptions? options)
+    {
+        if (options is null)
+        {
+            return null;
+        }
+
+        // A blank switch says nothing: the client uses its own value.
+        bool? showNotOffered = bool.TryParse(options.ShowNotOffered, out var value) ? value : null;
+        return showNotOffered is null && options is { SentryDsn: null, PostHogProjectToken: null, PostHogHost: null }
+            ? null
+            : new AdminUiClientConfiguration
+            {
+                SentryDsn = options.SentryDsn?.Trim(),
+                PostHogProjectToken = options.PostHogProjectToken?.Trim(),
+                PostHogHost = options.PostHogHost?.Trim(),
+                ShowNotOffered = showNotOffered,
             };
     }
 
@@ -136,7 +156,7 @@ public class InternalClientsHttp
         try
         {
             var options = _options.CurrentValue;
-            return new ClientsConfiguration { Sform = Publish(options.Sform), AdminUi = Publish(options.AdminUi) };
+            return new ClientsConfiguration { Sform = PublishSform(options.Sform), AdminUi = PublishAdminUi(options.AdminUi) };
         }
         catch (OptionsValidationException)
         {
