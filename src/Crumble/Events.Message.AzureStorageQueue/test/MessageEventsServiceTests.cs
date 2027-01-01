@@ -96,13 +96,15 @@ public sealed class MessageEventsServiceTests : IDisposable
     public async Task Code_that_listens_to_the_stop_of_the_application_does_not_keep_the_polling_alive(bool beginsWithTheSignal)
     {
         Listen("orders");
-        var host = await StartAsync();
+        using var allKnow = new ManualResetEventSlim();
+
+        // who registers first gets the signal last, so the polling has it then
+        var host = await StartAsync(prepare: host => host.Services.GetRequiredService<EventSources>().Stopping.Register(allKnow.Set));
         await WaitWhileTimePasses(() => !_orders.Polls.IsEmpty);
         var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
-        var sources = host.Services.GetRequiredService<EventSources>();
         lifetime.ApplicationStopping.Register(() =>
         {
-            SpinWait.SpinUntil(() => sources.Stopping.IsCancellationRequested, Patience / 2);
+            allKnow.Wait(Patience / 2);
             PutAndLetTimePassAsync("too late").GetAwaiter().GetResult();
         });
 
@@ -299,10 +301,11 @@ public sealed class MessageEventsServiceTests : IDisposable
         return late;
     }
 
-    private async Task<IHost> StartAsync(Action<MessagePoolingSettings>? configure = null)
+    private async Task<IHost> StartAsync(Action<MessagePoolingSettings>? configure = null, Action<IHost>? prepare = null)
     {
         _builder.Services.AddMessageEventsOfOneProcess(configure);
         _host = _builder.Build();
+        prepare?.Invoke(_host);
         await _host.StartAsync(Cancellation);
         return _host;
     }

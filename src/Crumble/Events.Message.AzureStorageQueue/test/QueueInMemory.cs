@@ -28,7 +28,10 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
     /// <summary>Gets the bodies of the messages that are not deleted, also of the hidden ones.</summary>
     public IEnumerable<BinaryData?> Bodies => _entries.Select(static entry => entry.Body);
 
-    /// <summary>Gets the sizes and the visibility timeouts of the polls.</summary>
+    /// <summary>
+    /// Gets the sizes and the visibility timeouts of the polls. A poll is here when it has taken its messages, so it gets none of
+    /// those that a test puts afterwards.
+    /// </summary>
     public ConcurrentQueue<(int? MaxMessages, TimeSpan? VisibilityTimeout)> Polls { get; } = [];
 
     /// <summary>Gets or sets what each poll does instead of an answer.</summary>
@@ -64,19 +67,19 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
     public override async Task<Response<QueueMessage[]>> ReceiveMessagesAsync(
         int? maxMessages = null, TimeSpan? visibilityTimeout = null, CancellationToken cancellationToken = default)
     {
-        Polls.Enqueue((maxMessages, visibilityTimeout));
-
-        if (ReceiveFailure is not null)
-        {
-            throw ReceiveFailure;
-        }
-
-        var received = _entries.Where(static entry => !entry.IsHidden).Take(maxMessages ?? 1).ToArray();
+        var received = ReceiveFailure is null ? _entries.Where(static entry => !entry.IsHidden).Take(maxMessages ?? 1).ToArray() : [];
 
         foreach (var entry in received)
         {
             entry.IsHidden = true;
             entry.Deliveries++;
+        }
+
+        Polls.Enqueue((maxMessages, visibilityTimeout));
+
+        if (ReceiveFailure is not null)
+        {
+            throw ReceiveFailure;
         }
 
         await Wait(ReceiveAnswer, cancellationToken);
