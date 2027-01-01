@@ -9,12 +9,15 @@ internal sealed class VolumeModel
     private readonly Dictionary<string, (DateTime Time, long Length)> _known = [];
     private readonly HashSet<string> _listed = [];
     private HashSet<string> _unlisted = [];
+    private HashSet<string> _unreadSinceEmpty = [];
 
     public int KnownCount => _known.Count;
 
     public IEnumerable<string> Unlisted => _unlisted.Order(StringComparer.Ordinal);
 
     public bool WasEmpty { get; private set; }
+
+    public IEnumerable<string> UnreadSinceEmpty => _unreadSinceEmpty.Order(StringComparer.Ordinal);
 
     /// <returns>The crumbs that have to start, each as "crumb path".</returns>
     public List<string> Sweep(TestPolling polling, HashSet<string> denied, EventModel<VolumeEventAttribute, string>[] events)
@@ -37,6 +40,11 @@ internal sealed class VolumeModel
             return started;
         }
 
+        if (WasEmpty)
+        {
+            _unreadSinceEmpty = [.. _known.Keys.Select(GetFolder)];
+        }
+
         foreach (var (path, file) in files.Where(file => IsInPart(GetFolder(file.Key)) && IsReadable(GetFolder(file.Key))))
         {
             var stamp = (file.LastWriteTime.UtcDateTime, (long)file.Contents.Length);
@@ -47,7 +55,7 @@ internal sealed class VolumeModel
                 continue;
             }
 
-            var isNew = isKnown ? WasEmpty : !IsOld(GetFolder(path));
+            var isNew = isKnown ? _unreadSinceEmpty.Contains(GetFolder(path)) : !IsOld(GetFolder(path));
             var crumbs = events
                 .Where(model => (isNew || (isKnown && model.IsSingleAndSynchronized)) && new VolumeFilter(model.Event.PathFilter).Matches(path))
                 .Select(model => $"{model.CrumbKey} {path}")
@@ -81,7 +89,8 @@ internal sealed class VolumeModel
             .Where(IsOld)
             .ToArray();
 
-        _unlisted = [.. _unlisted.Where(folder => !IsGone(folder) && !(IsInPart(folder) && IsReadable(folder))), .. unread];
+        _unlisted = [.. _unlisted.Where(IsUnseen), .. unread];
+        _unreadSinceEmpty = [.. _unreadSinceEmpty.Where(IsUnseen)];
         _listed.UnionWith(parts);
         WasEmpty = false;
         return started;
@@ -91,6 +100,8 @@ internal sealed class VolumeModel
         bool IsInPart(string folder) => parts.Any(part => folder.StartsWith(part, StringComparison.Ordinal));
 
         bool IsReadable(string folder) => folders.Contains(folder) && GetAbove(folder).All(above => !denied.Contains(above));
+
+        bool IsUnseen(string folder) => !IsGone(folder) && !(IsInPart(folder) && IsReadable(folder));
 
         // only when the closest folder that is there was listed, which needs a part below it or above it
         bool IsGone(string folder)

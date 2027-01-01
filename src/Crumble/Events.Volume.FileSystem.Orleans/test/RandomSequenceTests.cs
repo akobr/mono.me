@@ -96,6 +96,7 @@ public class RandomSequenceTests
                 new KnownFiles(polling.Stored.Files).Count.ShouldBe(model.KnownCount, story);
                 (polling.Stored.Unlisted ?? []).ShouldBe(model.Unlisted, story);
                 polling.Stored.WasEmpty.ShouldBe(model.WasEmpty, story);
+                (model.WasEmpty ? [] : polling.Stored.UnreadSinceEmpty ?? []).ShouldBe(model.WasEmpty ? [] : model.UnreadSinceEmpty, story);
                 started = polling.Started.Count();
             }
         }

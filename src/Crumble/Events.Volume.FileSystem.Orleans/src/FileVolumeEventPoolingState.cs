@@ -17,12 +17,17 @@ namespace _42.Crumble;
 /// Whether the last sweep found nothing at all in the volume. The files are still known, because it can be a disk that is
 /// not mounted. But one that comes back with another time or length counts as new.
 /// </param>
+/// <param name="UnreadSinceEmpty">
+/// The folders with known files that no sweep has read since the volume was empty. What <paramref name="WasEmpty"/> says
+/// still holds for them.
+/// </param>
 [GenerateSerializer]
 internal sealed record FileVolumeEventPoolingState(
     [property: Id(0)] string[]? Parts,
     [property: Id(1)] string[]? Unlisted = null,
     [property: Id(2)] byte[]? Files = null,
-    [property: Id(3)] bool WasEmpty = false)
+    [property: Id(3)] bool WasEmpty = false,
+    [property: Id(4)] string[]? UnreadSinceEmpty = null)
 {
     /// <summary>
     /// Whether an unknown file of the folder was there before somebody listened to it. The closest entry counts: a narrower

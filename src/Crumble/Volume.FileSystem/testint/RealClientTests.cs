@@ -9,7 +9,7 @@ namespace _42.Crumble.Volume.FileSystem.IntegrationTests;
 /// <summary>What only a real file system shows: links, open files, rights, and names that .NET cannot write.</summary>
 public sealed class RealClientTests : FileClientTests, IDisposable
 {
-    private readonly TemporaryFolder _temporary = new();
+    private readonly TemporaryFolder _temporary = new(LateTimes.Root);
 
     protected override string Folder => _temporary.Volume;
 
@@ -305,6 +305,18 @@ public sealed class RealClientTests : FileClientTests, IDisposable
         }
 
         (await ListAsync(string.Empty)).ShouldBe(["closed/a.txt", "open/b.txt"]);
+    }
+
+    /// <summary>One file with a broken time must not hide all the others.</summary>
+    [Fact]
+    public async Task A_file_with_a_time_that_is_too_late_for_DotNet_is_a_file_like_the_others()
+    {
+        await WriteAsync("a.txt", "a");
+        await WriteAsync("in/late.txt", "late");
+        FileSystem.SetLateTime(PathOf("in/late.txt"));
+
+        (await ListAsync(string.Empty)).ShouldBe(["a.txt", "in/late.txt"], ignoreOrder: true);
+        (await ReadAsync("in/late.txt")).ShouldBe("late");
     }
 
     [Fact]

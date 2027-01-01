@@ -44,16 +44,10 @@ public class MockClientTests : FileClientTests
         public DeadMountFileSystem(string root, string name)
         {
             var dead = new Mock<IDirectoryInfo>();
-            dead.Setup(static it => it.Name).Returns(name);
-            dead.Setup(static it => it.Attributes).Throws(static () => new IOException("Transport endpoint is not connected"));
-            dead.Setup(static it => it.EnumerateFileSystemInfos()).Throws(static () => new IOException("Transport endpoint is not connected"));
-            var volume = new Mock<IDirectoryInfo>();
-            volume.Setup(static it => it.EnumerateFileSystemInfos())
-                .Returns(() => base.DirectoryInfo.New(root).EnumerateFileSystemInfos().Select(entry => entry.Name == name ? dead.Object : entry));
+            dead.Setup(static it => it.EnumerateFiles()).Throws(static () => new IOException("Transport endpoint is not connected"));
             var folders = new Mock<IDirectoryInfoFactory>();
             folders.Setup(static it => it.New(It.IsAny<string>())).Returns((string path) => base.DirectoryInfo.New(path));
             folders.Setup(it => it.New(Path.Join(root, name + Path.DirectorySeparatorChar))).Returns(dead.Object);
-            folders.Setup(it => it.New(Path.Join(root, string.Empty))).Returns(volume.Object);
             DirectoryInfo = folders.Object;
         }
 

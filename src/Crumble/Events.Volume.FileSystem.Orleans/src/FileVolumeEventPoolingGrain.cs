@@ -37,6 +37,9 @@ internal sealed class FileVolumeEventPoolingGrain(
     /// <summary>The sweep that runs, from its first page to its last one.</summary>
     private FileSweep? _sweep;
 
+    /// <summary>Whether the log already has that a part cannot be listed while the volume is empty.</summary>
+    private bool _hasWarned;
+
     protected override bool HasStore => fileSystem is not null && Registration?.Folder is not null;
 
     protected override bool IsBegun => State.Parts is not null;
@@ -45,7 +48,7 @@ internal sealed class FileVolumeEventPoolingGrain(
     /// A part has to be listed once before a file in it can be new. With the first tick, one interval later, all files that
     /// come until then would count as old.
     /// </summary>
-    protected override bool IsSweepUrgent => Crumbs.GetParts().Concat(_asked).Any(part => !State.IsListed(part));
+    protected override bool IsSweepUrgent => GetUnlisted().Any();
 
     /// <remarks>It can run in the middle of a page. So it only notes the parts, and the sweep that runs is followed by one for them.</remarks>
     public async Task<bool> IsPooling(string[] parts)
@@ -89,6 +92,9 @@ internal sealed class FileVolumeEventPoolingGrain(
     /// start nothing.
     /// </remarks>
     private void Note(string[] parts) => _asked.UnionWith(parts.Where(part => !State.IsListed(part)));
+
+    /// <summary>Gets the parts that somebody needs, and that no sweep has listed yet.</summary>
+    private IEnumerable<string> GetUnlisted() => Crumbs.GetParts().Union(_asked).Where(part => !State.IsListed(part));
 
     private async Task<FileSweep> CreateSweepAsync()
     {
@@ -137,6 +143,7 @@ internal sealed class FileVolumeEventPoolingGrain(
                 await TryStoreAsync(State with { WasEmpty = true });
             }
 
+            WarnOfUnlisted();
             return false;
         }
 
@@ -156,6 +163,22 @@ internal sealed class FileVolumeEventPoolingGrain(
         // the crumbs that have started are stored, and the next sweep finds the rest
         Stopping.ThrowIfCancellationRequested();
         return true;
+    }
+
+    /// <summary>
+    /// Says once which parts wait until the volume has something again. An empty one can be a disk that is not mounted, and
+    /// all files on it would be new when the parts counted as listed now.
+    /// </summary>
+    private void WarnOfUnlisted()
+    {
+        if (!_hasWarned && IsSweepUrgent)
+        {
+            _hasWarned = true;
+            logger.LogWarning(
+                "The volume '{VolumeKey}' has nothing in it, so '{Parts}' cannot be listed for the first time. The files that are there at the first listing start no crumb.",
+                VolumeKey,
+                string.Join("', '", GetUnlisted()));
+        }
     }
 
     /// <summary>Starts the crumbs of the files, until the silo stops.</summary>
@@ -196,6 +219,7 @@ internal sealed class FileVolumeEventPoolingGrain(
         }
 
         _asked.RemoveWhere(State.IsListed);
+        _hasWarned = false;
         Count = Count with { Listed = sweep.Listed };
 
         logger.Log(

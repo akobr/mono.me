@@ -21,7 +21,13 @@ internal sealed class FileVolumeValidator(IFileSystem fileSystem) : IValidateOpt
     /// <remarks>Windows does not resolve a path that starts like the one of a device, so a file could be opened by another name.</remarks>
     private bool IsFullPath(string? folder)
     {
-        return fileSystem.Path.IsPathFullyQualified(folder ?? string.Empty)
-            && !(fileSystem.Path.DirectorySeparatorChar == '\\' && DeviceStarts.Any(folder!.Replace('/', '\\').StartsWith));
+        if (!fileSystem.Path.IsPathFullyQualified(folder ?? string.Empty))
+        {
+            return false;
+        }
+
+        // the full path has a backslash for each slash on Windows, and it starts with a slash on other systems
+        var path = fileSystem.Path.GetFullPath(folder!);
+        return !DeviceStarts.Any(start => path.StartsWith(start, StringComparison.Ordinal));
     }
 }

@@ -74,12 +74,31 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
         return IsLink(file) ? throw new FileNotFoundException($"The file '{name}' is a link.", name) : file;
     }
 
+    /// <summary>
+    /// Gets when a file was written, or the last time of .NET for one that .NET has no value for. Some file systems keep a
+    /// time after the year 9999, and one file with it must not stop a whole listing.
+    /// </summary>
+    public static DateTime GetLastWriteTime(IFileInfo file)
+    {
+        try
+        {
+            return file.LastWriteTimeUtc;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc);
+        }
+    }
+
     /// <summary>Lists the folder of the volume and the folders below it, as far as they can have names with these prefixes.</summary>
     /// <remarks>
     /// It goes down by the names that the listings have, and never opens the folder of a prefix directly. So upper and lower
     /// case make a difference on each system, and a prefix leads neither through a link nor out of the volume.
     /// </remarks>
-    /// <returns>A listing for each folder. Only the one of the volume itself cannot have a problem: it is an exception.</returns>
+    /// <returns>
+    /// A listing for each folder, which is empty for a link. Only the one of the volume itself cannot have a problem: it is an
+    /// exception.
+    /// </returns>
     public IEnumerable<FolderListing> Walk(IReadOnlyCollection<string> prefixes)
     {
         var left = new Stack<string>([string.Empty]);
@@ -120,7 +139,8 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
         }
         else if (FindLink(root, path.TrimEnd('/')) is not null)
         {
-            // it was a folder when the one above was listed, which can be long ago when crumbs work on the files in between
+            // Looked at only now, and not when the folder above was listed: that can be long ago, when crumbs work on the
+            // files in between.
             return new FolderListing(path, [], []);
         }
 
@@ -129,63 +149,62 @@ internal sealed class VolumeFolder(IFileSystem fileSystem, string folder)
         var refused = new List<string>();
         var isEmpty = true;
 
-        foreach (var entry in fileSystem.DirectoryInfo.New(Combine(root, path)).EnumerateFileSystemInfos())
+        foreach (var file in fileSystem.DirectoryInfo.New(Combine(root, path)).EnumerateFiles())
         {
             isEmpty = false;
-            var name = path + entry.Name;
-            var isWanted = prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal) || (entry is IDirectoryInfo && prefix.StartsWith(name + '/', StringComparison.Ordinal)));
+            var name = path + file.Name;
 
             // the name comes first: .NET cannot read anything of a file whose name it cannot write
-            if (!FileStorage.IsName(entry.Name))
+            if (prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)) && IsUsable(file.Name) && !IsLink(file) && ReadFile(file) is { } entry)
             {
-                if (isWanted && !FileStorage.IsPartial(entry.Name))
-                {
-                    refused.Add(name);
-                }
-            }
-            else if (entry is IDirectoryInfo)
-            {
-                // nothing is read of a folder that the walk leaves out: it can be the place of a disk that does not answer
-                if (!isWanted || !IsLinkedFolder(entry))
-                {
-                    folders.Add(name + '/');
-                }
-            }
-            else if (isWanted && !IsLink(entry) && ReadFile((IFileInfo)entry) is { } file)
-            {
-                files.Add(file);
+                files.Add(entry);
             }
         }
 
+        // Only the names of the folders, because .NET throws in the middle of a listing of more, when one of them is the place
+        // of a mount that does not answer. So such a folder has a problem of its own, and only when the walk gets there.
+        foreach (var folder in fileSystem.Directory.EnumerateDirectories(Combine(root, path)))
+        {
+            isEmpty = false;
+            var name = fileSystem.Path.GetFileName(folder);
+
+            if (IsUsable(name))
+            {
+                folders.Add($"{path}{name}/");
+            }
+        }
+
+        if (path.Length == 0 && !isEmpty)
+        {
+            // a disk that went away between the two listings must not look like one without files
+            CheckContent();
+        }
+
         return new FolderListing(path, [.. files], [.. folders]) { IsEmpty = isEmpty, Refused = [.. refused] };
+
+        bool IsUsable(string name)
+        {
+            var isName = FileStorage.IsName(name);
+
+            if (!isName && !FileStorage.IsPartial(name) && prefixes.Any(prefix => (path + name).StartsWith(prefix, StringComparison.Ordinal)))
+            {
+                refused.Add(path + name);
+            }
+
+            return isName;
+        }
     }
 
     private static FileEntry? ReadFile(IFileInfo file)
     {
         try
         {
-            return new FileEntry(file.Name, file.LastWriteTimeUtc, file.Length);
+            return new FileEntry(file.Name, GetLastWriteTime(file), file.Length);
         }
         catch (FileNotFoundException)
         {
             // it was deleted during the listing
             return null;
-        }
-    }
-
-    /// <summary>
-    /// A folder of which nothing can be read, such as the place of a dead mount, counts as one that is no link. So it has a
-    /// listing with the problem, and the folder above it has its own one.
-    /// </summary>
-    private static bool IsLinkedFolder(IFileSystemInfo entry)
-    {
-        try
-        {
-            return IsLink(entry);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return false;
         }
     }
 

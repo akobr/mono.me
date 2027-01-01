@@ -111,7 +111,7 @@ internal sealed class TestPolling
     }
 
     /// <summary>Another silo takes the grain, with the events of its version of the application.</summary>
-    public void Restart(params EventModel<VolumeEventAttribute, string>[] events) => Restart(Folder, events);
+    public void Restart(params EventModel<VolumeEventAttribute, string>[] events) => Restart(Folder.View, events);
 
     public void Restart(IFileSystem? fileSystem, params EventModel<VolumeEventAttribute, string>[] events)
     {

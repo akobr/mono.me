@@ -18,7 +18,7 @@ public class StateTests
         var services = cluster.Silos.Silos[0].ServiceProvider;
         var files = new KnownFiles();
         files.Set("in/ä/", KnownFiles.GetName("a"), KnownFiles.GetStamp(DateTime.UnixEpoch, 5));
-        var state = new FileVolumeEventPoolingState(["in/"], ["in/b/"], files.ToBlock(), WasEmpty: true);
+        var state = new FileVolumeEventPoolingState(["in/"], ["in/b/"], files.ToBlock(), WasEmpty: true, UnreadSinceEmpty: ["in/c/"]);
 
         var json = new JsonGrainStorageSerializer(services.GetRequiredService<OrleansJsonSerializer>());
         ShouldBeTheSame(json.Deserialize<FileVolumeEventPoolingState>(json.Serialize(state)));
@@ -30,6 +30,7 @@ public class StateTests
             copy.Unlisted.ShouldBe(state.Unlisted);
             copy.Files.ShouldBe(state.Files);
             copy.WasEmpty.ShouldBeTrue();
+            copy.UnreadSinceEmpty.ShouldBe(state.UnreadSinceEmpty);
         }
     }
 }

@@ -33,6 +33,7 @@
     <Compile Include="..\..\Runtime.Orleans\testint\KeptReminders.cs" Link="KeptReminders.cs" />
     <Compile Include="..\..\Runtime.Orleans\testint\KeptStates.cs" Link="KeptStates.cs" />
     <Compile Include="..\..\Volume.FileSystem\testint\FolderRights.cs" Link="FolderRights.cs" />
+    <Compile Include="..\..\Volume.FileSystem\testint\LateTimes.cs" Link="LateTimes.cs" />
     <Compile Include="..\..\Volume.FileSystem\testint\Links.cs" Link="Links.cs" />
     <Compile Include="..\..\Volume.FileSystem\testint\TemporaryFolder.cs" Link="TemporaryFolder.cs" />
   </ItemGroup>

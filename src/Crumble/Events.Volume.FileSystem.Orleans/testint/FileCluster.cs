@@ -20,13 +20,13 @@ internal sealed class FileCluster : IAsyncDisposable
 
     public static readonly TimeSpan SettlingTime = TimeSpan.FromSeconds(2);
 
-    private static readonly string[] Volumes = ["arrivals", "silos", "scans", "rights", "locks", "late"];
+    private static readonly string[] Volumes = ["arrivals", "silos", "scans", "rights", "locks", "late", "times"];
 
     private readonly KeptReminders _reminders = new();
     private readonly KeptStates _states = new();
     private InProcessTestCluster? _cluster;
 
-    public TemporaryFolder Temporary { get; } = new();
+    public TemporaryFolder Temporary { get; init; } = new();
 
     public IFileSystem FileSystem => Temporary.FileSystem;
 

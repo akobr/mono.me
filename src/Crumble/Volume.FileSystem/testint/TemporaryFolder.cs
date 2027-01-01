@@ -7,9 +7,10 @@ internal sealed class TemporaryFolder : IDisposable
 {
     private readonly string _root;
 
-    public TemporaryFolder()
+    /// <param name="parent">Where it is, or <see langword="null"/> for the usual place.</param>
+    public TemporaryFolder(string? parent = null)
     {
-        _root = FileSystem.Path.Join(FileSystem.Path.GetTempPath(), $"42-crumble-{Guid.NewGuid():N}");
+        _root = FileSystem.Path.Join(parent ?? FileSystem.Path.GetTempPath(), $"42-crumble-{Guid.NewGuid():N}");
         Volume = FileSystem.Path.Join(_root, "volume");
         Outside = FileSystem.Path.Join(_root, "outside");
         FileSystem.Directory.CreateDirectory(Volume);

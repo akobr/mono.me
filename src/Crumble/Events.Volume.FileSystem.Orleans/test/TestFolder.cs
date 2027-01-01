@@ -21,7 +21,14 @@ internal sealed class TestFolder : MockFileSystem
 
         var folders = new Mock<IDirectoryInfoFactory>();
         folders.Setup(static it => it.New(It.IsAny<string>())).Returns((string path) => CreateInfo(path));
-        DirectoryInfo = folders.Object;
+
+        var names = new Mock<IDirectory>();
+        names.Setup(static it => it.Exists(It.IsAny<string>())).Returns((string path) => Directory.Exists(path));
+        names.Setup(static it => it.EnumerateFileSystemEntries(It.IsAny<string>())).Returns((string path) => ListNames(path));
+        names.Setup(static it => it.EnumerateDirectories(It.IsAny<string>())).Returns((string path) => ListFolders(path));
+
+        View = Mock.Of<IFileSystem>(it =>
+            it.Path == Path && it.FileInfo == FileInfo && it.FileStream == FileStream && it.Directory == names.Object && it.DirectoryInfo == folders.Object);
     }
 
     /// <summary>Gets the full path of the folder.</summary>
@@ -33,7 +40,8 @@ internal sealed class TestFolder : MockFileSystem
     /// <summary>Gets or sets what happens when a folder was listed, and before anybody looks at the result.</summary>
     public Action<string> AfterListing { get; set; } = static _ => { };
 
-    public override IDirectoryInfoFactory DirectoryInfo { get; }
+    /// <summary>Gets the files as the polling sees them, with the problems.</summary>
+    public IFileSystem View { get; }
 
     /// <summary>A program writes a file, which has the present time then.</summary>
     public void Write(string path, string content = "content") => Put(path, _clock.GetUtcNow().UtcDateTime, content);
@@ -120,18 +128,10 @@ internal sealed class TestFolder : MockFileSystem
         _ = isDenied ? _denied.Add(path) : _denied.Remove(path);
     }
 
-    /// <summary>The folder is the place of a mount whose server is gone: nothing can be read of it, also not by the one above it.</summary>
+    /// <summary>The folder is the place of a mount whose server is gone. Only its name can be read.</summary>
     public void Kill(string path, bool isDead = true)
     {
         _ = isDead ? _dead.Add(path) : _dead.Remove(path);
-    }
-
-    private static IFileSystemInfo CreateDeadEntry(string name)
-    {
-        var entry = new Mock<IDirectoryInfo>();
-        entry.Setup(static it => it.Name).Returns(name);
-        entry.Setup(static it => it.Attributes).Throws(static () => new IOException("Transport endpoint is not connected"));
-        return entry.Object;
     }
 
     private void Put(string path, DateTime lastWriteTimeUtc, string content)
@@ -142,34 +142,57 @@ internal sealed class TestFolder : MockFileSystem
 
     private string GetPath(string path) => Path.Join(Root, path.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar));
 
-    private IDirectoryInfo CreateInfo(string fullPath)
+    /// <summary>Gets the path of a folder in the volume, as the listings have it.</summary>
+    private string GetName(string fullPath)
     {
         var path = fullPath[Root.Length..].Trim(Path.DirectorySeparatorChar).Replace(Path.DirectorySeparatorChar, '/');
-        path = path.Length == 0 ? path : path + "/";
+        return path.Length == 0 ? path : path + "/";
+    }
 
+    private IDirectoryInfo CreateInfo(string fullPath)
+    {
+        var path = GetName(fullPath);
         var folder = new Mock<IDirectoryInfo>();
-        folder.Setup(static it => it.EnumerateFileSystemInfos()).Returns(() =>
+        folder.Setup(static it => it.EnumerateFiles()).Returns(() =>
         {
             Listings.Add(path);
 
-            if (_denied.Contains(path))
-            {
-                throw new UnauthorizedAccessException($"Access to the path '{fullPath}' is denied.");
-            }
+            CheckRights(path);
 
             if (_dead.Contains(path))
             {
                 throw new IOException("Transport endpoint is not connected");
             }
 
-            var entries = base.DirectoryInfo.New(fullPath).EnumerateFileSystemInfos().ToArray();
+            var entries = DirectoryInfo.New(fullPath).EnumerateFiles().ToArray();
 
             // the values of a listing are the ones of its time
             Array.ForEach(entries, static entry => _ = entry.LastWriteTimeUtc);
-            AfterListing(path);
-            return entries.Select(entry => _dead.Contains($"{path}{entry.Name}/") ? CreateDeadEntry(entry.Name) : entry);
+            return entries;
         });
 
         return folder.Object;
+    }
+
+    private void CheckRights(string path)
+    {
+        if (_denied.Contains(path))
+        {
+            throw new UnauthorizedAccessException($"Access to the path '{path}' is denied.");
+        }
+    }
+
+    private IEnumerable<string> ListNames(string fullPath)
+    {
+        CheckRights(GetName(fullPath));
+        return Directory.EnumerateFileSystemEntries(fullPath);
+    }
+
+    /// <summary>Lists the folders in a folder, which comes after the files in it.</summary>
+    private string[] ListFolders(string fullPath)
+    {
+        string[] folders = [.. Directory.EnumerateDirectories(fullPath)];
+        AfterListing(GetName(fullPath));
+        return folders;
     }
 }

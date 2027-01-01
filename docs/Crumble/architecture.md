@@ -548,7 +548,7 @@ A file can come into a folder with any time: when it is moved, unpacked, or copi
 - **A file counts as new only in a folder that was listed before.** The first start lists the folder at once and remembers all files in it, and so does a wider filter with its part of the volume. When the folder does not exist yet, the first listing that succeeds is the first start.
 - **The listing shows nothing that the [client](#volume-clients) cannot open**: links, names that the client refuses, and its temporary files. One warning per sweep has the number of the refused names and one example.
 - **A folder that cannot be read keeps its files.** It is a warning, nothing in it is forgotten, and the other folders go on.
-- **A volume that had files and now has nothing at all** is taken for a disk that is not mounted. One warning says so, and nothing is forgotten. When the disk comes back with the same files, they start nothing. A known file with another time or length is new then, so an inbox that gets a `report.csv` each day works.
+- **A volume that had files and now has nothing at all** is taken for a disk that is not mounted. One warning says so, and nothing is forgotten. When the disk comes back with the same files, they start nothing. A known file with another time or length is new then, so an inbox that gets a `report.csv` each day works. For a folder that the first sweep cannot read, this holds until a sweep can.
 - **A silo that stops** stores the files whose crumbs have started, so a stop starts no crumb twice. The walk is not stored: the next sweep begins at the front, and what it knows starts nothing.
 
 What to know before you use it:
@@ -558,6 +558,9 @@ What to know before you use it:
 - **The state grows with the number of files**: 2 MB for 100,000. It is one entry in the grain storage, and the storage has to take it. Azure Table storage takes 1 MiB, which is about 40,000 files. When the state is too large, a warning has the number of files and the size. Then no crumb starts until files are deleted, and after a restart the crumbs of the last page start again.
 - **A file or folder that is renamed inside the volume is new.** One that is deleted and created again between two sweeps is changed. A replacement with the same time and the same length is not noticed.
 - **When a volume key gets another folder**, all files with unknown paths are new.
+- **A new filter can miss files of its first time.** It counts from the first listing of its folder, which normally begins when the first silo with it starts. Two things delay it, and the files that come until then start nothing:
+  - The volume had files and now has nothing at all. The folder is listed when something is there again, and a warning says so.
+  - The silo that has the grain stops before the listing is complete, and the grain goes to a silo of the old version. The next silo of the new version that starts asks again.
 - **A folder is always listed completely.** So a filter such as `in/invoice-*` costs as much as `in/**`. The files of folders that no filter needs any more stay in the state.
 - **On Windows**, a file that is open during the first sweep can look changed when it is closed later. And a Windows folder that is mounted into a Linux container is slow: about 5 seconds for 10,000 files.
 - **Network shares were not tried.**
@@ -703,7 +706,7 @@ What to know before you use it:
 - **A path must mean one file on every system**, or it is an `ArgumentException`. So no part of it is empty, has more than 255 characters, ends with a `.` or a space, or has one of `\ : * ? " < > |` or a control character. Names that Windows keeps for devices, such as `con` or `aux.txt`, are refused too, and so are short names such as `LONGFI~1.TXT`. The rules are the same on Linux. Files with such names are not listed, and start no crumb.
 - **Links are not followed.** A path that goes through a link is an `ArgumentException`, and a listing does not show what is behind one. Only the folder of the volume itself can be a link. The check is for links that are there, not against somebody who exchanges a folder in this very moment.
 - **A file is replaced in one step.** `WriteContent` writes a file `.<guid>.partial` next to it and renames it at the end, so nobody reads half a file, and no crumb starts for one. It creates the folders below the one of the volume. A crash can leave such a file, and nothing removes it.
-- **On Windows a file that is open cannot be replaced.** `WriteContent` tries it for two seconds and then throws an `IOException`. So a crumb that replaces the file it has read must close the stream first.
+- **On Windows a file that is open cannot be replaced.** `WriteContent` tries it for two to three seconds and then throws an `IOException`. So a crumb that replaces the file it has read must close the stream first.
 - **Upper and lower case** differ in `GetItems` on every system. Whether `A.txt` opens `a.txt` is up to the file system.
 - **A folder that is missing or cannot be read is an exception**, and not an empty volume. In a folder below, `GetItems` leaves out what it may not read, and any other problem is an exception. So is a disk that goes away in the middle of a listing.
 - **The user that runs the silo needs the rights** to list and enter the folders, to read the files, and to create, rename and delete files when crumbs write.

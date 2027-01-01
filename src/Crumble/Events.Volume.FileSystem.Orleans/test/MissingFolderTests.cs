@@ -109,6 +109,76 @@ public class MissingFolderTests
         polling.Started.Skip(2).ShouldBe(["crumb a", "crumb b"], ignoreOrder: true);
     }
 
+    /// <summary>The program that fills the volume gives the right to its folder a moment later.</summary>
+    [Fact]
+    public async Task The_mark_of_an_empty_volume_stays_for_a_folder_that_cannot_be_read()
+    {
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("in/report.csv");
+        polling.Folder.Write("other/a");
+        await polling.PassAndSweepAsync();
+        polling.Folder.Delete("in/");
+        polling.Folder.Delete("other/");
+        await polling.PassAndSweepAsync();
+        polling.Folder.Write("in/report.csv", "another");
+        polling.Folder.Write("other/a", "another");
+        polling.Folder.Deny("in/");
+
+        await polling.PassAndSweepAsync();
+        polling.Started.Skip(2).ShouldBe(["crumb other/a"]);
+        polling.Stored.UnreadSinceEmpty.ShouldBe(["in/"]);
+        polling.Folder.Deny("in/", isDenied: false);
+        polling.Folder.Write("other/a", "changed");
+        await polling.PassAndSweepAsync();
+        await polling.PassAndSweepAsync();
+
+        polling.Started.Skip(3).ShouldBe(["crumb in/report.csv"]);
+        polling.Stored.UnreadSinceEmpty.ShouldBe([]);
+    }
+
+    /// <summary>During an update the first sweep after the empty volume can run on a silo that has no crumb for the folder.</summary>
+    [Fact]
+    public async Task The_mark_of_an_empty_volume_stays_for_a_folder_that_a_silo_does_not_need()
+    {
+        var polling = await CreateStartedAsync(On("in/**"), On("out/**"));
+        polling.Folder.Write("in/report.csv");
+        await polling.PassAndSweepAsync();
+        polling.Folder.Delete("in/");
+        await polling.PassAndSweepAsync();
+        polling.Folder.Write("in/report.csv", "another");
+        polling.Restart(On("out/**"));
+        await polling.PassAndSweepAsync();
+
+        polling.Restart(On("in/**"), On("out/**"));
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe(["crumb in/report.csv", "crumb in/report.csv"]);
+    }
+
+    /// <summary>The folder that is empty can be the place of a disk, and what is on it was there before.</summary>
+    [Fact]
+    public async Task A_new_part_is_not_listed_while_the_volume_is_empty()
+    {
+        var polling = await CreateStartedAsync(On("in/**"));
+        polling.Folder.Write("in/a");
+        polling.Folder.Write("out/old");
+        await polling.PassAndSweepAsync();
+        var mount = polling.Folder.Unmount();
+        await polling.PassAndSweepAsync();
+
+        polling.Restart(On("in/**"), On("out/**"));
+        await polling.StartAndSweepAsync();
+        await polling.PassAndSweepAsync();
+        polling.Stored.Parts.ShouldBe(["in/"]);
+        mount();
+        await polling.PassAndSweepAsync();
+        polling.Folder.Write("out/new");
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe(["crumb in/a", "crumb out/new"]);
+        polling.Warnings.ShouldBe([Empty, "The volume 'documents' has nothing in it, so 'out/' cannot be listed for the first time. The files that are there at the first listing start no crumb."]);
+    }
+
     [Fact]
     public async Task A_volume_that_never_had_a_file_can_be_empty()
     {
@@ -360,9 +430,11 @@ public class MissingFolderTests
 
     /// <summary>It looks like the folders are deleted one by one, but the whole disk was removed.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_disk_that_is_removed_during_the_sweep_forgets_nothing(bool keepsFolder)
+    [InlineData("", true)]
+    [InlineData("", false)]
+    [InlineData("b/", true)]
+    [InlineData("b/", false)]
+    public async Task A_disk_that_is_removed_during_the_sweep_forgets_nothing(string after, bool keepsFolder)
     {
         var polling = await CreateStartedAsync(On(null));
         polling.Folder.Write("a/1");
@@ -370,23 +442,53 @@ public class MissingFolderTests
         await polling.PassAndSweepAsync();
         var stored = polling.Stored;
         var mount = static () => { };
-        DeleteAfterListing(polling, () => mount = polling.Folder.Unmount(keepsFolder));
+        DeleteAfterListing(polling, () => mount = polling.Folder.Unmount(keepsFolder), after);
 
         await polling.PassAndSweepAsync();
         polling.Stored.ShouldBe(stored);
         polling.Warnings.ShouldBe([Unreadable]);
+        polling.Folder.Listings.ShouldContain(after);
         mount();
         await polling.PassAndSweepAsync();
 
         polling.Started.Count().ShouldBe(2);
     }
 
-    private static void DeleteAfterListing(TestPolling polling, Action delete)
+    /// <summary>The files of a page are opened one by one, and none of them can be.</summary>
+    [Fact]
+    public async Task A_volume_that_loses_its_rights_during_the_sweep_has_one_warning()
     {
-        polling.Folder.AfterListing = _ =>
+        var polling = await CreateStartedAsync(On(null));
+        polling.Folder.Write("a/1");
+        polling.Folder.Write("a/2");
+        polling.Folder.Write("a/3");
+        polling.Folder.AfterListing = path => SetRights(polling.Folder, path != "a/");
+
+        await polling.PassAndSweepAsync();
+        polling.Started.ShouldBeEmpty();
+        polling.Warnings.ShouldBe([Unreadable]);
+        polling.Folder.AfterListing = static _ => { };
+        SetRights(polling.Folder, areThere: true);
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBe(["crumb a/1", "crumb a/2", "crumb a/3"], ignoreOrder: true);
+
+        static void SetRights(TestFolder folder, bool areThere)
         {
-            polling.Folder.AfterListing = static _ => { };
-            delete();
+            folder.Deny(string.Empty, !areThere);
+            Array.ForEach(["a/1", "a/2", "a/3"], path => folder.Lock(path, !areThere));
+        }
+    }
+
+    private static void DeleteAfterListing(TestPolling polling, Action delete, string after = "")
+    {
+        polling.Folder.AfterListing = path =>
+        {
+            if (path == after)
+            {
+                polling.Folder.AfterListing = static _ => { };
+                delete();
+            }
         };
     }
 }

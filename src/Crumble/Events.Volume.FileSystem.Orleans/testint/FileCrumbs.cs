@@ -33,6 +33,10 @@ public class FileCrumbs(IVolumeClient volume)
     [VolumeEvent(VolumeKey = "late")]
     public void Late(string path) => Runs.Enqueue((nameof(Late), path));
 
+    [Crumb]
+    [VolumeEvent(VolumeKey = "times")]
+    public void WithTimes(string path) => Runs.Enqueue((nameof(WithTimes), path));
+
     /// <summary>It reads the file that has started it, and writes one that starts the next crumb.</summary>
     [Crumb]
     [VolumeEvent(VolumeKey = "scans", PathFilter = "in/**")]

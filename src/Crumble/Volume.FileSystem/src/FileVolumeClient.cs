@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO.Abstractions;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -16,8 +15,11 @@ internal sealed class FileVolumeClient(IFileSystem fileSystem, VolumeFolder fold
     /// <summary>A listing hands over about this many files at once.</summary>
     private const int BatchSize = 1_000;
 
-    /// <summary>How long a file that is open can keep a new content waiting on Windows.</summary>
-    private static readonly TimeSpan ReplaceTimeout = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// How often a new content tries to replace a file that is open on Windows. It is a number and not a time, because on a
+    /// computer that is busy the time can be over after a few attempts. Together they take two to three seconds.
+    /// </summary>
+    private const int ReplaceAttempts = 100;
 
     private static readonly TimeSpan ReplacePause = TimeSpan.FromMilliseconds(20);
 
@@ -110,12 +112,15 @@ internal sealed class FileVolumeClient(IFileSystem fileSystem, VolumeFolder fold
     /// </summary>
     private void CheckListing(FolderListing listing)
     {
-        if (listing.IsGone)
+        if (listing.Problem is null)
         {
-            // the files before this one were listed long ago when the caller works on each, so the whole disk can be away now
-            folder.CheckContent();
+            return;
         }
-        else if (listing.Problem is IOException problem)
+
+        // the files before this folder were listed long ago when the caller works on each, so the whole disk can be away now
+        folder.CheckContent();
+
+        if (listing.Problem is IOException problem && !listing.IsGone)
         {
             throw new IOException($"The folder '{listing.Path}' of the volume cannot be read: {problem.Message}", problem);
         }
@@ -168,9 +173,7 @@ internal sealed class FileVolumeClient(IFileSystem fileSystem, VolumeFolder fold
     /// <summary>Windows does not replace a file while somebody has it open, and most readers are short.</summary>
     private async Task ReplaceAsync(string partial, IFileInfo file, string name, CancellationToken cancellationToken)
     {
-        var start = Stopwatch.GetTimestamp();
-
-        while (true)
+        for (var attempt = 1; ; attempt++)
         {
             try
             {
@@ -179,7 +182,12 @@ internal sealed class FileVolumeClient(IFileSystem fileSystem, VolumeFolder fold
             }
             catch (Exception exception) when (OperatingSystem.IsWindows() && IsMaybeOpen(exception, file))
             {
-                if (Stopwatch.GetElapsedTime(start) >= ReplaceTimeout)
+                if (attempt == ReplaceAttempts && !file.Exists)
+                {
+                    throw;
+                }
+
+                if (attempt == ReplaceAttempts)
                 {
                     throw new IOException($"The entity '{name}' cannot be replaced, because the file is open or the application has no right to delete it. A crumb that has read it must close its stream first.", exception);
                 }

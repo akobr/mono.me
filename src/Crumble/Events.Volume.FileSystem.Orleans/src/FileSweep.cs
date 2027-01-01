@@ -37,6 +37,7 @@ internal sealed class FileSweep
     private FolderListing? _listing;
     private int _next;
     private bool _isOld;
+    private bool _isBack;
     private HashSet<ulong> _names = [];
 
     /// <param name="volume">The folder of the volume.</param>
@@ -152,16 +153,26 @@ internal sealed class FileSweep
         }
 
         string[] before = _before.Unlisted ?? [];
-        string[] unlisted = [.. before.Where(folder => !IsRead(folder) && !IsGone(folder)).Union(_unread).Order(StringComparer.Ordinal)];
+        string[] unlisted = [.. GetUnseen(before).Union(_unread).Order(StringComparer.Ordinal)];
+
+        // the files of a folder that this sweep could not read, or that its crumbs do not need, are still not back
+        string[] unreadSinceEmpty = [.. GetUnseen(_before.WasEmpty ? _known.Folders : _before.UnreadSinceEmpty ?? []).Order(StringComparer.Ordinal)];
 
         // a part inside another one says something only when a folder between them is unlisted
         var all = (_before.Parts ?? []).Union(_parts);
         string[] parts = unlisted.Length > 0 ? [.. all.Order(StringComparer.Ordinal)] : all.WithoutCovered();
 
-        return _hasChanges || _before.WasEmpty || !unlisted.SequenceEqual(before) || !parts.SequenceEqual(_before.Parts ?? [])
-            ? new FileVolumeEventPoolingState(parts, unlisted, _known.ToBlock())
-            : null;
+        var isSame = !_hasChanges
+            && !_before.WasEmpty
+            && unreadSinceEmpty.SequenceEqual(_before.UnreadSinceEmpty ?? [])
+            && unlisted.SequenceEqual(before)
+            && parts.SequenceEqual(_before.Parts ?? []);
+
+        return isSame ? null : new FileVolumeEventPoolingState(parts, unlisted, _known.ToBlock(), UnreadSinceEmpty: unreadSinceEmpty);
     }
+
+    /// <summary>Gets the folders that this sweep has neither read nor missed.</summary>
+    private IEnumerable<string> GetUnseen(IEnumerable<string> folders) => folders.Where(folder => !IsRead(folder) && !IsGone(folder));
 
     private bool IsInPart(string folder) => _parts.Any(part => folder.StartsWith(part, StringComparison.Ordinal));
 
@@ -226,6 +237,7 @@ internal sealed class FileSweep
             _listing = listing;
             _next = 0;
             _isOld = _before.IsOld(listing.Path);
+            _isBack = _before.WasEmpty || _before.UnreadSinceEmpty?.Contains(listing.Path) == true;
             _names = [];
         }
     }
@@ -243,7 +255,7 @@ internal sealed class FileSweep
             return null;
         }
 
-        var isNew = known is null ? !_isOld : _before.WasEmpty;
+        var isNew = known is null ? !_isOld : _isBack;
         var path = folder + file.Name;
         var crumbs = isNew || known is not null
             ? Array.FindAll(_crumbs, crumb => (isNew || crumb.Event.IsSingleAndSynchronized) && crumb.Matches(path))
@@ -274,8 +286,9 @@ internal sealed class FileSweep
         try
         {
             var file = _volume.GetListedFile(path);
-            var age = _clock.GetUtcNow().UtcDateTime - file.LastWriteTimeUtc;
-            var stamp = KnownFiles.GetStamp(file.LastWriteTimeUtc, file.Length);
+            var time = VolumeFolder.GetLastWriteTime(file);
+            var age = _clock.GetUtcNow().UtcDateTime - time;
+            var stamp = KnownFiles.GetStamp(time, file.Length);
 
             // A clock can be a little off. But a time that is further in the future was set by somebody, like a copy that keeps
             // the times, and this happens when the content is complete.
@@ -293,6 +306,8 @@ internal sealed class FileSweep
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            // one warning when the whole volume cannot be read any more, and not one for each of its files
+            _volume.CheckContent();
             _logger.LogWarning(exception, "The file '{Path}' of the volume '{VolumeKey}' cannot be opened. Its crumbs start in the first sweep that can open it.", path, _volumeKey);
             return null;
         }

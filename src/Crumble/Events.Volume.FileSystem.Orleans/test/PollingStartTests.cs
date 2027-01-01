@@ -256,7 +256,7 @@ public class PollingStartTests
         polling.Folder.Write("a");
         polling.Folder.Listings.Clear();
         polling.Map = hasVolume ? polling.Map : new VolumeMap();
-        polling.Restart(hasFileSystem ? polling.Folder : null, On(null));
+        polling.Restart(hasFileSystem ? polling.Folder.View : null, On(null));
 
         await polling.StartAndSweepAsync();
         await polling.PassAndSweepAsync();

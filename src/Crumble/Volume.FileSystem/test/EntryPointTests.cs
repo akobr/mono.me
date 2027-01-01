@@ -44,7 +44,6 @@ public class EntryPointTests
     [InlineData("./scans")]
     [InlineData(@"\\?\C:\scans")]
     [InlineData(@"\\.\C:\scans")]
-    [InlineData("//?/C:/scans")]
     [InlineData(@"\??\C:\scans")]
     public void A_folder_without_its_full_path_stops_the_start_of_the_host(string folder)
     {
@@ -52,6 +51,23 @@ public class EntryPointTests
 
         Should.Throw<OptionsValidationException>(() => services.GetRequiredService<IStartupValidator>().Validate())
             .Failures.ShouldHaveSingleItem().ShouldStartWith($"The folder '{folder}' of the volume 'scans' must be a full path");
+    }
+
+    /// <summary>Windows also takes a slash for a backslash. On Linux this is the usual path of a folder with a strange name.</summary>
+    [Fact]
+    public void A_device_path_with_slashes_stops_the_start_of_the_host_on_Windows()
+    {
+        using var services = CreateServices().AddFileVolume("scans", "//?/C:/scans").BuildServiceProvider();
+        var validate = () => services.GetRequiredService<IStartupValidator>().Validate();
+
+        if (OperatingSystem.IsWindows())
+        {
+            Should.Throw<OptionsValidationException>(validate);
+        }
+        else
+        {
+            Should.NotThrow(validate);
+        }
     }
 
     [Fact]
