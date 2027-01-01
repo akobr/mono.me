@@ -80,7 +80,7 @@ flowchart TB
 |---|---|
 | `Abstractions` | All that a crumb needs: `CrumbAttribute`, `IFlowClient`, `EventAttribute`, the three event attributes and `MessageModel`. Also targets `netstandard2.0`. |
 | `Volume.Abstractions` | `IVolumeClient`, `IVolumeClient<TContext>`, `IVolumeContext`. Also targets `netstandard2.0`. |
-| `Runtime.Core` | All of the runtime that is the same on each host: `CrumbExecutor`, which runs a crumb, the running context and its provider, middleware contracts, tracer, journal contract, telemetry, event registry, the injected volume clients, `AddCrumbleCore()`, and what the stores of volumes share: `IVolumeClientFactory`, `VolumeKeys`, `VolumePaths`, `VolumeSettings`. |
+| `Runtime.Core` | All of the runtime that is the same on each host: `CrumbExecutor`, which runs a crumb, the running context and its provider, middleware contracts, tracer, journal contract, telemetry, event registry, the injected volume clients, `AddCrumbleCore()`, and what the stores of volumes share: `IVolumeClientFactory`, `VolumeKeys`, `VolumePaths`, `VolumeSettings`. For a host of one process also `ICrumbHostState` and `EventSources`, which tell its events when to take nothing. |
 | `Runtime.Orleans` | Orleans runtime: `ICrumbGrain` contracts, `OrleansFlowClient`, the rule that finds the grain of a crumb, the launcher of started crumbs, the crumb-to-grain registry, `AddCrumble()`, the context from the `RequestContext`, and the serializer of `MessageModel`. |
 | `Runtime.TickerQ` | Runtime for one process: `TickerQCrumbRunner`, which runs each call as a job, `TickerQFlowClient`, the order of the synchronised crumbs, inputs and outputs as JSON, and `AddCrumble()`. |
 | `SourceGenerator.Shared` | The source of each generator, without a project of its own: an incremental generator on `netstandard2.0` and Roslyn 5.9, the analyzer `FlowCallAnalyzer`, and the MSBuild targets that pass the sources to the generator and let the compiler take its interceptors. Its folders `testhost` and `test` have a second host for the tests. |
@@ -632,7 +632,7 @@ sequenceDiagram
 
 **A call that would wait for itself fails at once.** A synchronised crumb that calls itself, directly or by other crumbs, would wait for its own end, and no timeout would end it. The `InvalidOperationException` names both crumbs, and it is in the log too. This is also so when the crumb does not await the call, because nobody can see that. On Orleans such a call runs after the crumb has ended. Start the crumb instead: a start is never refused, and it waits for its turn.
 
-**The wait can have a limit.** An event that gives up after a while sets `CrumbExecutionContext.TurnLimit`, as the messages do. A crumb that has not had its turn by then does not run for this call, and the call is a `TimeoutException`. One that has begun goes on, and the calls that it makes have no limit.
+**The wait can have a limit.** An event that gives up after a while sets `CrumbExecutionContext.TurnLimit`, as the messages do. A crumb that has not begun by then does not run for this call, and the call is a `TimeoutException`. This is also so when nothing but busy threads has held it up. One that has begun goes on, and the calls that it makes have no limit.
 
 **Many starts wait.** Of one crumb that is not synchronised, at most `TickerQCrumbSettings.MaxRunningStarts` starts run at the same time under one context key, by default the number of processors. Without this limit, 5,000 new files would be 5,000 crumbs at once.
 
@@ -645,7 +645,8 @@ A crumb and its caller never share an object: the input goes through the JSON of
 - **More arrives than in the journal**: a member with a private setter, and each member with the `[Id]` of Orleans, also when it is private or has `[JsonIgnore]`. So no member that Orleans carries is lost.
 - **JSON has to be able to create the object.** Orleans needs no constructor for that. Here the type needs a public one, or a private one with `[JsonConstructor]`. When it has several ones and none without parameters, this attribute has to say which one counts. Each parameter needs the name of a member. Otherwise the call is refused.
 - **A value that is declared as `object`** arrives when it is of one of the types for the [properties of a context](#the-contract-of-a-call), and is refused otherwise. A key of a dictionary without the type of its keys, such as an `IDictionary`, has to be a `string`.
-- **A collection is its items.** One with members of its own, or with another comparer than the default one, is refused. An interface arrives as a `List`, a `HashSet` or a `Dictionary`. So a set that is declared as `ICollection<T>`, and a sorted collection that is declared as `ISet<T>` or `IDictionary<TKey, TValue>`, are refused too: the crumb could add an item twice, or find the items in another order. Declare them as what they are.
+- **A collection is its items.** One with members of its own, or with another comparer than the default one, is refused. A class that implements the interface itself may have one member with an `[Id]`, the one with its items. With more it needs a converter, because nobody sees whether the others are data.
+- **A collection that is declared as an interface** arrives as a `List`, a `HashSet` or a `Dictionary`, or as their immutable kind. So a set that is declared as `ICollection<T>` is refused, because the crumb could add an item twice. The same goes for a sorted collection that is declared as `ISet<T>`, `IDictionary`, `IDictionary<TKey, TValue>`, `IImmutableSet<T>` or `IImmutableDictionary<TKey, TValue>`, because the items would not be sorted any more. Declare them as what they are.
 - **Objects that refer to each other** in a circle, or one object that is there twice, need `ReferenceHandler.Preserve` in the options. Without it a circle is refused, and an object that is there twice arrives as two. The option counts for all crumbs, and with it a constructor cannot take objects or lists. So records that have them need `init` or `set` properties then, or a converter.
 - **Nothing reports what is private** or has `[JsonIgnore]`, when it has no `[Id]`. It is missing on the other side.
 - **The build warns with `CRUMB0016`** about a type that no JSON can carry, such as a `Stream`, a delegate, a `CancellationToken` or an array with several dimensions.
@@ -664,7 +665,7 @@ The flags and properties of the context travel in the request too. A property ha
 
 The application waits for all crumbs that run or wait, as long as `HostOptions.ShutdownTimeout` allows, 30 seconds by default. In this time only the crumbs that run can call and start others, so nothing new comes from outside. When the time is over, no waiting crumb begins any more, and a warning has the number of the ones that are lost.
 
-TickerQ does not wait for its jobs. So the service of Crumble has to stop first, and this is why `AddTickerQ()` comes before `AddCrumble()`, which checks it. With `HostOptions.ServicesStopConcurrently` all services stop at once, and then the wait is one step earlier. In this mode a message that was received, but whose crumbs have not begun, comes again, which costs it one delivery.
+TickerQ does not wait for its jobs. So the service of Crumble has to stop first, and this is why `AddTickerQ()` comes before `AddCrumble()`, which checks it. With `HostOptions.ServicesStopConcurrently` all services stop at once, and then the wait is one step earlier. In both modes the events settle first what they have taken, and their crumbs are not refused.
 
 **A start is not durable**, as on Orleans, also when TickerQ has a database. After a crash TickerQ cannot tell a job that never ran from one that had done half of its work. So the next process deletes both and logs the keys and ids of their crumbs. Jobs under a machine name that does not come back, as in a container, stay in the database until somebody deletes them.
 
@@ -674,14 +675,14 @@ TickerQ does not wait for its jobs. So the service of Crumble has to stop first,
 builder.Services.AddCrumble().AddCrumbs().AddTimeEvents().AddMessageEvents().AddVolumeEvents();
 ```
 
-The events begin when the application has started. At its stop all of them take nothing more, and the messages that are in work are finished first. The order of the registrations does not matter: the events listen to `IHostApplicationLifetime.ApplicationStopping`, and the messages give this signal before they wait. No grain, no storage for grains and no reminder is needed, only the client of the source: a `QueueServiceClient` or a `BlobServiceClient`, and only when a crumb has such an event.
+The events begin when the application has started. They stop together, whatever the order of their registrations is: the first one that stops gives the signal `EventSources.Stopping` to the others, and so does the application with `IHostApplicationLifetime.ApplicationStopping`. From then on they take nothing more, and the messages that are in work are finished first. Without the common signal a volume could start crumbs while the messages wait, until the time of the shutdown is over, and these crumbs would be lost. The events do not stop the application themselves for this, because that would run its own code for the stop, which can take long. No grain, no storage for grains and no reminder is needed, only the client of the source: a `QueueServiceClient` or a `BlobServiceClient`, and only when a crumb has such an event.
 
 | | On Orleans | On TickerQ |
 |---|---|---|
 | **Time**: when a crumb starts | At the next tick, 10 minutes apart by default | When it is due |
 | **Time**: what was due while nothing ran | Skipped, but for the last interval | Skipped. After a pause of the process, such as a computer that was asleep, the last 10 minutes are made up for, and a warning has the rest |
 | **Time**: a wrong expression or time zone | A warning at each tick | One warning at the start |
-| **Messages**: the time a crumb has | `SiloMessagingOptions.ResponseTimeout` | `VisibilityTimeout`. The wait of a synchronised crumb for its turn counts too. After it the run counts as failed with a warning, and the message comes again. A crumb that has begun goes on, and one that still waits does not run for this delivery |
+| **Messages**: the time a crumb has | `SiloMessagingOptions.ResponseTimeout` | `VisibilityTimeout`. The wait of a synchronised crumb for its turn counts too. After it the run counts as failed with a warning, and the message comes again. A crumb that has begun goes on, and one that has not does not run for this delivery |
 | **Messages**: which crumbs are left after a failure | In the grain storage | In memory. After a restart all crumbs of the message run again, and so they do in another application that shares the queue |
 | **Messages**: what goes to the poison queue after its first failure, because it could expire before the next poll | With the defaults, a message that had 16.5 minutes left when it was received | With the defaults, one that had 31 minutes left: the `VisibilityTimeout` counts twice, because a crumb can hold up the next poll for so long |
 | **Volumes**: the position of a sweep | In the grain storage | In the blob `{application name}/{volume key}.json` of the container `crumble-volume-events`, in the same account |
@@ -1015,7 +1016,7 @@ flowchart LR
 | How often the scheduler of the time events ticks | `TimeEventsSettings.SchedulingInterval`, on Orleans only |
 | How inputs and outputs travel on TickerQ, and how many starts run at once | `TickerQCrumbSettings` |
 | How often the volumes are polled | `VolumePoolingSettings.PoolingInterval` |
-| A new source of events | A class that reads the event registry and calls the generated delegate: on each silo when the source shares its messages between readers, as a queue does, and otherwise a grain. In one process it is an `IHostedLifecycleService`, which asks `ICrumbHostState` before it takes something, and takes nothing more from `ApplicationStopping` on. It calls the delegate inside `RunningCrumbContext.Enter` with a new `CrumbExecutionContext` whose event is named by `SetEvent(type, source, id)`, so that the journal knows the event. The [contract of an event](#the-contract-of-an-event) has the rest |
+| A new source of events | A class that reads the event registry and calls the generated delegate: on each silo when the source shares its messages between readers, as a queue does, and otherwise a grain. In one process it is an `IHostedLifecycleService`, which asks `ICrumbHostState` before it takes something. It adds its work to `EventSources`, calls `BeginStopAsync()` when it stops, and takes nothing more after the signal `Stopping`. It calls the delegate inside `RunningCrumbContext.Enter` with a new `CrumbExecutionContext` whose event is named by `SetEvent(type, source, id)`, so that the journal knows the event. The [contract of an event](#the-contract-of-an-event) has the rest |
 
 ## What a host has to do
 
@@ -1041,7 +1042,7 @@ What the shared event projects ask a host for:
 
 They are internal, so each project names the hosts that may use it in `InternalsVisibleTo`. The `AddTimeEvents()` of a host is public and calls the one in the table: an application sees both packages, and has to find only one method.
 
-**A host of one process** also registers an `ICrumbHostState`, which says whether crumbs can be called now. Its events take no message and no occurrence while they cannot. And it follows `CrumbExecutionContext.TurnLimit` of the running context: a call that has not had its turn by then fails, and its crumb does not run. Without this, the runs for old deliveries of messages hold up the new ones.
+**A host of one process** also registers an `ICrumbHostState`, which says whether crumbs can be called now. Its events take no message and no occurrence while they cannot. And it follows `CrumbExecutionContext.TurnLimit` of the running context: a call whose crumb has not begun by then fails, and the crumb does not run. Without this, the runs for old deliveries of messages hold up the new ones. At its stop it refuses calls only when the events have settled what they took. When all services stop at once, it has to wait for this itself, with `EventSources.StopAsync()`.
 
 These four methods have the same names on each host. An application references one host only, so they never meet.
 
