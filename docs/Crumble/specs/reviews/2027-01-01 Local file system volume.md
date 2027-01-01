@@ -46,10 +46,12 @@ As planned: `FileVolumeEventPoolingGrain`, `FileSweep`, and `KnownFiles` for the
 
 **From the code review:**
 
-- **Each folder is listed twice, for its files and for its folders.** .NET stops in the middle of a listing when one of the folders is a mount that does not answer. One dead mount in a volume would have stopped all its events. Now only the folder of this mount is skipped, with a warning.
+- **A dead mount is skipped.** .NET stops in the middle of a listing when one of the folders is a mount that does not answer, so one such mount in a volume would have stopped all its events. After such an exception the folder is listed again, with its files and the names of its folders apart. Then only the folder of this mount is skipped, with a warning.
+- **A disk that goes away during a listing.** On Linux the listing goes on then, and has names of files that are gone. They counted as deleted, and would have started their crumbs again when the disk was back. Now such a file stays known until a later listing does not have its name, and the volume has to be there when a file of a listing is gone. A volume that is empty at the end of its listing counts as empty, also when it is the first listing of all.
 - **A file with a time after the year 9999** counts as written at the last moment that .NET knows. Before, no sweep and no listing got past such a file.
 - **The state has one more field, `UnreadSinceEmpty`.** After an empty volume, a known file with another time or length is new. That mark went away with the first complete sweep, also for a folder that this sweep could not read. Now it stays for such a folder.
-- **A volume that can no longer be read in the middle of a page** is one warning, and not one for each file.
+- **A volume that can no longer be read in the middle of a sweep** is one warning, and not one for each file or folder.
+- **A folder that may be listed but not entered** is one folder that cannot be read. With the listing in two parts, each folder in it was one.
 - **A new filter while the volume is empty**: its folder can only be listed when something is there again, and the files that are there at that moment start nothing. This stays, because the other way would start all old files of a disk that comes back. A warning says it now, and so does `architecture.md`.
 
 ### 5. The client for files
@@ -75,12 +77,13 @@ As planned, with `BannedSymbols.txt` in `Volume.FileSystem`, which both projects
 
 ### 7. Playground
 
-As planned. Checked by hand under Aspire, with three silos and an interval of one minute, after all fixes:
+As planned. Checked by hand under Aspire, with three silos and an interval of one minute, after the fixes of the first review:
 
 | Step | Result |
 |---|---|
 | `POST /dev/drop/a.txt`, and a file with a time from 2020 is moved into `in/` | Both crumbs run once, at the next sweep |
 | `POST /dev/files/in/b.txt`, the volume in Blob Storage | Its crumb runs once |
+| `POST /dev/drop/a.txt` again | Nothing starts, because the crumb is for new files only |
 | Everything in the folder is moved away for over a minute and comes back, then `a.txt` is replaced | Only `a.txt` starts its crumb again |
 | `c.txt` comes, and two of the three silos are killed right after it | The crumb runs once, 83 seconds later |
 
@@ -90,10 +93,10 @@ As planned. The client and the trigger need no Docker, and run on Linux and Wind
 
 | Suite | Before | Now |
 |---|---|---|
-| `Volume.FileSystem/test` | none | 132 |
-| `Volume.FileSystem/testint` | none | 70, of which 4 skip themselves on each system |
-| `Events.Volume.FileSystem.Orleans/test` | none | 145 |
-| `Events.Volume.FileSystem.Orleans/testint` | none | 10 |
+| `Volume.FileSystem/test` | none | 133 |
+| `Volume.FileSystem/testint` | none | 71. Some skip themselves, because they are for the other system or need something that the computer or the user does not have: 5 on Windows and 4 on Linux |
+| `Events.Volume.FileSystem.Orleans/test` | none | 157 |
+| `Events.Volume.FileSystem.Orleans/testint` | none | 10. One skips itself on GitHub's Windows machines, because the rights of a folder do not hold for their user |
 | `Runtime.Orleans/test` | 126 | 179 |
 | `Events.Volume.AzureStorageBlobs.Orleans/test` | 127 | 90, because the 41 tests of the filter moved to the runtime |
 | `Events.Volume.AzureStorageBlobs.Orleans/testint` (Azurite) | 6 | 7 |
@@ -111,9 +114,9 @@ As planned.
 
 Four agents reviewed the change: the client, the map of stores with the shared polling, the trigger, and the tests. For each of them another one tried to refute the findings with probes of its own.
 
-All 30 findings held. None of them was of high severity.
+All 30 findings held: 14 about the code, 15 about the tests, and one text in the log. None of them was of high severity.
 
-**The code.** All 14 findings about it held, and 12 of them changed the code. They are in sections 2 to 5. Two stay as they are and are documented:
+**The code.** 12 of the 14 findings changed it. They are in sections 2 to 5. Two stay as they are and are documented:
 
 - **A new filter while the volume is empty** (section 4). The fix that the reviewer proposed started every old file of a disk that came back, five of five in a test.
 - **A silo that stops before it has listed a new folder forgets that it was asked to.** The grain can go to a silo of the old version, which does not know the new filter. Files that come until the next silo of the new version starts are old then. To prevent it, the grain would have to store what it was asked for. This is a small gap in an update, and `architecture.md` has it.
@@ -142,7 +145,50 @@ One text in the log was wrong for files: after a failed page the next tick does 
 
 **One fix had broken something**, and only a new test found it. Since folders are listed apart, a folder with a refused name above the one of a filter, such as `aux` for `aux/in/**`, was skipped without the warning about refused names. It is in this warning again (`A_name_that_no_path_can_have_is_a_warning_above_the_folder_of_a_filter_too`).
 
-The fixes themselves were checked with the tests, the random sequences and the real mounts of section 8, but not by another round of reviewers.
+### The review of the fixes
+
+The fixes were reviewed the same way: one agent for the code and one for the documentation, and for each of them another one that tried to refute the findings. All 13 findings held, and one of them was a limit that the documentation already had. One was of medium severity, the others of low.
+
+**The code.** All seven findings changed it. Each new test was seen to fail without its change:
+
+| Broken | A test that fails now |
+|---|---|
+| A disk that goes away during the first listing of all is an empty volume, and later all its files are new | `A_disk_that_is_removed_during_the_first_listing_has_its_first_listing_later` |
+| A disk that is away for a moment during a listing loses files, which start their crumbs again | `A_disk_that_is_away_for_a_moment_during_a_listing_forgets_nothing` |
+| A volume that may be listed but not entered is an empty list in `GetItems` | `A_volume_that_can_only_be_listed_is_an_exception_and_not_empty` (Linux), `A_volume_that_can_only_be_listed_cannot_be_read` |
+| A folder like this is one warning for each folder in it | `A_folder_that_can_only_be_listed_cannot_be_read` |
+| A volume that dies between two folders is one warning for each folder that is left | `A_volume_that_dies_between_two_folders_has_one_warning` |
+| A folder whose files cannot be read stays open until the next garbage collection, so its disk cannot be unmounted | `The_folders_are_not_opened_when_the_files_cannot_be_read` |
+| A second new folder in an empty volume has no warning | `Each_new_part_has_its_warning_while_the_volume_is_empty` |
+
+The cases with a disk were also repeated in containers with real mounts, and with 100,000 files.
+
+**The documentation.** The medium finding was about it. The documentation said that a disk that is away for a while starts nothing. This is wrong when a crumb writes into the empty mount point in the meantime: the volume is not empty then, all its files are forgotten without a warning, and they are new when the disk comes back. The polling cannot see the difference between this and a volume whose files somebody has deleted. So the documentation now says to register a folder on the disk, and not its mount point. Without the disk this folder is missing, so nothing is written or forgotten, and the first start waits for the disk too.
+
+The public pages also say now that network shares have not been tested. Three other texts were corrected: what the log entry of a sweep counts, when `GetItems` is an exception, and that the names of files are in the journal too.
+
+**What stays:**
+
+- A disk that is away for a moment during the very first listing. The files that are gone in this moment are new in the next sweep, because nobody knows them yet.
+- `GetItems` has nothing when the disk goes away during the listing of the volume's own folder, as with a disk that is not mounted. An exception would also come when somebody deletes the last file of an inbox in this moment.
+- The warning about a new folder in an empty volume comes at each tick when the interval is longer than 15 minutes, because Orleans removes the grain from memory in between.
+
+The reviewer of the code found no mistake in what is remembered. 4,800 random sequences with a model of its own lost nothing, and started nothing twice as long as the state could be stored. More than 300,000 sweeps over a disk that was mounted and unmounted all the time forgot nothing. Both were repeated after the last fixes, with the same result.
+
+### CodeRabbit
+
+CodeRabbit has 13 comments on the pull request. They were taken as a second opinion, and each was checked in the code:
+
+| Comment | Result |
+|---|---|
+| A silo with a volume event starts when no volume events are turned on at all | It is so, as with time and message events, and as it was before. A check would need a part of the events in each silo, and an application that only calls crumbs registers them too. `architecture.md` says it now |
+| A name can have more than 255 bytes on Linux | Known (section 5) and in the tests. With a limit in bytes, existing files with long names, for example in Japanese, would start no crumb on Windows. `architecture.md` has it now |
+| On Linux a file that is locked and still empty starts its crumbs | It is so. An empty file is not opened there, because it can be a pipe, and opening one waits for a writer. `architecture.md` has it now |
+| Somebody can replace a file by a link between the check and the opening | It is so, and `architecture.md` had it only for folders |
+| An upload that fails leaves a temporary file in the Playground | Fixed |
+| The endpoint of the Playground takes names that the volume refuses | Stays. Any program can write such a file, and the warning of the sweep shows it |
+| Four tests wait for a time and not for what has to happen, or leave something open when they fail | Fixed |
+| Three tests use files without `IFileSystem` | Stays. It has no rights of Windows, no handles and no archives, and a program that unpacks an archive does not know it either |
 
 ## Not checked
 

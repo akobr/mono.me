@@ -546,10 +546,10 @@ A file can come into a folder with any time: when it is moved, unpacked, or copi
 | Younger than `SettlingTime`, or it cannot be opened for reading | It waits for the next sweep, a file that cannot be opened with a warning |
 
 - **A file counts as new only in a folder that was listed before.** The first start lists the folder at once and remembers all files in it, and so does a wider filter with its part of the volume. When the folder does not exist yet, the first listing that succeeds is the first start.
-- **An empty folder counts as listed.** On Linux the place of a disk is often an empty folder until the disk is mounted. When the first start finds it like this, all files of the disk are new later. So mount the disk before the first start.
+- **An empty folder counts as listed.** On Linux the place of a disk is often an empty folder until the disk is mounted. When the first start finds it like this, all files of the disk are new later. So mount the disk before the first start, or register a folder on the disk, such as `/mnt/disk/volume`, and not its mount point. Without the disk this folder is missing, and the first listing waits for it.
 - **The listing shows nothing that the [client](#volume-clients) cannot open**: links, names that the client refuses, and its temporary files. One warning per sweep has the number of the refused names and one example.
 - **A folder that cannot be read keeps its files.** It is a warning, nothing in it is forgotten, and the other folders go on.
-- **A volume that had files and now has nothing at all** is taken for a disk that is not mounted. One warning says so, and nothing is forgotten. When the disk comes back with the same files, they start nothing. A known file with another time or length is new then, so an inbox that gets a `report.csv` each day works. For a folder that the first sweep cannot read, this holds until a sweep can. All this is only for the volume as a whole. When a disk is mounted in a folder below it and goes away, its files are forgotten, and they are new when it comes back.
+- **A volume that had files and now has nothing at all** is taken for a disk that is not mounted. One warning says so, and nothing is forgotten. When the disk comes back with the same files, they start nothing. A known file with another time or length is new then, so an inbox that gets a `report.csv` each day works. For a folder that the first sweep cannot read, this holds until a sweep can. All this is only for the volume as a whole, and only while its place stays empty. When a disk is mounted in a folder below it and goes away, its files are forgotten, and they are new when it comes back. The same happens to all files of the volume, and without a warning, when a crumb writes into the empty place of the disk. A folder on the disk does not have this problem either: while it is missing, the client writes nothing, and the polling forgets nothing.
 - **A silo that stops** stores the files whose crumbs have started, so a stop starts no crumb twice. The walk is not stored: the next sweep begins at the front, and what it knows starts nothing.
 
 What to know before you use it:
@@ -565,7 +565,7 @@ What to know before you use it:
 - **A folder is always listed completely.** So a filter such as `in/invoice-*` costs as much as `in/**`. The files of folders that no filter needs any more stay in the state.
 - **On Windows**, a file that is open during the first sweep can look changed when it is closed later. And a Windows folder that is mounted into a Linux container is slow: about 5 seconds for 10,000 files.
 - **Folders cost more time than files.** On Windows a sweep over 10,000 folders took about 5 seconds, and one over 100,000 files in a single folder half a second. On Linux both took half a second.
-- **Network shares were not tried.**
+- **Network shares** (NFS, SMB, Azure Files) **were not tried.**
 
 ### What a silo with events needs
 
@@ -711,7 +711,8 @@ What to know before you use it:
 - **A file is replaced in one step.** `WriteContent` writes a file `.<guid>.partial` next to it and renames it at the end, so nobody reads half a file, and no crumb starts for one. It creates the folders below the one of the volume. A crash can leave such a file, and nothing removes it.
 - **On Windows a file that is open cannot be replaced.** `WriteContent` tries it for two to three seconds and then throws an `IOException`. So a crumb that replaces the file it has read must close the stream first.
 - **Upper and lower case** differ in `GetItems` on every system. Whether `A.txt` opens `a.txt` is up to the file system.
-- **A folder that is missing or cannot be read is an exception**, and not an empty volume. In a folder below, `GetItems` leaves out what it may not read, and any other problem is an exception. So is a disk that goes away in the middle of a listing.
+- **A folder that is missing or cannot be read is an exception**, and not an empty volume. In a folder below, `GetItems` leaves out what it may not read, and any other problem is an exception. So is a disk that goes away while `GetItems` works on the folders below.
+- **The mount point of a disk that is not mounted is an empty volume.** `GetContent` returns `null` there, `GetItems` has nothing, and `WriteContent` writes next to the disk. With a folder on the disk as the volume, each of them is an exception.
 - **The user that runs the silo needs the rights** to list and enter the folders, to read the files, and to create, rename and delete files when crumbs write.
 
 ## Observability
@@ -730,7 +731,7 @@ What to know before you use it:
 - A run whose crumb class, middleware, or tracer with its journal cannot be created is a failure in the metric and the log. It is not in the journal, because it never got that far. So a journal should connect to its storage when it records, not when it is created.
 - For message events, each run of a crumb counts once in `crumble.events`, with its own outcome. A message that cannot be deleted is an error in the log, and no failure of its crumbs. The id of the message is on the span, not in the metric.
 - A time or a volume event is a success when its crumb was started. How the crumb ends is in `crumble.crumbs`, the log and the journal.
-- The path of an entity is on the span of the volume event, as `path`, not in the metric, and the key of the volume is in both. Each sweep is one entry in the log: how many entities it listed, how many of them were new or changed, and how many crumbs it started. It is information when one of them was new or changed, for blobs also when no filter matches it, and debug otherwise. After a restart in the middle of a sweep over blobs it has only the pages since then. There is no entry when the end of a sweep cannot be stored, only a warning, and none when the last sweep ended less than one settling time ago.
+- The path of an entity is on the span of the volume event, as `path`, not in the metric, and the key of the volume is in both. Each sweep is one entry in the log: how many entities it listed, how many of them were new or changed, and how many crumbs it started. It is information when one of them was new or changed, and debug otherwise. Each blob that is new or changed counts there, also when no filter matches it, but of the files only the ones whose crumbs have started. After a restart in the middle of a sweep over blobs it has only the pages since then. There is no entry when the end of a sweep cannot be stored, only a warning, and none for blobs when the last sweep ended less than one settling time ago.
 
 **The crumb waits for the journal.** It starts when its beginning is recorded, and its caller gets the answer when its end is, so the end never comes before the beginning. The wait for the beginning is part of the phase `total`, not of `execution`. The wait for the end is in no phase.
 
@@ -791,7 +792,7 @@ builder.Services.AddCrumble().AddCrumbs().AddTableJournal(static settings => set
 | Message | `message` | Queue and id of the message: `orders/5f1c…` |
 | Volume | `volume` | Volume and path of the entity: `documents/in/a.txt` |
 
-The path of a blob is in the row also without the full store mode, so keep personal data out of the names of blobs.
+The path of an entity is in the row also without the full store mode, so keep personal data out of the names of blobs and files.
 
 | `CrumbPayloadState` | Meaning |
 |---|---|

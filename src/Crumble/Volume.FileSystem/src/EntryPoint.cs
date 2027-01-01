@@ -15,7 +15,8 @@ public static class EntryPoint
     /// <param name="volumeKey">The key of the volume.</param>
     /// <param name="folder">
     /// The full path of the folder. It can be another one on each server, but all of them must see the same files there.
-    /// Nothing creates it, because its place can be the one of a disk that is not mounted.
+    /// Nothing creates it, because its place can be the one of a disk that is not mounted. So take a folder on the disk, and
+    /// not its mount point, which is often there without the disk.
     /// </param>
     /// <remarks>How models are read and written is in the <see cref="VolumeSettings"/>, for the volumes of all stores.</remarks>
     public static IServiceCollection AddFileVolume(this IServiceCollection @this, string volumeKey, string folder)
