@@ -8,4 +8,4 @@
 ## Version 1.1
 
 - add serverless architecture (Azure functions)
-- add support for standalone application (TickerQ)
+- add support for standalone application (TickerQ): done, see [how to deploy](/crumble/deployment#run-it-as-part-of-a-net-application)

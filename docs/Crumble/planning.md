@@ -1,10 +1,10 @@
 # Crumble: current state and next steps
 
-State as of 2027-01-01. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
+State as of 2027-01-01. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1. TickerQ is done already.
 
 ## Summary
 
-The core works: a crumb runs on Orleans through its generated executor, including crumb-to-crumb chains, inside the execution pipeline. Crumbs, their grains and your own Orleans types now live in one project, because the source generator problem is solved ([source-generator-issue.md](source-generator-issue.md), with its [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md)). The generator, the runtime path, the journal's records and the packages have tests.
+The core works: a crumb runs on Orleans through its generated executor, including crumb-to-crumb chains, inside the execution pipeline. The same crumbs and events run in one process on TickerQ. Crumbs, their grains and your own Orleans types now live in one project, because the source generator problem is solved ([source-generator-issue.md](source-generator-issue.md), with its [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md)). The generator, the runtime path, the journal's records and the packages have tests.
 
 Time events run crumbs on their schedule, message events for the messages of a queue, and volume events for new blobs, all three in tests and in the Playground.
 
@@ -44,7 +44,9 @@ Crumbs read and write the entities of a volume in Azure Blob Storage. The journa
 | A crumb reads, writes and lists blobs and JSON models through an injected `IVolumeClient`, and opens the blob that started it, also in a crumb that it calls under another context key. An `IVolumeClient<TContext>` has a volume and a folder of its own | Run: tests on Azurite, reading also in the Playground. How Azure itself changes names was run with reads only |
 | The grains of the time and volume events activate on a silo, register their reminder and keep their state when they activate again | Run: tests |
 | Crumbs and all three events without Orleans, on a second host that only the tests have: the context of a called crumb, the inputs and outputs, and how each event starts its crumb | Run: tests |
-| A project outside the repository using the NuGet packages | Run |
+| The same crumbs on TickerQ in one process, without a change: each form of a call, the context, the order of synchronised crumbs, one trace for a chain, and a stop that waits for the crumbs. Inputs and outputs are copied without a loss, or the call fails. With a database for TickerQ too, where a job that it starts twice runs once, and a job of an earlier process never | Run: tests in real hosts, the Playground application |
+| Time, message and volume events on TickerQ. A time event starts when it is due, and the position of a volume survives a restart | Run: tests, messages and volumes on Azurite, the Playground application. Not run on Azure itself |
+| A project outside the repository using the NuGet packages | Run, for both hosts |
 | `dotnet watch`: a crumb body applies by hot reload, a new crumb restarts cleanly | Run |
 | Traces in the Playground: `GET /dev` and both crumbs of its chain are one trace in the Aspire dashboard | Run |
 | Metrics in the Playground (`42.Crumble` meter) | Read |
@@ -67,6 +69,19 @@ Crumbs read and write the entities of a volume in Azure Blob Storage. The journa
 | A started crumb lives in the memory of a silo until it runs. A crash loses it, and so does an orderly stop of the last silo. The journal state `Enqueued` is never written | Run (stop), Read (crash, journal) |
 | A crumb that returns a task and blocks for a call waits forever, and so do a constructor and an output that is computed when it is read. Nothing reports it, see [architecture.md](architecture.md#waiting-for-a-call) | Run |
 | `FuncMiddleware` runs its function and then the next one, so it cannot wrap an execution. Only the blank provider exists | Read |
+
+### TickerQ
+
+These are limits of the host, see [architecture.md](architecture.md#in-one-process-tickerq).
+
+| Problem | Evidence |
+|---|---|
+| TickerQ 10.4.0 is the last version under an open-source license and gets no more updates. The other [hosts of one process](https://linear.app/424fun/project/crumble-7fc5ada376cc) in the plan (424-608 to 424-611) are a way out | Read, in the license of 10.5.0 and later |
+| Two instances of an application each run every time event, sweep every volume, and run a synchronised crumb at the same time. Nothing reports it | Read |
+| Crumbs that wait or run are lost when the process crashes, also when TickerQ has a database | Run |
+| A synchronised crumb that calls itself and does not await the call fails. On Orleans the call runs later | Run |
+| Many called crumbs that block take all threads of the process: 500 at once took 90 seconds | Run |
+| Jobs under a machine name that does not come back stay in the database of TickerQ | Read |
 
 ### Events
 
@@ -95,9 +110,8 @@ All three work, see [architecture.md](architecture.md#events), which also has th
 
 ### Project and release
 
-- The five packages of the Orleans path can be packed, but nothing has been published, and no release has been made. `Journal`, `OpenTelemetry`, `Volume.AzureStorageBlobs` and the events are not packable yet.
+- The five packages of the Orleans path, the ones of the TickerQ path with its events, and `Volume.AzureStorageBlobs` can be packed, but nothing has been published, and no release has been made. `Journal`, `OpenTelemetry` and the events for Orleans are not packable yet.
 - The docs say Crumble "natively integrates" with the 2S platform. There is no such code yet.
-- `deployment.md` lists TickerQ and Azure Functions packages that do not exist, without saying so.
 - The build has many StyleCop warnings in hand-written Crumble code.
 
 ## What needs to happen next
@@ -143,7 +157,7 @@ Start with time, because it needs the least infrastructure, then message, then v
 1. Separate what is the same on each host from Orleans: done, see the [review](specs/reviews/2027-01-01%20Host-neutral%20abstractions.md). `Abstractions`, `Runtime.Core` and the source of the generator have nothing of Orleans, the unused `Events.*.Abstractions` projects are deleted, and [architecture.md](architecture.md#what-a-host-has-to-do) has the contract that each host keeps.
 2. Make the remaining projects packable, and decide on the first published version.
 3. Clear the build warnings.
-4. Align the docs in `docs/42for.net/crumble/` with the code, and mark the Azure Functions, TickerQ and 2S features as planned.
+4. Align the docs in `docs/42for.net/crumble/` with the code, and mark the 2S features as planned.
 5. Use one name for what starts a crumb, *event*, in the code and in the docs: done, see the [review](specs/reviews/2026-12-27%20One%20name%20for%20events.md).
 
 **Done when:** the getting started page works as written, including events, using the published NuGet packages.
@@ -151,8 +165,8 @@ Start with time, because it needs the least infrastructure, then message, then v
 ### 6. After 1.0
 
 1. **2S platform integration:** configure events from the platform without a redeploy.
-2. **A second runtime (1.1):** TickerQ is the smaller step. [What a host has to do](architecture.md#what-a-host-has-to-do) is the list for it.
-3. **Azure Functions (1.1).**
+2. **A second runtime (1.1):** TickerQ: done, see the [review](specs/reviews/2027-01-01%20TickerQ%20runtime.md).
+3. **Azure Functions (1.1).** [What a host has to do](architecture.md#what-a-host-has-to-do) is the list for it.
 
 ## Open decisions
 

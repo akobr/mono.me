@@ -3,7 +3,7 @@
 Crumble is an elegant abstraction for even-driven jobs. It **helps you define event-driven or time-based jobs that are simple to use** in your distributed system, as serverless functions, or as background workers in a monolith application. The abstraction allows a simple swap at any time, and it natively integrates with the [2S platform](/platform/introduction).
 
 ::: tip
-It is based on source generators and uses no reflection, which makes it extremely fast and robust. It is going to be an abstraction for [Azure Functions](https://learn.microsoft.com/en-us/azure/azure-functions/functions-overview), [TickerQ](https://tickerq.net/), and [Orleans](https://learn.microsoft.com/en-us/dotnet/orleans/). *The current focus is to polish the solution for Orleans.*
+It is based on source generators and uses no reflection, which makes it extremely fast and robust. It is an abstraction for [Orleans](https://learn.microsoft.com/en-us/dotnet/orleans/) and [TickerQ](https://tickerq.net/), and it is going to be one for [Azure Functions](https://learn.microsoft.com/en-us/azure/azure-functions/functions-overview). *The current focus is to polish the solution for Orleans.*
 :::
 
 The main idea is to **bring together a proper event-driven approach, serverless principles, and your current application architecture**. Abstract it from a concrete framework or cloud platform, and make it easily accessible from any place of .net platform, as a standalone application, distributed system, or Azure native serverless compute services, the Azure Functions.
@@ -45,4 +45,4 @@ public void EntryPoint(IHostApplicationBuilder builder)
 }
 ```
 
-On Orleans, a silo that runs crumbs with a time event, such as the one above, also needs `.AddTimeEvents()`. Crumbs with a message or a volume event need `.AddMessageEvents()` or `.AddVolumeEvents()`. See [events](/crumble/events).
+The application that runs crumbs with a time event, such as the one above, also needs `.AddTimeEvents()`. Crumbs with a message or a volume event need `.AddMessageEvents()` or `.AddVolumeEvents()`. See [events](/crumble/events), and [how to deploy](/crumble/deployment) for what each architecture needs.

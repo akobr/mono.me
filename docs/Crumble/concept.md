@@ -2,7 +2,7 @@
 
 Crumble lets you write an event-driven or scheduled job as a plain C# method and decide later where it runs.
 
-You mark a method with `[Crumb]`. A source generator writes the hosting code around it, so the method itself stays free of any framework. That hosting code can target a distributed Orleans cluster today. The goal is to also target Azure Functions and an in-process job runner (TickerQ) from the same crumbs, with no reflection at runtime.
+You mark a method with `[Crumb]`. A source generator writes the hosting code around it, so the method itself stays free of any framework. That hosting code can target a distributed Orleans cluster, or an in-process job runner (TickerQ), from the same crumbs. The goal is to also target Azure Functions, with no reflection at runtime.
 
 ```csharp
 public class InvoiceCrumbs(IInvoiceStore store)
@@ -119,7 +119,7 @@ A crumb then calls the next crumbs under its own key, through their executors or
 
 ### Synchronised crumbs
 
-By default a crumb can run concurrently and scales out freely. With `[Crumb(IsSingleAndSynchronized = true)]` there is one instance per context key, and its calls are processed one at a time. This gives you a simple form of mutual exclusion with no locks in your code. A run of more than 2 hours needs [a higher limit in Orleans](architecture.md#runtime-executing-a-crumb).
+By default a crumb can run concurrently and scales out freely. With `[Crumb(IsSingleAndSynchronized = true)]` there is one instance per context key, and its calls are processed one at a time. This gives you a simple form of mutual exclusion with no locks in your code. On Orleans this is so in the whole cluster, on TickerQ in the one process. A run of more than 2 hours needs [a higher limit in Orleans](architecture.md#runtime-executing-a-crumb).
 
 ### Middleware, tracer and journal
 
@@ -151,7 +151,7 @@ flowchart LR
     subgraph host["Where it runs"]
         O["Orleans cluster"]
         F["Azure Functions<br/>(planned)"]
-        Q["TickerQ in your app<br/>(planned)"]
+        Q["TickerQ in your app"]
     end
 
     T --> P
@@ -187,13 +187,13 @@ On Orleans, crumbs, generated grains and your own Orleans types all live in one 
 - **The method is the contract.** No base class, no interface to implement, and no framework types are required in a crumb's signature.
 - **Compile time over runtime.** Discovery and wiring are generated. Runtime reflection is avoided as a goal, and mistakes should surface as build errors.
 - **Few concepts.** One unit of work and three kinds of event.
-- **Portable by construction.** Code that depends on a host is generated or lives in a runtime package, never in a crumb. A host can ask something of the types that a crumb takes and returns: on Orleans they need `[GenerateSerializer]`, and the build says so. [What a host has to do](architecture.md#what-a-host-has-to-do) has what is the same on each host.
+- **Portable by construction.** Code that depends on a host is generated or lives in a runtime package, never in a crumb. A host can ask something of the types that a crumb takes and returns: on Orleans they need `[GenerateSerializer]`, on TickerQ they have to be JSON, and the build says so. [What a host has to do](architecture.md#what-a-host-has-to-do) has what is the same on each host.
 - **Observable by default.** Tracing and metrics are part of the pipeline, not something added later for each job.
 
 ## Choosing a host
 
 | Host | Best for | Status |
 |---|---|---|
-| Orleans | A central cluster for many jobs and products, with room to scale | Current focus |
+| Orleans | A central cluster for many jobs and products, with room to scale | Works, current focus |
 | Azure Functions | Serverless, paying per execution | Planned for 1.1 |
-| TickerQ | Smaller applications, with everything in one process | Planned for 1.1 |
+| TickerQ | Smaller applications, with everything in one process and one instance | [Works](architecture.md#in-one-process-tickerq), on the last open-source version of TickerQ |

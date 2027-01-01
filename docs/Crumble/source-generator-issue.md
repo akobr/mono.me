@@ -126,7 +126,7 @@ This keeps today's design: one named grain class per crumb, which shows up as it
 
 The price is that the phase accepts only inputs that do not depend on the compilation: additional files, parse options and analyzer config. Passing `CompilationProvider` or `SyntaxProvider` throws at runtime. So crumbs have to be found by parsing source text, which is covered in [Proposed Changes](#proposed-changes).
 
-It is also the only tested option that keeps the door open for the planned hosts. Azure Functions and TickerQ both discover functions with their own generators, so Crumble will meet the same problem there. Emitting their attributes in this phase should work the same way, though that is an expectation and has not been tested.
+It is also the only tested option that keeps the door open for the planned hosts. Azure Functions and TickerQ both discover functions with their own generators, so Crumble will meet the same problem there. Emitting their attributes in this phase should work the same way, though that is an expectation and has not been tested. (Later, TickerQ turned out not to need it: its functions can be registered without its generator. See [architecture.md](architecture.md#in-one-process-tickerq).)
 
 ### B. Pre-compiled generic grain (fallback)
 
