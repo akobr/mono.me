@@ -101,7 +101,7 @@ flowchart TB
 | Assembly | `CrumbToGrainRegistrations.g.cs` | Crumb key to grain interface mapping |
 | Every project with the generator | `FlowClientCrumbExtensions.g.cs` | The methods of `IFlowClient` that take the name of a method |
 
-The grains and their mapping are the part of Orleans. Everything else is the same on each host, except for the line of an executor that makes the call.
+The grains and their mapping are the part of Orleans. Of the other files, three things depend on the host: the service in the constructor of each executor, the line of an executor that makes the call, and the line of `AddCrumbs()` that registers the mapping.
 
 The grain interface derives from one of four contracts in `Runtime.Orleans`, chosen by the crumb's shape:
 
@@ -228,9 +228,9 @@ Some properties follow from this design:
 - **Concurrency.** `[StatelessWorker]` lets Orleans run several local activations and places them on the calling silo. A synchronised crumb is a normal grain: one activation in the cluster for each context key, with Orleans processing its calls one at a time. When a run takes longer than `SiloMessagingOptions.MaxRequestProcessingTime`, 2 hours by default, Orleans takes the grain as stuck, and the next call runs beside it. Raise this option above the longest run of a synchronised crumb.
 - **Scope.** Each execution has its own dependency injection scope, so scoped services behave as they would in a web request.
 - **Serialisation.** Inputs and outputs cross a grain boundary, so their types need Orleans serializers (`[GenerateSerializer]`), even between activations on the same silo, because Orleans copies them. This is a rule of Orleans, and not of Crumble: the build warns about a type without a serializer with `CRUMB0007`, which only the generator for Orleans reports. `MessageModel` has no attribute of Orleans, and `Runtime.Orleans` brings its serializer.
-- **Context propagation.** The grain creates the context of the call with `OrleansCrumbExecutionContext.FromGrain`: its key is the grain key, and its flags and properties come from the Orleans `RequestContext`. The executor makes it the running context, `RunningCrumbContext.Current`, in an `AsyncLocal` of the call's asynchronous flow, while it creates the crumb and while it runs the middleware and the crumb. The singleton `OrleansCrumbExecutionContextProvider` gives the running context, so the crumb, its generated executors, an injected volume client, the middleware, the tracer and the journal share one object, and calls running at the same time never see each other's. Outside a crumb the provider has no key (`null`, which a generated executor takes as `"default"`) and gives a new context with the key `"default"` on each call.
+- **Context propagation.** The grain creates the context of the call with `OrleansCrumbExecutionContext.FromGrain`: its key is the grain key, and its flags and properties come from the Orleans `RequestContext`. The executor makes it the running context, `RunningCrumbContext.Current`, in an `AsyncLocal` of the call's asynchronous flow, while it creates the crumb and while it runs the middleware and the crumb. The singleton `OrleansCrumbExecutionContextProvider` gives the running context, so the crumb, its generated executors, an injected volume client, the middleware, the tracer and the journal share one object, and calls running at the same time never see each other's. Outside a crumb, and outside of `RunningCrumbContext.Enter`, the provider has no key (`null`, which a generated executor takes as `"default"`) and gives a new context with the key `"default"` on each call.
   - The key travels as the grain key: a generated executor or an `IFlowClient` injected into a crumb calls the next crumb under the running key. An executor created with a provider of its own uses that provider's key.
-  - Flags and properties travel in the `RequestContext`, under keys prefixed with `#Crumble.Flag.` and `#Crumble.Prop.`. An outgoing grain call filter (`RunningCrumbContextCallFilter`) writes the running context's flags and properties into each call a crumb makes, so the next crumb starts with what its caller's context has when the call is made, also after changes made in an awaited method. On Orleans their values can be all that it can copy and serialize. [On each host](#the-contract-of-a-call) only some types are sure to arrive.
+  - Flags and properties travel in the `RequestContext`, under keys prefixed with `#Crumble.Flag.` and `#Crumble.Prop.`. An outgoing grain call filter (`RunningCrumbContextCallFilter`) writes the running context's flags and properties into each call, so the next crumb starts with what its caller's context has when the call is made, also after changes made in an awaited method. The context of an event, or one that an application enters, reaches the crumb only by this filter. On Orleans their values can be all that it can copy and serialize. [On each host](#the-contract-of-a-call) only some types are sure to arrive.
   - A grain that is not a crumb runs outside any crumb. It passes flags and properties on, but not the key.
   - The chain no longer falls back to `"default"`, so a crumb that calls itself under its own key, directly or through other crumbs, through its executor or through the flow client, calls the same grain:
     - a synchronised crumb waits for its own call until the call times out (30 seconds by default). It can start itself, because nobody waits for a start;
@@ -322,7 +322,9 @@ public class TenantContextProvider(IHttpContextAccessor http) : RunningCrumbExec
 
 **Derive the provider from `RunningCrumbExecutionContextProvider`, and override `GetContextKey()`.** Then the key of a running context still comes first, in a crumb and inside `RunningCrumbContext.Enter`. One that implements only the interface overrules both, without a sign.
 
-The provider can be scoped too. Then inject neither an executor nor the flow client into a singleton. The container refuses it only with scope validation, which a host switches on by default only in the environment Development. Without it the singleton keeps the first provider it got, and all its calls run under that one key. All of this is for clients. In a silo, a provider that implements only the interface takes the place of the one that knows the running crumb, and the key would no longer travel along a chain.
+The provider can be scoped too. Then inject neither an executor nor the flow client into a singleton. The container refuses it only with scope validation, which a host switches on by default only in the environment Development. Without it the singleton keeps the first provider it got, and all its calls run under that one key.
+
+**All of this is for clients.** In a silo, derive the provider from `OrleansCrumbExecutionContextProvider`, which has the same `GetContextKey()`. With one derived from `RunningCrumbExecutionContextProvider`, a grain that is not a crumb gets a context without the flags, the properties and the volume of its caller. With one that implements only the interface, the key would no longer travel along a chain.
 
 ## Events
 
@@ -331,7 +333,7 @@ Each event starts or calls its crumb through the generated `Executor` delegate f
 - For a time or a volume event it [starts the crumb](#starting-a-crumb) with the flow client and does not wait for it.
 - For a message event it calls the crumb through its typed executor and waits for its end, because a message may be deleted only after its crumb has succeeded.
 
-The delegate runs under a new context with the key `"default"`, which has nothing but the properties that name the event. The implementation of the event enters it with `RunningCrumbContext.Enter`, and no type of Orleans is needed for that.
+The delegate runs under a new context with the key `"default"`, which has nothing but the properties that name the event. The implementation of the event enters it with `RunningCrumbContext.Enter`, and no type of Orleans is needed for that. A delegate that is registered by hand adds its flags and properties to this context, which `ICrumbExecutionContextProvider` gives. What it writes only into the `RequestContext` of Orleans does not reach the crumb.
 
 Time and volumes need one grain for the cluster, which uses an Orleans reminder to survive restarts: nothing hides an occurrence or a file from the other silos. A queue does that with a message, so each silo polls on its own.
 
@@ -653,7 +655,7 @@ What to know before you use it:
 
 | Signal | Source | Details |
 |---|---|---|
-| Traces | `ActivitySource` named `42.Crumble` | Spans for context creation, instantiation, execution and events |
+| Traces | `ActivitySource` named `42.Crumble` | Spans for context creation, which the host writes, and for instantiation, execution and events |
 | Metrics | `Meter` named `42.Crumble` | `crumble.crumbs` and `crumble.events` count each run of a crumb and of an event once, with the tag `outcome`. `crumble.crumb.duration` has a phase tag |
 | Logs | `ICrumbTracer` (`DefaultCrumbTracer`) | Exceptions, also the ones of the journal, with crumb key, execution id and context key |
 | Journal | `IJournalClient` | Optional, per execution; the [provider for Azure Storage](#the-journal) records state, duration, event, input and output |
@@ -861,7 +863,7 @@ flowchart LR
 | How long crumbs wait for the journal | `JournalGuard` |
 | How executions are logged | `ICrumbTracerFactory`, `ICrumbTracer` |
 | Which storage a volume uses | `IVolumeClientFactory`, `IVolumeClient`. `VolumeKeys` and `VolumePaths` have the rules for volumes and paths |
-| The context key of calls outside a crumb | A provider derived from `RunningCrumbExecutionContextProvider`, see [Dependency injection](#dependency-injection) |
+| The context key of calls outside a crumb | A provider derived from `RunningCrumbExecutionContextProvider`, or in a silo from `OrleansCrumbExecutionContextProvider`, see [Dependency injection](#dependency-injection) |
 | A new host | A new `Runtime.*` and `SourceGenerator.*` pair and its events, see [What a host has to do](#what-a-host-has-to-do) |
 | How often the scheduler of the time events ticks | `TimeEventsSettings.SchedulingInterval` |
 | How often the volumes are polled | `VolumePoolingSettings.PoolingInterval` |
@@ -869,7 +871,7 @@ flowchart LR
 
 ## What a host has to do
 
-A host is where crumbs run. Orleans is the only one for users today. The tests have a second one, which runs crumbs in the process of their caller: its generator is in `SourceGenerator.Shared/testhost`, and its runtime in `SourceGenerator.Shared/test`. It shows the least that a host needs. It is no template, because it has no retries, no storage and no order of calls.
+A host is where crumbs run. Orleans is the only one for users today. The tests have a second one, which runs crumbs in the process of their caller: its generator is in `SourceGenerator.Shared/testhost`, and its runtime in `SourceGenerator.Shared/test`. It shows how a host calls crumbs and how an event starts them. It is no template, because it does not keep the whole contract below: it has no retries, no storage, no order of calls and no spans of its own, and its events have no path filter and no metric.
 
 The same crumbs have to do the same on each host. An application that moves to another one changes its package references and its infrastructure, but not its crumbs.
 
@@ -877,8 +879,8 @@ The same crumbs have to do the same on each host. An application that moves to a
 
 | Part | What it adds | What it shares |
 |---|---|---|
-| `Runtime.{Host}` | `AddCrumble()`, an `IFlowClient`, and the way from a call to the run of the crumb, which takes the context along | `Runtime.Core`. `AddCrumble()` registers its own services first and calls `AddCrumbleCore()` at the end |
-| `SourceGenerator.{Host}` | A class with `[Generator]` that derives from `CrumbSourceGenerator`, and a `CrumbHost` | `SourceGenerator.Shared`: the project imports `SourceGenerator.Shared.props`, which links the source and sets the package up |
+| `Runtime.{Host}` | `AddCrumble()`, an `IFlowClient`, and the way from a call to the run of the crumb, which takes the context along. It creates the context of the run in a span `crumble.crumb.context-creation` | `Runtime.Core`. `AddCrumble()` registers its own services first and calls `AddCrumbleCore()` at the end |
+| `SourceGenerator.{Host}` | A class with `[Generator]` that derives from `CrumbSourceGenerator`, and a `CrumbHost` | `SourceGenerator.Shared`: the project imports `SourceGenerator.Shared.props`, which links the source and sets the package up. A `Directory.Packages.props` next to `src` imports the one of `SourceGenerator.Shared`, which pins Roslyn 5.9 |
 | `Events.{Kind}.….{Host}` | `AddTimeEvents()`, `AddMessageEvents()` and `AddVolumeEvents()` | `IEventRegistry`, `EventKeys`, `VolumeKeys` and `RunningCrumbContext` |
 
 These four methods have the same names on each host. An application references one host only, so they never meet.
@@ -898,10 +900,10 @@ These four methods have the same names on each host. An application references o
 
 ### The contract of a call
 
-- **The key.** The called crumb runs under the key that the context provider of the caller gives. In a crumb this is its own key, and outside of one it is `"default"`, unless the application has a provider of its own.
+- **The key.** The called crumb runs under the key that the context provider of the caller gives. In a crumb, and inside `RunningCrumbContext.Enter`, this is the key of the running context. Otherwise it is `"default"`, unless the application has a provider of its own.
 - **The flags and properties.** The called crumb gets a copy of those of the running context, as they are when the call is made. What it changes does not come back to its caller.
 - **The values of properties.** A `string`, a `bool`, a number, a `Guid`, a `DateTime` and a `DateTimeOffset` arrive with their type on each host. Anything else works only where the host says so. Orleans takes what it can copy and serialize. A host that stores the context as JSON cannot do that.
-- **The id.** Each run has an id of its own, also when the host repeats one that failed. `StartCrumbAsync` returns the id of the run that it starts.
+- **The id.** Each run has an id of its own, also when the host repeats one that failed. It is a GUID of version 7 (`Guid.CreateVersion7()`), because the journal finds a run by the day in its id. A host that has ids of its own keeps them beside it. `StartCrumbAsync` returns the id of the run that it starts.
 - **The input** can be of a class that derives from the one that the crumb declares, or implements it. **The output** has to be of the same type, and can be ignored.
 - **A wrong call.** A key that is not registered is a `KeyNotFoundException`, and an input or an output that does not fit is an `InvalidCastException`.
 - **A start.** The task of `StartCrumbAsync` ends when the host has taken the crumb over. A failure of the crumb is in the log and the journal.
@@ -927,6 +929,7 @@ An event can reach a crumb in two ways. Both keep the same contract, and there i
 | `SetEvent` with | `time`, the key of the crumb and the time it was due (format `O`) | `message`, the queue and the id of the message | `volume`, the volume and the path |
 | More in the context | | | The volume, in the property `VolumeKeys.PropertyName` |
 | Tags of the metric `crumble.events` | `outcome`, `eventType` | `outcome`, `eventType`, `queueKey` | `outcome`, `eventType`, `volumeKey` |
+| Tags of the span `crumble.event` | `eventType`, `eventTimeUtc` | `eventType`, `queueKey`, `messageId`, `crumbKey` | `eventType`, `volumeKey`, `blobPath`, `crumbKey` |
 
 **On each host:**
 
@@ -936,7 +939,7 @@ An event can reach a crumb in two ways. Both keep the same contract, and there i
 - A crumb that has several events for the same message or entity runs once for it.
 - The CRON expression has five fields: minute, hour, day of the month, month and day of the week.
 - A volume event starts a default crumb for new entities, and a synchronised one for changed entities too. The path filter is the glob of [Volumes](#volumes).
-- Each run of an event has a span `crumble.event`, and counts once in the metric `crumble.events`. The id of a message and the path of an entity are only on the span.
+- Each run of an event has a span `crumble.event` of the kind `Producer`, with the status `Error` after a failure, and counts once in the metric `crumble.events`. The id of a message and the path of an entity are only on the span.
 
 **On Orleans**, and not promised by others:
 

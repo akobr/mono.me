@@ -9,7 +9,7 @@ public interface ICrumbExecutor : IAsyncDisposable, IDisposable
     /// <summary>Gives the executor the context under which the crumb is created and runs.</summary>
     /// <param name="context">
     /// The context that the host made: with the key, the flags and the properties of the caller, and the id of this
-    /// execution. Each run needs an id of its own, also when it repeats one that failed.
+    /// execution. Each run needs an id of its own, a GUID of version 7, also when it repeats one that failed.
     /// </param>
     void PrepareExecutionContext(ICrumbExecutionContext context);
 

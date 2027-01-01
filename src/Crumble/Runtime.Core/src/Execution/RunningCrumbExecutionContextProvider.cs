@@ -6,13 +6,15 @@ namespace _42.Crumble;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Outside a running crumb, such as in a client, a test or an event, each call of <see cref="GetExecutionContext"/> gives a
-/// new context, and <see cref="ContextKey"/> is <see langword="null"/>, which means
-/// <see cref="CrumbExecutionContext.DefaultContextKey"/>.
+/// Inside <see cref="RunningCrumbContext.Enter"/>, and so in the delegate of an event, it gives the context that was entered.
+/// Without a running context, such as in a client or a test, each call of <see cref="GetExecutionContext"/> gives a new one,
+/// and <see cref="ContextKey"/> is <see langword="null"/>, which means <see cref="CrumbExecutionContext.DefaultContextKey"/>.
 /// </para>
 /// <para>
 /// An application that has a key of its own there, such as the tenant of a web request, derives its provider from this one
-/// and overrides <see cref="GetContextKey"/>. So the key of a running context still comes first.
+/// and overrides <see cref="GetContextKey"/>. So the key of a running context still comes first. A host can have a provider of
+/// its own, which also takes the context of a call from outside a crumb. Where that matters, such as in an Orleans silo, derive
+/// from the one of the host.
 /// </para>
 /// </remarks>
 public class RunningCrumbExecutionContextProvider : ICrumbExecutionContextProvider

@@ -4,6 +4,10 @@ namespace _42.Crumble;
 public interface ICrumbExecutionContext
 {
     /// <summary>The id of this run, as the log and the journal write it. It is never the one of another run.</summary>
+    /// <remarks>
+    /// It is a GUID of version 7, as <see cref="Guid.CreateVersion7()"/> makes it, because a journal finds a run by the day
+    /// in its id.
+    /// </remarks>
     Guid Id { get; }
 
     /// <summary>The key that a chain of crumbs runs under. A called crumb gets the one of its caller.</summary>

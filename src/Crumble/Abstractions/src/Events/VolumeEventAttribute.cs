@@ -5,8 +5,8 @@ namespace _42.Crumble;
 /// entity in the volume, and opens it with an <see cref="IVolumeClient"/>.
 /// </summary>
 /// <remarks>
-/// With <see cref="CrumbAttribute.IsSingleAndSynchronized"/> it starts for changed entities too. Nothing waits for the crumb
-/// or tries it again when it fails.
+/// With <see cref="CrumbAttribute.IsSingleAndSynchronized"/> it starts for changed entities too. Nothing waits for the crumb.
+/// When it fails, a second try is not promised.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Method, Inherited = false, AllowMultiple = true)]
 public sealed class VolumeEventAttribute : EventAttribute

@@ -3,7 +3,7 @@ namespace _42.Crumble;
 /// <summary>
 /// Starts the crumb on a schedule. The crumb takes a <see cref="DateTime"/>, the time when it was due, in UTC.
 /// </summary>
-/// <remarks>Nothing waits for the crumb or tries it again when it fails.</remarks>
+/// <remarks>Nothing waits for the crumb. When it fails, a second try is not promised.</remarks>
 /// <param name="cron">
 /// The schedule as a CRON expression with five fields: minute, hour, day of the month, month and day of the week.
 /// </param>
