@@ -395,7 +395,7 @@ namespace _42.Monorepo.Cli.Commands.Release
                     ? " already exists."
                     : $" cannot be created because of the existing {oldBranches}.");
 
-            // A branch above, such as 'release', is in the way of every version, and somebody can need it.
+            // Only a branch above has a shorter name, such as 'release'. It is in the way of every version, and somebody can need it.
             Console.WriteLine(branchesInTheWay.Any(name => name.Length < branchName.Length)
                 ? $"Nothing has been changed. Rename or delete the {oldBranches}, another version does not help."
                 : $"Nothing has been changed. Delete the {oldBranches}, or start the release again and pick 'change version'.");
