@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using Alba.CsConsoleFormat;
 using McMaster.Extensions.CommandLineUtils;
@@ -10,15 +12,35 @@ using Prompt = Sharprompt.Prompt;
 
 namespace _42.CLI.Toolkit.Output;
 
+/// <summary>
+/// The console of a command-line tool. On a console, documents, lines and tables are rendered at its width, with colors.
+/// When the standard output goes to a file, a pipe or a program, they are plain text: each row is a line of its own, without
+/// colors and trailing spaces, as wide as the variable <c>COLUMNS</c> says, or 250 characters.
+/// </summary>
 public class ExtendedConsole : IExtendedConsole
 {
+    internal const int DEFAULT_WIDTH_WITHOUT_CONSOLE = 250;
+    internal const int MIN_WIDTH_WITHOUT_CONSOLE = 20;
+
+    private const string COLUMNS_VARIABLE = "COLUMNS";
+
     private readonly ITreeOutputBuilder _treeBuilder;
+    private readonly Lazy<bool> _hasConsoleWidth;
+    private readonly Lazy<int> _widthWithoutConsole;
     private ProgressBar? _activeProgressBar;
 
     public ExtendedConsole(IConsole console)
+        : this(console, ReadConsoleWidth, Environment.GetEnvironmentVariable)
+    {
+    }
+
+    // consoleWidth: the width of the console, null (or 0) when there is none.
+    internal ExtendedConsole(IConsole console, Func<int?> consoleWidth, Func<string, string?> getVariable)
     {
         Console = console;
         _treeBuilder = new TreeOutputBuilder();
+        _hasConsoleWidth = new Lazy<bool>(() => consoleWidth() is > 0);
+        _widthWithoutConsole = new Lazy<int>(() => ReadColumns(getVariable));
 
         Theme = new ConsoleTheme
         {
@@ -35,6 +57,11 @@ public class ExtendedConsole : IExtendedConsole
     public IConsoleTheme Theme { get; set; }
 
     public bool HasMainProgressBar => _activeProgressBar is not null;
+
+    /// <summary>
+    /// Gets a value indicating whether the standard output goes to a console. When it does not, the output is plain text.
+    /// </summary>
+    public bool WritesToConsole => !Console.IsOutputRedirected && _hasConsoleWidth.Value;
 
     public void Write(params object[] elements)
     {
@@ -136,12 +163,12 @@ public class ExtendedConsole : IExtendedConsole
     {
         document.Color = Theme.ForegroundColor;
         document.Margin = Thickness.Add(document.Margin, new Thickness(2, 0, 2, 0));
-        ConsoleRenderer.RenderDocument(document);
+        Render(document);
     }
 
     public void WriteExactDocument(Document document)
     {
-        ConsoleRenderer.RenderDocument(document);
+        Render(document);
     }
 
     public T Input<T>(InputOptions<T> options)
@@ -193,5 +220,58 @@ public class ExtendedConsole : IExtendedConsole
     {
         _activeProgressBar?.Dispose();
         _activeProgressBar = null;
+    }
+
+    // COLUMNS when it is a number, at least MIN_WIDTH_WITHOUT_CONSOLE; else DEFAULT_WIDTH_WITHOUT_CONSOLE.
+    internal static int ReadColumns(Func<string, string?> getVariable)
+    {
+        return int.TryParse(getVariable(COLUMNS_VARIABLE)?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var columns) && columns > 0
+            ? Math.Max(columns, MIN_WIDTH_WITHOUT_CONSOLE)
+            : DEFAULT_WIDTH_WITHOUT_CONSOLE;
+    }
+
+    private static int? ReadConsoleWidth()
+    {
+        try
+        {
+            return System.Console.BufferWidth;
+        }
+        catch (IOException)
+        {
+            // Windows: neither the standard output nor the standard error is a console.
+            return null;
+        }
+    }
+
+    // The renderer of Alba.CsConsoleFormat is for a console only. It takes the width from Console.BufferWidth, which throws
+    // "The handle is invalid" on Windows when the standard output and error are both redirected, and can be 0 on Linux and
+    // macOS without a terminal. And it does not end a row that is as wide as the console, because a console wraps it: in a
+    // file all rows would be one line.
+    private void Render(Document document)
+    {
+        if (WritesToConsole)
+        {
+            ConsoleRenderer.RenderDocument(document);
+            return;
+        }
+
+        RenderPlainText(document);
+    }
+
+    // Each row of the document as a line without its trailing spaces. The last row is not ended, as on a console: WriteLine
+    // and WriteTable end it.
+    private void RenderPlainText(Document document)
+    {
+        using var target = new TextRenderTarget(new StringWriter(CultureInfo.InvariantCulture));
+        var text = ConsoleRenderer.RenderDocumentToText(document, target, new Rect(0, 0, _widthWithoutConsole.Value, Size.Infinity));
+        var lines = text.Split('\n').Select(line => line.TrimEnd()).ToList();
+
+        // The text ends with a line break, which leaves an empty entry.
+        if (lines[^1].Length == 0)
+        {
+            lines.RemoveAt(lines.Count - 1);
+        }
+
+        Console.Out.Write(string.Join(Console.Out.NewLine, lines));
     }
 }

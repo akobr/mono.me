@@ -55,6 +55,7 @@
   <Folder Name="/Libraries/CLI/">
     <Project Path="src/Libraries/CLI/Toolkit.Example/src/Toolkit.Example.csproj" />
     <Project Path="src/Libraries/CLI/Toolkit/src/Toolkit.csproj" />
+    <Project Path="src/Libraries/CLI/Toolkit/test/Toolkit.UnitTests.csproj" />
   </Folder>
   <Folder Name="/Libraries/Platform/" />
   <Folder Name="/Libraries/Platform/Storyteller/">
