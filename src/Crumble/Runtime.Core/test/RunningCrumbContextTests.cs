@@ -29,6 +29,32 @@ public class RunningCrumbContextTests
     }
 
     [Fact]
+    public void A_scope_restores_only_once()
+    {
+        var first = RunningCrumbContext.Enter(new CrumbExecutionContext());
+        first.Dispose();
+        var second = new CrumbExecutionContext();
+
+        using (RunningCrumbContext.Enter(second))
+        {
+            first.Dispose();
+
+            RunningCrumbContext.Current.ShouldBeSameAs(second);
+        }
+    }
+
+    [Fact]
+    public void A_scope_restores_also_after_an_inner_one_that_was_never_disposed()
+    {
+        using (RunningCrumbContext.Enter(new CrumbExecutionContext()))
+        {
+            _ = RunningCrumbContext.Enter(new CrumbExecutionContext());
+        }
+
+        RunningCrumbContext.Current.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task A_context_entered_in_an_async_method_ends_with_the_method()
     {
         await EnterAndAwait(new CrumbExecutionContext());

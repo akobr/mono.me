@@ -38,12 +38,13 @@ public static class RunningCrumbContext
     }
 
     /// <summary>
-    /// Restores, when disposed, the context that was running before <see cref="Enter"/>. Dispose it once, in the flow
-    /// that entered it, after the scopes entered inside it: it restores without checking what is running.
+    /// Restores, when disposed, the context that was running before <see cref="Enter"/>, also when a scope entered inside it
+    /// was never disposed. Dispose it in the flow that entered it, and after the scopes inside it. A second time does nothing.
     /// </summary>
-    public readonly struct Scope : IDisposable
+    public sealed class Scope : IDisposable
     {
         private readonly ICrumbExecutionContext? _previous;
+        private bool _isDisposed;
 
         internal Scope(ICrumbExecutionContext? previous)
         {
@@ -52,6 +53,12 @@ public static class RunningCrumbContext
 
         public void Dispose()
         {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            _isDisposed = true;
             Context.Value = _previous;
         }
     }
