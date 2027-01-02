@@ -620,7 +620,7 @@ sequenceDiagram
 
 - **Each crumb is one function of TickerQ**, named by its key, so the dashboard shows the jobs by the names of the crumbs. The functions are registered at the start. An application whose own function has the key of a crumb does not start.
 - **Each call and each start is one job.** The job of a start that waits is there too. A job is deleted when its crumb has ended, because a store keeps each one otherwise. So the dashboard shows what runs or waits. What has run is in the [journal](#the-journal).
-- **A job is only a signal.** The open calls are in the memory of `TickerQCrumbRunner`, and the first start of a job takes its call. With a database, TickerQ can start a job twice, or start one that was interrupted by the end of an earlier process. The second start of a job does nothing. A job without an open call is deleted and logged, and its crumb does not run. So a crumb cannot be started from the dashboard either.
+- **A job is only a signal.** The open calls are in the memory of `TickerQCrumbRunner`, and the first start of a job takes its call. With a database, TickerQ can start a job twice, or start one that was interrupted by the end of an earlier process. The second start of a job does nothing. A job without an open call is deleted, and its crumb does not run. The log says so, but not for the copy of a job of this process, which the dashboard can make. So a crumb cannot be started from the dashboard either, and not stopped: Cancel there has no effect, because a crumb gets no `CancellationToken`, and a crumb whose job is deleted runs on.
 - **TickerQ never learns of a failure**, because it would try the crumb again. A failure goes to the caller, the log and the journal, as on Orleans. So the log of TickerQ itself says `Success: True` for each job, also when its crumb failed.
 - **A call from outside works from the start of the application to its stop.** Before, after, and while somebody has stopped TickerQ, it is an `InvalidOperationException`. The same goes for `TickerQStartMode.Manual` until TickerQ is started. The events take nothing in this time.
 - **A call has no limit of time.** On Orleans a caller gives up after the response timeout.
@@ -668,7 +668,7 @@ The application waits for all crumbs that run or wait, as long as `HostOptions.S
 
 TickerQ does not wait for its jobs. So the service of Crumble has to stop first, and this is why `AddTickerQ()` comes before `AddCrumble()`, which checks it. With `HostOptions.ServicesStopConcurrently` all services stop at once. Then the wait is one step earlier, and calls from outside are refused as soon as the stop begins. The ones of the events are not refused in either mode, until they have settled.
 
-**A start is not durable**, as on Orleans, also when TickerQ has a database. After a crash TickerQ cannot tell a job that never ran from one that had done half of its work. So the next process deletes both and logs the keys and ids of their crumbs. Jobs under a machine name that does not come back, as in a container, stay in the database until somebody deletes them.
+**A start is not durable**, as on Orleans, also when TickerQ has a database. After a crash TickerQ cannot tell a job that never ran from one that had done half of its work. So the next process deletes both and logs the keys and ids of their crumbs. It does not know whether the earlier one has really ended, or how far a crumb has come, so the warning only says what is possible. Jobs under a machine name that does not come back, as in a container, stay in the database until somebody deletes them.
 
 ### Events in one process
 
@@ -694,7 +694,7 @@ The events begin when the application has started. They stop together, whatever 
 - **While somebody has stopped TickerQ, the events take nothing.** When it runs again, the messages go on at once, the volumes within a second and the time events within 30 seconds, with what was due in the last 10 minutes.
 - **A message whose crumb outlives the `VisibilityTimeout`** comes again while this crumb still runs, so both runs can be at work at the same time. When the first one fails later, this is a second warning. So make the setting longer than the longest crumb, with its wait for its turn.
 - **The container `crumble-volume-events` is created** when it is missing, so the client needs the right to do that, and to read and write there. Two applications with one account need different application names, `IHostEnvironment.ApplicationName`. A new name is a first start: what is in the volumes then is not new.
-- **A position that cannot be read does not stop the application.** When the storage does not answer, a warning says so, and the next interval tries again. When the blob is damaged, the volume begins as at a first start, also with a warning.
+- **A position that cannot be read does not stop the application.** When the storage does not answer or refuses the access, a warning names the container, and the next interval tries again. No crumb of the volume starts until then. When the blob is damaged, the volume begins as at a first start, also with a warning.
 - **A page that is not finished when the application stops** is given up. Its crumbs that have started start again at the next start, as on Orleans.
 - **A change of the clock** does not start an occurrence twice. When it is set back by more than 10 minutes, the events go on from the new time, with a warning. The schedule reads the `TimeProvider` of the application, if it has registered one.
 - **An event registered by hand** whose `Executor` never ends stops all time events, or the volume that it listens to. So it should only start its work.
@@ -702,6 +702,10 @@ The events begin when the application has started. They stop together, whatever 
 ### Only one instance
 
 Nothing tells two instances of an application about each other. Each one would run every time event and sweep every volume, and a synchronised crumb could run in both. Only a queue can be shared, because it hides a message from the others. An application that has to run more than once belongs on Orleans.
+
+An update that starts the new process before the old one has ended makes two instances for this time. The other order has a price too: time events that are due in between are skipped.
+
+**Two instances must not share a database of TickerQ**, not even for this time, and not when they only share a queue. At its start TickerQ takes back the jobs that run under its machine name, also the ones of the other instance, and it can also take a job that the other one has just added. Here the job has no open call, so it is deleted with a warning. A crumb that has begun still runs to its end in its own process. So does one that waits for its turn, when its own process has started the job already. But when the job was taken before that, the call waits forever, and for a synchronised crumb so do all later calls with this context key. Only the ones of message events give up after the `VisibilityTimeout`, and their messages can end in the poison queue. Nothing prevents this, because the process cannot tell such a job from one that a crash has left. Each instance needs a database of its own, or the default store in memory.
 
 ## Volume clients
 

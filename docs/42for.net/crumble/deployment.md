@@ -56,7 +56,8 @@ A few models need a change or a converter, because their values travel as JSON h
 
 ### Good to know
 
-- **Run one instance of the application.** Two instances do not know about each other: each would run every time event and check every volume, and a synchronised crumb could run in both. Only the messages of a queue can be shared.
+- **Run one instance of the application.** Two instances do not know about each other: each would run every time event and check every volume, and a synchronised crumb could run in both. Only the messages of a queue can be shared. An update that starts the new instance before the old one has ended makes two of them for this time. When you stop the old one first, time events that are due in between are skipped.
+- **Never let two instances use the same database of TickerQ**, not even for the time of an update, and not when they only share a queue. One takes jobs of the other, and a call can then wait forever.
 - **Waiting work is kept in memory.** When the application crashes, crumbs that run or wait are lost. This is also so when TickerQ has a database, because Crumble never runs a job of an earlier process. Use a [message event](/crumble/events#message-event) when the work must not be lost.
 - **A stop waits for the crumbs**, for 30 seconds by default. Give them more time with `HostOptions.ShutdownTimeout`.
 - **Inputs and outputs are copied as JSON.** When something would be lost on the way, the call fails and says what. A converter helps, or a change of the model: `services.Configure<TickerQCrumbSettings>(s => s.SerializerOptions.Converters.Add(...))`. For objects that refer to each other, set `ReferenceHandler.Preserve` there. It counts for all crumbs, and with it a constructor cannot take objects or lists, so records with them need `init` properties. Only private data and members with `[JsonIgnore]` are lost without an error, when they have no `[Id]` of Orleans. So is what a query of your own, an `IQueryable<T>`, has besides its items.
@@ -64,7 +65,7 @@ A few models need a change or a converter, because their values travel as JSON h
 - **A synchronised crumb cannot call itself**, not even through other crumbs. Such a call fails at once, because it would wait for itself. Start the crumb with `StartCrumbAsync` instead.
 - **Many starts of one crumb wait for each other.** As many run at once as the computer has processors. Change it with `TickerQCrumbSettings.MaxRunningStarts`.
 - **A crumb that blocks holds a thread of your application.** If you call hundreds of such crumbs at once, raise `ThreadPoolMinThreads` in your project, or let them return a `Task`.
-- **The dashboard of TickerQ shows the crumbs that run or wait.** You cannot start a crumb from there. When you stop TickerQ in the dashboard, calls of crumbs fail and no event starts one, until you start it again.
+- **The dashboard of TickerQ shows the crumbs that run or wait.** You can neither start nor stop a crumb from there: Cancel has no effect, and a crumb whose job you delete still runs. When you stop TickerQ in the dashboard, calls of crumbs fail and no event starts one, until you start it again.
 
 ## Native serverless approach in Azure
 

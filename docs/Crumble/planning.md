@@ -78,6 +78,7 @@ These are limits of the host, see [architecture.md](architecture.md#in-one-proce
 |---|---|
 | TickerQ 10.4.0 is the last version under an open-source license and gets no more updates. The other [hosts of one process](https://linear.app/424fun/project/crumble-7fc5ada376cc) in the plan (424-608 to 424-611) are a way out | Read, in the license of 10.5.0 and later |
 | Two instances of an application each run every time event, sweep every volume, and run a synchronised crumb at the same time. Nothing reports it | Read |
+| Two instances that share a database of TickerQ take jobs of each other, also during an update that overlaps. A call whose job was taken before its own process had started the job waits forever. A warning has the key and the id of the crumb | Run |
 | Crumbs that wait or run are lost when the process crashes, also when TickerQ has a database | Run |
 | A synchronised crumb that calls itself and does not await the call fails. On Orleans the call runs later | Run |
 | Many called crumbs that block take all threads of the process: 500 at once took 90 seconds | Run |

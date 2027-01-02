@@ -90,7 +90,7 @@ As planned. `architecture.md` has the new chapter "In one process: TickerQ", wit
 
 | What | Result |
 |---|---|
-| All Crumble tests: unit tests, tests on a cluster, in applications on TickerQ and on Azurite | All 1,138 in 23 projects pass on the development machine, on Windows. Before the change there were 890 in 14 |
+| All Crumble tests: unit tests, tests on a cluster, in applications on TickerQ and on Azurite | All 1,141 in 23 projects pass on the development machine, on Windows. Before the change there were 890 in 14 |
 | The suites of the runtime and the events that need no Docker, at least 40 times each on a busy computer | They pass. Two tests failed now and then before, because of what they assumed about the time, and are corrected |
 | A full build of all Crumble projects, not incremental | No error, and no new warning |
 | `42.mono.slnx` | Each project of Crumble is in it, and each path exists |
@@ -140,7 +140,26 @@ Four agents reviewed the whole change, each for one part: the runtime, the value
 
 The refuted one: a dictionary whose own constructor sets its comparer is refused. This is the documented rule.
 
-### 12. What is left
+### 12. The review of the pull request
+
+A bot reviewed PR #316, with one blocking finding, seven important ones and seven remarks. Each was checked first, against the code, the source of TickerQ 10.4.0 and mostly with an experiment, and a second agent tried to overturn each verdict. No crumb behaves differently after it: what was right about the findings are two log texts, one missing test and sentences in the documents.
+
+| Finding | Verdict |
+|---|---|
+| Blocking: crumbs that wait for others take all workers of TickerQ, and wait forever | Wrong. TickerQ starts a job and does not wait for it, so a worker is free again at once. A new test has one worker and 20 crumbs that wait for 100 others. With a job that holds its worker it fails |
+| A second instance with the same database deletes the jobs of the first | Right in part. Each job had a warning, but it said "is lost" although the other process could still run, or the crumb was already done. The text says now what is possible. The documents forbid to share a database, also for the time of an update, because a call can wait forever. A lock between instances is not added: the Entity Framework store of TickerQ has no sign of life of a process, and a restart after a crash would have to wait |
+| The progress of a message is in memory | Documented for a restart. The page for users says now that it is also so for a second instance on the same queue |
+| The position of a volume | It is written as intended. But without the rights for its container the crumbs of a volume do not start, or only those of one page, and the warning did not name this container. Now it does |
+| A crumb that is longer than the `VisibilityTimeout` runs twice | Intended, and the same kind of limit as on Orleans. The page for users says it more clearly |
+| The stop still takes calls in its first step | Intended: a web server finishes its last requests then. To refuse them would fail these requests. But no test would have noticed the change, so there is one now |
+| Two hosts that start at once damage the functions of TickerQ | Wrong. TickerQ locks this itself |
+| Cancel in the dashboard does nothing | Right, and now documented. A crumb gets no `CancellationToken` on either host |
+| A call is slow when many wait, and `EventSources` leaks | Wrong, both measured |
+| A job is deleted before TickerQ writes its status | True and harmless: TickerQ updates no row then, without an error, in memory and on SQLite |
+| The type of an output has to match exactly, `MaxRunningStarts` counts for each crumb, the version of the SQLite package | As intended. The package is only in a test project |
+| The license of TickerQ | The open decision of the overview |
+
+### 13. What is left
 
 - **The decision about the license**, see the overview. 424-608 to 424-611 are the other hosts of one process.
 - **Azure Functions** is 424-204.

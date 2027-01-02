@@ -84,7 +84,7 @@ What happens to a message:
 - A crumb can get the same message twice, for example when your application crashes. Write it so that a second run does no harm.
 - The next messages of a queue are received only when the crumbs of the last ones have ended.
 - On Orleans, a crumb has 30 seconds, the response timeout. A crumb that takes longer counts as failed and runs again. For longer work, raise `SiloMessagingOptions.ResponseTimeout`.
-- On TickerQ, a crumb has the 15 minutes of `VisibilityTimeout`, and its wait for its turn counts too when it is synchronised. For longer work, raise it: `AddMessageEvents(s => s.VisibilityTimeout = TimeSpan.FromHours(1))`. Which crumbs of a message are left is kept in memory, so after a restart of the application all of them run again.
+- On TickerQ, a crumb has the 15 minutes of `VisibilityTimeout`, and its wait for its turn counts too when it is synchronised. A crumb that has begun goes on after that, but it counts as failed and runs again, maybe at the same time if it is not synchronised. For longer work, raise it: `AddMessageEvents(s => s.VisibilityTimeout = TimeSpan.FromHours(1))`. Which crumbs of a message are left is kept in memory, so after a restart of the application all of them run again, and so they can when another instance shares the queue.
 
 ## Volume event
 
@@ -163,7 +163,7 @@ Good to know:
 - **A crumb can get the same file twice** in rare cases, for example when the application crashes. Write it so that a second run does no harm.
 - **Crumbs of all context keys see the same files.** When each tenant should see only its own, use a context with a `RootPath`, as above.
 - **On Orleans, register the same crumbs on every silo.** One silo checks a volume for the whole cluster, and it starts only the crumbs that it knows.
-- **On TickerQ, a small file remembers the last check** of each volume. It is in the container `crumble-volume-events` of the same storage account, under the name of your application, so the application needs the right to create this container and to write there.
+- **On TickerQ, a small file remembers the last check** of each volume. It is in the container `crumble-volume-events` of the same storage account, under the name of your application, so the application needs the right to read and write there, and to create this container when it is missing. Without them the crumbs of a volume do not start, or only some of them, and these again after each restart. A warning in the log names the container.
 
 ## Connect it to 2S platform
 
