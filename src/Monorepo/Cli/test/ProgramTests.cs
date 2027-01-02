@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using _42.Monorepo.Cli.UnitTests.Triggers.Testing;
 using Shouldly;
 using Xunit;
@@ -141,6 +142,24 @@ public sealed class ProgramTests : IDisposable
         var folder = Path.GetDirectoryName(_git.Path)!;
 
         (await RunInAsync(folder, "trigger", "history")).ExitCode.ShouldBe(ExitCodes.ERROR_WRONG_PLACE);
+    }
+
+    // The output goes to a program here, as in CI/CD or with "mrepo list > list.txt": plain text with a line for each row.
+    // On Windows the first rendered line used to end the tool with "The handle is invalid".
+    [Fact]
+    public async Task TheListIsPlainTextWithoutATerminal()
+    {
+        const string project = """<Project Sdk="Microsoft.NET.Sdk" />""";
+        _git.Commit("first", ("mrepo.json", "{}"), ("src/Shop/Api/src/Api.csproj", project), ("src/Shop/Web/src/Web.csproj", project));
+
+        var (exitCode, output, error) = await RunInAsync(Path.Combine(_git.Path, "src", "Shop"), "list");
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS, output + error);
+        var lines = output.ReplaceLineEndings("\n").Split('\n');
+        lines[0].ShouldStartWith("# Workstead: Shop ");
+        lines.ShouldContain("# Projects");
+        lines.Count(line => Regex.IsMatch(line, "^ +> Api +[0-9][^ ]+$")).ShouldBe(1, output);
+        lines.Count(line => Regex.IsMatch(line, "^ +> Web +[0-9][^ ]+$")).ShouldBe(1, output);
     }
 
     private async Task<(int ExitCode, string Error)> RunAsync(params string[] arguments)
