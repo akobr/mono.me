@@ -300,20 +300,49 @@ Do it this way also when two releases wait for their tags, because `mrepo releas
 
 ### The release branch already exists
 
-The tool ends with `NameConflictException`. The files are already written, but there is no commit. It happens when you prepare the same release for the second time. Remove the old attempt in the root of the repository, then start again in the folder of the item:
+It happens when you prepare the same release for the second time. The tool stops before it writes anything:
+
+```text
+! The branch release/Shop/v.1.1.0 already exists.
+  Nothing has been changed. Delete the branch release/Shop/v.1.1.0, or start the release again and pick 'change version'.
+```
+
+Before you delete the old branch, look if its release is already on `main`:
 
 ```bash
-cd ../..                                        # from src/Shop to the root
 git switch main
-git restore src/Shop/version.json
-git clean -f docs/Shop/release-notes/1.1.0.md
 git pull --tags                                 # get the changes of the others
-git branch -D release/Shop/v.1.1.0
-git push origin --delete release/Shop/v.1.1.0   # only when the old branch was pushed
-
-cd src/Shop
-mrepo release
+git log --oneline --grep "^release:"
 ```
+
+- **The old release is there, and nobody has [taken it back](#take-a-release-back).** Only its tag is missing. [Create the tag](#a-release-has-no-tag) and do not release again.
+- **It is not there, or it was taken back.** Save what you need from the old branch: edited notes, and commits that are nowhere else. Then delete it and start again:
+
+  ```bash
+  git branch -D release/Shop/v.1.1.0
+  git push origin --delete release/Shop/v.1.1.0   # only when the old branch was pushed
+  mrepo release
+  ```
+
+The tool looks only at the branches of your clone. When the old branch is only on the server, for example from a colleague, the tool prepares the release, and usually the push is rejected. Look at `main` in the same way then. When the old release is there, do not push the new one. When it is still an open pull request, ask its author. Otherwise delete the branch on the server and push again.
+
+#### Another branch is in the way
+
+Git cannot have a branch `release` together with `release/Shop/v.1.1.0`, because it keeps the second one in a folder `release`. The tool then names the branch that is in the way:
+
+```text
+! The branch release/Shop/v.1.1.0 cannot be created because of the existing branch release.
+  Nothing has been changed. Rename or delete the branch release, another version does not help.
+```
+
+| Branch in the way | What to do |
+| -- | -- |
+| `release` or `release/Shop` | It stops every release of the item. Rename it, for example with `git branch -m release old-release`, or delete it |
+| `release/Shop/v.1.1.0/fix` | Delete or rename it, or release another version |
+
+The server has the same limit. When the branch `release` is there too, the push is rejected until it is renamed or deleted on the server.
+
+When you have to keep the branch, prepare the release [without the automatic commit](#a-release-without-the-automatic-commit), in a branch with another name, such as `release-Shop-v.1.1.0`.
 
 ### All messages
 
@@ -326,6 +355,8 @@ mrepo release
 | `The prerelease … is not in the history of this branch, so it does not count.` | The highest version is a prerelease of [another branch](#a-prerelease-of-another-branch), its tag is on a commit from before a squash or a rebase, or your local branch is behind | Run `git pull` first. Then check the offered version, and use `change version` when you want another one |
 | `There are no changes since …` | You have typed another prerelease, and nothing has changed since the last one | Release it anyway, or pick `change version` or `abort` |
 | `There are no changes which should affect the version.` or `There are only unknown changes` | All changes are harmless or unknown | Answer `y` to release anyway, then type the version |
+| `The branch … already exists.` | You have prepared the same release before | See [the release branch already exists](#the-release-branch-already-exists) |
+| `The branch … cannot be created because of the existing branch ….` | Git cannot have both branches, for example `release` and `release/v.1.1.0` | Rename or delete [the branch in the way](#another-branch-is-in-the-way) |
 | `There are already files in the staging area, please do the changes manually.` | Something was staged, so the tool has written the files without a commit | Commit them [by hand](#a-release-without-the-automatic-commit), or undo them, unstage your changes and start again |
 | `No release commit has been found.` | The last 200 commits have no message that starts with `release:`. The release is not merged yet, or the title of the pull request replaced the message | Merge it and run `git pull`, or tag the commit [by hand](#a-release-has-no-tag) |
 | `There is nothing to tag, the last release is already tagged as '…'` | The release commit that the tool has found has its tag. With merge commits it can be an older one | Nothing, when it is the release you mean. Otherwise tag the commit [by hand](#a-release-has-no-tag) |
@@ -339,7 +370,7 @@ Before the merge, close the pull request and delete the branch. After the merge,
 
 ```bash
 git revert <release commit>
-git branch -D release/Shop/v.1.1.0              # when it is still there, the next release crashes
+git branch -D release/Shop/v.1.1.0              # when it is still there, the next release stops
 git push origin --delete release/Shop/v.1.1.0   # when it is still there, the next push is rejected
 git tag -d Shop/v.1.1.0
 git push origin --delete Shop/v.1.1.0

@@ -274,7 +274,7 @@ Runs the script of one event of the plan.
 | `1` | The tool crashed |
 | `2` | Wrong input: an unknown script, a package that is not on nuget.org, a mistake in `mrepo.json` |
 | `3` | Wrong place: outside of a mono-repository, a branch that cannot be released, nothing to build |
-| `40` | You ended the command by an answer, `trigger history` with Ctrl+C, or `mrepo release` has found no changes |
+| `40` | You ended the command by an answer, `trigger history` with Ctrl+C, or `mrepo release` has found no changes or cannot create the branch |
 | `42` | Nothing to do, for example the release already has its tag |
 | `-1` | The command or an option is not known, or the value of an option is missing or wrong. It is `255` on Linux and macOS |
 
@@ -300,6 +300,7 @@ Versions and releases:
 - `release` counts a [prerelease of another branch](releasing.md#a-prerelease-of-another-branch) too. After `2.0.0-beta.1` in the branch `next` it offers `2.0.1-beta.1` for a fix on `main`. Pick `change version` and type `1.0.4`, not `2.0.0`. The changes from before the start of `next` are missing in the notes, so add them by hand.
 - `release` can list changes that have already been released, and offer a wrong version, after the merge of a branch that started more than 100 commits before the last release. Rebase old branches before the merge, and check the notes in the preview.
 - `release` stops reading after about 1,000 [unknown changes](commit-messages.md#unknown-changes). A breaking change behind them is not in the notes, and the offered version can be too low.
+- `release` crashes when its branch already exists, or when [another branch is in the way](releasing.md#another-branch-is-in-the-way). The files are already written then. Undo them in the root of the repository: `git restore <file>` for a file that `git status` shows as modified, and `git clean -f <file>` for an untracked one. Then continue with [the release branch already exists](releasing.md#the-release-branch-already-exists).
 
 Scripts and errors:
 
