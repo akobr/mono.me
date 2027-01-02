@@ -302,6 +302,7 @@ Release of workstead Shop
   Tag:           Shop/v.1.1.0
   Publish:       push the commit and the tag to main on origin
 
+Pushing to 'origin'...
 Released Shop/v.1.1.0 at commit c6227ac.
 ```
 
@@ -346,8 +347,8 @@ A pipeline cannot notice that something looks wrong, so these checks are stricte
 
 - The folder is a workstead or a project **with its own `version.json`**. The whole repository can be released only with questions.
 - The branch is one of `release.branches`, and it is checked out, not only its commit.
-- The clone has the whole history, the same release tags of the item as the remote, and **the same last commit**.
-- The remote is one repository. With a second push URL the release could end in only one of them.
+- The clone has the whole history, every release tag of the item that the remote has, at the same commit, and **the same last commit**. A release tag that is only in the clone counts too, so push it or delete it first.
+- The remote is one repository. With a second push URL the release could end in only one of them. When the remote is fetched from one repository and pushed to another one, the second one counts.
 - Nothing is staged, and `version.json` has no change without a commit. Other changes do not matter, and they do not get into the release.
 - The version is higher than the last one. Its tag, its notes and its branch do not exist yet.
 - The folder of the notes, such as `docs/Shop`, is no link and no submodule, and neither is `version.json`.
@@ -356,11 +357,15 @@ A pipeline cannot notice that something looks wrong, so these checks are stricte
 
 When somebody else pushes at the same moment, the push is refused and nothing is released. The clone is as before, so get the new commits and run the command again.
 
+The push runs the hook `pre-push` of the clone, when there is one. A hook that asks at the terminal waits for an answer there, so turn it off for a pipeline.
+
 ### The sign-in
 
-The tool starts the installed `git`, so **everything that works for `git push` works here**: a credential helper, an SSH key, or the token of `actions/checkout`. When git has nothing for an HTTPS remote, or the remote refuses it, the tool tries it once more with the sign-in of `gh`: `gh auth login` on your computer, or the variable `GH_TOKEN` in a pipeline. Nothing has to be set up for it, and the token is not saved anywhere.
+The tool starts the installed `git`, so **everything that works for `git push` works here**: a credential helper, an SSH key, or the token of `actions/checkout`. When git has no sign-in for an HTTPS remote, or its user name and password are not valid, the tool tries it once more with the sign-in of `gh`: `gh auth login` on your computer, or the variable `GH_TOKEN` in a pipeline. Nothing has to be set up for it, and the token is not saved anywhere.
 
-The pull request is always opened with the sign-in of `gh`.
+A sign-in that is valid but may not push is not replaced, and neither is the token that `actions/checkout` has saved. Give `actions/checkout` the right token, or set `persist-credentials: false` there.
+
+The pull request is always opened with the sign-in of `gh`. It finds the repository by the URL of the remote, so the URL has to name the real server, such as `git@github.com:demo/shop.git`, and not an alias from your SSH settings.
 
 Neither git nor `gh` asks for a password. Without a sign-in the command fails. An SSH key needs an agent or no passphrase, and the remote has to be a known host. When git uses another program than OpenSSH, such as `plink`, tell it yourself not to ask: `plink -batch`.
 
@@ -372,10 +377,10 @@ The name and the e-mail of the commit come from `git config`, or from the variab
 | -- | -- |
 | `0` | Done: released, the pull request is open, or the dry run has found a release |
 | `42` | Nothing to release, or nothing to tag |
-| `40` | Stopped with Ctrl+C. During a push the release can be on the remote or not, so look there |
+| `40` | Stopped with Ctrl+C, or by the signal `SIGTERM`, as when a pipeline is cancelled. During a push the release can be on the remote or not, so look there |
 | anything else | Failed. `2` is a check that did not pass or a refused push, `3` the wrong folder or branch |
 
-The reason is on the error output. In GitHub Actions it is an annotation of the run.
+The reason of a failure is on the error output. In GitHub Actions it is an annotation of the run. Nothing to release, or nothing to tag, is no failure, and its message is a normal line of the output.
 
 ### An example for GitHub Actions
 
@@ -429,7 +434,7 @@ jobs:
 
 ### A pull request, and the tag after it
 
-The same workflow opens a pull request with these changes:
+The same workflow opens a pull request with three changes. One more permission:
 
 ```yaml
 permissions:
@@ -437,11 +442,16 @@ permissions:
   pull-requests: write
 ```
 
+One more variable in `env` of the last step:
+
 ```yaml
-        env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          mrepo release --yes --publish pr
+```
+
+And one more option in its command. The other lines stay as they are:
+
+```yaml
+          mrepo release --yes --publish pr ${VERSION:+--version "$VERSION"} || code=$?
 ```
 
 GitHub allows it only after you check `Allow GitHub Actions to create and approve pull requests` in the settings of the repository. The workflows of a pull request that was opened with this token wait until somebody presses `Approve workflows to run`. With the token of a GitHub App or of a person they start at once.
@@ -462,9 +472,9 @@ jobs:
   tag:
     runs-on: ubuntu-latest
     steps:
+      # Without 'ref: main': each run has to see the commit of its own push, so two releases after each other get both tags.
       - uses: actions/checkout@v4
         with:
-          ref: main
           fetch-depth: 0
       - run: dotnet tool install 42.Monorepo.Cli --global --version "<version>"
       - run: |
@@ -475,7 +485,7 @@ jobs:
           if [ "$code" -ne 0 ] && [ "$code" -ne 42 ]; then exit "$code"; fi
 ```
 
-`mrepo release tag --yes` tags the release that was merged last. `mrepo release tag Shop/v.1.1.0 --yes` tags exactly this release, and fails when it is not merged. The command never moves a tag: when it already points to another commit, the command fails. `--dry-run` and `--remote` work here too.
+`mrepo release tag --yes` tags the release that was merged last. When other releases have no tag yet, such as two of them in one push, a warning names them. `mrepo release tag Shop/v.1.1.0 --yes` tags exactly this release, and fails when it is not merged. The command never moves a tag: when it already points to another commit, the command fails. `--dry-run` and `--remote` work here too.
 
 ## When something goes wrong
 
