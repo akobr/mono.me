@@ -83,7 +83,7 @@ Four agents reviewed the change, each for one question: the runtime with the eve
 
 ### 10. The review of the pull request
 
-**CodeRabbit** did not review it, because its limit was reached.
+**CodeRabbit** had two minor comments on commit `b06f11a`, both with the same point: the two `HostNeutralityTests` read their output folder with `System.IO`, and `CLAUDE.md` asks for `IFileSystem`. Right, and nothing in these tests needs more than `IFileSystem` has, so they use it now. They still fail when an assembly of Orleans is in the folder.
 
 **Grok** had four important findings and six nits on commit `3c30c6b`, and nothing that blocks. Each one was checked against the code, and by an experiment where reading was not enough. Three are fixed in the code or the tests, and three in the documents:
 
