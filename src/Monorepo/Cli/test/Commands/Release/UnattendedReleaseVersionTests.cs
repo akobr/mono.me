@@ -199,7 +199,41 @@ public class UnattendedReleaseVersionTests
 
         await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, expected, "release", "--yes");
         await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "only its tag is missing", "release", "--yes", "--version", "1.0.1");
-        await scenario.ShouldPassAndChangeNothingAsync("release", "--dry-run", "--version", "1.0.2");
+        scenario.Errors.ShouldNotContain("Warning");
+    }
+
+    /// <summary>
+    /// The person has decided, but may not know about the missing tag.
+    /// </summary>
+    [Fact]
+    public async Task AReleaseWithoutATag_IsNamedForAGivenVersion()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a", "release: release of Shop/v.1.0.1", "fix: b");
+        var id = scenario.Git.Repository.Lookup<Commit>("HEAD~1").Sha[..7];
+
+        (await scenario.RunAsync("release", "--dry-run", "--version", "1.0.2")).ShouldBe(ExitCodes.SUCCESS);
+
+        scenario.Errors.ShouldBe($"Warning: The release Shop/v.1.0.1 has no tag yet (commit {id}), so its changes can be in this release again. Create the tag with 'mrepo release tag Shop/v.1.0.1 --yes' first, when they should not be.\n");
+    }
+
+    /// <summary>
+    /// In a branch for an old version, the higher release of another branch does not hide the missing tag.
+    /// </summary>
+    [Fact]
+    public async Task AReleaseWithoutATag_IsNamedAlsoNextToAHigherRelease()
+    {
+        using var scenario = ReleaseScenario.CreateReleased();
+        var repository = scenario.Git.Repository;
+        GitCommands.Checkout(repository, repository.CreateBranch("next"));
+        scenario.Git.Commit("feat!: a");
+        repository.ApplyTag("Shop/v.2.0.0");
+        GitCommands.Checkout(repository, repository.Branches["main"]);
+        scenario.Git.Commit("fix: b");
+        scenario.Git.Commit("release: release of Shop/v.1.0.1");
+        scenario.Git.Commit("fix: c");
+        scenario.Git.Push();
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "The release Shop/v.1.0.1 has no tag yet", "release", "--yes");
     }
 
     /// <summary>

@@ -269,7 +269,26 @@ public class UnattendedReleaseTests
 
         var commit = scenario.Git.Remote.Tags["Shop/v.1.0.1"].PeeledTarget.Sha;
         scenario.Git.Repository.Head.Tip.Sha.ShouldBe(commit);
-        scenario.Output.ShouldContain($"Released Shop/v.1.0.1 at commit {commit[..7]}.\nThe tag could not be created in this clone. Run 'git tag Shop/v.1.0.1 {commit[..7]}'.\n");
+        scenario.Output.ShouldContain($"Released Shop/v.1.0.1 at commit {commit[..7]}.\nThe tag could not be created in this clone. Run 'git tag --force Shop/v.1.0.1 {commit[..7]}'.\n");
+        scenario.Errors.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Push_WhenGitCannotBeStartedAnyMore_IsStillReleased()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        scenario.Processes.BeforeCall = call =>
+        {
+            if (call.StartsWith("git merge", StringComparison.Ordinal))
+            {
+                throw new ProcessNotFoundException("git", new InvalidOperationException("not found"));
+            }
+        };
+
+        (await scenario.RunAsync("release", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        scenario.Output.ShouldContain("Released Shop/v.1.0.1");
+        scenario.Output.ShouldContain("The branch 'main' of this clone could not follow.");
         scenario.Errors.ShouldBeEmpty();
     }
 

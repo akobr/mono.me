@@ -61,7 +61,8 @@ public abstract class UnattendedOperation(PlainOutput output, IHostApplicationLi
         }
         catch (LibGit2SharpException exception)
         {
-            Output.WriteLine($"The tag could not be created in this clone. Run 'git tag {tag} {commit.Sha[..7]}'.");
+            // With '--force', because it can also be at another commit by now.
+            Output.WriteLine($"The tag could not be created in this clone. Run 'git tag --force {tag} {commit.Sha[..7]}'.");
             ShowDetails(exception.Message);
         }
     }

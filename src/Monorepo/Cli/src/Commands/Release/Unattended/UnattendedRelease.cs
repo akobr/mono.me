@@ -171,10 +171,10 @@ public sealed class UnattendedRelease(
         }
     }
 
-    /// <returns>The refs of the remote, or null when there is none and nothing would be pushed.</returns>
+    /// <returns>The refs of the remote, or null when the clone has no remote at all and nothing would be pushed.</returns>
     private async Task<RemoteRefs?> ReadRemoteAsync(LibGit2Sharp.IRepository repository, ReleaseRequest request, string branch, string itemName)
     {
-        if (request.Publishing is ReleasePublishing.Branch && !ReleaseChecks.HasRemote(repository, request.Remote))
+        if (request.Publishing is ReleasePublishing.Branch && !repository.Network.Remotes.Any())
         {
             return null;
         }
@@ -235,7 +235,8 @@ public sealed class UnattendedRelease(
         var lastOfThisBranch = releasesOfThisBranch is [var last, ..] ? last : null;
         var basis = history.Read(repository, allReleases, item.Record.RepoRelativePath);
         var definedVersion = await item.TryGetDefinedVersionAsync();
-        var version = requestedVersion ?? CalculateVersion(repository, item.Record, basis, releasesOfThisBranch, definedVersion, releaseCommits);
+        CheckLastReleaseIsTagged(repository, item.Record, lastOfThisBranch, releaseCommits, requestedVersion);
+        var version = requestedVersion ?? CalculateVersion(repository, item.Record, basis, releasesOfThisBranch, definedVersion);
 
         if (lastOfThisBranch is not null && version.Version.ComparePrecedenceTo(lastOfThisBranch.Version) <= 0)
         {
@@ -262,11 +263,9 @@ public sealed class UnattendedRelease(
         IRecord record,
         ReleaseBasis basis,
         IReadOnlyList<IRelease> releasesOfThisBranch,
-        IVersionTemplate? definedVersion,
-        IReadOnlyList<(Commit Commit, string Tag)> releaseCommits)
+        IVersionTemplate? definedVersion)
     {
         var (folder, changes) = (record.RepoRelativePath, basis.Changes);
-        EnsureLastReleaseIsTagged(repository, record, basis.LastRelease, releaseCommits);
 
         if (basis.LastRelease is not { } lastRelease)
         {
@@ -337,25 +336,39 @@ public sealed class UnattendedRelease(
     }
 
     // A release is known only by its tag. Until the merged release commit has one, its changes would be released again.
-    private static void EnsureLastReleaseIsTagged(
-        LibGit2Sharp.IRepository repository, IRecord record, IRelease? lastRelease, IReadOnlyList<(Commit Commit, string Tag)> releaseCommits)
+    private void CheckLastReleaseIsTagged(
+        LibGit2Sharp.IRepository repository,
+        IRecord record,
+        IRelease? lastOfThisBranch,
+        IReadOnlyList<(Commit Commit, string Tag)> releaseCommits,
+        VersionTemplate? requestedVersion)
     {
         var tagPrefix = ReleasePreview.GetTagPrefix(record.GetHierarchicalName());
         var (commit, tag) = releaseCommits
             .FirstOrDefault(release => release.Tag.StartsWith(tagPrefix, StringComparison.OrdinalIgnoreCase)
                 && VersionText.TryParse(release.Tag[tagPrefix.Length..], out var version)
-                && (lastRelease is null || version.ComparePrecedenceTo(lastRelease.Version) > 0));
+                && (lastOfThisBranch is null || version.ComparePrecedenceTo(lastOfThisBranch.Version) > 0));
 
         if (commit is null)
         {
             return;
         }
 
-        // Only the prerelease of another branch, because a stable one counts from any branch.
         var existingTag = repository.Tags.FirstOrDefault(existing => existing.FriendlyName.EqualsOrdinalIgnoreCase(tag));
 
+        if (requestedVersion is not null)
+        {
+            // The person has decided, but may not know it. The same version is refused later.
+            if (existingTag is null && !tag.EqualsOrdinalIgnoreCase($"{tagPrefix}{requestedVersion.Version}"))
+            {
+                Output.WriteWarning($"The release {tag} has no tag yet (commit {commit.Sha[..7]}), so its changes can be in this release again. Create the tag with 'mrepo release tag {tag} --yes' first, when they should not be.");
+            }
+
+            return;
+        }
+
         throw ReleaseStoppedException.WrongInput(existingTag is null
-            ? $"The release {tag} has no tag yet (commit {commit.Sha[..7]}), so its changes would be released again. Create the tag with 'mrepo release tag {tag} --yes', or say another version with --version."
+            ? $"The release {tag} has no tag yet (commit {commit.Sha[..7]}), so its changes could be released again. Create the tag with 'mrepo release tag {tag} --yes', or say another version with --version."
             : $"The release {tag} is in this branch (commit {commit.Sha[..7]}), but its tag is at commit {existingTag.PeeledTarget.Sha[..7]} of another one. A rebase or a squash does that. Only you know the next version, so say it with --version.");
     }
 
@@ -490,7 +503,7 @@ public sealed class UnattendedRelease(
         {
             await git.FastForwardAsync(RepositoryPath, commit);
         }
-        catch (Exception exception) when (exception is GitCommandException or OperationCanceledException)
+        catch (Exception exception) when (exception is GitCommandException or ProcessNotFoundException or OperationCanceledException)
         {
             Output.WriteLine($"The branch '{branch}' of this clone could not follow. Run 'git merge --ff-only {preview.Tag}'.");
             ShowDetails(exception.Message);

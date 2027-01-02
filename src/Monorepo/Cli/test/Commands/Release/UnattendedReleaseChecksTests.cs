@@ -229,6 +229,22 @@ public class UnattendedReleaseChecksTests
     }
 
     /// <summary>
+    /// Nothing is pushed, but without the remote nobody would notice that a tag is missing. Only a clone without any remote is fine.
+    /// </summary>
+    [Fact]
+    public async Task ALocalBranch_NeedsTheRemoteToo()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        scenario.Git.Repository.Network.Remotes.Rename("origin", "upstream");
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "There is no remote 'origin'.", "release", "--yes", "--publish", "branch");
+        await scenario.ShouldPassAndChangeNothingAsync("release", "--dry-run", "--publish", "branch", "--remote", "upstream");
+
+        scenario.Git.Repository.Network.Remotes.Remove("upstream");
+        await scenario.ShouldPassAndChangeNothingAsync("release", "--dry-run", "--publish", "branch");
+    }
+
+    /// <summary>
     /// A URL instead of a name can come from a variable of a pipeline, with a password in it.
     /// </summary>
     [Theory]

@@ -47,7 +47,7 @@ public class TagCommandTests
 
         scenario.Git.Remote.Tags[TAG].ShouldNotBeNull();
         scenario.Output.ShouldStartWith($"Pushing to 'origin'...\nTagged commit {id} as {TAG} on 'origin'.\n");
-        scenario.Output.Contains($"The tag could not be created in this clone. Run 'git tag {TAG} {id}'.\n").ShouldBe(isLocked);
+        scenario.Output.Contains($"The tag could not be created in this clone. Run 'git tag --force {TAG} {id}'.\n").ShouldBe(isLocked);
         scenario.Errors.ShouldBeEmpty();
     }
 
@@ -258,6 +258,84 @@ public class TagCommandTests
 
         scenario.Git.Remote.Tags["Shop/Api/v.1.0.0"].ShouldNotBeNull();
         scenario.Errors.ShouldContain($"\n  - {TAG} (commit ");
+    }
+
+    /// <summary>
+    /// Two pull requests of releases are open, and the older one is squashed as the last one. With the version '1.0' there is no
+    /// conflict, because only the release 1.1.0 changes the file. The commit of 1.0.1 has the feature of 1.1.0 too.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Yes_ForAReleaseAfterAHigherOne_Fails(bool hasHigherTag)
+    {
+        using var scenario = ReleaseScenario.CreateReleasedAs("1.0", "fix: a", "feat: b", MESSAGE);
+        var repository = scenario.Git.Repository;
+
+        if (hasHigherTag)
+        {
+            (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+        }
+
+        scenario.Git.Commit("release: release of Shop/v.1.0.1 (#7)");
+        scenario.Git.Push();
+        var (id, higherId) = (repository.Head.Tip.Sha[..7], repository.Lookup<Commit>("HEAD~1").Sha[..7]);
+        var message = $"The release Shop/v.1.0.1 cannot have a tag. Its commit {id} comes after the higher release {TAG} (commit {higherId}), so it has the changes of that one too. Take one of them back: revert its commit, and delete its tag when it has one.";
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, message, "release", "tag", "--yes");
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, message, "release", "tag", "Shop/v.1.0.1", "--dry-run");
+
+        scenario.Git.Commit($"Revert it\n\nThis reverts commit {repository.Head.Tip.Sha}.");
+        scenario.Git.Push();
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(hasHigherTag ? ExitCodes.WARNING_NO_WORK_NEEDED : ExitCodes.SUCCESS);
+        scenario.Git.Remote.Tags[TAG].ShouldNotBeNull();
+    }
+
+    /// <summary>
+    /// The branch of the beta was rebased, so the tag is at a commit that this branch does not have, and the beta does not count.
+    /// </summary>
+    [Fact]
+    public async Task Yes_ForAReleaseAfterARebasedBeta_Works()
+    {
+        using var scenario = ReleaseScenario.CreateReleased();
+        var repository = scenario.Git.Repository;
+        GitCommands.Checkout(repository, repository.CreateBranch("next"));
+        scenario.Git.Commit("release: release of Shop/v.2.0.0-beta.1");
+        repository.ApplyTag("Shop/v.2.0.0-beta.1");
+        GitCommands.Checkout(repository, repository.Branches["main"]);
+        scenario.Git.Commit("release: release of Shop/v.2.0.0-beta.1");
+        scenario.Git.Commit(MESSAGE);
+        scenario.Git.Push();
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeTagged(scenario, repository.Head.Tip);
+    }
+
+    /// <summary>
+    /// A fix of the old version is merged, and its release commit knows nothing about the higher one.
+    /// </summary>
+    [Fact]
+    public async Task Yes_ForALowerReleaseOfAnotherBranch_Works()
+    {
+        using var scenario = ReleaseScenario.CreateReleased();
+        var repository = scenario.Git.Repository;
+        var start = repository.Head.Tip;
+        scenario.Git.Commit("release: release of Shop/v.2.0.0");
+        var target = repository.Head.Tip;
+        repository.ApplyTag("Shop/v.2.0.0");
+        GitCommands.Checkout(repository, repository.CreateBranch("hotfix", start));
+        scenario.Git.Commit("release: release of Shop/v.1.0.1");
+        var release = repository.Head.Tip;
+        GitCommands.Checkout(repository, repository.Branches["main"]);
+        var tree = repository.ObjectDatabase.MergeCommits(target, release, new MergeTreeOptions()).Tree;
+        repository.Reset(
+            ResetMode.Hard, repository.ObjectDatabase.CreateCommit(release.Author, release.Committer, "Merge branch 'hotfix'", tree, [target, release], prettifyMessage: false));
+        scenario.Git.Push();
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        scenario.Git.Remote.Tags["Shop/v.1.0.1"].PeeledTarget.Sha.ShouldBe(release.Sha);
     }
 
     [Theory]

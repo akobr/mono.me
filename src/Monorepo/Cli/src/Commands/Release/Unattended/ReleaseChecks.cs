@@ -58,7 +58,8 @@ internal static class ReleaseChecks
     public static async Task<(RemoteRefs Refs, string Tip)> ReadRemoteAsync(
         IRepository repository, GitCommandLine git, string repositoryPath, string remote, string branch, bool isForPush)
     {
-        if (!HasRemote(repository, remote))
+        // LibGit2Sharp cannot be asked for a remote by a text that is no valid name.
+        if (repository.Network.Remotes.All(existing => existing.Name != remote))
         {
             // The value can be a URL with a password.
             throw ReleaseStoppedException.WrongInput($"There is no remote '{GitCommandLine.HideCredentials(remote)}'. Use --remote with one of 'git remote'.");
@@ -83,14 +84,6 @@ internal static class ReleaseChecks
         return refs.Branches.TryGetValue(branch, out var tip)
             ? (refs, tip)
             : throw ReleaseStoppedException.WrongInput($"The remote '{remote}' has no branch '{branch}'. Push it first.");
-    }
-
-    /// <summary>
-    /// Determines whether the clone has the remote. LibGit2Sharp cannot be asked for it by a text that is no valid name.
-    /// </summary>
-    public static bool HasRemote(IRepository repository, string remote)
-    {
-        return repository.Network.Remotes.Any(existing => existing.Name == remote);
     }
 
     /// <summary>

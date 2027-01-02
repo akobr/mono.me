@@ -73,6 +73,19 @@ public sealed class UnattendedTag(
                 : ReleaseStoppedException.WrongInput($"The tag '{tag}' cannot be created, because '{existingTag}' is already on '{remote}' at commit {refs.Tags[existingTag][..7]}. The release commit is {commit.Sha[..7]}.");
         }
 
+        // Two pull requests of releases can be open, and the older one can be merged as the last one. The newer one may still wait for
+        // its tag. When its tag is at another commit, such as after a rebase, it is no release of this branch.
+        var allReleases = refs.Tags
+            .Select(existing => (existing.Key, existing.Value))
+            .Concat(releases
+                .Where(release => !refs.Tags.Keys.Contains(release.Tag, StringComparer.OrdinalIgnoreCase))
+                .Select(release => (release.Tag, release.Commit.Sha)));
+
+        if (FindHigherRelease(repository, tag, commit, allReleases) is var (higherTag, higherId))
+        {
+            throw ReleaseStoppedException.WrongInput($"The release {tag} cannot have a tag. Its commit {commit.Sha[..7]} comes after the higher release {higherTag} (commit {higherId[..7]}), so it has the changes of that one too. Take one of them back: revert its commit, and delete its tag when it has one.");
+        }
+
         if (localTag is null && ReleaseChecks.FindInTheWay(repository.Tags.Select(existing => existing.FriendlyName), tag) is { } tagInTheWay)
         {
             throw ReleaseStoppedException.WrongInput($"The tag '{tag}' cannot be created, because '{tagInTheWay}' exists in this clone.");
@@ -116,11 +129,12 @@ public sealed class UnattendedTag(
     // that one has no tag.
     private void WarnAboutOtherReleases(IRepository repository, IEnumerable<(Commit Commit, string Tag)> releases, string tag, RemoteRefs refs)
     {
+        var tags = refs.Tags.Select(existing => (existing.Key, existing.Value)).ToList();
         var others = releases
             .DistinctBy(release => release.Tag, StringComparer.OrdinalIgnoreCase)
             .Where(release => !release.Tag.EqualsOrdinalIgnoreCase(tag)
                 && !refs.Tags.Keys.Contains(release.Tag, StringComparer.OrdinalIgnoreCase)
-                && IsAfterLastTag(release.Tag))
+                && FindHigherRelease(repository, release.Tag, repository.Head.Tip, tags) is null)
             .Select(release => $"- {release.Tag} (commit {release.Commit.Sha[..7]})")
             .ToList();
 
@@ -128,23 +142,29 @@ public sealed class UnattendedTag(
         {
             Output.WriteWarning($"These releases have no tag yet. Create each one with 'mrepo release tag <tag> --yes':\n{string.Join('\n', others)}");
         }
+    }
 
-        bool IsAfterLastTag(string releaseTag)
+    /// <summary>
+    /// Finds a release of the same item with a higher version in the history of a commit. Another branch can have one too, such as a
+    /// beta, and it says nothing about this history.
+    /// </summary>
+    private static (string Tag, string CommitId)? FindHigherRelease(IRepository repository, string tag, Commit head, IEnumerable<(string Tag, string CommitId)> releases)
+    {
+        // The last part is the version, such as 'v.1.1.0'.
+        var prefix = tag[..(tag.LastIndexOf('/') + "/v.".Length)];
+        VersionText.TryParse(tag[prefix.Length..], out var version);
+
+        return releases
+            .Where(release => release.Tag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && VersionText.TryParse(release.Tag[prefix.Length..], out var other)
+                && other.ComparePrecedenceTo(version) > 0
+                && IsInHistory(release.CommitId))
+            .Select(release => ((string Tag, string CommitId)?)release)
+            .FirstOrDefault();
+
+        bool IsInHistory(string id)
         {
-            // The last part is the version, such as 'v.1.1.0'.
-            var prefix = releaseTag[..(releaseTag.LastIndexOf('/') + "/v.".Length)];
-            VersionText.TryParse(releaseTag[prefix.Length..], out var version);
-
-            return !refs.Tags.Any(existing => existing.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                && VersionText.TryParse(existing.Key[prefix.Length..], out var released)
-                && released.ComparePrecedenceTo(version) > 0
-                && IsInThisBranch(existing.Value));
-        }
-
-        // Another branch can have a higher version, such as a beta, and it says nothing about this one.
-        bool IsInThisBranch(string id)
-        {
-            return repository.Lookup<Commit>(id) is { } commit && repository.ObjectDatabase.FindMergeBase(commit, repository.Head.Tip) == commit;
+            return repository.Lookup<Commit>(id) is { } commit && repository.ObjectDatabase.FindMergeBase(commit, head) == commit;
         }
     }
 
