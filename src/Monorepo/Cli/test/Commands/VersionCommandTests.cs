@@ -145,30 +145,30 @@ public class VersionCommandTests
     }
 
     [Fact]
-    public async Task Release_AfterAStableReleaseWithoutANewChange_IsAborted()
+    public async Task Release_AfterAStableReleaseWithoutANewChange_IsNothingToDo()
     {
         using var git = new GitSandbox("1.0.0");
         git.Repository.ApplyTag("v.1.0.0-beta.1");
         git.Repository.ApplyTag("v.1.0.0");
         var console = new ScriptedConsole();
 
-        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_NO_WORK_NEEDED);
 
-        console.Output.ShouldContain("No changes have been detected, the release is aborted.");
+        console.Output.ShouldContain("No changes have been detected, there is nothing to release.");
     }
 
     [Fact]
-    public async Task Release_AfterAPrereleaseOfAnotherBranch_WithoutAChangeInThisOne_IsAborted()
+    public async Task Release_AfterAPrereleaseOfAnotherBranch_WithoutAChangeInThisOne_IsNothingToDo()
     {
         using var git = new GitSandbox("1.0.3");
         git.Repository.ApplyTag("v.1.0.3");
         TagInAnotherBranch(git, "v.2.0.0-beta.1");
         var console = new ScriptedConsole();
 
-        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_NO_WORK_NEEDED);
 
         console.Output.ShouldContain(BETA_DOES_NOT_COUNT);
-        console.Output.ShouldContain("No changes have been detected, the release is aborted.");
+        console.Output.ShouldContain("No changes have been detected, there is nothing to release.");
     }
 
     /// <summary>
@@ -431,15 +431,15 @@ public class VersionCommandTests
     }
 
     [Fact]
-    public async Task Release_AfterAStableReleaseThatFollowsAPrerelease_WithoutANewChange_IsAborted()
+    public async Task Release_AfterAStableReleaseThatFollowsAPrerelease_WithoutANewChange_IsNothingToDo()
     {
         using var git = CreateReleased("1.1.0", "v.2.0.0-beta.1", "feat: a");
         git.Repository.ApplyTag("v.1.1.0");
         var console = new ScriptedConsole();
 
-        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_NO_WORK_NEEDED);
 
-        console.Output.ShouldContain("No changes have been detected, the release is aborted.");
+        console.Output.ShouldContain("No changes have been detected, there is nothing to release.");
     }
 
     [Fact]

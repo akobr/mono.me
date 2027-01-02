@@ -2,16 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.IO.Abstractions;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
+using _42.Monorepo.Cli.Commands.Release.Unattended;
 using _42.Monorepo.Cli.Configuration;
 using _42.Monorepo.Cli.ConventionalCommits;
 using _42.Monorepo.Cli.Extensions;
-using _42.Monorepo.Cli.Git;
 using _42.Monorepo.Cli.Model;
 using _42.Monorepo.Cli.Model.Items;
 using _42.Monorepo.Cli.Operations;
+using _42.Monorepo.Cli.Triggers.Output;
+using _42.Monorepo.Cli.Triggers.Planning;
 using _42.Monorepo.Cli.Versioning;
 using LibGit2Sharp;
 using McMaster.Extensions.CommandLineUtils;
@@ -25,9 +26,13 @@ namespace _42.Monorepo.Cli.Commands.Release
     [Subcommand(typeof(TagCommand))]
     public class ReleaseCommand : BaseSourceCommand
     {
+        private const string DEFAULT_REMOTE = "origin";
+
         private readonly IFileSystem _fileSystem;
         private readonly IGitRepositoryService _repositoryService;
-        private readonly IGitHistoryService _historyService;
+        private readonly ReleaseHistory _history;
+        private readonly UnattendedRelease _unattendedRelease;
+        private readonly PlainOutput _output;
         private readonly ReleaseOptions _options;
 
         public ReleaseCommand(
@@ -35,17 +40,91 @@ namespace _42.Monorepo.Cli.Commands.Release
             IExtendedConsole console,
             ICommandContext context,
             IGitRepositoryService repositoryService,
-            IGitHistoryService historyService,
+            ReleaseHistory history,
+            UnattendedRelease unattendedRelease,
+            PlainOutput output,
             IOptions<ReleaseOptions> configuration)
             : base(console, context)
         {
             _fileSystem = fileSystem;
             _repositoryService = repositoryService;
-            _historyService = historyService;
+            _history = history;
+            _unattendedRelease = unattendedRelease;
+            _output = output;
             _options = configuration.Value;
         }
 
+        [Option("-y|--yes", CommandOptionType.NoValue, Description = "Ask nothing, and release. Ends with an error when an answer is missing.")]
+        public bool IsConfirmed { get; set; }
+
+        [Option("-n|--dry-run", CommandOptionType.NoValue, Description = "Ask nothing. Check everything and show the release, but change nothing.")]
+        public bool IsDryRun { get; set; }
+
+        [Option("--version <VERSION>", CommandOptionType.SingleValue, Description = "Release this version, also when nothing important has changed.")]
+        public string? Version { get; set; }
+
+        [Option("--publish <HOW>", CommandOptionType.SingleValue, Description = "With --yes: 'push' the commit and the tag to the current branch (default), open a pull request ('pr'), or only create a local 'branch'.")]
+        public ReleasePublishing? Publishing { get; set; }
+
+        [Option("--remote <NAME>", CommandOptionType.SingleValue, Description = "With --yes: the remote to push to, by default 'origin'.")]
+        public string? Remote { get; set; }
+
+        private bool IsUnattended => IsConfirmed || IsDryRun;
+
+        // Before the base, which writes its message in a way that needs a console.
+        protected override async Task<int?> ExecutePreconditionsAsync()
+        {
+            if (!IsUnattended)
+            {
+                if (GetReasonAgainstQuestions() is not { } reason)
+                {
+                    return await base.ExecutePreconditionsAsync();
+                }
+
+                _output.WriteError(reason);
+                return ExitCodes.ERROR_WRONG_INPUT;
+            }
+
+            Context.TryFailedIfInvalid();
+            return null;
+        }
+
         protected override async Task<int> ExecuteAsync()
+        {
+            VersionTemplate? requestedVersion = null;
+
+            if (Version is not null && !VersionTemplate.TryParse(Version, out requestedVersion))
+            {
+                _output.WriteError(VersionText.GetInvalidMessage(Version));
+                return ExitCodes.ERROR_WRONG_INPUT;
+            }
+
+            // The parser takes any number for it.
+            if (Publishing is { } publishing && !Enum.IsDefined(publishing))
+            {
+                _output.WriteError($"'{publishing}' is not a value of --publish. Use push, pr or branch.");
+                return ExitCodes.ERROR_WRONG_INPUT;
+            }
+
+            return IsUnattended
+                ? await _unattendedRelease.ExecuteAsync(new(requestedVersion, Publishing ?? ReleasePublishing.Push, Remote ?? DEFAULT_REMOTE, IsDryRun))
+                : await ExecuteWithQuestionsAsync(requestedVersion);
+        }
+
+        /// <returns>The message, or null when the questions can be asked.</returns>
+        private string? GetReasonAgainstQuestions()
+        {
+            if (Publishing is not null || Remote is not null)
+            {
+                return "--publish and --remote are only for a release without questions. Add --yes, or --dry-run to see what would happen.";
+            }
+
+            return Console.Console.IsInputRedirected || Console.Console.IsOutputRedirected
+                ? "This command asks questions, and there is no terminal. Add --yes to release without them, or --dry-run to see what would happen."
+                : null;
+        }
+
+        private async Task<int> ExecuteWithQuestionsAsync(VersionTemplate? requestedVersion)
         {
             var item = Context.Item;
             var originalItem = item;
@@ -99,9 +178,7 @@ namespace _42.Monorepo.Cli.Commands.Release
             Console.WriteLine("In branch ", repo.Head.FriendlyName.ThemedHighlight(Console.Theme));
             Console.WriteLine("The current version is ", exactVersions.PackageVersion.ToString().ThemedHighlight(Console.Theme));
 
-            var isReleaseBranch = _options.Branches.Any(bt => Regex.IsMatch(repo.Head.CanonicalName, bt, RegexOptions.Singleline));
-
-            if (!isReleaseBranch)
+            if (!_history.IsOnReleaseBranch(repo))
             {
                 Console.WriteLine();
                 Console.WriteImportant("Current branch is not marked as releasable");
@@ -114,9 +191,12 @@ namespace _42.Monorepo.Cli.Commands.Release
             }
 
             var allReleases = await item.GetAllReleasesAsync();
-            var releases = GetReleasesToCountFrom(repo, allReleases);
+            var targetedRepoFolderPath = record.Type == RecordType.Repository
+                ? Constants.SOURCE_DIRECTORY_NAME
+                : record.Path.GetRelativePath(Context.Repository.Record.Path);
+            var basis = _history.Read(repo, allReleases, targetedRepoFolderPath);
             var highestRelease = allReleases.Count > 0 ? allReleases[0] : null;
-            var lastRelease = releases.Count > 0 ? releases[0] : null;
+            var lastRelease = basis.LastRelease;
 
             if (allReleases.Count > 1)
             {
@@ -138,38 +218,33 @@ namespace _42.Monorepo.Cli.Commands.Release
 
             Console.WriteLine();
 
-            var targetedRepoFolderPath = record.Type == RecordType.Repository
-                ? Constants.SOURCE_DIRECTORY_NAME
-                : record.Path.GetRelativePath(Context.Repository.Record.Path);
-            var isAfterPrerelease = lastRelease?.Version.IsPrerelease ?? false;
-            var stableReleases = releases.Where(r => !r.Version.IsPrerelease).ToList();
-
-            // Only from the stable releases: a beta can be merged after them, and its changes are not released yet.
-            var changesSinceStable = GetChangesSince(stableReleases, targetedRepoFolderPath);
-            var changes = isAfterPrerelease
-                ? GetChangesSince(releases, targetedRepoFolderPath)
-                : changesSinceStable;
+            var changes = basis.Changes;
+            var changesSinceStable = basis.ChangesSinceStable;
 
             // The final version of a prerelease is a new release, also when nothing has changed since the prerelease.
-            if (changesSinceStable.IsEmpty)
+            if (changesSinceStable.IsEmpty && requestedVersion is null)
             {
-                Console.WriteImportant("No changes have been detected, the release is aborted.");
-                return ExitCodes.WARNING_ABORTED;
+                Console.WriteImportant("No changes have been detected, there is nothing to release.");
+                return ExitCodes.WARNING_NO_WORK_NEEDED;
             }
 
             var definedVersion = await item.TryGetDefinedVersionAsync();
             VersionTemplate newVersion;
             VersionTemplate? offeredVersion = null;
 
-            if (lastRelease is null)
+            if (requestedVersion is not null)
+            {
+                newVersion = requestedVersion;
+            }
+            else if (lastRelease is null)
             {
                 Console.WriteImportant("This is the first release.");
                 newVersion = Console.AskForVersionTemplate("What should be the first version", Constants.DEFAULT_INITIAL_VERSION);
                 Console.WriteLine();
             }
-            else if (isAfterPrerelease)
+            else if (basis.IsAfterPrerelease)
             {
-                var lastStableVersion = stableReleases.FirstOrDefault()?.Version;
+                var lastStableVersion = basis.LastStableRelease?.Version;
                 newVersion = VersionTemplate.CreateLike(
                     definedVersion,
                     lastRelease.Version.GetNextStable(lastStableVersion, changesSinceStable.Greatest));
@@ -197,18 +272,14 @@ namespace _42.Monorepo.Cli.Commands.Release
             }
 
             offeredVersion ??= newVersion;
-            var hierarchicalName = item.Record.GetHierarchicalName();
-
             var preview = new ReleasePreview
             {
+                ItemName = item.Record.GetHierarchicalName(),
                 VersionDefinition = newVersion,
                 CurrentVersion = exactVersions.PackageVersion,
                 DefinedVersionText = ReleaseHelper.ReadVersionText(versionFilePath, _fileSystem) ?? definedVersion?.Template,
                 VersionFileFullPath = versionFilePath,
                 PreviousRelease = lastRelease,
-                Tag = hierarchicalName is "." ? $"v.{newVersion.Version}" : $"{hierarchicalName}/v.{newVersion.Version}",
-                Branch = hierarchicalName is "." ? $"release/v.{newVersion.Version}" : $"release/{hierarchicalName}/v.{newVersion.Version}",
-                NotesRepoPath = hierarchicalName is "." ? $"docs/release-notes/{newVersion.Version}.md" : $"docs/{hierarchicalName}/release-notes/{newVersion.Version}.md",
                 ChangesSinceLastRelease = changes,
                 ChangesSinceStableRelease = changesSinceStable,
             };
@@ -264,7 +335,7 @@ namespace _42.Monorepo.Cli.Commands.Release
                         break;
 
                     case "change version":
-                        ChangeVersion(preview, item, offeredVersion);
+                        ChangeVersion(preview, offeredVersion);
                         ShowReleasePreview(preview);
                         break;
 
@@ -277,41 +348,6 @@ namespace _42.Monorepo.Cli.Commands.Release
                         return ExitCodes.WARNING_ABORTED;
                 }
             }
-        }
-
-        /// <summary>
-        /// Gets the releases without the prereleases of other branches. The final version of such a prerelease
-        /// would be released without its changes. A stable release counts from any branch.
-        /// </summary>
-        private static IReadOnlyList<IRelease> GetReleasesToCountFrom(LibGit2Sharp.IRepository repo, IReadOnlyList<IRelease> releases)
-        {
-            var prereleaseCommits = releases
-                .Where(r => r.Version.IsPrerelease)
-                .Select(r => r.CommitId)
-                .ToHashSet();
-
-            if (prereleaseCommits.Count < 1)
-            {
-                return releases;
-            }
-
-            // Without ExcludeReachableFrom, which can miss a commit when another one has an older date than its parent.
-            var commitsOfThisBranch = repo.Commits
-                .QueryBy(new CommitFilter { IncludeReachableFrom = repo.Head.Tip, SortBy = CommitSortStrategies.None })
-                .Select(c => c.Id)
-                .Where(prereleaseCommits.Contains)
-                .Take(prereleaseCommits.Count)
-                .ToHashSet();
-
-            return releases
-                .Where(r => !r.Version.IsPrerelease || commitsOfThisBranch.Contains(r.CommitId))
-                .ToList();
-        }
-
-        private ReleaseChanges GetChangesSince(IEnumerable<IRelease> releases, string targetedRepoFolderPath)
-        {
-            var report = _historyService.GetHistory(targetedRepoFolderPath, releases.Select(r => r.CommitId));
-            return new ReleaseChanges(report, _options.Changes);
         }
 
         private void ShowVersionAfterPrerelease(SemVersion prerelease, SemVersion? lastStable, SemVersion offeredVersion)
@@ -393,12 +429,12 @@ namespace _42.Monorepo.Cli.Commands.Release
 
             var gitConfig = repository.Config;
             var signature = gitConfig.BuildSignature(DateTimeOffset.Now);
-            repository.Commit($"release: release of {preview.Tag}", signature, signature);
+            repository.Commit(ReleaseCommit.CreateMessage(preview.Tag), signature, signature);
 #endif
             return true;
         }
 
-        private void ChangeVersion(ReleasePreview preview, IItem item, VersionTemplate offeredVersion)
+        private void ChangeVersion(ReleasePreview preview, VersionTemplate offeredVersion)
         {
             var newVersion = Console.AskForVersionTemplate("Please provide new version", preview.VersionDefinition);
 
@@ -408,12 +444,7 @@ namespace _42.Monorepo.Cli.Commands.Release
                 newVersion = offeredVersion;
             }
 
-            var hierarchicalName = item.Record.GetHierarchicalName();
-
             preview.VersionDefinition = newVersion;
-            preview.Tag = hierarchicalName is "." ? $"v.{newVersion.Version}" : $"{hierarchicalName}/v.{newVersion.Version}";
-            preview.Branch = hierarchicalName is "." ? $"release/v.{newVersion.Version}" : $"release/{hierarchicalName}/v.{newVersion.Version}";
-            preview.NotesRepoPath = hierarchicalName is "." ? $"docs/release-notes/{newVersion.Version}.md" : $"docs/{hierarchicalName}/release-notes/{newVersion.Version}.md";
 
             Console.WriteLine();
             Console.WriteImportant("Version has been changed to: ", preview.VersionDefinition.Template.ThemedHighlight(Console.Theme));
@@ -483,7 +514,7 @@ namespace _42.Monorepo.Cli.Commands.Release
             root.Children.Add(BuildChangeNode("harmless (other changes)", changes.Harmless));
             Console.WriteTree(root, s => s);
 
-            // Only a typed prerelease can be empty, a stable version always has a change.
+            // A version that was typed or comes from --version can be empty. A calculated one always has a change.
             if (changes.IsEmpty)
             {
                 Console.WriteLine();

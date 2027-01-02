@@ -4,6 +4,8 @@ using System.IO.Abstractions;
 using _42.CLI.Toolkit;
 using _42.Monorepo.Cli.Cache;
 using _42.Monorepo.Cli.Commands;
+using _42.Monorepo.Cli.Commands.Release;
+using _42.Monorepo.Cli.Commands.Release.Unattended;
 using _42.Monorepo.Cli.Configuration;
 using _42.Monorepo.Cli.Extensions;
 using _42.Monorepo.Cli.Features;
@@ -11,10 +13,12 @@ using _42.Monorepo.Cli.Git;
 using _42.Monorepo.Cli.Model;
 using _42.Monorepo.Cli.Operations;
 using _42.Monorepo.Cli.Operations.Strategies;
+using _42.Monorepo.Cli.Processes;
 using _42.Monorepo.Cli.Scripting;
 using _42.Monorepo.Cli.Triggers;
 using _42.Monorepo.Cli.Triggers.Dependencies;
 using _42.Monorepo.Cli.Triggers.History;
+using _42.Monorepo.Cli.Triggers.Output;
 using _42.Monorepo.Cli.Triggers.Ranges;
 using _42.Monorepo.Texo.Core.Markdown;
 using McMaster.Extensions.CommandLineUtils.Abstractions;
@@ -66,6 +70,7 @@ namespace _42.Monorepo.Cli
             services.AddSingleton<IGitHistoryService, GitHistoryService>();
 
             ConfigureTriggers(services);
+            ConfigureReleases(services);
         }
 
         public void ConfigureApplication(IConfigurationBuilder builder)
@@ -135,6 +140,16 @@ namespace _42.Monorepo.Cli
             services.AddSingleton<IDependencyProvider, ManualDependencyProvider>();
             services.AddSingleton<ITriggerPlanService, TriggerPlanService>();
             services.AddSingleton<ITriggerHistoryService, TriggerHistoryService>();
+        }
+
+        private static void ConfigureReleases(IServiceCollection services)
+        {
+            services.AddSingleton<IProcessRunner, ProcessRunner>();
+            services.AddSingleton<GitCommandLine>();
+            services.AddSingleton<GitHubCommandLine>();
+            services.AddSingleton<PlainOutput>();
+            services.AddSingleton<ReleaseHistory>();
+            services.AddSingleton<UnattendedRelease>();
         }
 
         private static void ConfigureOpStrategies(IOpStrategiesRegister register)

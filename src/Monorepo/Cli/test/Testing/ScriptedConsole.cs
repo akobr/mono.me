@@ -23,12 +23,13 @@ internal sealed class ScriptedConsole : IExtendedConsole
 
     private readonly Queue<(string Question, string Answer)> _script;
     private readonly StringWriter _output = new();
+    private readonly StringWriter _errors = new();
 
     /// <param name="script">A part of each question in the expected order, and its answer.</param>
     public ScriptedConsole(params (string Question, string Answer)[] script)
     {
         _script = new(script);
-        Console = Mock.Of<IConsole>(console => console.Out == _output);
+        Console = Mock.Of<IConsole>(console => console.Out == _output && console.Error == _errors);
     }
 
     public IConsole Console { get; }
@@ -39,12 +40,26 @@ internal sealed class ScriptedConsole : IExtendedConsole
 
     public string Output => _output.ToString().ReplaceLineEndings("\n");
 
+    public string Errors => _errors.ToString().ReplaceLineEndings("\n");
+
     /// <summary>
     /// Gets the messages about refused answers.
     /// </summary>
     public List<string> Refusals { get; } = [];
 
     public IEnumerable<string> UnansweredQuestions => _script.Select(step => step.Question);
+
+    /// <summary>
+    /// Creates a console as a pipeline has it: without a terminal, and without an answer to any question.
+    /// </summary>
+    public static ScriptedConsole CreateWithoutTerminal(bool isInputRedirected = true, bool isOutputRedirected = true)
+    {
+        var console = new ScriptedConsole();
+        var mock = Mock.Get(console.Console);
+        mock.SetupGet(instance => instance.IsInputRedirected).Returns(isInputRedirected);
+        mock.SetupGet(instance => instance.IsOutputRedirected).Returns(isOutputRedirected);
+        return console;
+    }
 
     public T Input<T>(InputOptions<T> options)
     {

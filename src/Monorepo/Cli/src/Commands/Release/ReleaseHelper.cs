@@ -41,15 +41,37 @@ namespace _42.Monorepo.Cli.Commands.Release
 
         public static bool UpdateVersionFile(string version, string versionFilePath, IFileSystem fileSystem)
         {
-            JsonNode? versionNode;
-            using (var versionFileStream = fileSystem.FileStream.New(versionFilePath, FileMode.Open, FileAccess.Read))
+            if (CreateVersionFile(version, versionFilePath, fileSystem) is not { } content)
             {
-                versionNode = JsonNode.Parse(versionFileStream, documentOptions: _versionFileOptions);
+                return false;
+            }
+
+            if (!content.AsSpan().SequenceEqual(fileSystem.File.ReadAllBytes(versionFilePath)))
+            {
+                fileSystem.File.WriteAllBytes(versionFilePath, content);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Creates the content of the file with another version, without writing it.
+        /// </summary>
+        /// <returns>The content, the one of the file when it has the version already, or null when the file holds only 'null'.</returns>
+        public static byte[]? CreateVersionFile(string version, string versionFilePath, IFileSystem fileSystem)
+        {
+            var originalContent = fileSystem.File.ReadAllBytes(versionFilePath);
+            JsonNode? versionNode;
+
+            // The stream takes the mark at the start of a file, which an array of bytes may not have.
+            using (var originalStream = new MemoryStream(originalContent))
+            {
+                versionNode = JsonNode.Parse(originalStream, documentOptions: _versionFileOptions);
             }
 
             if (versionNode is null)
             {
-                return false;
+                return null;
             }
 
             var rootObject = versionNode.AsObject();
@@ -59,22 +81,20 @@ namespace _42.Monorepo.Cli.Commands.Release
                 && currentVersion.TryGetValue(out string? currentText)
                 && currentText == version)
             {
-                return true;
+                return originalContent;
             }
 
             rootObject[Constants.VERSION_PROPERTY_NAME] = version;
 
-            using (var versionFileStream = fileSystem.FileStream.New(versionFilePath, FileMode.Create, FileAccess.Write))
-            {
-                using (var writer = new Utf8JsonWriter(versionFileStream, new JsonWriterOptions() { Indented = true }))
-                {
-                    versionNode.WriteTo(writer, new JsonSerializerOptions { WriteIndented = true });
-                }
+            using var content = new MemoryStream();
 
-                versionFileStream.Write(Encoding.UTF8.GetBytes(Environment.NewLine));
+            using (var writer = new Utf8JsonWriter(content, new JsonWriterOptions() { Indented = true }))
+            {
+                versionNode.WriteTo(writer, new JsonSerializerOptions { WriteIndented = true });
             }
 
-            return true;
+            content.Write(Encoding.UTF8.GetBytes(Environment.NewLine));
+            return content.ToArray();
         }
 
         public static IMarkdownBuilder BuildReleaseNotes(ReleasePreview preview)

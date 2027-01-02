@@ -54,6 +54,33 @@ public class ReleaseCommitTests
     }
 
     [Theory]
+    [InlineData("release: release of v.1.0.0", "v.1.0.0")]
+    [InlineData("release: release of Shop/v.1.1.0", "Shop/v.1.1.0")]
+    [InlineData("release: release of Shop/Api/v.2.0.0-beta.1", "Shop/Api/v.2.0.0-beta.1")]
+    [InlineData("release: release of Shop/v.1.1.0 (#12)", "Shop/v.1.1.0")]
+    [InlineData("release: 2.0", null)]
+    [InlineData("release:", null)]
+    [InlineData("release: release of a new world", null)]
+    [InlineData("release: release of Shop/v.next", null)]
+    [InlineData("release: release of Shop/v.1.1.0 and more", null)]
+    [InlineData("release: release of My Shop/v.1.1.0", null)]
+    [InlineData("Revert \"release: release of Shop/v.1.1.0\"", null)]
+    [InlineData("release(Shop): release of Shop/v.1.1.0", null)]
+    [InlineData("fix: release of Shop/v.1.1.0", null)]
+    public void FindTag_TakesOnlyTheExactMessage(string subject, string? expected)
+    {
+        ReleaseCommit.FindTag(subject).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("v.1.0.0")]
+    [InlineData("Shop/Api/v.2.0.0-beta.1")]
+    public void FindTag_ReadsWhatCreateMessageWrites(string tag)
+    {
+        ReleaseCommit.FindTag(ReleaseCommit.CreateMessage(tag)).ShouldBe(tag);
+    }
+
+    [Theory]
     [InlineData("src/Area", "src/Area", true)]
     [InlineData("src/Area/App", "src/Area", true)]
     [InlineData("src/Area/Own", "src/Area", false)]

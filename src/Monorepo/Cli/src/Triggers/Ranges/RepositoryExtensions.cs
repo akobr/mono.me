@@ -165,10 +165,18 @@ internal static class RepositoryExtensions
     /// <exception cref="TriggerException">The clone is shallow.</exception>
     public static void EnsureFullHistory(this IRepository repository)
     {
-        if (repository.Info.IsShallow || IsWorktreeOfShallowClone(repository))
+        if (repository.IsShallow())
         {
             throw new TriggerException("The clone has only a part of the history, so the range of commits cannot be read. Fetch all of it: 'fetch-depth: 0' of actions/checkout, or 'git fetch --unshallow'.");
         }
+    }
+
+    /// <summary>
+    /// Determines whether the clone has only a part of the history.
+    /// </summary>
+    public static bool IsShallow(this IRepository repository)
+    {
+        return repository.Info.IsShallow || IsWorktreeOfShallowClone(repository);
     }
 
     // Git writes only into the folder of the clone that it is shallow. The one of a linked worktree is '.git/worktrees/<name>'. What is
