@@ -183,4 +183,22 @@ public class PollingStartTests
         await polling.PassAndSweepAsync();
         polling.Started.ShouldBe(["crumb a"]);
     }
+
+    /// <summary>The reminder stays when a volume moves to another store. The container can still be there, with other files.</summary>
+    [Fact]
+    public async Task A_volume_that_is_now_in_another_store_is_not_polled()
+    {
+        var polling = new TestPolling(On(null));
+        await polling.StartAsync();
+        polling.Volume.Put("a");
+        polling.Map = new VolumeMap();
+        polling.Map.Add(new VolumeRegistration("documents", "other store"));
+
+        polling.Restart(On(null));
+        await polling.PassAndSweepAsync();
+
+        polling.Started.ShouldBeEmpty();
+        polling.Reminders.Verify(static it => it.UnregisterReminder(It.IsAny<GrainId>(), It.IsAny<IGrainReminder>()), Times.Never);
+        polling.Log.Entries.ShouldBe(["Information: The volume 'documents' is in the other store now, and no longer in the Azure Blob Storage. This polling of the old place does nothing."]);
+    }
 }

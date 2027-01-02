@@ -35,8 +35,10 @@
     <ProjectReference Include="..\..\..\Events.Message.AzureStorageQueue.Orleans\src\Events.Message.AzureStorageQueue.Orleans.csproj" />
     <ProjectReference Include="..\..\..\Events.Time.Orleans\src\Events.Time.Orleans.csproj" />
     <ProjectReference Include="..\..\..\Events.Volume.AzureStorageBlobs.Orleans\src\Events.Volume.AzureStorageBlobs.Orleans.csproj" />
+    <ProjectReference Include="..\..\..\Events.Volume.FileSystem.Orleans\src\Events.Volume.FileSystem.Orleans.csproj" />
     <ProjectReference Include="..\..\..\Journal.AzureStorageTables\src\Journal.AzureStorageTables.csproj" />
     <ProjectReference Include="..\..\..\Volume.AzureStorageBlobs\src\Volume.AzureStorageBlobs.csproj" />
+    <ProjectReference Include="..\..\..\Volume.FileSystem\src\Volume.FileSystem.csproj" />
   </ItemGroup>
 
 </Project>

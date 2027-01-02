@@ -39,6 +39,16 @@ dotnet add package 42.Crumble.SourceGenerator.Orleans
 dotnet add package 42.Crumble.Runtime.Orleans
 # Time events
 dotnet add package 42.Crumble.Events.Time.Orleans
+# Message events
+dotnet add package 42.Crumble.Events.Message.AzureStorageQueue.Orleans
+# Volumes in Azure Blob Storage, and their events
+dotnet add package 42.Crumble.Volume.AzureStorageBlobs
+dotnet add package 42.Crumble.Events.Volume.AzureStorageBlobs.Orleans
+# Volumes in folders, and their events
+dotnet add package 42.Crumble.Volume.FileSystem
+dotnet add package 42.Crumble.Events.Volume.FileSystem.Orleans
 ```
+
+A [volume in a folder](/crumble/events#files-in-a-folder) is good for a single server, for local development, and for a cluster whose servers all mount the same disk. Network shares, such as NFS, SMB or Azure Files, have not been tested yet. All silos must see the same files there, because one silo finds a new file, and its crumb runs on any of them. When each silo has a disk of its own, use Azure Blob Storage.
 
 Crumbs and their grains can live in one project, together with your own Orleans types. Input and output types of crumbs need `[GenerateSerializer]`, and the build warns about those that do not have it.

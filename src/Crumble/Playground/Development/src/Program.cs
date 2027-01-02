@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using _42.Crumble;
@@ -16,6 +17,8 @@ builder.UseOrleansClient(builder =>
 {
     builder.AddActivityPropagation();
 });
+
+builder.Services.AddSingleton<IFileSystem, FileSystem>();
 
 // the silos write the journal
 builder.Services.AddTableJournalReader();
@@ -43,6 +46,39 @@ app.MapPost("/dev/files/{**path}", async (string path, HttpRequest request, Blob
 {
     await blobs.GetBlobContainerClient("default").GetBlobClient(path).UploadAsync(request.Body, overwrite: true);
     return path;
+});
+
+// The body of the request is a new file in the folder of the other volume. Its crumb is for names with ".txt" at the end, and
+// for new files only: the same name again is a changed one.
+app.MapPost("/dev/drop/{name}", async (string name, HttpRequest request, IFileSystem fileSystem, IConfiguration configuration) =>
+{
+    if (fileSystem.Path.GetFileName(name) != name || name is "." or "..")
+    {
+        return Results.BadRequest("The name must not have a path.");
+    }
+
+    var folder = fileSystem.Path.Join(configuration["Volumes:drop"], "in");
+    fileSystem.Directory.CreateDirectory(folder);
+
+    // Under another name until it is complete, as every program should do that hands over files: a crumb could start for
+    // half of it.
+    var partial = fileSystem.Path.Join(folder, $"{Guid.NewGuid():N}.tmp");
+
+    try
+    {
+        await using (var file = fileSystem.File.Create(partial))
+        {
+            await request.Body.CopyToAsync(file);
+        }
+
+        fileSystem.File.Move(partial, fileSystem.Path.Join(folder, name), overwrite: true);
+    }
+    finally
+    {
+        fileSystem.File.Delete(partial);
+    }
+
+    return Results.Ok($"in/{name}");
 });
 
 // The runs of today, and one of them with its input and output.

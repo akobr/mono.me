@@ -17,13 +17,19 @@ builder.UseOrleans(siloBuilder =>
     siloBuilder.AddDashboard();
 });
 
+var drop = builder.Configuration["Volumes:drop"]
+    ?? throw new InvalidOperationException("The folder of the volume 'drop' is missing. The Aspire host gives it to the silos.");
+
 // Without this Redis keeps an empty record for each message that failed once.
 builder.Services.Configure<RedisStorageOptions>("Default", static options => options.DeleteStateOnClear = true);
 
 builder.Services
     .AddCrumble()
     .AddCrumbs()
-    .AddBlobVolumes()
+
+    // A volume in each store, so both have to be named. An application with only blobs calls AddBlobVolumes().
+    .AddBlobVolume("default")
+    .AddFileVolume("drop", drop)
 
     // it also stores everything that the crumbs get and return
     .AddTableJournal()
@@ -35,7 +41,11 @@ builder.Services
         settings.VisibilityTimeout = TimeSpan.FromSeconds(35);
         settings.MaxDequeueCount = 3;
     })
-    .AddVolumeEvents(static settings =>
+    .AddBlobVolumeEvents()
+    .AddFileVolumeEvents()
+
+    // Each store has settings of its own, and this is for all of them.
+    .ConfigureAll<VolumePoolingSettings>(static settings =>
     {
         // the shortest interval of Orleans, to see something soon; the default is ten minutes
         settings.PoolingInterval = TimeSpan.FromMinutes(1);

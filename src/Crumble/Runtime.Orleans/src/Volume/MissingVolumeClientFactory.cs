@@ -9,6 +9,6 @@ internal sealed class MissingVolumeClientFactory : IVolumeClientFactory
     public IVolumeClient CreateClient(ICrumbExecutionContext crumbContext, IVolumeContext? volumeContext = null)
     {
         throw new InvalidOperationException(
-            "The application has no store for its volumes, so no crumb can get a volume client. Register a store, for example with AddBlobVolumes().");
+            "The application has no store for its volumes, so no crumb can get a volume client. Register a store, for example with AddBlobVolumes() or AddFileVolume().");
     }
 }

@@ -1,12 +1,14 @@
 name: Crumble.AllTests
 
-# The tests of Crumble (src/Crumble): the unit tests of the source generator, the Orleans runtime, the events, the blob
-# volumes and the table journal, and the runtime's integration tests on an Orleans cluster that runs inside the test
-# process. The job `tests` needs no Docker, network service or secret. The jobs `journal`, `queues` and `volumes` run the integration tests
-# of the table journal, of the message events, and of the volume events and the blob volumes on Azurite in a container.
+# The tests of Crumble (src/Crumble): the unit tests of the source generator, the Orleans runtime, the events, the
+# volumes and the table journal, the runtime's integration tests on an Orleans cluster that runs inside the test process,
+# and the integration tests of the file volumes and their events in real folders. The job `tests` needs no Docker, network
+# service or secret. The job `files` runs the tests of the file volumes on Windows too, where files behave differently. The
+# jobs `journal`, `queues` and `volumes` run the integration tests of the table journal, of the message events, and of the
+# blob volumes and their events on Azurite in a container.
 #
 # On main, only after a push that touches Crumble or what it builds on. The workflow starts on every pull request, but the
-# jobs `tests`, `journal`, `queues` and `volumes` are skipped when the pull request touches none of that.
+# jobs `tests`, `files`, `journal`, `queues` and `volumes` are skipped when the pull request touches none of that.
 #
 # The check of the job `tests` is required on main (branch protection), by the job's name. GitHub takes a skipped job as
 # passed, but waits forever for a workflow that a path filter kept from starting: so no path filter on the pull request
@@ -121,13 +123,29 @@ jobs:
         if: ${{ !cancelled() }}
         run: dotnet test --project src/Crumble/Events.Message.AzureStorageQueue.Orleans/test --report-trx --results-directory TestResults/message
 
-      - name: Volume event unit tests
+      - name: Blob event unit tests
         if: ${{ !cancelled() }}
         run: dotnet test --project src/Crumble/Events.Volume.AzureStorageBlobs.Orleans/test --report-trx --results-directory TestResults/volume
 
       - name: Blob volume unit tests
         if: ${{ !cancelled() }}
         run: dotnet test --project src/Crumble/Volume.AzureStorageBlobs/test --report-trx --results-directory TestResults/blobs
+
+      - name: File volume unit tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Volume.FileSystem/test --report-trx --results-directory TestResults/files
+
+      - name: File volume integration tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Volume.FileSystem/testint --report-trx --results-directory TestResults/files-real
+
+      - name: File event unit tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Events.Volume.FileSystem.Orleans/test --report-trx --results-directory TestResults/file-events
+
+      - name: File event integration tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Events.Volume.FileSystem.Orleans/testint --report-trx --results-directory TestResults/file-events-real
 
       - name: Table journal unit tests
         if: ${{ !cancelled() }}
@@ -138,6 +156,48 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: crumble-test-results
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The same tests of files as in `tests`. Windows locks open files, ignores upper and lower case, and has short names.
+  files:
+    name: File volume tests on Windows
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.crumble != 'false' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      # The whole history: the versioning of the build fails on a shallow clone.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: File volume unit tests
+        run: dotnet test --project src/Crumble/Volume.FileSystem/test --report-trx --results-directory TestResults/files
+
+      - name: File volume integration tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Volume.FileSystem/testint --report-trx --results-directory TestResults/files-real
+
+      - name: File event unit tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Events.Volume.FileSystem.Orleans/test --report-trx --results-directory TestResults/file-events
+
+      - name: File event integration tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Events.Volume.FileSystem.Orleans/testint --report-trx --results-directory TestResults/file-events-real
+
+      - name: Test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crumble-files-test-results
           path: TestResults
           if-no-files-found: ignore
           retention-days: 7
@@ -204,7 +264,7 @@ jobs:
 
   # Apart from `tests` for the same reason.
   volumes:
-    name: Volume tests on Azurite
+    name: Blob volume tests on Azurite
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.crumble != 'false' }}
     runs-on: ubuntu-latest
@@ -220,7 +280,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Volume event integration tests
+      - name: Blob event integration tests
         run: dotnet test --project src/Crumble/Events.Volume.AzureStorageBlobs.Orleans/testint --report-trx --results-directory TestResults/volumes
 
       - name: Blob volume integration tests

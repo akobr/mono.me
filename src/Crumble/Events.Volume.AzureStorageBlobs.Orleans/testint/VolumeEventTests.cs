@@ -1,3 +1,4 @@
+using _42.Crumble.Volume.FileSystem.IntegrationTests;
 using Azure.Core;
 using Azure.Storage.Blobs;
 using Shouldly;
@@ -134,6 +135,22 @@ public class VolumeEventTests(AzuriteFixture azurite) : IClassFixture<AzuriteFix
 
         RunsOf(nameof(ReadingCrumbs.Read)).ShouldBe(["in/a.txt: what was scanned"]);
         RunsOf(nameof(ReadingCrumbs.ReadForTenant)).ShouldBe(["in/a.txt: what was scanned"]);
+    }
+
+    /// <summary>The application names all its volumes, and each store has its own polling.</summary>
+    [Fact]
+    public async Task An_application_can_have_a_volume_in_each_store()
+    {
+        using var temporary = new TemporaryFolder();
+        await using var cluster = new VolumeCluster();
+        await cluster.StartAsync(azurite.Blobs, inbox: temporary.Volume);
+        await WaitForAsync(cluster.IsInboxListed);
+
+        await temporary.FileSystem.File.WriteAllTextAsync(temporary.FileSystem.Path.Join(temporary.Volume, "a.txt"), "from a folder", Cancellation);
+        await WaitForRunsAsync(nameof(ArchivingCrumbs.Receive), 1);
+        await WaitForMoreSweepsAsync();
+
+        RunsOf(nameof(ArchivingCrumbs.Receive)).ShouldBe(["sent/a.txt: from a folder"]);
     }
 
     private static string[] CreateNames(string folder, int count) => [.. Enumerable.Range(0, count).Select(index => $"{folder}{index:00}.txt")];

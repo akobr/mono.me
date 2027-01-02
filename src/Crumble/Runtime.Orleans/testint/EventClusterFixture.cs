@@ -66,7 +66,8 @@ public sealed class EventClusterFixture : CrumbClusterFixture
 
                 // an empty queue is asked again after this time, which must not happen during a test
                 .AddMessageEvents(static settings => settings.PoolingMinInterval = settings.PoolingMaxInterval = TimeSpan.FromHours(1))
-                .AddVolumeEvents(static settings => settings.PageSize = 2));
+                .AddBlobVolumes()
+                .AddBlobVolumeEvents(static settings => settings.PageSize = 2));
         }
     }
 }

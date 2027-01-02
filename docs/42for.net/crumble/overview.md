@@ -32,7 +32,7 @@ It starts at the first check of the schedule after this time, which on Orleans i
 
 ### Volume event
 
-The concept of **volume** and its events serves as an abstraction of a data source. **A virtual source of entities.** It is optimized to work with a large number of entities, which can be structured in a tree-shaped folder hierarchy. Sources, such as files, Azure storage, PostgreSQL entities, CosmosDB documents, and similar, can be connected to your crumbs.
+The concept of **volume** and its events serves as an abstraction of a data source. **A virtual source of entities.** It is optimized to work with a large number of entities, which can be structured in a tree-shaped folder hierarchy. On Orleans, a source is a container of Azure Blob Storage or a folder with files. Others, such as PostgreSQL entities or CosmosDB documents, can be connected to your crumbs later.
 
 ```csharp
 [Crumb, VolumeEvent(PathFilter = "folder/*")]
