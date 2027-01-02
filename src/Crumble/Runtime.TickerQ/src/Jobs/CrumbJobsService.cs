@@ -50,6 +50,7 @@ internal sealed class CrumbJobsService(
 
         if (!hostOptions.Value.ServicesStopConcurrently)
         {
+            // what stops between this step and StopAsync, such as the web server with its last requests, can still call crumbs
             await settling;
             return;
         }

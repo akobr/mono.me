@@ -47,6 +47,27 @@ public sealed class SynchronizedCrumbTests : IAsyncDisposable
         Log.MostRunning.ShouldBeGreaterThan(1);
     }
 
+    /// <summary>
+    /// A worker of TickerQ starts a job and does not wait for its end. Otherwise crumbs that wait for the ones they have called
+    /// could take all workers, and wait for ever.
+    /// </summary>
+    [Fact]
+    public async Task Crumbs_that_wait_for_others_do_not_hold_the_only_worker_of_TickerQ()
+    {
+        await using var application = new Application(
+            static services => services.AddSingleton<WorkLog>(),
+            static jobs => jobs.ConfigureScheduler(static scheduler => scheduler.MaxConcurrency = 1));
+        var crumbs = application.Get<ISynchronizedCrumbsExecutor>();
+
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(async number =>
+        {
+            using var running = RunningCrumbContext.Enter(new CrumbExecutionContext { ContextKey = $"tenant-{number}" });
+            await crumbs.CallMany();
+        })).WaitAsync(Limit);
+
+        application.Get<WorkLog>().Done.Count.ShouldBe(100);
+    }
+
     [Fact]
     public async Task Calls_of_another_crumb_run_at_the_same_time()
     {
@@ -191,6 +212,18 @@ public sealed class SynchronizedCrumbTests : IAsyncDisposable
         log.Done.ShouldBe(servicesStopAtOnce ? [] : [7]);
     }
 
+    /// <summary>A web server is such a service: its last requests must not fail.</summary>
+    [Fact]
+    public async Task A_service_that_stops_before_the_crumbs_can_call_them_until_it_has_stopped()
+    {
+        var application = new Application(static services => services.AddSingleton<WorkLog>().AddHostedService<LastCaller>());
+        var log = application.Get<WorkLog>();
+
+        await application.DisposeAsync().AsTask().WaitAsync(Limit);
+
+        log.Done.ShouldBe([7]);
+    }
+
     /// <summary>An event that the source took before the stop is not lost, also when all services stop at once.</summary>
     [Theory]
     [InlineData(false)]
@@ -281,6 +314,14 @@ public sealed class SynchronizedCrumbTests : IAsyncDisposable
             using var running = RunningCrumbContext.Enter(context);
             await flow.ExecuteCrumbAsync(CrumbKeys.SynchronizedCrumbs.WorkDuringTheStop, 7);
         }
+    }
+
+    /// <summary>Calls a crumb in its own stop.</summary>
+    private sealed class LastCaller(IFlowClient flow) : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken) => flow.ExecuteCrumbAsync(CrumbKeys.SynchronizedCrumbs.Work, 7);
     }
 
     /// <summary>Starts a crumb when the stop of the application has begun and no crumb runs.</summary>
