@@ -159,6 +159,9 @@ internal sealed class FileVolumeClient(IFileSystem fileSystem, VolumeFolder fold
             await using (var stream = fileSystem.FileStream.New(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 4096, useAsync: true))
             {
                 await content.CopyToAsync(stream, cancellationToken);
+
+                // or a computer that loses its power can have the new name on its disk and not the content
+                stream.Flush(flushToDisk: true);
             }
 
             await ReplaceAsync(partial, file, name, cancellationToken);

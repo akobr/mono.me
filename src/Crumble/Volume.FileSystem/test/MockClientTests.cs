@@ -139,6 +139,26 @@ public class MockClientTests : FileClientTests
         }
     }
 
+    /// <summary>
+    /// Otherwise a computer that loses its power can have the new name on its disk and not the content: an empty or half a
+    /// file, where the old one was.
+    /// </summary>
+    [Fact]
+    public async Task Content_is_on_the_disk_before_it_replaces_the_file()
+    {
+        var files = new FlushedFileSystem();
+        var path = files.Path.Join(Folder, "a.txt");
+        files.AddFile(path, new MockFileData("old"));
+        files.OnFlush = () => files.File.ReadAllText(path).ShouldBe("old");
+        await using var services = CreateServices(files);
+        using var content = new MemoryStream(new byte[10_000]);
+
+        await CreateClient(services).WriteContent("a.txt", content, Cancellation);
+
+        files.Flushed.ShouldBe([10_000]);
+        files.File.ReadAllBytes(path).Length.ShouldBe(10_000);
+    }
+
     private static ServiceProvider CreateServices(IFileSystem files, string folder)
     {
         return new ServiceCollection().AddLogging().AddSingleton(files).AddCrumble().AddFileVolume("default", folder).BuildServiceProvider();
@@ -167,6 +187,39 @@ public class MockClientTests : FileClientTests
         }
 
         public override IDirectoryInfoFactory DirectoryInfo { get; }
+    }
+
+    /// <summary>Knows how much of each new file was written when it went to the disk.</summary>
+    private sealed class FlushedFileSystem : MockFileSystem
+    {
+        public FlushedFileSystem()
+        {
+            var streams = new Mock<IFileStreamFactory>();
+            streams
+                .Setup(static it => it.New(It.IsAny<string>(), FileMode.CreateNew, It.IsAny<FileAccess>(), It.IsAny<FileShare>(), It.IsAny<int>(), It.IsAny<bool>()))
+                .Returns((string path, FileMode mode, FileAccess access, FileShare _, int _, bool _) => new FlushedStream(this, path, mode, access));
+            FileStream = streams.Object;
+        }
+
+        public override IFileStreamFactory FileStream { get; }
+
+        public List<long> Flushed { get; } = [];
+
+        public Action OnFlush { get; set; } = static () => { };
+
+        private sealed class FlushedStream(FlushedFileSystem files, string path, FileMode mode, FileAccess access) : MockFileStream(files, path, mode, access)
+        {
+            public override void Flush(bool flushToDisk)
+            {
+                base.Flush(flushToDisk);
+
+                if (flushToDisk)
+                {
+                    files.OnFlush();
+                    files.Flushed.Add(Length);
+                }
+            }
+        }
     }
 
     /// <summary>Knows whether somebody has used it in the turn of a grain.</summary>
