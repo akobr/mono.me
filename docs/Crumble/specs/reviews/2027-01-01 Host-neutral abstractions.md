@@ -11,6 +11,7 @@ This review covers [the plan](../2027-01-01%20Separate%20host-neutral%20abstract
 - An event can be registered only before the host starts, on `EventRegistryOptions`.
 - An application starts a crumb under a key or with properties of its own by `RunningCrumbContext.Enter`. An `ICrumbExecutionContextProvider` of the application should derive from `RunningCrumbExecutionContextProvider`, and in a silo from `OrleansCrumbExecutionContextProvider`, or it overrules that key.
 - A delegate of an event that is registered by hand adds its properties to the running context. What it writes only into the `RequestContext` does not reach the crumb any more.
+- A provider of the application in a silo that gives the key of the running context first, such as one that wraps the provider of Orleans, does not choose the key of an event any more. It is `"default"`.
 
 ## What Was Done
 
@@ -53,7 +54,7 @@ As planned. `architecture.md` has the new section "What a host has to do", with 
 
 | What | Result |
 |---|---|
-| All Crumble tests: unit tests, tests on a cluster and on Azurite | All 890 pass on the development machine, on Windows. Before the change there were 863 |
+| All Crumble tests: unit tests, tests on a cluster and on Azurite | All 893 pass on the development machine, on Windows. Before the change there were 863 |
 | The tests of the second host, run 8 more times | No failure. With a context that is shared instead of copied, two of them fail, as they should |
 | Generated code of the Orleans host, for the Playground and the test projects | Only the lines that create the context and the name of `CrumbKeys.g.cs` differ |
 | Warnings of a full build of all Crumble projects | 28 different ones, 34 before. The six of `MurmurHash3` are gone, and none is new |
@@ -80,9 +81,34 @@ Four agents reviewed the change, each for one question: the runtime with the eve
 | The comments of `[TimeEvent]` and `[VolumeEvent]` said that nothing tries a failed crumb again. The contract only does not promise it, and a native trigger can do it | They say what the contract says |
 | The documentation said that the second host shows the least that a host needs, but it does not keep the whole contract of an event | The second host runs a crumb once for a message that two of its events name, and knows the default volume, with a test for each. The documentation says what it leaves out |
 
-### 10. What is left
+### 10. The review of the pull request
+
+**CodeRabbit** did not review it, because its limit was reached.
+
+**Grok** had four important findings and six nits on commit `3c30c6b`, and nothing that blocks. Each one was checked against the code, and by an experiment where reading was not enough. Three are fixed in the code or the tests, and three in the documents:
+
+| Finding | What changed |
+|---|---|
+| A `RunningCrumbContext.Scope` that is empty or disposed twice takes the running context away | Right, and the next crumb then runs under `"default"`. Fixed in another way: `Scope` is a class that restores once, so there is no empty one. The proposed check, whether the entered context is still the running one, would add a mistake: after an inner scope that nobody disposed, the outer one would not restore any more |
+| A test that looks only at file names misses a reference to Orleans | Right: a package with `PrivateAssets="all"` passed. A second test reads the references of the assemblies |
+| The parallel build fails because the references to the generator have other global properties | Right, but `SetTargetFramework`, one of the two proposed remedies, is the cause. Five references had it, so a full build compiled the generator twice. Without it, it is once, and five full builds in a row had no error |
+| Nothing at `ICrumbExecutionContextProvider` says that a provider of an application has to derive from the one of the host | The interface has XML documentation now. There is no new interface for the key only: `GetContextKey()` is that place, and another one can come later without a break |
+| Events ignore the key of the provider of an application | Right only for a provider that gives the key of the running context first. This is now in the list of the overview and in the contract of an event. One that implements only the interface still chooses the key, as before. The key `"default"` itself stays, because the plan decided it for each host |
+| `MessageModel` is `sealed`, and the pull request did not say so | Added there |
+
+The other four need no change:
+
+| Finding | Why not |
+|---|---|
+| `AddCrumbleCore()` before `AddCrumble()` leaves the neutral provider in place of the one of Orleans | True, but only the runtime of a host calls it, at the end of its own `AddCrumble()`, and its comment says so. It cannot be internal, because each host is another assembly |
+| Orleans copies `MessageModel` only since it has a surrogate | Wrong. Orleans 10.4.2 copied the old record too. A measurement gave the same 32 bytes for both, and less time for the new one |
+| `CRUMB0007` also warns about a type of a user that has a surrogate | Right, but it is the same on `main`. It is a warning, and can be switched off |
+| The pattern `**\*.cs` of the shared props would take files of `bin` and `obj` | There is no project in that folder, so nothing writes them |
+
+Two agents then checked the answers and the fixes. One tried to prove the rejected findings right, and could not. They found two mistakes in a new sentence about the key of an event, which are corrected.
+
+### 11. What is left
 
 - **The hosts for users:** 424-203 (TickerQ) and 424-204 (Azure Functions). Both were designed on paper by one of the agents and fit the public API as it is.
 - **A host that stores its starts** has to change the comment of `IFlowClient.StartCrumbAsync`, which says that a start is kept in memory only. This is right for Orleans, and older than this change.
-- **A full parallel build of all Crumble projects fails now and then**, because two instances of the Orleans generator project write into the same `obj` folder. The references that cause it are the same on `main`. The new test project does not add to it. Building again helps, and no issue has it yet.
 - **A test on the cluster failed once for one of the agents:** `ScheduleTests.What_was_missed_while_no_silo_ran_is_skipped` waited in vain for the reminder after the second start of the cluster. 18 more runs passed, and this change does not touch the code that it waited for. So it is probably a matter of time in the test.
