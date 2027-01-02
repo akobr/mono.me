@@ -288,13 +288,15 @@ Continue with the [merge](#2-merge-the-release-commit).
 git pull --tags
 ```
 
-When the tag does not exist at all, find the release commit and tag it. The name of the tag is in the message:
+When the tag does not exist at all, find the release commit and tag it. Look for its release notes, because a squash can replace its message:
 
 ```bash
-git log --oneline --grep "^release:"
+git log --oneline -- :/docs/Shop/release-notes/1.1.0.md
 git tag Shop/v.1.1.0 2ffd052
 git push origin Shop/v.1.1.0
 ```
+
+The first command lists the commits that changed the notes, the newest first. Tag the one with the release, not a later correction of the notes. `:/` is the root of the repository, so the command works in any folder.
 
 Do it this way also when two releases wait for their tags, because `mrepo release tag` sees only one of them.
 
@@ -307,16 +309,18 @@ It happens when you prepare the same release for the second time. The tool stops
   Nothing has been changed. Delete the branch release/Shop/v.1.1.0, or start the release again and pick 'change version'.
 ```
 
-Before you delete the old branch, look if its release is already on `main`:
+Before you delete the old branch, look if its release notes are already on `main`:
 
 ```bash
 git switch main
 git pull --tags                                 # get the changes of the others
-git log --oneline --grep "^release:"
+git log --oneline -- :/docs/Shop/release-notes/1.1.0.md
 ```
 
+The last command lists the commits that changed the notes, the newest first. Do not look for the message `release: …` instead, because a squash can replace it.
+
 - **The old release is there, and nobody has [taken it back](#take-a-release-back).** Only its tag is missing. [Create the tag](#a-release-has-no-tag) and do not release again.
-- **It is not there, or it was taken back.** Save what you need from the old branch: edited notes, and commits that are nowhere else. Then delete it and start again:
+- **Nothing is listed, or the release was taken back.** Save what you need from the old branch: edited notes, and commits that are nowhere else. Then delete it and start again:
 
   ```bash
   git branch -D release/Shop/v.1.1.0
@@ -341,6 +345,8 @@ Git cannot have a branch `release` together with `release/Shop/v.1.1.0`, because
 | `release/Shop/v.1.1.0/fix` | Delete or rename it, or release another version |
 
 The server has the same limit. When the branch `release` is there too, the push is rejected until it is renamed or deleted on the server.
+
+On Windows and macOS the letter case does not matter, because `Release` and `release` are the same folder there. A branch `Release` is in the way too, and `Release/Shop/V.1.1.0` counts as [the release branch itself](#the-release-branch-already-exists).
 
 When you have to keep the branch, prepare the release [without the automatic commit](#a-release-without-the-automatic-commit), in a branch with another name, such as `release-Shop-v.1.1.0`.
 
