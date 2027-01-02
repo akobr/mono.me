@@ -47,7 +47,7 @@ A release has two marks in the git history, and **it needs both**.
 - **The commits follow the [conventional commits](commit-messages.md).** The version and the notes are made only from them.
 - **The clone is complete.** The tool crashes in a shallow clone, and it needs the tags. Repair it with `git fetch --unshallow --tags`.
 - **Git knows your name and e-mail**, because the tool creates a commit.
-- **No changes are staged.** Other changes in the working tree stay where they are.
+- **No changes are staged.** The release commit would take them too, so the tool stops. Other changes in the working tree stay where they are.
 
 The command asks questions, so it needs a terminal. It cannot run in a CI/CD pipeline.
 
@@ -112,7 +112,7 @@ The tool shows what it wants to do. Nothing is changed yet.
 | `release it!` | Goes on to the last question |
 | `abort` | Ends with nothing changed |
 
-After `release it!` comes one more question: `Should I automatically prepare a commit and a new branch`. With **yes** the tool
+After `release it!` comes one more question: `Should I automatically prepare a commit and a new branch`. With **yes** the tool first checks that nothing else is staged. When something is, it lists the files and ends with nothing changed. Otherwise it
 
 1. writes the version into `version.json`, when the text in the file differs; comments in the file get lost,
 2. writes the release notes,
@@ -326,12 +326,10 @@ mrepo release
 | `The prerelease … is not in the history of this branch, so it does not count.` | The highest version is a prerelease of [another branch](#a-prerelease-of-another-branch), its tag is on a commit from before a squash or a rebase, or your local branch is behind | Run `git pull` first. Then check the offered version, and use `change version` when you want another one |
 | `There are no changes since …` | You have typed another prerelease, and nothing has changed since the last one | Release it anyway, or pick `change version` or `abort` |
 | `There are no changes which should affect the version.` or `There are only unknown changes` | All changes are harmless or unknown | Answer `y` to release anyway, then type the version |
-| `There are already files in the staging area, please do the changes manually.` | Something was staged, so the tool has written the files without a commit | Commit them [by hand](#a-release-without-the-automatic-commit), or undo them, unstage your changes and start again |
+| `Other changes are staged, and they would get into the release commit:` and a list of files | You have answered `y` to the automatic commit, and a new, changed, deleted or renamed file is staged. Nothing has been changed | Commit the files, or unstage them with `git restore --staged .` in the root of the repository, and start again. During a merge, finish it first or take it back with `git merge --abort` |
 | `No release commit has been found.` | The last 200 commits have no message that starts with `release:`. The release is not merged yet, or the title of the pull request replaced the message | Merge it and run `git pull`, or tag the commit [by hand](#a-release-has-no-tag) |
 | `There is nothing to tag, the last release is already tagged as '…'` | The release commit that the tool has found has its tag. With merge commits it can be an older one | Nothing, when it is the release you mean. Otherwise tag the commit [by hand](#a-release-has-no-tag) |
 | `InvalidSpecificationException` or `ArgumentOutOfRangeException` from `mrepo release tag` | The message of the release commit was changed, for example to `release: release of v.1.1.0 (#12)` | Tag the commit [by hand](#a-release-has-no-tag), with the right name |
-
-The tool notices only staged changes of existing files. A staged new or deleted file becomes a part of the release commit without a message. Check `git status` before you start.
 
 ### Take a release back
 
