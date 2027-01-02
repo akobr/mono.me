@@ -6,7 +6,7 @@ This review covers [the plan](../2027-01-02%20Check%20the%20Release%20Branch%20b
 
 **What to know before the merge:**
 
-- **The pull request of [424-507](https://linear.app/424fun/issue/424-507) changes the same lines.** It adds a check of the staged files at the same place, and the same return value. The second one to merge has conflicts in `ReleaseCommand.cs`, `releasing.md` and `mrepo-cli.md`. The solution is to keep both checks.
+- **The pull request of [424-507](https://linear.app/424fun/issue/424-507) changes the same lines.** It adds a check of the staged files at the same place, and the same return value. The second one to merge has conflicts in `ReleaseCommand.cs`, `releasing.md` and `mrepo-cli.md`. The solution is to keep both checks. One place has no conflict but needs a change too: the sentence `With **yes** the tool first checks that nothing else is staged` in `releasing.md` then has to name the check of the branch as well.
 - **With a branch `release`, the advice differs from the issue.** The issue suggests another version in all cases. Here it does not help, because `release` is in the way of every version. The message says to rename or delete the branch.
 
 ## What Was Done
@@ -63,6 +63,30 @@ Three reviewers read the code, the tests and the guides and tried them on real r
 **Not changed:**
 
 - **A damaged branch file or a lock file** that a killed git process left at the release branch. The tool does not see it and still crashes after the files are written. Git itself refuses this branch too, and it is not an existing branch.
+
+## After the review of the pull request
+
+A bot reviewed the pull request. Each finding was tried on real repositories first. Three led to a change, none of them in the behaviour of the tool.
+
+**Changed:**
+
+- **The guide could miss a merged release.** `git log --grep "^release:"` finds nothing when a squash replaced the message of the release commit. The reader then deletes the branch and releases the same version twice. The command that the bot suggested, `--grep "release of Shop/v.1.1.0"`, misses the release too when the body of the squash is empty. The guide now looks for the commits of the release notes, which the release commit always adds. The same command was in `A release has no tag`, so it is changed there too.
+- **The guide said nothing about the letter case.** Now it does.
+- A comment in `CanCreateBranch` says why the length of a name decides the advice.
+
+**Not changed:**
+
+| Finding | Why not |
+|---|---|
+| Follow `core.ignorecase = false` on Windows and macOS | It brings the crash after the files are written back, or moves an old branch without a message. It does not help on a disk that tells the letters apart either, because git leaves the setting out there and does not write `false`. |
+| A branch that is only in `packed-refs` is not in the way | It is. The new branch becomes a file, and the old name then points to the same file. `git branch -D` of the old branch deleted the release branch too. |
+| One method for this check and the one of 424-507 | Not needed. In a trial merge both checks stand one after the other, and the old check in `PrepareInGit` is already removed by 424-507. |
+| No check in a `DEBUG` build without `TESTING` | There is no such build. `Cli.csproj` sets both for `Debug`, and with another platform the tool does not compile. |
+| Back to the menu instead of the end | The issue asks for an exit code. The menu also keeps the commits it has read at the start, so after a `git pull` in another terminal it would prepare a wrong release. |
+| `already exists` for a branch in another letter case | The message is right and names the branch to delete. |
+| A branch that appears between the check and its creation | It needs another process in the same moment. |
+
+**Known limit:** on a disk of Windows or macOS that tells the letters apart, the tool stops for `Release/V.1.0.1` although git could create the branch. Such a disk has to be set up on purpose, and the answer `n` or another name of the old branch solves it.
 
 ## Checks
 
