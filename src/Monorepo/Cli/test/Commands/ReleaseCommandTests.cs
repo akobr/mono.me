@@ -1,3 +1,4 @@
+using _42.Monorepo.Cli.Git;
 using _42.Monorepo.Cli.UnitTests.Testing;
 using LibGit2Sharp;
 using Shouldly;
@@ -20,7 +21,12 @@ public class ReleaseCommandTests
     private const string NOTES = "docs/release-notes/1.0.1.md";
     private const string STAGED_MESSAGE = "! Other changes are staged, and they would get into the release commit:\n";
     private const string ADVICE = "Nothing has been changed.\nCommit or unstage them, then start the release again.\n";
-    private const string MERGE_ADVICE = "Nothing has been changed.\nFinish or abort the merge, then start the release again.\n";
+    private const string OPERATION_MESSAGE =
+        "! A merge, a rebase or another git operation is in progress.\n"
+        + "The release commit would end it, so nothing has been changed.\n"
+        + "Finish or abort it, 'git status' shows how. Then start the release again.\n";
+
+    private const string UNSTAGED_MERGE_MESSAGE = "If you have unstaged its files, stage them again first, or they get lost.\n";
 
     public enum Staged
     {
@@ -35,8 +41,16 @@ public class ReleaseCommandTests
         TypeChanged,
         VersionFile,
         ReleaseNotes,
+        ConflictOfAStash,
+    }
+
+    public enum Operation
+    {
         Merge,
-        Conflict,
+        MergeWithNothingStaged,
+        MergeWithAConflict,
+        CherryPickWithAConflict,
+        RevertWithAConflict,
     }
 
     [Theory]
@@ -51,9 +65,8 @@ public class ReleaseCommandTests
     [InlineData(Staged.TypeChanged, "type changed: src/Shop/file.txt")]
     [InlineData(Staged.VersionFile, "changed:      version.json")]
     [InlineData(Staged.ReleaseNotes, "new:          docs/release-notes/draft.md")]
-    [InlineData(Staged.Merge, "new:          src/Shop/change-3.txt", MERGE_ADVICE)]
-    [InlineData(Staged.Conflict, "new:          src/Shop/change-4.txt\n    conflict:     src/Shop/file.txt", MERGE_ADVICE)]
-    public async Task Release_WithAnotherStagedChange_StopsBeforeItWritesAnything(Staged staged, string expectedLines, string expectedAdvice = ADVICE)
+    [InlineData(Staged.ConflictOfAStash, "conflict:     src/Shop/file.txt")]
+    public async Task Release_WithAnotherStagedChange_StopsBeforeItWritesAnything(Staged staged, string expectedLine)
     {
         using var git = CreateReleased();
         Stage(git, staged);
@@ -62,9 +75,77 @@ public class ReleaseCommandTests
 
         (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
 
-        console.Output.ShouldEndWith($"{STAGED_MESSAGE}    {expectedLines}\n{expectedAdvice}", Case.Sensitive);
+        console.Output.ShouldEndWith($"{STAGED_MESSAGE}    {expectedLine}\n{ADVICE}", Case.Sensitive);
         ReadState(git).ShouldBe(before);
         git.Exists(NOTES).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(Operation.Merge, CurrentOperation.Merge)]
+    [InlineData(Operation.MergeWithNothingStaged, CurrentOperation.Merge, UNSTAGED_MERGE_MESSAGE)]
+    [InlineData(Operation.MergeWithAConflict, CurrentOperation.Merge)]
+    [InlineData(Operation.CherryPickWithAConflict, CurrentOperation.CherryPick)]
+    [InlineData(Operation.RevertWithAConflict, CurrentOperation.Revert)]
+    public async Task Release_DuringAnOperationOfGit_StopsBeforeItWritesAnything(Operation operation, CurrentOperation expectedOperation, string expectedAdvice = "")
+    {
+        using var git = CreateReleased();
+        Start(git, operation);
+        git.Repository.Info.CurrentOperation.ShouldBe(expectedOperation);
+        var before = ReadState(git);
+        var console = new ScriptedConsole(ReleaseIt(ENTER));
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        console.Output.ShouldEndWith(OPERATION_MESSAGE + expectedAdvice, Case.Sensitive);
+        console.Output.ShouldNotContain(STAGED_MESSAGE);
+        ReadState(git).ShouldBe(before);
+        git.Exists(NOTES).ShouldBeFalse();
+    }
+
+    // The files by which git remembers a rebase, the patches of 'git am', and a cherry-pick after 'git commit' in a conflict.
+    [Theory]
+    [InlineData("rebase-merge/interactive", CurrentOperation.RebaseInteractive)]
+    [InlineData("rebase-apply/rebasing", CurrentOperation.Rebase)]
+    [InlineData("rebase-apply/applying", CurrentOperation.ApplyMailbox)]
+    [InlineData("sequencer/todo", CurrentOperation.None)]
+    public async Task Release_WithCommitsThatGitStillHasToApply_StopsBeforeItWritesAnything(string file, CurrentOperation expectedOperation)
+    {
+        using var git = CreateReleased();
+        git.Write($".git/{file}", string.Empty);
+        git.Repository.Info.CurrentOperation.ShouldBe(expectedOperation);
+        var before = ReadState(git);
+        var console = new ScriptedConsole(ReleaseIt(ENTER));
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        console.Output.ShouldEndWith(OPERATION_MESSAGE, Case.Sensitive);
+        ReadState(git).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task Release_DuringABisect_MakesTheCommit()
+    {
+        using var git = CreateReleased();
+        git.Write(".git/BISECT_LOG", "git bisect start\n");
+        git.Repository.Info.CurrentOperation.ShouldBe(CurrentOperation.Bisect);
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(ReleaseIt(ENTER)), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        git.Repository.Head.Tip.Message.ShouldStartWith("release: release of v.1.0.1");
+    }
+
+    [Fact]
+    public async Task Release_WithoutTheCommit_LeavesAMergeInProgress()
+    {
+        using var git = CreateReleased();
+        Start(git, Operation.MergeWithNothingStaged);
+        var tip = git.Repository.Head.Tip;
+
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(ReleaseIt("n")), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        git.Repository.Head.Tip.ShouldBe(tip);
+        git.Repository.Info.CurrentOperation.ShouldBe(CurrentOperation.Merge);
+        git.Exists(NOTES).ShouldBeTrue();
     }
 
     [Fact]
@@ -220,30 +301,58 @@ public class ReleaseCommandTests
                 GitCommands.Stage(repository, "docs/release-notes/draft.md");
                 break;
 
-            case Staged.Merge:
-                GitCommands.Checkout(repository, repository.CreateBranch("other"));
-                git.Commit("fix: in the other branch");
-                MergeTheOtherBranch(repository).ShouldBe(MergeStatus.NonFastForward);
-                break;
-
-            case Staged.Conflict:
-                var other = repository.CreateBranch("other");
+            case Staged.ConflictOfAStash:
+                git.Write(FILE, "from the stash");
+                repository.Stashes.Add(repository.Head.Tip.Author, "not finished");
                 git.Write(FILE, "from main");
                 git.Commit("fix: in main");
-                GitCommands.Checkout(repository, other);
-                git.Write(FILE, "from the other branch");
-                git.Commit("fix: in the other branch");
-                MergeTheOtherBranch(repository).ShouldBe(MergeStatus.Conflicts);
+                repository.Stashes.Pop(0);
                 break;
         }
     }
 
-    private static MergeStatus MergeTheOtherBranch(Repository repository)
+    private static void Start(GitSandbox git, Operation operation)
     {
-        // Independent of 'merge.ff' of the machine.
-        var options = new MergeOptions { CommitOnSuccess = false, FastForwardStrategy = FastForwardStrategy.NoFastForward };
+        var repository = git.Repository;
+        var signature = repository.Head.Tip.Author;
+        var other = repository.CreateBranch("other");
+
+        if (operation is not (Operation.Merge or Operation.MergeWithNothingStaged))
+        {
+            git.Write(FILE, "from main");
+            git.Commit("fix: in main");
+        }
+
+        GitCommands.Checkout(repository, other);
+        git.Write(FILE, "from the other branch");
+        git.Commit("fix: in the other branch");
+        other = repository.Head;
         GitCommands.Checkout(repository, "main");
-        return repository.Merge("other", repository.Head.Tip.Author, options).Status;
+
+        switch (operation)
+        {
+            case Operation.CherryPickWithAConflict:
+                repository.CherryPick(other.Tip, signature).Status.ShouldBe(CherryPickStatus.Conflicts);
+                break;
+
+            case Operation.RevertWithAConflict:
+                repository.Revert(other.Tip, signature).Status.ShouldBe(RevertStatus.Conflicts);
+                break;
+
+            default:
+                // Independent of 'merge.ff' of the machine.
+                var options = new MergeOptions { CommitOnSuccess = false, FastForwardStrategy = FastForwardStrategy.NoFastForward };
+                repository.Merge(other, signature, options).Status.ShouldBe(
+                    operation is Operation.MergeWithAConflict ? MergeStatus.Conflicts : MergeStatus.NonFastForward);
+                break;
+        }
+
+        if (operation is Operation.MergeWithNothingStaged)
+        {
+            // As 'git restore --staged .'.
+            GitCommands.Unstage(repository, "*");
+            StagedChange.ReadAll(repository).ShouldBeEmpty();
+        }
     }
 
     private static void StageAs(Repository repository, string path, Mode mode, string? oldPath = null)
@@ -260,7 +369,7 @@ public class ReleaseCommandTests
     }
 
     /// <summary>
-    /// Reads everything that a release can change: the commit, the branches, the staging area and the files.
+    /// Reads everything that a release can change: the commit, the branches, an operation in progress, the staging area and the files.
     /// </summary>
     private static string ReadState(GitSandbox git)
     {
@@ -273,7 +382,7 @@ public class ReleaseCommandTests
 
         string[] state =
         [
-            $"{repository.Head.CanonicalName} {repository.Head.Tip.Sha}",
+            $"{repository.Head.CanonicalName} {repository.Head.Tip.Sha} {repository.Info.CurrentOperation}",
             .. repository.Refs.Select(reference => $"{reference.CanonicalName} {reference.TargetIdentifier}"),
             .. repository.Index.Select(entry => $"{entry.Path} {entry.Id} {entry.Mode} {entry.StageLevel}"),
             .. files,

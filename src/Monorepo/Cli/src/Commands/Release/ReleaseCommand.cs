@@ -342,7 +342,7 @@ namespace _42.Monorepo.Cli.Commands.Release
             Console.WriteLine();
 
             // Before the first file is written, so a release that stops here changes nothing.
-            if (inBranch && HasOtherStagedChanges())
+            if (inBranch && !CanCommit())
             {
                 return ExitCodes.WARNING_ABORTED;
             }
@@ -377,24 +377,43 @@ namespace _42.Monorepo.Cli.Commands.Release
             return ExitCodes.SUCCESS;
         }
 
-        /// <summary>
-        /// Shows the staged changes. A commit takes all of them, so the release commit would have more than the release.
-        /// </summary>
-        private bool HasOtherStagedChanges()
+        private bool CanCommit()
         {
             using var repository = _repositoryService.BuildRepository();
             var changes = StagedChange.ReadAll(repository);
+            var operation = repository.Info.CurrentOperation;
 
+            // After 'git commit' or 'git reset' in a conflict LibGit2Sharp sees no operation, but the next commits of a cherry-pick wait.
+            var hasWaitingCommits = _fileSystem.Directory.Exists(_fileSystem.Path.Combine(repository.Info.Path, "sequencer"));
+
+            // The commit would end the operation: a merge counts as done without the changes of the other branch, and a rebase
+            // forgets its other commits. A bisect only loses its log, and git lets you switch the branch during a bisect too.
+            if (operation is not (CurrentOperation.None or CurrentOperation.Bisect) || hasWaitingCommits)
+            {
+                Console.WriteImportant("A merge, a rebase or another git operation is in progress.");
+                Console.WriteLine("The release commit would end it, so nothing has been changed.");
+                Console.WriteLine("Finish or abort it, 'git status' shows how. Then start the release again.");
+
+                // Git finishes such a merge without a question.
+                if (operation is CurrentOperation.Merge && changes.Count < 1)
+                {
+                    Console.WriteLine("If you have unstaged its files, stage them again first, or they get lost.");
+                }
+
+                return false;
+            }
+
+            // A commit takes all staged changes, so the release commit would have more than the release.
             if (changes.Count < 1)
             {
-                return false;
+                return true;
             }
 
             Console.WriteImportant("Other changes are staged, and they would get into the release commit:");
 
             foreach (var change in changes.Take(MAX_SHOWN_STAGED_CHANGES))
             {
-                // Plain text: the layout of the console cuts characters out of a path that is longer than a line.
+                // Plain text: the layout of the console would break a long path into several lines.
                 Console.Console.Out.WriteLine(LogText.EscapeControls($"    {change.Kind + ":",-13} {change.Path}"));
             }
 
@@ -403,12 +422,9 @@ namespace _42.Monorepo.Cli.Commands.Release
                 Console.WriteLine($"  ... and {changes.Count - MAX_SHOWN_STAGED_CHANGES} more");
             }
 
-            // Without its staged files a merge would be committed as done, and the changes of the other branch would be lost.
-            var isMerge = repository.Info.CurrentOperation is CurrentOperation.Merge;
-
             Console.WriteLine("Nothing has been changed.");
-            Console.WriteLine($"{(isMerge ? "Finish or abort the merge" : "Commit or unstage them")}, then start the release again.");
-            return true;
+            Console.WriteLine("Commit or unstage them, then start the release again.");
+            return false;
         }
 
         private void PrepareInGit(ReleasePreview preview)
