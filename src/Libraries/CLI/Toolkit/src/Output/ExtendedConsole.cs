@@ -59,7 +59,8 @@ public class ExtendedConsole : IExtendedConsole
     public bool HasMainProgressBar => _activeProgressBar is not null;
 
     /// <summary>
-    /// Gets a value indicating whether the standard output goes to a console. When it does not, the output is plain text.
+    /// Gets a value indicating whether the standard output of the process goes to a console. When it does not, the output is
+    /// plain text, also when <see cref="System.Console.SetOut"/> sends it to another stream.
     /// </summary>
     public bool WritesToConsole => !Console.IsOutputRedirected && _hasConsoleWidth.Value;
 
@@ -162,7 +163,9 @@ public class ExtendedConsole : IExtendedConsole
     public void Write(Document document)
     {
         document.Color = Theme.ForegroundColor;
-        document.Margin = Thickness.Add(document.Margin, new Thickness(2, 0, 2, 0));
+
+        // The padding, not the margin: Alba cuts the end of a wrapped row of a document with a margin.
+        document.Padding = Thickness.Add(document.Padding, new Thickness(2, 0, 2, 0));
         Render(document);
     }
 
@@ -258,8 +261,8 @@ public class ExtendedConsole : IExtendedConsole
         RenderPlainText(document);
     }
 
-    // Each row of the document as a line without its trailing spaces. The last row is not ended, as on a console: WriteLine
-    // and WriteTable end it.
+    // Each row of the document as a line without its trailing spaces. The last row is not ended: WriteLine and WriteTable end
+    // it, and after a Write the text continues on the line.
     private void RenderPlainText(Document document)
     {
         using var target = new TextRenderTarget(new StringWriter(CultureInfo.InvariantCulture));

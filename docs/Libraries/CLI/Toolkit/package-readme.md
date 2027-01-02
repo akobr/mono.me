@@ -83,11 +83,11 @@ If needed, there are more specialized interfaces:
 When the standard output goes to a file, a pipe or a program (`tool > file.txt`, `tool | grep x`, a CI step), the text and the tables are plain text:
 
 - each row is a line of its own, without colors and without spaces at its end;
-- a row is at most 250 characters wide, or as wide as the environment variable `COLUMNS` says (at least 20).
+- a row is at most 250 characters wide, or as wide as the environment variable `COLUMNS` says (at least 20). A longer text continues on the next line. A table leaves out the columns that do not fit, so set a larger `COLUMNS` for long values.
 
 This also works when the process has no console at all. `ExtendedConsole.WritesToConsole` tells you which of the two it is.
 
-Questions (`IPrompter`) need a terminal. Ask only when `IExtendedConsole.Console.IsInputRedirected` is `false`.
+Questions (`IPrompter`) need a terminal. Ask only when both `IsInputRedirected` and `IsOutputRedirected` of `IExtendedConsole.Console` are `false`.
 
 ## More examples
 

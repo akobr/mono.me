@@ -1,3 +1,4 @@
+using System.Globalization;
 using _42.CLI.Toolkit.Output;
 using McMaster.Extensions.CommandLineUtils;
 using Moq;
@@ -95,6 +96,26 @@ public class ExtendedConsoleTests
         lines.Count.ShouldBeGreaterThan(2);
         lines.ShouldAllBe(line => line.Length <= 40 && line == line.TrimEnd());
         string.Join(" ", lines.Select(line => line.Trim())).ShouldBe("The code expires in 10 minute(s). Open the address in a browser and enter the code there.");
+    }
+
+    // Alba cut up to two characters from the end of a wrapped row, at some widths only.
+    [Theory]
+    [InlineData("The code expires in 10 minute(s). Open the address in a browser and enter the code there, or open the address with the code filled in.")]
+    [InlineData(LongAddress + LongAddress + LongAddress)]
+    public void AWrappedLine_KeepsEachCharacter_AtEveryWidth(string text)
+    {
+        for (var width = 20; width <= 300; width++)
+        {
+            var columns = width.ToString(CultureInfo.InvariantCulture);
+            _environment["COLUMNS"] = columns;
+            _out.GetStringBuilder().Clear();
+
+            Create().WriteLine(text);
+
+            Lines().ShouldAllBe(line => line.StartsWith("  ") && line.Length <= width - 2, columns);
+            string.Concat(_out.ToString().Where(character => !char.IsWhiteSpace(character)))
+                .ShouldBe(text.Replace(" ", string.Empty), $"COLUMNS={columns}");
+        }
     }
 
     [Fact]
