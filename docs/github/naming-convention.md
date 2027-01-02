@@ -53,7 +53,7 @@ project uses the project's path, a workflow that spans a whole area uses the are
 | `Platform.UI.Admin.Recordings.yml` | the recordings of the admin UI automation tests, published to their cases |
 | `Platform.UI.Admin.Recordings-check.yml` | the warning about the recordings that a pull request makes old |
 | `Platform.Cli-release.yml` | the release of `sform` without .NET: the standalone builds and the npm package |
-| `Platform.Cli.UnitTests.yml` | the CLI unit tests and the automation self checks |
+| `Platform.Cli.UnitTests.yml` | the CLI unit tests, the tests of the CLI Toolkit and the automation self checks |
 | `Platform.Cli.AutomationTests.yml` | the CLI automation tests |
 | `Platform.Cli.Recordings.yml` | the terminal recordings of the CLI automation tests, published to their cases |
 | `Platform.Journeys.AutomationTests.yml` | the journeys across the admin UI, `sform` and the API |
