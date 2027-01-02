@@ -1,3 +1,4 @@
+using System.Reflection;
 using Shouldly;
 using Xunit;
 
@@ -13,5 +14,19 @@ public class HostNeutralityTests
 
         assemblies.ShouldContain("42.Crumble.Runtime.Core.dll");
         assemblies.ShouldNotContain(static name => name.Contains("Orleans", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A package with <c>PrivateAssets="all"</c> does not come along, so only the reference shows it.</summary>
+    [Fact]
+    public void No_assembly_of_crumble_references_orleans()
+    {
+        var references = Directory.GetFiles(AppContext.BaseDirectory, "42.Crumble.*.dll")
+            .Where(static path => !path.EndsWith("UnitTests.dll", StringComparison.Ordinal))
+            .SelectMany(static path => Assembly.Load(AssemblyName.GetAssemblyName(path)).GetReferencedAssemblies())
+            .Select(static reference => reference.Name!)
+            .ToList();
+
+        references.ShouldContain("42.Crumble.Abstractions");
+        references.ShouldNotContain(static name => name.Contains("Orleans", StringComparison.OrdinalIgnoreCase));
     }
 }

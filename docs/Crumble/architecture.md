@@ -933,7 +933,7 @@ An event can reach a crumb in two ways. Both keep the same contract, and there i
 
 **On each host:**
 
-- The crumb starts under a new context with the key `"default"`.
+- The crumb starts under a new context with the key `"default"`. Nobody made the call, so there is no caller to take a key from. A provider of the application that [derives from the one of its host](#dependency-injection) does not change that.
 - An event can run its crumb more than once, also after a success. So a crumb must cope with that.
 - A time or a volume event promises no second try, and no order.
 - A crumb that has several events for the same message or entity runs once for it.
