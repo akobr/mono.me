@@ -339,7 +339,7 @@ These cases always need `--version` too:
 - the first release,
 - a change after a prerelease, because the next release can be the final one or another beta,
 - a last release that is not in the history of the branch, such as `2.0.0` in the branch `support/1.x`,
-- a merged release without its tag. Create the [tag](#a-release-has-no-tag) instead.
+- a merged release without its tag. Create the [tag](#a-release-has-no-tag) instead. With `--version` a warning names it, and the notes can have its changes again.
 
 ### When it stops
 
@@ -457,7 +457,7 @@ And one more option in its command. The other lines stay as they are:
           mrepo release --yes --publish pr ${VERSION:+--version "$VERSION"} || code=$?
 ```
 
-Start it by hand when you want to release, and **not after every merge**. While the pull request of `1.0.1` is open, a run after a new feature opens another one for `1.1.0`. Only one of them can be merged, because both change `version.json`, so close the older one. A run after the merge of the release itself can come before its tag, and then it fails.
+Start it by hand when you want to release, and **not after every merge**. While the pull request of `1.0.1` is open, a run after a new feature opens another one for `1.1.0`. Merge only the newest one, and close the older one. Git does not always stop you: with two parts in `version.json`, such as `1.0`, the release `1.0.1` does not change the file, so there is no conflict. A run after the merge of the release itself can come before its tag, and then it fails.
 
 GitHub allows it only after you check `Allow GitHub Actions to create and approve pull requests` in the settings of the repository. The workflows of a pull request that was opened with this token wait until somebody presses `Approve workflows to run`. With the token of a GitHub App or of a person they start at once.
 
@@ -490,7 +490,7 @@ jobs:
           if [ "$code" -ne 0 ] && [ "$code" -ne 42 ]; then exit "$code"; fi
 ```
 
-`mrepo release tag --yes` tags the release that was merged last. When other releases have no tag yet, such as two of them in one push, a warning names them. `mrepo release tag Shop/v.1.1.0 --yes` tags exactly this release, and fails when it is not merged. The command never moves a tag: when it already points to another commit, the command fails. `--dry-run` and `--remote` work here too.
+`mrepo release tag --yes` tags the release that was merged last. When other releases have no tag yet, such as two of them in one push, a warning names them. `mrepo release tag Shop/v.1.1.0 --yes` tags exactly this release, and fails when it is not merged. The command never moves a tag: when it already points to another commit, the command fails. It fails also for a release that comes after a higher one, such as `1.0.1` after `1.1.0`, because its commit has the changes of both. [Take one of them back](#take-a-release-back). `--dry-run` and `--remote` work here too.
 
 ## When something goes wrong
 

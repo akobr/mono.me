@@ -130,18 +130,25 @@ Found by Grok in the pull request, and fixed:
 
 - **After the push, a problem with the tag of the clone ended as a crash**, and the command did not say that the release is out. The `git fetch` of an editor is enough for it, because it can get the new tag first. Now this is a success, and when the clone cannot have the tag, the message says how to create it.
 - **`--publish` took values that are none**: `0`, `push,pr`, and an empty text, which an empty variable of a pipeline gives. `0` and the empty text pushed to the current branch.
-- The guide says that the release commit is not signed, and that the workflow with a pull request is not for a run after every merge.
+- **Two open release pull requests of one item could end in a wrong release.** With the version `1.0` in `version.json` they have no conflict, so both can be merged. When `1.0.1` is squashed after `1.1.0`, its commit has the feature of `1.1.0`, and `release tag --yes` gave it the tag. Now it refuses a release that comes after a higher one. `release tag` with questions does not check it. The guide says to merge only the newest one, and not to start that workflow after every merge.
+- **A merged release without its tag was not always named by the next release.** In a branch such as `support/1.x` the message was about the higher release of `main`, and with `--version` there was none. Now the first case names the tag, and the second one writes a warning.
+- `--publish branch` did not read any remote when the one of `--remote` was not there, for example after a typo. Then the message "only its tag is missing" could be wrong. Now only a clone without any remote goes on.
+- The guide says that the release commit is not signed.
 - The help of `--publish` and `--remote` names `--dry-run` too.
 
 Found by Grok, and not changed:
 
 - **A password in a separate push URL is in the arguments of `git ls-remote`**, and other users of the computer can see it there. The same is true for every `git push origin`: git starts `git remote-http origin <URL with the password>` itself. The proposed way, a remote in the variables `GIT_CONFIG_*`, shows it too. Both were tried on Linux.
-- **More release pull requests of one item can be open.** A check for any branch `release/<item>/v.*` would stop every release after a merged branch that nobody has deleted, and it would mix the releases of `main` and `support/1.x`. Two of them conflict in `version.json`, so nothing wrong gets released.
-- **The workflow of the tag stays green when other releases have no tag.** It writes a warning with their names, and the next `mrepo release --yes` of such an item stops with the command to run. To create all of them without a question is too much, because a tag can start a build and a publishing.
+- **`--publish pr` does not look for another open release pull request.** A check for any branch `release/<item>/v.*` would stop every release after a merged branch that nobody has deleted, and it would mix the releases of `main` and `support/1.x`.
+- **The workflow of the tag stays green when other releases have no tag.** It writes a warning with their names, and the next `mrepo release --yes` of such an item stops with the command to run. To create all of them without a question is too much, because a tag can start a build and a publishing. An option for it would be a new feature.
+- With two releases of the same item in one push, such as `1.0.1` and `1.1.0`, only the first run names the missing tag `1.0.1`. After that, `1.1.0` is the last release, and nothing is released twice.
 - The message "only its tag is missing" was said to be wrong when the tag is at another commit. This case is refused before it, with another message.
+
+Three reviewers then tried to refute these decisions and the fixes. The fixes about two open pull requests, the name of a missing tag and `--publish branch` come from that.
 
 Not fixed, because it is older than this change or needs a very unusual repository:
 
+- After a rebase of a release that has its tag already, `release tag --yes` fails on every push until the next release, because the tag is at another commit.
 - With a fork as the push URL, the hints `git fetch --tags origin` and `git pull` read the other repository. The guide says it.
 - With `url.<mirror>.insteadOf` and `pushInsteadOf` of the same URL, the checks read the mirror.
 - After an unknown change and then more than 200 merges, `mrepo release --yes` can say that there is nothing to release. The report has only 200 commits without a type.
@@ -150,7 +157,7 @@ Not fixed, because it is older than this change or needs a very unusual reposito
 
 ## Checks
 
-- **Tests:** 1,093 on Windows, 1,090 passed and 3 skipped, the same 3 as before. 258 of them are new. They pass on Linux too, in the pull request.
+- **Tests:** 1,101 on Windows, 1,098 passed and 3 skipped, the same 3 as before. 266 of them are new. They pass on Linux too, in the pull request.
 - **Dry run with the real history and GitHub:** `release --dry-run` in `src/Monorepo` offers 1.2.0 in 1.8 s, and `release tag --dry-run` ends with 42 in 1.5 s, without a warning.
 - **Sign-in:** with a local HTTP server and a stand-in for `gh`: a good, a wrong and an old saved password, and no password. Nothing was saved. SSH with an unknown host fails in less than a second.
 - **Stopping:** Ctrl+C at eight moments on Windows, `SIGTERM` and `SIGHUP` in Docker with .NET 10, also `SIGTERM` to all processes at once. Always 40, nothing on the remote, and no process left.
