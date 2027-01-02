@@ -59,12 +59,29 @@ public class ReleaseCommandOptionsTests
         await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, $"'{version}' is not a version. Use a format such as", "release", "--yes", "--version", version);
     }
 
-    [Fact]
-    public async Task ANumberForPublish_IsRefused()
+    [Theory]
+    [InlineData("0")]
+    [InlineData("7")]
+    [InlineData("push,pr")]
+    [InlineData("nowhere")]
+    [InlineData("")]
+    public async Task AnotherValueOfPublish_IsRefused(string publishing)
     {
         using var scenario = ReleaseScenario.CreateReleased("fix: a");
 
-        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "'7' is not a value of --publish. Use push, pr or branch.", "release", "--yes", "--publish", "7");
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, $"'{publishing}' is not a value of --publish. Use push, pr or branch.", "release", "--yes", "--publish", publishing);
+    }
+
+    [Theory]
+    [InlineData("branch")]
+    [InlineData("Branch")]
+    public async Task AValueOfPublish_CanBeInAnyCase(string publishing)
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+
+        (await scenario.RunAsync("release", "--dry-run", "--publish", publishing)).ShouldBe(ExitCodes.SUCCESS);
+
+        scenario.Output.ShouldContain("Publish:       create the local branch release/Shop/v.1.0.1\n");
     }
 
     [Theory]

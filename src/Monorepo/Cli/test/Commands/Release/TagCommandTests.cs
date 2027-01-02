@@ -27,7 +27,27 @@ public class TagCommandTests
         (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
 
         ShouldBeTagged(scenario, commit);
-        scenario.Output.ShouldBe($"Pushing to 'origin'...\nTagged commit {commit.Sha[..7]} as {TAG}, here and on 'origin'.\n");
+        scenario.Output.ShouldBe($"Pushing to 'origin'...\nTagged commit {commit.Sha[..7]} as {TAG} on 'origin'.\n");
+        scenario.Errors.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The tag is on the remote, so nothing that happens in the clone is a failure.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Yes_WhenTheCloneChangesDuringThePush_IsStillTagged(bool isLocked)
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        var id = scenario.Git.Repository.Head.Tip.Sha[..7];
+        scenario.Processes.AfterPush = () => (isLocked ? (Action<string>)scenario.LockTag : scenario.FetchTag)(TAG);
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        scenario.Git.Remote.Tags[TAG].ShouldNotBeNull();
+        scenario.Output.ShouldStartWith($"Pushing to 'origin'...\nTagged commit {id} as {TAG} on 'origin'.\n");
+        scenario.Output.Contains($"The tag could not be created in this clone. Run 'git tag {TAG} {id}'.\n").ShouldBe(isLocked);
         scenario.Errors.ShouldBeEmpty();
     }
 

@@ -82,6 +82,24 @@ internal sealed class ReleaseScenario : IDisposable
     }
 
     /// <summary>
+    /// Does in the clone what the 'git fetch' of an editor does: it gets a new tag of the remote.
+    /// </summary>
+    public void FetchTag(string tag)
+    {
+        Git.Repository.Tags.Add(tag, Git.Repository.Lookup<Commit>(Git.Remote.Tags[tag].PeeledTarget.Sha));
+    }
+
+    /// <summary>
+    /// Locks a tag of the clone, as another git does while it writes it.
+    /// </summary>
+    public void LockTag(string tag)
+    {
+        var path = Path.Combine(Git.Path, ".git", "refs", "tags", $"{tag}.lock");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, string.Empty);
+    }
+
+    /// <summary>
     /// Adds a commit to the main branch of a remote, which the clone does not know.
     /// </summary>
     public static void CommitTo(Repository remote, Commit parent)

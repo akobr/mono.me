@@ -36,7 +36,7 @@ namespace _42.Monorepo.Cli.Commands.Release
             _output = output;
         }
 
-        [Argument(0, "tag", Description = "With --yes: the tag of the release, such as 'Shop/v.1.1.0'. Without it the newest release commit is taken.")]
+        [Argument(0, "tag", Description = "With --yes or --dry-run: the tag of the release, such as 'Shop/v.1.1.0'. Without it the newest release commit is taken.")]
         public string? Tag { get; set; }
 
         [Option("-y|--yes", CommandOptionType.NoValue, Description = "Ask nothing. Create the tag and push it.")]
@@ -45,7 +45,7 @@ namespace _42.Monorepo.Cli.Commands.Release
         [Option("-n|--dry-run", CommandOptionType.NoValue, Description = "Ask nothing. Check everything and show the tag, but change nothing.")]
         public bool IsDryRun { get; set; }
 
-        [Option("--remote <NAME>", CommandOptionType.SingleValue, Description = "With --yes: the remote to push to, by default 'origin'.")]
+        [Option("--remote <NAME>", CommandOptionType.SingleValue, Description = "With --yes or --dry-run: the remote to push to, by default 'origin'.")]
         public string? Remote { get; set; }
 
         /// <summary>

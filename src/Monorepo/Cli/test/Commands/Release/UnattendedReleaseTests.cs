@@ -240,6 +240,39 @@ public class UnattendedReleaseTests
         scenario.Output.ShouldContain("The branch 'main' of this clone could not follow. Run 'git merge --ff-only Shop/v.1.0.1'.\n");
     }
 
+    /// <summary>
+    /// An editor often runs 'git fetch' in the background, and it gets the new tag too.
+    /// </summary>
+    [Fact]
+    public async Task Push_WhenTheCloneGetsTheTagInTheMeantime_IsReleased()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        scenario.Processes.AfterPush = () => scenario.FetchTag("Shop/v.1.0.1");
+
+        (await scenario.RunAsync("release", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        var commit = scenario.Git.Remote.Branches["main"].Tip;
+        scenario.Git.Repository.Head.Tip.Sha.ShouldBe(commit.Sha);
+        scenario.Output.ShouldEndWith($"Pushing to 'origin'...\nReleased Shop/v.1.0.1 at commit {commit.Sha[..7]}.\n");
+    }
+
+    /// <summary>
+    /// The release is out, so this is no failure.
+    /// </summary>
+    [Fact]
+    public async Task Push_WhenTheCloneCannotHaveTheTag_IsStillReleased()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        scenario.Processes.AfterPush = () => scenario.LockTag("Shop/v.1.0.1");
+
+        (await scenario.RunAsync("release", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        var commit = scenario.Git.Remote.Tags["Shop/v.1.0.1"].PeeledTarget.Sha;
+        scenario.Git.Repository.Head.Tip.Sha.ShouldBe(commit);
+        scenario.Output.ShouldContain($"Released Shop/v.1.0.1 at commit {commit[..7]}.\nThe tag could not be created in this clone. Run 'git tag Shop/v.1.0.1 {commit[..7]}'.\n");
+        scenario.Errors.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task Push_GoesToTheGivenRemote()
     {

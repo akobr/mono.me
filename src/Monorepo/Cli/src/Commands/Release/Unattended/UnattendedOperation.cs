@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using _42.Monorepo.Cli.Git;
 using _42.Monorepo.Cli.Processes;
 using _42.Monorepo.Cli.Triggers.Output;
+using LibGit2Sharp;
 using Microsoft.Extensions.Hosting;
 
 namespace _42.Monorepo.Cli.Commands.Release.Unattended;
@@ -42,6 +43,34 @@ public abstract class UnattendedOperation(PlainOutput output, IHostApplicationLi
         finally
         {
             isDone.Set();
+        }
+    }
+
+    /// <summary>
+    /// Creates a tag that is on the remote already. It can be too late for it, and that is no failure of the command.
+    /// </summary>
+    protected void CreateLocalTag(IRepository repository, string tag, Commit commit)
+    {
+        try
+        {
+            repository.Tags.Add(tag, commit);
+        }
+        catch (NameConflictException) when (repository.Tags[tag]?.PeeledTarget.Sha == commit.Sha)
+        {
+            // Somebody else got it from the remote in the meantime, such as an editor with its 'git fetch'.
+        }
+        catch (LibGit2SharpException exception)
+        {
+            Output.WriteLine($"The tag could not be created in this clone. Run 'git tag {tag} {commit.Sha[..7]}'.");
+            ShowDetails(exception.Message);
+        }
+    }
+
+    protected void ShowDetails(string text)
+    {
+        foreach (var line in text.Split('\n'))
+        {
+            Output.WriteLine($"  {line}");
         }
     }
 

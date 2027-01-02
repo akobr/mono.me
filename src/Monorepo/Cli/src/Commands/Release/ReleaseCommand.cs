@@ -63,10 +63,10 @@ namespace _42.Monorepo.Cli.Commands.Release
         [Option("--version <VERSION>", CommandOptionType.SingleValue, Description = "Release this version, also when nothing important has changed.")]
         public string? Version { get; set; }
 
-        [Option("--publish <HOW>", CommandOptionType.SingleValue, Description = "With --yes: 'push' the commit and the tag to the current branch (default), open a pull request ('pr'), or only create a local 'branch'.")]
-        public ReleasePublishing? Publishing { get; set; }
+        [Option("--publish <HOW>", CommandOptionType.SingleValue, Description = "With --yes or --dry-run: 'push' the commit and the tag to the current branch (default), open a pull request ('pr'), or only create a local 'branch'.")]
+        public string? Publishing { get; set; }
 
-        [Option("--remote <NAME>", CommandOptionType.SingleValue, Description = "With --yes: the remote to push to, by default 'origin'.")]
+        [Option("--remote <NAME>", CommandOptionType.SingleValue, Description = "With --yes or --dry-run: the remote to push to, by default 'origin'.")]
         public string? Remote { get; set; }
 
         private bool IsUnattended => IsConfirmed || IsDryRun;
@@ -100,16 +100,28 @@ namespace _42.Monorepo.Cli.Commands.Release
                 return ExitCodes.ERROR_WRONG_INPUT;
             }
 
-            // The parser takes any number for it.
-            if (Publishing is { } publishing && !Enum.IsDefined(publishing))
+            if (ParsePublishing(Publishing) is not { } publishing)
             {
-                _output.WriteError($"'{publishing}' is not a value of --publish. Use push, pr or branch.");
+                _output.WriteError($"'{Publishing}' is not a value of --publish. Use push, pr or branch.");
                 return ExitCodes.ERROR_WRONG_INPUT;
             }
 
             return IsUnattended
-                ? await _unattendedRelease.ExecuteAsync(new(requestedVersion, Publishing ?? ReleasePublishing.Push, Remote ?? DEFAULT_REMOTE, IsDryRun))
+                ? await _unattendedRelease.ExecuteAsync(new(requestedVersion, publishing, Remote ?? DEFAULT_REMOTE, IsDryRun))
                 : await ExecuteWithQuestionsAsync(requestedVersion);
+        }
+
+        // An enum as the option would take numbers, 'push,pr' and an empty text too. The last one comes from an empty variable of a
+        // pipeline, and it would push.
+        private static ReleasePublishing? ParsePublishing(string? name)
+        {
+            return name?.ToLowerInvariant() switch
+            {
+                null or "push" => ReleasePublishing.Push,
+                "pr" => ReleasePublishing.Pr,
+                "branch" => ReleasePublishing.Branch,
+                _ => null,
+            };
         }
 
         /// <returns>The message, or null when the questions can be asked.</returns>

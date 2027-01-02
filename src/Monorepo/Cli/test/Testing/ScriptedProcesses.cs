@@ -35,6 +35,11 @@ internal sealed class ScriptedProcesses : IProcessRunner
     public Action BeforePush { get; set; } = () => { };
 
     /// <summary>
+    /// Gets or sets what happens in the clone in the meantime, just after the push.
+    /// </summary>
+    public Action AfterPush { get; set; } = () => { };
+
+    /// <summary>
     /// Gets or sets what happens just before a call of any program, which is given with its arguments in one line.
     /// </summary>
     public Action<string> BeforeCall { get; set; } = _ => { };
@@ -65,6 +70,12 @@ internal sealed class ScriptedProcesses : IProcessRunner
             }
 
             var result = await _runner.RunAsync(program, arguments, workingDirectory, environment);
+
+            if (isPush)
+            {
+                AfterPush();
+            }
+
             return isPush && IsAnswerOfPushLost ? new ProcessResult(128, string.Empty, "fatal: the remote end hung up unexpectedly\n") : result;
         }
 

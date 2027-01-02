@@ -482,8 +482,9 @@ public sealed class UnattendedRelease(
                 : $"The push to '{remote}' failed, so nothing has been released, and nothing has changed in this clone. When the branch '{branch}' takes only pull requests, use '--publish pr'.\n{exception.Message}");
         }
 
-        repository.Tags.Add(preview.Tag, commit);
+        // The release is out, so nothing below is a failure any more.
         Output.WriteLine($"Released {preview.Tag} at commit {commit.Sha[..7]}.");
+        CreateLocalTag(repository, preview.Tag, commit);
 
         try
         {
@@ -491,7 +492,6 @@ public sealed class UnattendedRelease(
         }
         catch (Exception exception) when (exception is GitCommandException or OperationCanceledException)
         {
-            // The release is out, so this is no failure any more.
             Output.WriteLine($"The branch '{branch}' of this clone could not follow. Run 'git merge --ff-only {preview.Tag}'.");
             ShowDetails(exception.Message);
         }
@@ -602,14 +602,6 @@ public sealed class UnattendedRelease(
         }
 
         Output.WriteLine();
-    }
-
-    private void ShowDetails(string text)
-    {
-        foreach (var line in text.Split('\n'))
-        {
-            Output.WriteLine($"  {line}");
-        }
     }
 
     private string GetRepositoryPath(string fullPath)

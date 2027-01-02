@@ -104,12 +104,12 @@ public sealed class UnattendedTag(
                 : $"The tag '{tag}' could not be pushed to '{remote}'. Nothing has changed.\n{exception.Message}");
         }
 
+        Output.WriteLine($"Tagged commit {commit.Sha[..7]} as {tag} on '{remote}'.");
+
         if (localTag is null)
         {
-            repository.Tags.Add(tag, commit);
+            CreateLocalTag(repository, tag, commit);
         }
-
-        Output.WriteLine($"Tagged commit {commit.Sha[..7]} as {tag}, here and on '{remote}'.");
     }
 
     // A run sees only the release that was merged last. When two of them are merged shortly after each other, nobody would notice
