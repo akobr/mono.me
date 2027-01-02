@@ -259,7 +259,8 @@ public sealed class TickerQCrumbRunner(
             }
             else if (hostId != _hostId)
             {
-                logger.LogWarning("The crumb {CrumbKey} with the id {Id} is lost. It did not end before its process did, and it does not run again", crumbKey, id);
+                // nothing says whether that process still lives, or how far the crumb has come
+                logger.LogWarning("The crumb {CrumbKey} with the id {Id} is from another process and does not run here. When that process has ended, the crumb can be lost, or done in part or in whole. When it still runs, two instances share one store of TickerQ, which is not supported", crumbKey, id);
             }
         }
         catch (Exception exception)
