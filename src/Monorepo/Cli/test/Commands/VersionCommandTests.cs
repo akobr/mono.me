@@ -727,6 +727,106 @@ public class VersionCommandTests
     }
 
     [Theory]
+    [InlineData(ROOT, "release/v.1.0.1", "release/v.1.0.1", "already exists.", "Delete the branch release/v.1.0.1, or")]
+    [InlineData(ROOT, "release/v.1.0.1", "release/v.1.0.1/fix", "cannot be created because of the existing branch release/v.1.0.1/fix.", "Delete the branch release/v.1.0.1/fix, or")]
+    [InlineData(ROOT, "release/v.1.0.1", "release", "cannot be created because of the existing branch release.", "Rename or delete the branch release, another version does not help.")]
+    [InlineData(SHOP, "release/Shop/v.1.0.1", "release/Shop/v.1.0.1", "already exists.", "Delete the branch release/Shop/v.1.0.1, or")]
+    [InlineData(SHOP, "release/Shop/v.1.0.1", "release/Shop", "cannot be created because of the existing branch release/Shop.", "Rename or delete the branch release/Shop, another version does not help.")]
+    public async Task Release_WithABranchInTheWay_ChangesNothing(string folder, string branch, string existingBranch, string reason, string advice)
+    {
+        using var git = CreateReleasedWithShop();
+        var existingCommit = git.Repository.CreateBranch(existingBranch, "HEAD~1").Tip;
+        var (commit, branches) = (git.Repository.Head.Tip, git.Repository.Branches.Select(b => b.FriendlyName).ToList());
+        var console = new ScriptedConsole(_releaseIt);
+
+        (await MrepoTool.RunAsync(git, folder, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        console.Output.ShouldContain($"The branch {branch} {reason}\nNothing has been changed. {advice}");
+        git.Repository.RetrieveStatus().ShouldBeEmpty();
+        git.Repository.Head.FriendlyName.ShouldBe("main");
+        git.Repository.Head.Tip.ShouldBe(commit);
+        git.Repository.Branches.Select(b => b.FriendlyName).ShouldBe(branches);
+        git.Repository.Branches[existingBranch].Tip.ShouldBe(existingCommit);
+    }
+
+    [Fact]
+    public async Task Release_WithTwoBranchesInTheWay_NamesBoth()
+    {
+        using var git = CreateReleased("1.0.0", "v.1.0.0", "fix: a");
+        git.Repository.CreateBranch("release/v.1.0.1/a");
+        git.Repository.CreateBranch("release/v.1.0.1/b");
+        var console = new ScriptedConsole(_releaseIt);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        console.Output.ShouldContain("cannot be created because of the existing branches release/v.1.0.1/a, release/v.1.0.1/b.\n");
+        console.Output.ShouldContain("Delete the branches release/v.1.0.1/a, release/v.1.0.1/b, or");
+    }
+
+    [Fact]
+    public async Task Release_WithItsBranchInAnotherLetterCase_NamesTheExistingOne()
+    {
+        using var git = CreateReleased("1.0.0", "v.1.0.0", "fix: a");
+        git.Repository.Config.Set("core.ignorecase", true);
+        git.Repository.CreateBranch("Release/V.1.0.1");
+        var console = new ScriptedConsole(_releaseIt);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        console.Output.ShouldContain("The branch release/v.1.0.1 cannot be created because of the existing branch Release/V.1.0.1.\n");
+        console.Output.ShouldContain("Delete the branch Release/V.1.0.1, or");
+    }
+
+    [Theory]
+    [InlineData("release/v.1.0.1")]
+    [InlineData("release")]
+    public async Task Release_WithABranchInTheWay_ButWithoutTheCommit_WritesTheFiles(string existingBranch)
+    {
+        using var git = CreateReleased("1.0.0", "v.1.0.0", "fix: a");
+        git.Repository.CreateBranch(existingBranch);
+        var commit = git.Repository.Head.Tip;
+        var console = new ScriptedConsole(
+            ("Please pick what to do next", "release it!"),
+            ("Should I automatically prepare a commit", "n"));
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        console.Output.ShouldContain("Don't forget to create the tag after a merge:\n    v.1.0.1\n");
+        ReadVersion(git).ShouldBe("1.0.1");
+        git.Exists("docs/release-notes/1.0.1.md").ShouldBeTrue();
+        git.Repository.Head.FriendlyName.ShouldBe("main");
+        git.Repository.Head.Tip.ShouldBe(commit);
+    }
+
+    [Fact]
+    public async Task Release_OfAnotherVersion_IgnoresTheBranchOfTheOfferedOne()
+    {
+        using var git = CreateReleased("1.0.0", "v.1.0.0", "fix: a");
+        git.Repository.CreateBranch("release/v.1.0.1");
+        var console = new ScriptedConsole([.. ChangeVersionTo("1.0.2"), .. _releaseIt]);
+
+        (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "1.0.2", "v.1.0.2");
+    }
+
+    [Fact]
+    public async Task Release_ForTheSecondTime_WorksWithoutTheOldBranch()
+    {
+        using var git = CreateReleased("1.0.0", "v.1.0.0", "fix: a");
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+        LibGit2Sharp.Commands.Checkout(git.Repository, "main");
+        git.Commit("fix: b");
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        git.Repository.Branches.Remove("release/v.1.0.1");
+        (await MrepoTool.RunAsync(git, ROOT, new ScriptedConsole(_releaseIt), "release")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeReleased(git, "1.0.1", "v.1.0.1");
+        git.Read("docs/release-notes/1.0.1.md").ShouldContain("- fix: b");
+    }
+
+    [Theory]
     [InlineData("1.0.0", "fix: a", "1.0.1")]
     [InlineData("1.0.3", "fix: a", "1.0.4")]
     [InlineData("0.1.0-alpha", "fix: a", "0.1.1-alpha")]
@@ -969,6 +1069,20 @@ public class VersionCommandTests
         var git = new GitSandbox(versionFile);
         git.Repository.ApplyTag(tag);
         git.Commit(change);
+        return git;
+    }
+
+    /// <summary>
+    /// Creates a repository where the root and the workstead can be released as 1.0.1.
+    /// </summary>
+    private static GitSandbox CreateReleasedWithShop()
+    {
+        var git = new GitSandbox("1.0.0");
+        git.Write(SHOP_VERSION_FILE, """{ "version": "1.0.0" }""");
+        git.Commit("docs: a");
+        git.Repository.ApplyTag("v.1.0.0");
+        git.Repository.ApplyTag("Shop/v.1.0.0");
+        git.Commit("fix: a");
         return git;
     }
 
