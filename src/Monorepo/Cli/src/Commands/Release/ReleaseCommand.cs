@@ -12,6 +12,7 @@ using _42.Monorepo.Cli.Git;
 using _42.Monorepo.Cli.Model;
 using _42.Monorepo.Cli.Model.Items;
 using _42.Monorepo.Cli.Operations;
+using _42.Monorepo.Cli.Triggers.Output;
 using _42.Monorepo.Cli.Versioning;
 using LibGit2Sharp;
 using McMaster.Extensions.CommandLineUtils;
@@ -393,15 +394,20 @@ namespace _42.Monorepo.Cli.Commands.Release
 
             foreach (var change in changes.Take(MAX_SHOWN_STAGED_CHANGES))
             {
-                Console.WriteLine($"  {change.Kind + ":",-13} {change.Path}");
+                // Plain text: the layout of the console cuts characters out of a path that is longer than a line.
+                Console.Console.Out.WriteLine(LogText.EscapeControls($"    {change.Kind + ":",-13} {change.Path}"));
             }
 
             if (changes.Count > MAX_SHOWN_STAGED_CHANGES)
             {
-                Console.WriteLine($"  … and {changes.Count - MAX_SHOWN_STAGED_CHANGES} more");
+                Console.WriteLine($"  ... and {changes.Count - MAX_SHOWN_STAGED_CHANGES} more");
             }
 
-            Console.WriteLine("Nothing has been changed. Commit or unstage them, then start the release again.");
+            // Without its staged files a merge would be committed as done, and the changes of the other branch would be lost.
+            var isMerge = repository.Info.CurrentOperation is CurrentOperation.Merge;
+
+            Console.WriteLine("Nothing has been changed.");
+            Console.WriteLine($"{(isMerge ? "Finish or abort the merge" : "Commit or unstage them")}, then start the release again.");
             return true;
         }
 

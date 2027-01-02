@@ -19,7 +19,8 @@ public class ReleaseCommandTests
     private const string FILE_TEXT = "one\ntwo\nthree\nfour\n";
     private const string NOTES = "docs/release-notes/1.0.1.md";
     private const string STAGED_MESSAGE = "! Other changes are staged, and they would get into the release commit:\n";
-    private const string NOTHING_CHANGED_MESSAGE = "Nothing has been changed. Commit or unstage them, then start the release again.\n";
+    private const string ADVICE = "Nothing has been changed.\nCommit or unstage them, then start the release again.\n";
+    private const string MERGE_ADVICE = "Nothing has been changed.\nFinish or abort the merge, then start the release again.\n";
 
     public enum Staged
     {
@@ -32,6 +33,9 @@ public class ReleaseCommandTests
         RenamedAndChanged,
         RenamedInLetterCase,
         TypeChanged,
+        VersionFile,
+        ReleaseNotes,
+        Merge,
         Conflict,
     }
 
@@ -45,8 +49,11 @@ public class ReleaseCommandTests
     [InlineData(Staged.RenamedAndChanged, "renamed:      src/Shop/file.txt -> src/Shop/moved.txt")]
     [InlineData(Staged.RenamedInLetterCase, "renamed:      src/Shop/file.txt -> src/Shop/File.txt")]
     [InlineData(Staged.TypeChanged, "type changed: src/Shop/file.txt")]
-    [InlineData(Staged.Conflict, "new:          src/Shop/change-4.txt\n  conflict:     src/Shop/file.txt")]
-    public async Task Release_WithAnotherStagedChange_StopsBeforeItWritesAnything(Staged staged, string expectedLine)
+    [InlineData(Staged.VersionFile, "changed:      version.json")]
+    [InlineData(Staged.ReleaseNotes, "new:          docs/release-notes/draft.md")]
+    [InlineData(Staged.Merge, "new:          src/Shop/change-3.txt", MERGE_ADVICE)]
+    [InlineData(Staged.Conflict, "new:          src/Shop/change-4.txt\n    conflict:     src/Shop/file.txt", MERGE_ADVICE)]
+    public async Task Release_WithAnotherStagedChange_StopsBeforeItWritesAnything(Staged staged, string expectedLines, string expectedAdvice = ADVICE)
     {
         using var git = CreateReleased();
         Stage(git, staged);
@@ -55,7 +62,7 @@ public class ReleaseCommandTests
 
         (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
 
-        console.Output.ShouldEndWith($"{STAGED_MESSAGE}  {expectedLine}\n{NOTHING_CHANGED_MESSAGE}");
+        console.Output.ShouldEndWith($"{STAGED_MESSAGE}    {expectedLines}\n{expectedAdvice}", Case.Sensitive);
         ReadState(git).ShouldBe(before);
         git.Exists(NOTES).ShouldBeFalse();
     }
@@ -79,8 +86,8 @@ public class ReleaseCommandTests
     }
 
     [Theory]
-    [InlineData(20, "  new:          draft-20.txt\n")]
-    [InlineData(21, "  new:          draft-20.txt\n  … and 1 more\n")]
+    [InlineData(20, "    new:          draft-20.txt\n")]
+    [InlineData(21, "    new:          draft-20.txt\n  ... and 1 more\n")]
     public async Task Release_WithManyStagedFiles_ListsTheFirstOnes(int count, string expectedEnd)
     {
         using var git = CreateReleased();
@@ -94,7 +101,7 @@ public class ReleaseCommandTests
 
         (await MrepoTool.RunAsync(git, ROOT, console, "release")).ShouldBe(ExitCodes.WARNING_ABORTED);
 
-        console.Output.ShouldEndWith(expectedEnd + NOTHING_CHANGED_MESSAGE);
+        console.Output.ShouldEndWith(expectedEnd + ADVICE);
     }
 
     [Fact]
@@ -203,6 +210,22 @@ public class ReleaseCommandTests
                 StageAs(repository, FILE, Mode.SymbolicLink);
                 break;
 
+            case Staged.VersionFile:
+                git.Write("version.json", """{ "version": "1.0.1" }""");
+                GitCommands.Stage(repository, "version.json");
+                break;
+
+            case Staged.ReleaseNotes:
+                git.Write("docs/release-notes/draft.md", "not finished");
+                GitCommands.Stage(repository, "docs/release-notes/draft.md");
+                break;
+
+            case Staged.Merge:
+                GitCommands.Checkout(repository, repository.CreateBranch("other"));
+                git.Commit("fix: in the other branch");
+                MergeTheOtherBranch(repository).ShouldBe(MergeStatus.NonFastForward);
+                break;
+
             case Staged.Conflict:
                 var other = repository.CreateBranch("other");
                 git.Write(FILE, "from main");
@@ -210,10 +233,17 @@ public class ReleaseCommandTests
                 GitCommands.Checkout(repository, other);
                 git.Write(FILE, "from the other branch");
                 git.Commit("fix: in the other branch");
-                GitCommands.Checkout(repository, "main");
-                repository.Merge("other", repository.Head.Tip.Author).Status.ShouldBe(MergeStatus.Conflicts);
+                MergeTheOtherBranch(repository).ShouldBe(MergeStatus.Conflicts);
                 break;
         }
+    }
+
+    private static MergeStatus MergeTheOtherBranch(Repository repository)
+    {
+        // Independent of 'merge.ff' of the machine.
+        var options = new MergeOptions { CommitOnSuccess = false, FastForwardStrategy = FastForwardStrategy.NoFastForward };
+        GitCommands.Checkout(repository, "main");
+        return repository.Merge("other", repository.Head.Tip.Author, options).Status;
     }
 
     private static void StageAs(Repository repository, string path, Mode mode, string? oldPath = null)

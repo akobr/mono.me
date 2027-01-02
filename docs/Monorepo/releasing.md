@@ -47,7 +47,7 @@ A release has two marks in the git history, and **it needs both**.
 - **The commits follow the [conventional commits](commit-messages.md).** The version and the notes are made only from them.
 - **The clone is complete.** The tool crashes in a shallow clone, and it needs the tags. Repair it with `git fetch --unshallow --tags`.
 - **Git knows your name and e-mail**, because the tool creates a commit.
-- **No changes are staged.** The release commit would take them too, so the tool stops. Other changes in the working tree stay where they are.
+- **No changes are staged.** The release commit would take them too, so the tool [does not prepare it](#all-messages). Other changes in the working tree stay where they are.
 
 The command asks questions, so it needs a terminal. It cannot run in a CI/CD pipeline.
 
@@ -275,6 +275,8 @@ git switch -c release/Shop/v.1.1.0
 git add src/Shop/version.json docs/Shop/release-notes/1.1.0.md
 git commit -m "release: release of Shop/v.1.1.0"
 ```
+
+The tool does not look for staged files here, and the commit takes everything that is staged. Check `git status` before it.
 
 Continue with the [merge](#2-merge-the-release-commit).
 
