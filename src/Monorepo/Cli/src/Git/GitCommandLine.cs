@@ -66,24 +66,52 @@ public sealed partial class GitCommandLine(IProcessRunner processRunner, IProces
     /// <exception cref="GitCommandException">The remote cannot be read.</exception>
     public async Task<RemoteRefs> ReadPushedRefsAsync(string repositoryPath, string remote)
     {
-        var fetchUrl = (await RunAsync(repositoryPath, "remote", "get-url", remote)).Trim();
-        var pushUrl = (await RunAsync(repositoryPath, "remote", "get-url", "--push", remote)).Trim();
-
-        return await ReadRemoteRefsAsync(repositoryPath, pushUrl == fetchUrl ? remote : pushUrl);
+        return await ReadRemoteRefsAsync(repositoryPath, await GetPushedRepositoryAsync(repositoryPath, remote));
     }
 
     /// <summary>
-    /// Pushes all refs or none.
+    /// Gets the commits of a branch from the repository that the remote is pushed to. No branch and no tag of the clone changes.
+    /// </summary>
+    /// <exception cref="GitCommandException">The remote cannot be read.</exception>
+    public async Task FetchPushedCommitsAsync(string repositoryPath, string remote, string branch)
+    {
+        var repository = await GetPushedRepositoryAsync(repositoryPath, remote);
+        await RunOnRemoteAsync(repositoryPath, "fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", repository, $"refs/heads/{branch}");
+    }
+
+    /// <summary>
+    /// Pushes all refs or none. The connection can break after the remote has taken them, so a failure is checked there.
     /// </summary>
     /// <param name="repositoryPath">The root of the repository.</param>
     /// <param name="remote">The name of the remote.</param>
     /// <param name="refs">The commits or tags with the full names of their refs on the remote.</param>
-    /// <exception cref="GitCommandException">Nothing was pushed.</exception>
-    public Task PushAsync(string repositoryPath, string remote, params (GitObject Object, string Ref)[] refs)
+    /// <exception cref="GitCommandException">Nothing was pushed, or nobody knows it.</exception>
+    public async Task PushAsync(string repositoryPath, string remote, params (GitObject Object, string Ref)[] refs)
     {
-        return RunOnRemoteAsync(
-            repositoryPath,
-            ["push", "--atomic", "--no-follow-tags", remote, .. refs.Select(item => $"{item.Object.Sha}:{item.Ref}")]);
+        string[] arguments = ["push", "--atomic", "--no-follow-tags", remote, .. refs.Select(item => $"{item.Object.Sha}:{item.Ref}")];
+
+        try
+        {
+            await RunOnRemoteAsync(repositoryPath, arguments);
+        }
+        catch (GitCommandException pushException)
+        {
+            RemoteRefs remoteRefs;
+
+            try
+            {
+                remoteRefs = await ReadPushedRefsAsync(repositoryPath, remote);
+            }
+            catch (GitCommandException)
+            {
+                throw new GitCommandException(string.Join(' ', arguments), pushException.Message) { IsPushUncertain = true };
+            }
+
+            if (!refs.All(item => remoteRefs.Find(item.Ref) == item.Object.Peel<Commit>().Sha))
+            {
+                throw;
+            }
+        }
     }
 
     /// <summary>
@@ -144,6 +172,17 @@ public sealed partial class GitCommandLine(IProcessRunner processRunner, IProces
     internal static string HideCredentials(string text)
     {
         return UrlCredentialsRegex.Replace(text, string.Empty);
+    }
+
+    /// <summary>
+    /// Gets the name of the remote, or its URL for a push when that is another one.
+    /// </summary>
+    private async Task<string> GetPushedRepositoryAsync(string repositoryPath, string remote)
+    {
+        var fetchUrl = (await RunAsync(repositoryPath, "remote", "get-url", remote)).Trim();
+        var pushUrl = (await RunAsync(repositoryPath, "remote", "get-url", "--push", remote)).Trim();
+
+        return pushUrl == fetchUrl ? remote : pushUrl;
     }
 
     /// <summary>

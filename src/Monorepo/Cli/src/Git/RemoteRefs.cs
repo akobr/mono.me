@@ -57,4 +57,14 @@ public sealed class RemoteRefs
 
         return new RemoteRefs(branches, tags);
     }
+
+    /// <summary>
+    /// Finds the id of the commit by the full name of a branch or a tag, such as 'refs/heads/main'.
+    /// </summary>
+    public string? Find(string fullName)
+    {
+        return fullName.StartsWith(TAG_PREFIX, StringComparison.Ordinal)
+            ? Tags.GetValueOrDefault(fullName[TAG_PREFIX.Length..])
+            : Branches.GetValueOrDefault(fullName[BRANCH_PREFIX.Length..]);
+    }
 }

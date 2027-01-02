@@ -96,9 +96,9 @@ public class GitCommandLineTests
     [Fact]
     public async Task AnotherFailure_IsNotTriedAgain()
     {
-        Answer(1, string.Empty, "error: failed to push some refs to 'https://github.com/demo/shop.git'");
+        Answer(128, string.Empty, "fatal: unable to access 'https://github.com/demo/shop.git/': Could not resolve host: github.com");
 
-        await Should.ThrowAsync<GitCommandException>(() => _git.PushAsync("repository", "origin"));
+        await Should.ThrowAsync<GitCommandException>(() => _git.ReadRemoteRefsAsync("repository", "origin"));
 
         _calls.ShouldHaveSingleItem();
     }
@@ -192,15 +192,6 @@ public class GitCommandLineTests
         var exception = await Should.ThrowAsync<GitCommandException>(() => _git.ReadRemoteRefsAsync("repository", "origin"));
 
         exception.Message.ShouldBe("fatal: unable to access 'https://example.com/shop.git/'\nerror: http://example.com failed");
-    }
-
-    [Fact]
-    public async Task AnError_HasTheOutputOfAHookToo()
-    {
-        Answer(1, "2 tests have failed\n", "error: failed to push some refs\n");
-
-        (await Should.ThrowAsync<GitCommandException>(() => _git.PushAsync("repository", "origin")))
-            .Message.ShouldBe("2 tests have failed\nerror: failed to push some refs");
     }
 
     /// <summary>

@@ -15,6 +15,11 @@ public sealed class GitCommandException(string command, string error)
     // A hook writes its reason at the end, and then comes the one of git.
     private const int MAX_LAST_LINES = 12;
 
+    /// <summary>
+    /// Gets a value indicating whether a push can have got through: it has failed, and after it the remote cannot be read.
+    /// </summary>
+    public bool IsPushUncertain { get; init; }
+
     private static string CreateMessage(string command, string error)
     {
         var lines = error

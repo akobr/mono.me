@@ -273,7 +273,7 @@ public sealed class UnattendedRelease(
             throw ReleaseStoppedException.WrongInput($"'{folder}' has no release yet. Say its first version, for example: --version {definedVersion?.Template ?? Constants.DEFAULT_INITIAL_VERSION}");
         }
 
-        if (lastRelease != releasesOfThisBranch.FirstOrDefault())
+        if (releasesOfThisBranch is not [var lastOfThisBranch, ..] || lastRelease != lastOfThisBranch)
         {
             throw ReleaseStoppedException.WrongInput($"The last release {lastRelease.Version} is not in the history of this branch, so the next version cannot be calculated. Say it with --version.");
         }
@@ -477,7 +477,9 @@ public sealed class UnattendedRelease(
         }
         catch (GitCommandException exception)
         {
-            throw ReleaseStoppedException.WrongInput($"The push to '{remote}' failed, so nothing has been released, and nothing has changed in this clone. When the branch '{branch}' takes only pull requests, use '--publish pr'.\n{exception.Message}");
+            throw ReleaseStoppedException.WrongInput(exception.IsPushUncertain
+                ? $"The push to '{remote}' failed, and the remote cannot be read now, so the release can be there or not. Look if it has the tag '{preview.Tag}'. Nothing has changed in this clone.\n{exception.Message}"
+                : $"The push to '{remote}' failed, so nothing has been released, and nothing has changed in this clone. When the branch '{branch}' takes only pull requests, use '--publish pr'.\n{exception.Message}");
         }
 
         repository.Tags.Add(preview.Tag, commit);
@@ -490,7 +492,7 @@ public sealed class UnattendedRelease(
         catch (Exception exception) when (exception is GitCommandException or OperationCanceledException)
         {
             // The release is out, so this is no failure any more.
-            Output.WriteLine($"The branch '{branch}' of this clone could not follow. Run 'git pull {remote} {branch}'.");
+            Output.WriteLine($"The branch '{branch}' of this clone could not follow. Run 'git merge --ff-only {preview.Tag}'.");
             ShowDetails(exception.Message);
         }
     }
@@ -534,7 +536,9 @@ public sealed class UnattendedRelease(
         }
         catch (GitCommandException exception)
         {
-            throw ReleaseStoppedException.WrongInput($"The push of '{preview.Branch}' to '{remote}' failed, so there is no pull request.\n{exception.Message}");
+            throw ReleaseStoppedException.WrongInput(exception.IsPushUncertain
+                ? $"The push of '{preview.Branch}' to '{remote}' failed, and the remote cannot be read now, so the branch can be there or not. There is no pull request. Delete the branch before the next try: git push {remote} --delete {preview.Branch}\n{exception.Message}"
+                : $"The push of '{preview.Branch}' to '{remote}' failed, so there is no pull request.\n{exception.Message}");
         }
 
         var message = ReleaseCommit.CreateMessage(preview.Tag);

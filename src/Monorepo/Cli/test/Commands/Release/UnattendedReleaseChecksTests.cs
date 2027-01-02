@@ -172,9 +172,7 @@ public class UnattendedReleaseChecksTests
     public async Task ARemoteWithAnUnknownCommit_IsRefused()
     {
         using var scenario = ReleaseScenario.CreateReleased("fix: a");
-        var tip = scenario.Git.Remote.Branches["main"].Tip;
-        var commit = scenario.Git.Remote.ObjectDatabase.CreateCommit(tip.Author, tip.Author, "fix: b", tip.Tree, [tip], prettifyMessage: false);
-        scenario.Git.Remote.Refs.UpdateTarget(ReleaseScenario.MAIN, commit.Sha);
+        ReleaseScenario.CommitTo(scenario.Git.Remote, scenario.Git.Remote.Branches["main"].Tip);
 
         await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "is not at the same commit as on 'origin'", "release", "--yes");
     }

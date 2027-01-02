@@ -179,6 +179,48 @@ public class UnattendedReleaseTests
         scenario.Errors.ShouldContain("protected branch hook declined");
     }
 
+    [Fact]
+    public async Task Push_WhenAHookOfTheCloneRefusesIt_ShowsItsReason()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        ReleaseScenario.AddHook(scenario.Git.Repository, "pre-push", "echo 2 tests have failed; exit 1");
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "so nothing has been released", "release", "--yes");
+
+        scenario.Errors.ShouldContain("\n  2 tests have failed\n  error: failed to push some refs");
+    }
+
+    /// <summary>
+    /// The remote has taken the release, and only the answer is lost.
+    /// </summary>
+    [Fact]
+    public async Task Push_WhenTheConnectionBreaksAfterIt_IsReleased()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        var parent = scenario.Git.Repository.Head.Tip;
+        scenario.Processes.IsAnswerOfPushLost = true;
+
+        (await scenario.RunAsync("release", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        scenario.ShouldBeReleaseCommit(scenario.Git.Repository.Head.Tip, parent, "1.0.1");
+        scenario.Git.Repository.Tags["Shop/v.1.0.1"].ShouldNotBeNull();
+        scenario.Errors.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Nobody can say if the remote has the release.
+    /// </summary>
+    [Theory]
+    [InlineData("push", "so the release can be there or not. Look if it has the tag 'Shop/v.1.0.1'.")]
+    [InlineData("pr", "so the branch can be there or not. There is no pull request.")]
+    public async Task Push_WhenTheRemoteIsGone_SaysWhereToLook(string publishing, string message)
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        scenario.Processes.BeforePush = scenario.LoseRemote;
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, message, "release", "--yes", "--publish", publishing);
+    }
+
     /// <summary>
     /// The notes are written by somebody else just before the branch moves, and git does not overwrite them. The release is out,
     /// so this is no failure.
@@ -195,7 +237,7 @@ public class UnattendedReleaseTests
         scenario.ShouldBeReleaseCommit(scenario.Git.Remote.Branches["main"].Tip, parent, "1.0.1");
         scenario.Git.Repository.Head.Tip.Sha.ShouldBe(parent.Sha);
         scenario.Git.Read(ReleaseScenario.GetNotesPath("1.0.1")).ShouldBe("by hand");
-        scenario.Output.ShouldContain("The branch 'main' of this clone could not follow. Run 'git pull origin main'.\n");
+        scenario.Output.ShouldContain("The branch 'main' of this clone could not follow. Run 'git merge --ff-only Shop/v.1.0.1'.\n");
     }
 
     [Fact]

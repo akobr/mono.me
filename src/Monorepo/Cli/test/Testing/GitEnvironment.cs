@@ -14,7 +14,7 @@ internal static class GitEnvironment
         Environment.SetEnvironmentVariable("GIT_CONFIG_GLOBAL", "/dev/null");
         Environment.SetEnvironmentVariable("GIT_CONFIG_NOSYSTEM", "1");
 
-        foreach (var name in new[] { "AUTHOR_NAME", "AUTHOR_EMAIL", "AUTHOR_DATE", "COMMITTER_NAME", "COMMITTER_EMAIL", "COMMITTER_DATE" })
+        foreach (var name in new[] { "AUTHOR_NAME", "AUTHOR_EMAIL", "AUTHOR_DATE", "COMMITTER_NAME", "COMMITTER_EMAIL", "COMMITTER_DATE", "DIR", "WORK_TREE", "INDEX_FILE", "OBJECT_DIRECTORY", "PREFIX" })
         {
             Environment.SetEnvironmentVariable($"GIT_{name}", null);
         }

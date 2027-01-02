@@ -73,6 +73,23 @@ internal sealed class ReleaseScenario : IDisposable
         Stopping.Token.WaitHandle.WaitOne();
     }
 
+    /// <summary>
+    /// Gives the remote an address where nothing listens, so git fails at once.
+    /// </summary>
+    public void LoseRemote()
+    {
+        Git.Repository.Network.Remotes.Update("origin", remote => remote.Url = "http://127.0.0.1:1/shop.git");
+    }
+
+    /// <summary>
+    /// Adds a commit to the main branch of a remote, which the clone does not know.
+    /// </summary>
+    public static void CommitTo(Repository remote, Commit parent)
+    {
+        var commit = remote.ObjectDatabase.CreateCommit(parent.Author, parent.Author, "fix: elsewhere", parent.Tree, [parent], prettifyMessage: false);
+        remote.Refs.UpdateTarget(MAIN, commit.Sha);
+    }
+
     public void WriteVersion(string version)
     {
         Git.Write(VERSION_FILE, $$"""{ "version": "{{version}}", "inherit": true, "pathFilters": [ "." ] }""");

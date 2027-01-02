@@ -335,6 +335,63 @@ public class TagCommandTests
         ShouldBeTagged(scenario, scenario.Git.Repository.Head.Tip);
     }
 
+    /// <summary>
+    /// The clone does not know the last commit of the remote, and only the history of that one says if the release is merged.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Yes_ReadsTheHistoryOfTheRemote(bool isReleaseThere)
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a", MESSAGE);
+        var (git, release) = (scenario.Git, scenario.Git.Remote.Branches["main"].Tip);
+        ReleaseScenario.CommitTo(git.Remote, isReleaseThere ? release : release.Parents.Single());
+
+        if (isReleaseThere)
+        {
+            await scenario.ShouldPassAndChangeNothingAsync("release", "tag", "--dry-run");
+            (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+            ShouldBeTagged(scenario, git.Repository.Head.Tip);
+        }
+        else
+        {
+            await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "is not in 'main' on 'origin'. Merge or push it first.", "release", "tag", "--yes");
+        }
+    }
+
+    [Fact]
+    public async Task Yes_ForAForkWithoutTheRelease_Fails()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a", MESSAGE);
+        using var fork = scenario.PushToFork();
+        ReleaseScenario.CommitTo(fork, fork.Branches["main"].Tip.Parents.Single());
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "is not in 'main' on 'origin'.", "release", "tag", "--yes");
+
+        fork.Tags[TAG].ShouldBeNull();
+    }
+
+    /// <summary>
+    /// The remote has taken the tag and only the answer is lost, or nobody can say it.
+    /// </summary>
+    [Fact]
+    public async Task Yes_WhenTheConnectionBreaks()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        var url = scenario.Git.Repository.Network.Remotes["origin"].Url;
+        scenario.Processes.BeforePush = scenario.LoseRemote;
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, $"so the tag '{TAG}' can be there or not.", "release", "tag", "--yes");
+
+        scenario.Git.Repository.Network.Remotes.Update("origin", remote => remote.Url = url);
+        scenario.Processes.BeforePush = () => { };
+        scenario.Processes.IsAnswerOfPushLost = true;
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeTagged(scenario, scenario.Git.Repository.Head.Tip);
+    }
+
     [Fact]
     public async Task Yes_InAnotherBranch_IsTheWrongPlace()
     {

@@ -56,7 +56,7 @@ public sealed class UnattendedTag(
             WarnAboutOtherReleases(repository, releases, tag, refs);
         }
 
-        EnsureIsPushed(repository, commit, tag, remote, branch, tip);
+        await EnsureIsPushedAsync(repository, commit, tag, remote, branch, tip);
 
         var localTag = repository.Tags.FirstOrDefault(existing => existing.FriendlyName.EqualsOrdinalIgnoreCase(tag));
         var localCommit = localTag?.PeeledTarget.Sha;
@@ -99,7 +99,9 @@ public sealed class UnattendedTag(
         }
         catch (GitCommandException exception)
         {
-            throw ReleaseStoppedException.WrongInput($"The tag '{tag}' could not be pushed to '{remote}'. Nothing has changed.\n{exception.Message}");
+            throw ReleaseStoppedException.WrongInput(exception.IsPushUncertain
+                ? $"The push to '{remote}' failed, and the remote cannot be read now, so the tag '{tag}' can be there or not. Run the command again: it pushes the tag when it is missing.\n{exception.Message}"
+                : $"The tag '{tag}' could not be pushed to '{remote}'. Nothing has changed.\n{exception.Message}");
         }
 
         if (localTag is null)
@@ -147,12 +149,15 @@ public sealed class UnattendedTag(
     }
 
     // The tag would be the only way to a commit that the branch of the others does not have.
-    private static void EnsureIsPushed(IRepository repository, Commit commit, string tag, string remote, string branch, string tip)
+    private async Task EnsureIsPushedAsync(IRepository repository, Commit commit, string tag, string remote, string branch, string tip)
     {
-        // The remote can be ahead of this clone, and then only the last fetch tells what it has.
-        var remoteCommit = repository.Lookup<Commit>(tip) ?? repository.Branches[$"{remote}/{branch}"]?.Tip;
+        // The remote can be ahead of this clone. The last fetch would not tell the truth: the history can be another one since then.
+        if (repository.Lookup<Commit>(tip) is null)
+        {
+            await git.FetchPushedCommitsAsync(RepositoryPath, remote, branch);
+        }
 
-        if (remoteCommit is null || repository.ObjectDatabase.FindMergeBase(commit, remoteCommit) != commit)
+        if (repository.Lookup<Commit>(tip) is not { } remoteCommit || repository.ObjectDatabase.FindMergeBase(commit, remoteCommit) != commit)
         {
             throw ReleaseStoppedException.WrongInput($"The release commit {commit.Sha[..7]} of '{tag}' is not in '{branch}' on '{remote}'. Merge or push it first.");
         }

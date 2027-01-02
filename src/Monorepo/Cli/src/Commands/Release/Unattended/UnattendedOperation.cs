@@ -20,6 +20,12 @@ public abstract class UnattendedOperation(PlainOutput output, IHostApplicationLi
 
     protected async Task<int> RunAsync(Func<Task> operation)
     {
+        // Too early for anything to change, and for the handler below, which would wait for a command that has not started.
+        if (lifetime.ApplicationStopping.IsCancellationRequested)
+        {
+            return Stop();
+        }
+
         using var isDone = new ManualResetEventSlim();
 
         // The host knows only Ctrl+C. The others would end this process at once, and a push would go on without it.
@@ -73,8 +79,13 @@ public abstract class UnattendedOperation(PlainOutput output, IHostApplicationLi
         catch (OperationCanceledException)
         {
             // Every step that could have changed something says it by itself.
-            Output.WriteError("Stopped. Nothing has changed.");
-            return ExitCodes.WARNING_ABORTED;
+            return Stop();
         }
+    }
+
+    private int Stop()
+    {
+        Output.WriteError("Stopped. Nothing has changed.");
+        return ExitCodes.WARNING_ABORTED;
     }
 }

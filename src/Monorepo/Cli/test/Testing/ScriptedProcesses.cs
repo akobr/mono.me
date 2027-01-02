@@ -39,25 +39,33 @@ internal sealed class ScriptedProcesses : IProcessRunner
     /// </summary>
     public Action<string> BeforeCall { get; set; } = _ => { };
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the connection breaks after the remote has taken a push.
+    /// </summary>
+    public bool IsAnswerOfPushLost { get; set; }
+
     public ProcessResult RepositoryAnswer { get; set; } = new(0, "https://github.com/demo/shop\n", string.Empty);
 
     public ProcessResult PullRequestAnswer { get; set; } = new(0, $"{PULL_REQUEST}\n", string.Empty);
 
     public bool IsGitHubInstalled { get; set; } = true;
 
-    public Task<ProcessResult> RunAsync(string program, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment)
+    public async Task<ProcessResult> RunAsync(string program, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment)
     {
         Calls.Add($"{program} {string.Join(' ', arguments)}");
         BeforeCall(Calls[^1]);
 
         if (program is "git")
         {
-            if (arguments.Contains("push"))
+            var isPush = arguments.Contains("push");
+
+            if (isPush)
             {
                 BeforePush();
             }
 
-            return _runner.RunAsync(program, arguments, workingDirectory, environment);
+            var result = await _runner.RunAsync(program, arguments, workingDirectory, environment);
+            return isPush && IsAnswerOfPushLost ? new ProcessResult(128, string.Empty, "fatal: the remote end hung up unexpectedly\n") : result;
         }
 
         if (!IsGitHubInstalled)
@@ -68,11 +76,12 @@ internal sealed class ScriptedProcesses : IProcessRunner
         switch (arguments)
         {
             case ["repo", "view", ..]:
-                return Task.FromResult(RepositoryAnswer);
+                return RepositoryAnswer;
 
             case ["pr", "create", ..]:
                 PullRequestArguments = arguments;
-                return _stopping.IsCancellationRequested ? Task.FromCanceled<ProcessResult>(_stopping) : Task.FromResult(PullRequestAnswer);
+                _stopping.ThrowIfCancellationRequested();
+                return PullRequestAnswer;
 
             default:
                 throw new InvalidOperationException($"Not in the script: {Calls[^1]}");
