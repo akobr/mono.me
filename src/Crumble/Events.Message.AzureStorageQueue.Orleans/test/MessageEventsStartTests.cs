@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using _42.Crumble.Events.Message.AzureStorageQueue.UnitTests;
 using Azure.Storage.Queues;
 using Azure.Storage.Queues.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Orleans;
 using Orleans.Configuration;
@@ -115,7 +117,46 @@ public class MessageEventsStartTests
 
         await bootstrap.OnStop(new CancellationToken(canceled: true)).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        _log.Warnings.ShouldHaveSingleItem().ShouldContain("The silo stops before");
+        _log.Warnings.ShouldHaveSingleItem().ShouldContain("The host stops before");
+    }
+
+    [Fact]
+    public async Task Only_the_response_timeout_of_Orleans_ends_the_wait_for_a_crumb()
+    {
+        // a host without one ends it after the visibility timeout
+        var clock = new FakeTimeProvider();
+        var queue = new QueueInMemory("orders", []);
+        queue.Put("text");
+        _services
+            .AddSingleton<TimeProvider>(clock)
+            .AddSingleton(Mock.Of<QueueServiceClient>(client => client.GetQueueClient(It.IsAny<string>()) == queue));
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var end = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _events.Add(new EventModel<MessageEventAttribute, MessageModel>
+        {
+            CrumbKey = "slow",
+            Event = new MessageEventAttribute { QueueKey = "orders" },
+            Executor = (_, _) =>
+            {
+                started.SetResult();
+                return end.Task;
+            },
+        });
+
+        var bootstrap = await Start();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        for (var day = 0; day < 20; day++)
+        {
+            clock.Advance(TimeSpan.FromDays(1));
+            await Task.Delay(TimeSpan.FromMilliseconds(10), TestContext.Current.CancellationToken);
+        }
+
+        queue.Polls.ShouldHaveSingleItem();
+        end.SetResult();
+        await bootstrap.OnStop(CancellationToken.None);
+        queue.Bodies.ShouldBeEmpty();
+        _log.Entries.ShouldBeEmpty();
     }
 
     [Fact]
@@ -198,54 +239,6 @@ public class MessageEventsStartTests
         await bootstrap.OnStop(CancellationToken.None);
 
         _log.Warnings.Count(static text => text.Contains("the response timeout of Orleans", StringComparison.Ordinal)).ShouldBe(warnings);
-    }
-
-    [Fact]
-    public void The_default_settings_are_valid()
-    {
-        var settings = ReadSettings(null);
-
-        settings.PoolingMaxInterval.ShouldBe(TimeSpan.FromMinutes(1));
-        settings.BatchSize.ShouldBe(Math.Min(Environment.ProcessorCount, 32));
-    }
-
-    [Theory]
-    [InlineData(nameof(MessagePoolingSettings.PoolingMinInterval), 0)]
-    [InlineData(nameof(MessagePoolingSettings.PoolingMaxInterval), 0.01)]
-    [InlineData(nameof(MessagePoolingSettings.PoolingMaxInterval), 86401)]
-    [InlineData(nameof(MessagePoolingSettings.BatchSize), 0)]
-    [InlineData(nameof(MessagePoolingSettings.BatchSize), 33)]
-    [InlineData(nameof(MessagePoolingSettings.VisibilityTimeout), 0.5)]
-    [InlineData(nameof(MessagePoolingSettings.VisibilityTimeout), 604801)]
-    [InlineData(nameof(MessagePoolingSettings.MaxDequeueCount), 0)]
-    public void Settings_that_cannot_work_are_refused(string setting, double value)
-    {
-        var property = typeof(MessagePoolingSettings).GetProperty(setting)!;
-        object typed = property.PropertyType == typeof(int) ? (int)value : TimeSpan.FromSeconds(value);
-
-        Should.Throw<OptionsValidationException>(() => ReadSettings(settings => property.SetValue(settings, typed)))
-            .Failures.ShouldHaveSingleItem().ShouldStartWith(setting);
-    }
-
-    [Theory]
-    [InlineData(1, 1, 1, 1)]
-    [InlineData(32, 604800, 1, 86400)]
-    public void Settings_at_their_limits_are_valid(int batchSize, int visibilitySeconds, int minSeconds, int maxSeconds)
-    {
-        Should.NotThrow(() => ReadSettings(settings =>
-        {
-            settings.BatchSize = batchSize;
-            settings.VisibilityTimeout = TimeSpan.FromSeconds(visibilitySeconds);
-            settings.PoolingMinInterval = TimeSpan.FromSeconds(minSeconds);
-            settings.PoolingMaxInterval = TimeSpan.FromSeconds(maxSeconds);
-            settings.MaxDequeueCount = 1;
-        }));
-    }
-
-    private static MessagePoolingSettings ReadSettings(Action<MessagePoolingSettings>? configure)
-    {
-        using var provider = new ServiceCollection().AddMessageEvents(configure).BuildServiceProvider();
-        return provider.GetRequiredService<IOptions<MessagePoolingSettings>>().Value;
     }
 
     private void Listen(params string?[] queueKeys) => _events.AddRange(

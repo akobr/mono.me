@@ -4,11 +4,11 @@ This document describes how Crumble is built today: the code in `src/Crumble/` a
 
 ## In one paragraph
 
-A Roslyn source generator reads methods marked `[Crumb]` and produces, for each one, an Orleans grain interface and grain class, plus a typed executor for each class and registration code for the assembly. It does this in a phase whose output the Orleans source generator can see, so Orleans produces the proxies and metadata for those grains in the same compilation. At runtime a call goes through the generated executor and proxy to a grain, which runs the crumb inside a shared execution pipeline. Time, message and volume events start crumbs too: see [Events](#events).
+A Roslyn source generator reads methods marked `[Crumb]` and produces, for each one, what runs it on a host, plus a typed executor for each class and registration code for the assembly. There is one generator for each host. The one for Orleans produces a grain interface and a grain class. It does this in a phase whose output the Orleans source generator can see, so Orleans produces the proxies and metadata for those grains in the same compilation. At runtime a call goes through the generated executor and proxy to a grain, which runs the crumb inside a shared execution pipeline. The generator for TickerQ produces jobs instead, which run [in the process of the application](#in-one-process-tickerq). Time, message and volume events start crumbs too: see [Events](#events).
 
 ## Layers and projects
 
-Only Orleans has a runtime today. `Abstractions`, `Runtime.Core` and `SourceGenerator.Shared` have nothing of it, so the planned Azure Functions and TickerQ runtimes can share them. [What a host has to do](#what-a-host-has-to-do) says what such a runtime adds.
+There are two hosts: Orleans, for a cluster, and TickerQ, for one process. `Abstractions`, `Runtime.Core`, `SourceGenerator.Shared` and three of the event projects have nothing of a host, so both share them, and the planned one for Azure Functions can too. [What a host has to do](#what-a-host-has-to-do) says what a runtime adds.
 
 A project with crumbs and events needs no package of Orleans to compile. Only the generator decides what the crumbs become.
 
@@ -18,16 +18,18 @@ flowchart TB
         Silo["Orleans.Silo"]
         Dev["Development"]
         Examples["Examples<br/>(your crumbs)"]
+        Single["TickerQ.Application<br/>(the same crumbs)"]
     end
 
     subgraph events["Event implementations"]
-        AT["Events.Time.Orleans"]
-        AM["Events.Message.AzureStorageQueue.Orleans"]
-        AV["Events.Volume.AzureStorageBlobs.Orleans"]
+        EO["Events.*.Orleans"]
+        EQ["Events.*.TickerQ"]
+        ES["Events.Time<br/>Events.Message.AzureStorageQueue<br/>Events.Volume.AzureStorageBlobs"]
     end
 
     subgraph runtime["Runtime"]
         RO["Runtime.Orleans"]
+        RQ["Runtime.TickerQ"]
         RC["Runtime.Core"]
     end
 
@@ -44,50 +46,61 @@ flowchart TB
 
     subgraph generator["Source generator (compile time only)"]
         Gen["SourceGenerator.Orleans"]
+        GQ["SourceGenerator.TickerQ"]
         GS["SourceGenerator.Shared<br/>(linked source)"]
     end
 
     Silo --> Examples
-    Silo --> AT
-    Silo --> AM
-    Silo --> AV
+    Silo --> EO
     Dev --> Examples
     Examples --> RO
+    Single --> EQ
     Gen -. "generates code into" .-> Examples
+    GQ -. "generates code into" .-> Single
     GS -. "is compiled into" .-> Gen
+    GS -. "is compiled into" .-> GQ
 
-    AT --> RO
-    AM --> RO
-    AV --> RO
+    EO --> RO
+    EO --> ES
+    EQ --> RQ
+    EQ --> ES
+    ES --> RC
     RO --> RC
+    RQ --> RC
     RC --> A
     A --> VA
 
     J --> RC
     OT --> RC
     VB --> RC
-    AV --> VB
+    ES --> VB
 ```
 
 | Project | Responsibility |
 |---|---|
 | `Abstractions` | All that a crumb needs: `CrumbAttribute`, `IFlowClient`, `EventAttribute`, the three event attributes and `MessageModel`. Also targets `netstandard2.0`. |
 | `Volume.Abstractions` | `IVolumeClient`, `IVolumeClient<TContext>`, `IVolumeContext`. Also targets `netstandard2.0`. |
-| `Runtime.Core` | All of the runtime that is the same on each host: `CrumbExecutor`, which runs a crumb, the running context and its provider, middleware contracts, tracer, journal contract, telemetry, event registry, the injected volume clients, `AddCrumbleCore()`, and what the stores of volumes share: `IVolumeClientFactory`, `VolumeKeys`, `VolumePaths`, `VolumeSettings`. |
+| `Runtime.Core` | All of the runtime that is the same on each host: `CrumbExecutor`, which runs a crumb, the running context and its provider, middleware contracts, tracer, journal contract, telemetry, event registry, the injected volume clients, `AddCrumbleCore()`, and what the stores of volumes share: `IVolumeClientFactory`, `VolumeKeys`, `VolumePaths`, `VolumeSettings`. For a host of one process also `ICrumbHostState` and `EventSources`, which tell its events when to take nothing. |
 | `Runtime.Orleans` | Orleans runtime: `ICrumbGrain` contracts, `OrleansFlowClient`, the rule that finds the grain of a crumb, the launcher of started crumbs, the crumb-to-grain registry, `AddCrumble()`, the context from the `RequestContext`, and the serializer of `MessageModel`. |
+| `Runtime.TickerQ` | Runtime for one process: `TickerQCrumbRunner`, which runs each call as a job, `TickerQFlowClient`, the order of the synchronised crumbs, inputs and outputs as JSON, and `AddCrumble()`. |
 | `SourceGenerator.Shared` | The source of each generator, without a project of its own: an incremental generator on `netstandard2.0` and Roslyn 5.9, the analyzer `FlowCallAnalyzer`, and the MSBuild targets that pass the sources to the generator and let the compiler take its interceptors. Its folders `testhost` and `test` have a second host for the tests. |
 | `SourceGenerator.Orleans` | `GrainSourceGenerator`: the shared source, and `OrleansHost`, which writes the grains. |
-| `Events.Time.Orleans` | `AddTimeEvents()`: a scheduler grain on an Orleans reminder, with CRON expressions and time zones by Cronos. |
-| `Events.Message.AzureStorageQueue.Orleans` | Polls Azure Storage queues on each silo, retries the crumbs that failed, and has a poison queue. |
-| `Events.Volume.AzureStorageBlobs.Orleans` | `AddVolumeEvents()`: a polling grain for each volume that starts the crumbs of new blobs, with a glob filter. |
+| `SourceGenerator.TickerQ` | `JobSourceGenerator`: the shared source, and `TickerQHost`, which writes what runs a crumb as a job. |
+| `Events.Time` | What both hosts need for time events: the occurrences of a CRON expression with its time zone (Cronos), and the start of their crumbs. Also the scheduler for one process. |
+| `Events.Message.AzureStorageQueue` | The same for messages: the polling of Azure Storage queues, which retries the crumbs that failed and has a poison queue. Also the service that polls in one process. |
+| `Events.Volume.AzureStorageBlobs` | The same for volumes: the glob filter, and the sweep over the blobs of a volume. Also the service that sweeps in one process. |
+| `Events.Time.Orleans` | `AddTimeEvents()`: a scheduler grain on an Orleans reminder. |
+| `Events.Message.AzureStorageQueue.Orleans` | `AddMessageEvents()`: the polling on each silo, and a grain that remembers the crumbs that are left. |
+| `Events.Volume.AzureStorageBlobs.Orleans` | `AddVolumeEvents()`: a polling grain for each volume, which keeps the position of its sweep. |
+| `Events.*.TickerQ` | The same three methods for TickerQ. |
 | `Journal.AzureStorageTables` | `AddTableJournal()`: an `IJournalClient` that writes execution records to Azure Table Storage, and inputs and outputs to Azure Blob Storage. `TablesJournalReader` reads them. |
 | `OpenTelemetry` | `AddCrumbleMetrics()` and `AddCrumbleTracing()`, which also listens to the Orleans calls between crumbs. |
 | `Volume.AzureStorageBlobs` | `AddBlobVolumes()`: the volume clients on Azure Blob Storage. |
-| `Playground/*` | Aspire-hosted demo: three silo replicas, Redis for clustering, grain state and reminders, a small web client, and the sample crumbs. |
+| `Playground/*` | Aspire-hosted demo: three silo replicas, Redis for clustering, grain state and reminders, a small web client, and the sample crumbs. `TickerQ.Application` runs the same crumbs in one process. |
 
 ## Compile time: what gets generated
 
-`GrainSourceGenerator` reads each source file and finds every method with a `[Crumb]` attribute. It then writes these files:
+The generator reads each source file and finds every method with a `[Crumb]` attribute. It then writes these files, here the ones for Orleans:
 
 | Scope | File | Contents |
 |---|---|---|
@@ -101,9 +114,9 @@ flowchart TB
 | Assembly | `CrumbToGrainRegistrations.g.cs` | Crumb key to grain interface mapping |
 | Every project with the generator | `FlowClientCrumbExtensions.g.cs` | The methods of `IFlowClient` that take the name of a method |
 
-The grains and their mapping are the part of Orleans. Of the other files, three things depend on the host: the service in the constructor of each executor, the line of an executor that makes the call, and the line of `AddCrumbs()` that registers the mapping.
+The grains and their mapping are the part of Orleans. For TickerQ there is a static class `{Class}{Method}Job` for each crumb in their place, and `TickerQCrumbRegistrations.g.cs` with the mapping from the crumb key to it. Of the other files, three things depend on the host: the service in the constructor of each executor, the line of an executor that makes the call, and the line of `AddCrumbs()` that registers the mapping.
 
-The grain interface derives from one of four contracts in `Runtime.Orleans`, chosen by the crumb's shape:
+On Orleans, the grain interface derives from one of four contracts in `Runtime.Orleans`, chosen by the crumb's shape:
 
 | Crumb shape | Grain contract |
 |---|---|
@@ -117,6 +130,8 @@ The first two also have the one-way method `StartCrumb`, for [starts](#starting-
 The grain class is marked `[StatelessWorker]` unless the crumb sets `IsSingleAndSynchronized`. It awaits a crumb that returns a task, and runs one that returns no task on the thread pool, see [Waiting for a call](#waiting-for-a-call).
 
 ### The second generator
+
+This is about Orleans. What is generated for TickerQ has to be seen by no other generator.
 
 Orleans has its own source generator. A grain cannot be called without what it produces: a proxy for each grain interface and metadata that registers interfaces and implementations. Roslyn normally gives each generator the same input and never shows it the output of another generator.
 
@@ -194,7 +209,7 @@ Some limits:
 
 ## Runtime: executing a crumb
 
-A call to a crumb through its generated executor:
+This chapter is about Orleans. [In one process: TickerQ](#in-one-process-tickerq) has the differences. A call to a crumb through its generated executor:
 
 ```mermaid
 sequenceDiagram
@@ -335,7 +350,7 @@ Each event starts or calls its crumb through the generated `Executor` delegate f
 
 The delegate runs under a new context with the key `"default"`, which has nothing but the properties that name the event. The implementation of the event enters it with `RunningCrumbContext.Enter`, and no type of Orleans is needed for that. A delegate that is registered by hand adds its flags and properties to this context, which `ICrumbExecutionContextProvider` gives. What it writes only into the `RequestContext` of Orleans does not reach the crumb.
 
-Time and volumes need one grain for the cluster, which uses an Orleans reminder to survive restarts: nothing hides an occurrence or a file from the other silos. A queue does that with a message, so each silo polls on its own.
+On Orleans, time and volumes need one grain for the cluster, which uses an Orleans reminder to survive restarts: nothing hides an occurrence or a file from the other silos. A queue does that with a message, so each silo polls on its own.
 
 ```mermaid
 flowchart LR
@@ -378,9 +393,11 @@ flowchart LR
 
 The silos of the Playground run all three, the time and the volume events with a tick every minute.
 
+The chapters below describe the events on Orleans. Which occurrences are due, how a message is handled, and what a sweep finds is code that TickerQ shares. [Events in one process](#events-in-one-process) has what differs there.
+
 ### The event registry
 
-`IEventRegistry` gives the events of one kind by the type of the attribute and the type of the input, in the order in which they were registered. The generated `AddCrumbs()` registers the events of a library, each one once, also when it is called twice. The registry can only be read: an event registered by hand goes into `EventRegistryOptions`, before the silo starts, and the same on each silo. The registry is the one of a single silo, while the grain of the time events and the grain of a volume have one activation each in the whole cluster and read the registry of the silo they run on. The executor of an event gets the services of that grain, or for a message those of a scope that lives as long as its run.
+`IEventRegistry` gives the events of one kind by the type of the attribute and the type of the input, in the order in which they were registered. The generated `AddCrumbs()` registers the events of a library, each one once, also when it is called twice. The registry can only be read: an event registered by hand goes into `EventRegistryOptions`, before the silo starts, and the same on each silo. The registry is the one of a single silo, while the grain of the time events and the grain of a volume have one activation each in the whole cluster and read the registry of the silo they run on. The executor of an event gets the services of that grain, or for a message those of a scope that lives as long as its run. On TickerQ each start has a scope of its own, and the events of the one process are read once, at the start.
 
 | Event | `GetEvents` with | Input of the crumb |
 |---|---|---|
@@ -402,7 +419,7 @@ builder.Services.Configure<EventRegistryOptions>(static registry => registry.Reg
     }));
 ```
 
-- **Such an event runs only on a host with a scheduler or a polling of its own**, as Orleans has. A host with native triggers, such as Azure Functions, reads the attributes at compile time.
+- **Such an event runs only on a host with a scheduler or a polling of its own**, as Orleans and TickerQ have. A host with native triggers, such as Azure Functions, reads the attributes at compile time.
 - **Only the `Executor` decides which crumb runs.** The `CrumbKey` names it in the log, is part of the [event id](#what-a-row-has) of a time event in the journal, and tells the crumbs of a queue or a volume apart. So both need the key of the same crumb.
 - **The `Executor` of a message has to wait for its crumb**, with `ExecuteCrumbAsync`, because the message counts as done when the delegate ends. The one of a time or a volume event should only start the crumb.
 - **`IsSingleAndSynchronized` is optional, and `false` without a value.** The model does not take it from the crumb, so set it as the crumb has it. Only the volume events use it: with `true` they start the crumb for changed blobs too, see [Volumes](#volumes).
@@ -522,7 +539,7 @@ A silo does not start with a setting that cannot work. So a crumb starts at the 
 - After the prefix, an empty part in the name of a blob is skipped: `in/*.txt` also finds `in//a.txt`.
 - A filter with an empty part, `.` or `..` stops the start of the silo, and so does a key that cannot be the name of a container. The message names the crumb.
 
-**A sweep goes page by page**, up to 5,000 blobs each. The grain starts the crumbs of a page, stores its position, and lists the next page. When something goes wrong, the next tick goes on from the position:
+**A sweep goes page by page**, up to 5,000 blobs each. `VolumeSweeper` starts the crumbs of a page, lets the grain store the position, and lists the next page. When something goes wrong, the next tick goes on from the position:
 
 | What happens | Result |
 |---|---|
@@ -549,7 +566,7 @@ What to know before you use it:
 - **The registration of the event**, next to `AddCrumble()` and `AddCrumbs()`: `AddTimeEvents()`, `AddMessageEvents()` or `AddVolumeEvents()`.
 - **A default grain storage.** The grains below keep their state there, under the names in the table. A silo with events does not start without it. For messages, turn on `DeleteStateOnClear` in its options where it is off by default, as in Redis and Azure Table storage. Otherwise an empty record stays for each message that failed once.
 - **Reminders**, for time and volumes. With Redis and Aspire these are `WithReminders(redis)` in the host and the package `Microsoft.Orleans.Reminders.Redis` in the silo. They are needed as much as the storage.
-- **The client of the source**, for messages a `QueueServiceClient` and for volumes a `BlobServiceClient`, in the container of the silo. Without it the silo does not start when it has a crumb with such an event. The client of the queues needs the rights to read, process and add messages, and to create a queue when the poison queue does not exist. The one of the volumes needs the right to list blobs, and no `GeoRedundantSecondaryUri` in its options: the second location is behind the first one, so a listing from there can miss new blobs, and their crumbs would never start.
+- **The client of the source**, for messages a `QueueServiceClient` and for volumes a `BlobServiceClient`, in the container of the silo. Without the one of the volumes a silo does not start when it has a crumb with a volume event. Without the one of the queues it does not start with `AddMessageEvents()` at all. The client of the queues needs the rights to read, process and add messages, and to create a queue when the poison queue does not exist. The one of the volumes needs the right to list blobs, and no `GeoRedundantSecondaryUri` in its options: the second location is behind the first one, so a listing from there can miss new blobs, and their crumbs would never start.
 
 | Grain | Key | State |
 |---|---|---|
@@ -559,7 +576,136 @@ What to know before you use it:
 
 The polling grain of volumes refuses a key without its prefix. The Playground's silos have the storage and the reminders, both in Redis.
 
-Orleans names the type of a grain after its class, and the state and the reminder belong to that type. So when a class in this table gets another name, its grain starts as for the first time, without a warning. The reminder of the old grain stays, and Orleans logs an error at each of its ticks until somebody deletes it.
+Orleans names the type of a grain after its class, and the state and the reminder belong to that type. The classes of the states are part of what is stored too, so grains and states stay in the projects of Orleans. So when a class in this table gets another name, its grain starts as for the first time, without a warning. The reminder of the old grain stays, and Orleans logs an error at each of its ticks until somebody deletes it.
+
+## In one process: TickerQ
+
+```csharp
+builder.Services.AddTickerQ();
+builder.Services.AddCrumble().AddCrumbs();
+
+var host = builder.Build();
+host.UseTickerQ();
+host.Run();
+```
+
+Without a cluster, crumbs run as jobs of [TickerQ](https://tickerq.net/) in the process of the application. The crumbs are the same as on Orleans. Everything around the run is shared too: the executor, the middleware, the tracer, the journal and the volume clients. This chapter has what differs.
+
+**The version of TickerQ is 10.4.0, and it has to stay so.** It is the last one under an open-source license (MIT or Apache-2.0). From 10.5.0 on, a build needs a license certificate, and TickerQ must not be part of a development framework that is given to others. So the packages are pinned exactly, in `TickerQ` and in `TickerQ.Utilities`: a newer store or dashboard needs a newer `TickerQ.Utilities`, and with the pin the restore fails with `NU1107`. Take version 10.4.0 of that package too. Do not follow the hint of the error to reference a newer `TickerQ.Utilities`: then only the warning `NU1608` is left, and `AddTickerQ()` fails at the start with a `MissingMethodException`.
+
+### How a call runs
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Caller
+    participant Runner as TickerQCrumbRunner
+    participant Q as TickerQ
+    participant CE as CrumbExecutor<br/>(Runtime.Core)
+    participant Crumb as your class
+
+    Caller->>Runner: call by an executor or the flow client
+    Runner->>Runner: check the key and the types, write the request as JSON,<br/>take a place in the order of the calls
+    Runner->>Q: add a job with the id of the run
+    Q-)Runner: start the job on a worker
+    Runner->>Runner: take the open call with this id, wait for its turn
+    Runner->>CE: run the crumb under the context of the request
+    CE->>Crumb: through the middleware chain
+    Crumb-->>CE: output or exception
+    CE-->>Runner: done
+    Runner->>Runner: copy the output, give the next call its turn
+    Runner-->>Caller: output or failure
+    Runner->>Q: delete the job
+```
+
+- **Each crumb is one function of TickerQ**, named by its key, so the dashboard shows the jobs by the names of the crumbs. The functions are registered at the start. An application whose own function has the key of a crumb does not start.
+- **Each call and each start is one job.** The job of a start that waits is there too. A job is deleted when its crumb has ended, because a store keeps each one otherwise. So the dashboard shows what runs or waits. What has run is in the [journal](#the-journal).
+- **A job is only a signal.** The open calls are in the memory of `TickerQCrumbRunner`, and the first start of a job takes its call. With a database, TickerQ can start a job twice, or start one that was interrupted by the end of an earlier process. The second start of a job does nothing. A job without an open call is deleted, and its crumb does not run. The log says so, but not for the copy of a job of this process, which the dashboard can make. So a crumb cannot be started from the dashboard either, and not stopped: Cancel there has no effect, because a crumb gets no `CancellationToken`, and a crumb whose job is deleted runs on.
+- **TickerQ never learns of a failure**, because it would try the crumb again. A failure goes to the caller, the log and the journal, as on Orleans. So the log of TickerQ itself says `Success: True` for each job, also when its crumb failed.
+- **A call from outside works from the start of the application to its stop.** Before, after, and while somebody has stopped TickerQ, it is an `InvalidOperationException`. The same goes for `TickerQStartMode.Manual` until TickerQ is started. The events take nothing in this time.
+- **A call has no limit of time.** On Orleans a caller gives up after the response timeout.
+- **A job is not part of a transaction of the caller.** With a database and an ambient transaction, the crumb would not see its own job otherwise.
+
+### The order of calls
+
+**A synchronised crumb has one lane for each context key.** The calls take their places when they are made, and run one after the other. This reaches as far as the process.
+
+**A call that would wait for itself fails at once.** A synchronised crumb that calls itself, directly or by other crumbs, would wait for its own end, and no timeout would end it. The `InvalidOperationException` names both crumbs, and it is in the log too. This is also so when the crumb does not await the call, because nobody can see that. On Orleans such a call runs after the crumb has ended. Start the crumb instead: a start is never refused, and it waits for its turn.
+
+**The wait can have a limit.** An event that gives up after a while sets `CrumbExecutionContext.TurnLimit`, as the messages do. A crumb that has not begun by then does not run for this call, and the call is a `TimeoutException`. This is also so when nothing but busy threads has held it up. One that has begun goes on, and the calls that it makes have no limit.
+
+**Many starts wait.** Of one crumb that is not synchronised, at most `TickerQCrumbSettings.MaxRunningStarts` starts run at the same time under one context key, by default the number of processors. Without this limit, 5,000 new files would be 5,000 crumbs at once.
+
+**Calls that somebody waits for have no such limit**, because it could make crumbs wait for each other for ever. This is no problem for crumbs that `await`. Crumbs that block hold threads that the jobs of TickerQ need too: 500 of them, called at once and each waiting for a call of 50 ms, took 90 seconds on a computer with 24 processors. As on Orleans, `ThreadPoolMinThreads` in the project of the application helps, or crumbs that return a task.
+
+### Inputs and outputs as JSON
+
+A crumb and its caller never share an object: the input goes through the JSON of the request, and the output is copied the same way. The rules of the [journal](#what-cannot-be-stored) apply. What is written is read again and compared, and a value that would lose something is a `NotSupportedException` of the call, with the reason and what helps. An input is checked before the crumb runs, and an output at its end.
+
+- **More arrives than in the journal**: a member with a private setter, and each member with the `[Id]` of Orleans, also when it is private or has `[JsonIgnore]`. So no member that Orleans carries is lost.
+- **JSON has to be able to create the object.** Orleans needs no constructor for that. Here the type needs a public one, or a private one with `[JsonConstructor]`. When it has several ones and none without parameters, this attribute has to say which one counts. Each parameter needs the name of a member. Otherwise the call is refused.
+- **A value that is declared as `object`** arrives when it is of one of the types for the [properties of a context](#the-contract-of-a-call), and is refused otherwise. A key of a dictionary without the type of its keys, such as an `IDictionary`, has to be a `string`.
+- **A collection is its items.** One with members of its own, or with another comparer than the default one, is refused. What an interface for collections asks for is no such member, like the `Count` of an `ICollection<T>` that nobody can set from outside. Neither is a `Capacity` that is not an auto property, because lists calculate it. A query, as of Entity Framework, and what a method with `yield return` gives are their items too. So a class of your own that is a query, or has a `Capacity` with a field that you have written, needs a converter when it has more to carry. Without one this part is lost without an error.
+- **A class that implements the interface of a collection itself** may have one private member with an `[Id]`, the one with its items. With more, or with a public one, it needs a converter, because nobody sees whether they are data.
+- **A collection that is declared as an interface** arrives as a `List`, a `HashSet` or a `Dictionary`, or as their immutable kind. So a set that is declared as `ICollection<T>` is refused, because the crumb could add an item twice. The same goes for a sorted collection that is declared as `ISet<T>`, `IDictionary`, `IDictionary<TKey, TValue>`, `IImmutableSet<T>` or `IImmutableDictionary<TKey, TValue>`, because the items would not be sorted any more. Declare them as what they are.
+- **Objects that refer to each other** in a circle, or one object that is there twice, need `ReferenceHandler.Preserve` in the options. Without it a circle is refused, and an object that is there twice arrives as two. The option counts for all crumbs, and with it a constructor cannot take objects or lists. So records that have them need `init` or `set` properties then, or a converter.
+- **Nothing reports what is private** or has `[JsonIgnore]`, when it has no `[Id]`. It is missing on the other side.
+- **The build warns with `CRUMB0016`** about a type that no JSON can carry, such as a `Stream`, a delegate, a `CancellationToken` or an array with several dimensions.
+
+`TickerQCrumbSettings.SerializerOptions` are the options. Add to them, for example a converter:
+
+```csharp
+builder.Services.Configure<TickerQCrumbSettings>(settings => settings.SerializerOptions.Converters.Add(new MoneyConverter()));
+```
+
+**The models need no attribute.** Ones that have `[GenerateSerializer]` and `[Id]`, because they run on Orleans too, need only the package `Microsoft.Orleans.Serialization.Abstractions`. The global `using Orleans` comes with the package of the silo, so the project needs `<Using Include="Orleans" />` when its files rely on it.
+
+The flags and properties of the context travel in the request too. A property has to be a `string`, a `bool`, a number, a `char`, a `Guid`, or one of the types for dates and times. Another type is a `NotSupportedException` of the call.
+
+### The stop
+
+The application waits for all crumbs that run or wait, as long as `HostOptions.ShutdownTimeout` allows, 30 seconds by default. The events settle first what they have taken. Then the services stop that were registered after `AddCrumble()`, and the web server, whose last requests can still call crumbs. Only after that nothing new comes from outside, and only the crumbs that run can call and start others. All of this uses the same time. When it is over, no waiting crumb begins any more, and a warning has the number of the ones that are lost.
+
+TickerQ does not wait for its jobs. So the service of Crumble has to stop first, and this is why `AddTickerQ()` comes before `AddCrumble()`, which checks it. With `HostOptions.ServicesStopConcurrently` all services stop at once. Then the wait is one step earlier, and calls from outside are refused as soon as the stop begins. The ones of the events are not refused in either mode, until they have settled.
+
+**A start is not durable**, as on Orleans, also when TickerQ has a database. After a crash TickerQ cannot tell a job that never ran from one that had done half of its work. So the next process deletes both and logs the keys and ids of their crumbs. It does not know whether the earlier one has really ended, or how far a crumb has come, so the warning only says what is possible. Jobs under a machine name that does not come back, as in a container, stay in the database until somebody deletes them.
+
+### Events in one process
+
+```csharp
+builder.Services.AddCrumble().AddCrumbs().AddTimeEvents().AddMessageEvents().AddVolumeEvents();
+```
+
+The events begin when the application has started. They stop together, whatever the order of their registrations is: the first one that stops gives the signal `EventSources.Stopping` to the others, and so does the application with `IHostApplicationLifetime.ApplicationStopping`. From then on they take nothing more, and the messages that are in work are finished first. Without the common signal a volume could start crumbs while the messages wait, until the time of the shutdown is over, and these crumbs would be lost. The first one that stops also gives the signal of the application when an event has work, because `IHost.StopAsync()` does this only after the events have settled, and a crumb that waits for this signal would hold up the stop. It does not wait for the code that listens to the signal, which can take long. No grain, no storage for grains and no reminder is needed, only the client of the source: a `QueueServiceClient` or a `BlobServiceClient`, and only when a crumb has such an event.
+
+| | On Orleans | On TickerQ |
+|---|---|---|
+| **Time**: when a crumb starts | At the next tick, 10 minutes apart by default | When it is due |
+| **Time**: what was due while nothing ran | Skipped, but for the last interval | Skipped. After a pause of the process, such as a computer that was asleep, the last 10 minutes are made up for, and a warning has the rest |
+| **Time**: a wrong expression or time zone | A warning at each tick | One warning at the start |
+| **Messages**: the time a crumb has | `SiloMessagingOptions.ResponseTimeout` | `VisibilityTimeout`. The wait of a synchronised crumb for its turn counts too. After it the run counts as failed with a warning, and the message comes again. A crumb that has begun goes on, and one that has not does not run for this delivery |
+| **Messages**: which crumbs are left after a failure | In the grain storage | In memory. After a restart all crumbs of the message run again, and so they do in another application that shares the queue |
+| **Messages**: what goes to the poison queue after its first failure, because it could expire before the next poll | With the defaults, a message that had 16.5 minutes left when it was received | With the defaults, one that had 31 minutes left: the `VisibilityTimeout` counts twice, because a crumb can hold up the next poll for so long |
+| **Volumes**: the position of a sweep | In the grain storage | In the blob `{application name}/{volume key}.json` of the container `crumble-volume-events`, in the same account |
+| **Volumes**: when a sweep runs | At the ticks of a reminder, at least one minute apart | At the start, and then at each interval, which can be any time above zero |
+| **Volumes**: the begin at the first start | The time of the silo | The time of the application or of the storage, the earlier one |
+
+- **The schedules of TickerQ are not used.** They know one time zone for the whole application, and another dialect of CRON. The dashboard does not show the events, only the jobs that they start.
+- **While somebody has stopped TickerQ, the events take nothing.** When it runs again, the messages go on at once, the volumes within a second and the time events within 30 seconds, with what was due in the last 10 minutes.
+- **A message whose crumb outlives the `VisibilityTimeout`** comes again while this crumb still runs, so both runs can be at work at the same time. When the first one fails later, this is a second warning. So make the setting longer than the longest crumb, with its wait for its turn.
+- **The container `crumble-volume-events` is created** when it is missing, so the client needs the right to do that, and to read and write there. Two applications with one account need different application names, `IHostEnvironment.ApplicationName`. A new name is a first start: what is in the volumes then is not new.
+- **A position that cannot be read does not stop the application.** When the storage does not answer or refuses the access, a warning names the container, and the next interval tries again. No crumb of the volume starts until then. When the blob is damaged, the volume begins as at a first start, also with a warning.
+- **A page that is not finished when the application stops** is given up. Its crumbs that have started start again at the next start, as on Orleans.
+- **A change of the clock** does not start an occurrence twice. When it is set back by more than 10 minutes, the events go on from the new time, with a warning. The schedule reads the `TimeProvider` of the application, if it has registered one.
+- **An event registered by hand** whose `Executor` never ends stops all time events, or the volume that it listens to. So it should only start its work.
+
+### Only one instance
+
+Nothing tells two instances of an application about each other. Each one would run every time event and sweep every volume, and a synchronised crumb could run in both. Only a queue can be shared, because it hides a message from the others. An application that has to run more than once belongs on Orleans.
+
+An update that starts the new process before the old one has ended makes two instances for this time. The other order has a price too: time events that are due in between are skipped.
+
+**Two instances must not share a database of TickerQ**, not even for this time, and not when they only share a queue. At its start TickerQ takes back the jobs that run under its machine name, also the ones of the other instance, and it can also take a job that the other one has just added. Here the job has no open call, so it is deleted with a warning. A crumb that has begun still runs to its end in its own process. So does one that waits for its turn, when its own process has started the job already. But when the job was taken before that, the call waits forever, and for a synchronised crumb so do all later calls with this context key. Only the ones of message events give up after the `VisibilityTimeout`, and their messages can end in the poison queue. Nothing prevents this, because the process cannot tell such a job from one that a crash has left. Each instance needs a database of its own, or the default store in memory.
 
 ## Volume clients
 
@@ -655,7 +801,7 @@ What to know before you use it:
 
 | Signal | Source | Details |
 |---|---|---|
-| Traces | `ActivitySource` named `42.Crumble` | Spans for context creation, which the host writes, and for instantiation, execution and events |
+| Traces | `ActivitySource` named `42.Crumble` | Spans for context creation, which the host writes, and for instantiation, execution and events. On TickerQ also one for each job, `crumble.crumb.job`, which begins before the wait for its turn |
 | Metrics | `Meter` named `42.Crumble` | `crumble.crumbs` and `crumble.events` count each run of a crumb and of an event once, with the tag `outcome`. `crumble.crumb.duration` has a phase tag |
 | Logs | `ICrumbTracer` (`DefaultCrumbTracer`) | Exceptions, also the ones of the journal, with crumb key, execution id and context key |
 | Journal | `IJournalClient` | Optional, per execution; the [provider for Azure Storage](#the-journal) records state, duration, event, input and output |
@@ -672,14 +818,14 @@ What to know before you use it:
 **The crumb waits for the journal.** It starts when its beginning is recorded, and its caller gets the answer when its end is, so the end never comes before the beginning. The wait for the beginning is part of the phase `total`, not of `execution`. The wait for the end is in no phase.
 
 - A record that fails is an error in the log, with the id of the execution. It changes neither the result of the crumb nor the metric.
-- `JournalGuard` limits the wait, for all crumbs of a silo together. A record that takes longer than its `Timeout`, 5 seconds by default, counts as failed. The log has the timeout, and a warning with the cause when the record fails later.
+- `JournalGuard` limits the wait, for all crumbs of a silo or an application together. A record that takes longer than its `Timeout`, 5 seconds by default, counts as failed. The log has the timeout, and a warning with the cause when the record fails later.
 - After such a record, or one that fails after half a second or more, the journal gets no other one for the time of `Pause`, 10 seconds by default. The crumbs that start meanwhile do not wait, and each logs an error. Then one record tries the journal again, and only its answer ends the pause. Without the pause the waits would add up in chains, loops and queues of crumbs, until their callers time out.
 - So one record that is too slow costs the records of the next 10 seconds on that silo, also when the journal answers others. A journal that saves its records but needs seconds for each makes no pause, and its waits do add up. Give it a shorter `Timeout`.
 - To change the limits, register a guard of your own: `services.AddSingleton(new JournalGuard { Timeout = …, Pause = … })`.
 - The limit works only for a journal that waits asynchronously. One that blocks its thread holds the crumb.
 - Without a recorded beginning the end is not sent, and in a pause no end is. When the storage saved the beginning but the journal gave up waiting for its answer, or when the end was not recorded, the record stays in the state `Executing`, and the log has the error.
 
-**Crumbs that call each other are one trace** when the silos and the client use the Orleans `AddActivityPropagation()` and the application `AddCrumbleTracing()`. Orleans passes a trace on only while something listens to its source `Microsoft.Orleans.Application`, which `AddCrumbleTracing()` adds. With the source `42.Crumble` alone, each span of a crumb starts a trace of its own.
+**Crumbs that call each other are one trace** when the silos and the client use the Orleans `AddActivityPropagation()` and the application `AddCrumbleTracing()`. Orleans passes a trace on only while something listens to its source `Microsoft.Orleans.Application`, which `AddCrumbleTracing()` adds. With the source `42.Crumble` alone, each span of a crumb starts a trace of its own. On TickerQ nothing but `AddCrumbleTracing()` is needed, because the job takes the trace along.
 
 ## The journal
 
@@ -811,7 +957,7 @@ The journal does not take over two of the options, because they change a value w
 An upload can take half of `JournalGuard.Timeout`, so 2.5 seconds by default. The row has the other half. Within this time 20 MB need a connection of about 64 Mbit/s for each upload.
 
 - An upload that takes longer is given up, and the state is `Failed`. For the time of `JournalGuard.Pause`, the next ones are not tried. Inputs and outputs of more than 1 MB have a pause of their own, so a large one that is slow does not stop the small ones.
-- For large payloads, give the guard a longer `Timeout`, or keep them out with `MaxPayloadSize`. The timeout is also how long a crumb waits for a table that hangs, so it should stay well below the response timeout of Orleans, 30 seconds by default.
+- For large payloads, give the guard a longer `Timeout`, or keep them out with `MaxPayloadSize`. The timeout is also how long a crumb waits for a table that hangs, so on Orleans it should stay well below the response timeout, 30 seconds by default.
 - When the row fails after a slow upload, the pause is the one of the rows too.
 
 ### How much it costs and how much fits
@@ -834,6 +980,8 @@ flowchart LR
     Redis[("Redis<br/>clustering, grain storage, reminders")]
     Storage[("Azurite<br/>queues of the message events,<br/>container of the volume events,<br/>journal")]
     Silo["Orleans.Silo<br/>3 replicas, Orleans dashboard"]
+    Storage2[("A second Azurite<br/>with the same queues<br/>and container")]
+    Single["TickerQ.Application<br/>the same crumbs in one process"]
     Dev["Development<br/>web client, GET /dev, POST /dev/messages,<br/>POST /dev/files, GET /dev/runs"]
 
     Aspire --> Redis
@@ -845,6 +993,9 @@ flowchart LR
     Dev -- "grain calls" --> Silo
     Dev -- "messages, files, runs" --> Storage
     Silo <--> Storage
+    Aspire --> Single
+    Aspire --> Storage2
+    Single <--> Storage2
 ```
 
 - `GET /dev` calls `IChainedCrumbsFirstGrain`, which calls the second crumb through its executor.
@@ -852,6 +1003,8 @@ flowchart LR
 - `POST /dev/messages/failing` sends it to `failing-messages`. One of its crumbs succeeds and never runs again. The other one always fails, and the message is in the queue `failing-messages-poison` after about a minute.
 - `POST /dev/files/{path}` saves the body as a blob in the container `default`. Its crumb starts within about a minute, and prints the content.
 - `GET /dev/runs` lists the runs of today from the journal, and `GET /dev/runs/{id}` shows one with its input and output. The silos write the journal in the full store mode.
+
+`TickerQ.Application` compiles the same files with crumbs as the silos, as links, and runs them without Redis and Orleans. It has a storage account of its own, because both would take the messages of one queue. When it starts, it calls two crumbs, sends a message to its queue `messages` and puts a file into its container `default`. Its console, its journal and the traces in the Aspire dashboard show what becomes of them.
 
 ## Extension points
 
@@ -865,13 +1018,14 @@ flowchart LR
 | Which storage a volume uses | `IVolumeClientFactory`, `IVolumeClient`. `VolumeKeys` and `VolumePaths` have the rules for volumes and paths |
 | The context key of calls outside a crumb | A provider derived from `RunningCrumbExecutionContextProvider`, or in a silo from `OrleansCrumbExecutionContextProvider`, see [Dependency injection](#dependency-injection) |
 | A new host | A new `Runtime.*` and `SourceGenerator.*` pair and its events, see [What a host has to do](#what-a-host-has-to-do) |
-| How often the scheduler of the time events ticks | `TimeEventsSettings.SchedulingInterval` |
+| How often the scheduler of the time events ticks | `TimeEventsSettings.SchedulingInterval`, on Orleans only |
+| How inputs and outputs travel on TickerQ, and how many starts run at once | `TickerQCrumbSettings` |
 | How often the volumes are polled | `VolumePoolingSettings.PoolingInterval` |
-| A new source of events | A class that reads the event registry and calls the generated delegate: on each silo when the source shares its messages between readers, as a queue does, and otherwise a grain. It calls the delegate inside `RunningCrumbContext.Enter` with a new `CrumbExecutionContext` whose event is named by `SetEvent(type, source, id)`, so that the journal knows the event. The [contract of an event](#the-contract-of-an-event) has the rest |
+| A new source of events | A class that reads the event registry and calls the generated delegate: on each silo when the source shares its messages between readers, as a queue does, and otherwise a grain. In one process it is an `IHostedLifecycleService`, which asks `ICrumbHostState` before it takes something. It adds its work to `EventSources`, for which the host waits at its stop, calls `BeginStopAsync()` when it stops, and takes nothing more after the signal `Stopping`. It calls the delegate inside `RunningCrumbContext.Enter` with a new `CrumbExecutionContext` whose event is named by `SetEvent(type, source, id)`, so that the journal knows the event. During the stop a host can refuse a call whose context does not name an event. The [contract of an event](#the-contract-of-an-event) has the rest |
 
 ## What a host has to do
 
-A host is where crumbs run. Orleans is the only one for users today. The tests have a second one, which runs crumbs in the process of their caller: its generator is in `SourceGenerator.Shared/testhost`, and its runtime in `SourceGenerator.Shared/test`. It shows how a host calls crumbs and how an event starts them. It is no template, because it does not keep the whole contract below: it has no retries, no storage, no order of calls and no spans of its own, and its events have no path filter and no metric.
+A host is where crumbs run. There are two: Orleans for a cluster, and TickerQ, which is the smaller example for a new one. The tests have another one, which runs crumbs in the process of their caller: its generator is in `SourceGenerator.Shared/testhost`, and its runtime in `SourceGenerator.Shared/test`. It shows how a host calls crumbs and how an event starts them. It is no template, because it does not keep the whole contract below: it has no retries, no storage, no order of calls and no spans of its own, and its events have no path filter and no metric.
 
 The same crumbs have to do the same on each host. An application that moves to another one changes its package references and its infrastructure, but not its crumbs.
 
@@ -881,20 +1035,32 @@ The same crumbs have to do the same on each host. An application that moves to a
 |---|---|---|
 | `Runtime.{Host}` | `AddCrumble()`, an `IFlowClient`, and the way from a call to the run of the crumb, which takes the context along. It creates the context of the run in a span `crumble.crumb.context-creation` | `Runtime.Core`. `AddCrumble()` registers its own services first and calls `AddCrumbleCore()` at the end |
 | `SourceGenerator.{Host}` | A class with `[Generator]` that derives from `CrumbSourceGenerator`, and a `CrumbHost` | `SourceGenerator.Shared`: the project imports `SourceGenerator.Shared.props`, which links the source and sets the package up. A `Directory.Packages.props` next to `src` imports the one of `SourceGenerator.Shared`, which pins Roslyn 5.9 |
-| `Events.{Kind}.….{Host}` | `AddTimeEvents()`, `AddMessageEvents()` and `AddVolumeEvents()` | `IEventRegistry`, `EventKeys`, `VolumeKeys` and `RunningCrumbContext` |
+| `Events.{Kind}.….{Host}` | `AddTimeEvents()`, `AddMessageEvents()` and `AddVolumeEvents()` | For one process all of `Events.Time`, `Events.Message.AzureStorageQueue` and `Events.Volume.AzureStorageBlobs`, which have the services too. For a cluster only their rules. Otherwise `IEventRegistry`, `EventKeys`, `VolumeKeys` and `RunningCrumbContext` |
+
+What the shared event projects ask a host for:
+
+| Project | In a cluster | In one process |
+|---|---|---|
+| `Events.Time` | `TimeEventStarter` gets the span of time from the host, which has to remember the last one | `AddTimeEventsScheduler()` registers all of it |
+| `Events.Message.AzureStorageQueue` | `MessagePollings` needs an `IMessageProgress`, the place for the crumbs that are left, and the time that a call may take | `AddMessageEventsOfOneProcess()` |
+| `Events.Volume.AzureStorageBlobs` | `VolumeSweeper` needs an `IVolumeSweepStore`, the place for the position, and somebody who asks for the next page | `AddVolumePolling()` |
+
+They are internal, so each project names the hosts that may use it in `InternalsVisibleTo`. The `AddTimeEvents()` of a host is public and calls the one in the table: an application sees both packages, and has to find only one method.
+
+**A host of one process** also registers an `ICrumbHostState`, which says whether crumbs can be called now. Its events take no message and no occurrence while they cannot. And it follows `CrumbExecutionContext.TurnLimit` of the running context: a call whose crumb has not begun by then fails, and the crumb does not run. Without this, the runs for old deliveries of messages hold up the new ones. At its stop it waits with `EventSources.StopAsync()` until the events have settled what they took, and refuses their calls only then.
 
 These four methods have the same names on each host. An application references one host only, so they never meet.
 
 `CrumbHost` is an internal class, and all that a generator has to say about its host:
 
-| Member | What it gives | On Orleans |
-|---|---|---|
-| `Service` | The service that an executor needs to make a call | `IGrainFactory` |
-| `WriteExecutorMethod` | How an executor calls the crumb | Gets the grain and calls it |
-| `WriteCrumb` | The code that runs one crumb. `CrumbRunEmitter` writes the run itself, which is the same on each host | The interface and the class of the grain |
-| `EmitAssemblyFiles`, `WriteRegistrations` | More files for the assembly, and more lines in `AddCrumbs()` | The mapping from crumb keys to grains |
-| `Check` | What this host cannot do for a crumb that is right otherwise | `CRUMB0007`, a type without a serializer |
-| `MissingPreCompilationPhase` | What to report when another generator has to see the code and cannot | `CRUMB0009` |
+| Member | What it gives | On Orleans | On TickerQ |
+|---|---|---|---|
+| `Service` | The service that an executor needs to make a call | `IGrainFactory` | `TickerQCrumbRunner` |
+| `WriteExecutorMethod` | How an executor calls the crumb | Gets the grain and calls it | Calls it by its key |
+| `WriteCrumb` | The code that runs one crumb. `CrumbRunEmitter` writes the run itself, which is the same on each host | The interface and the class of the grain | A static class with a `TickerQCrumb` |
+| `EmitAssemblyFiles`, `WriteRegistrations` | More files for the assembly, and more lines in `AddCrumbs()` | The mapping from crumb keys to grains | The mapping from crumb keys to these classes |
+| `Check` | What this host cannot do for a crumb that is right otherwise | `CRUMB0007`, a type without a serializer | `CRUMB0016`, a type that cannot be JSON |
+| `MissingPreCompilationPhase` | What to report when another generator has to see the code and cannot | `CRUMB0009` | Nothing, no other one has to |
 
 **What a host cannot do, it refuses in the build or at the start.** It never ignores it. For example, a host whose triggers know only one time zone has to refuse an event with another one.
 
@@ -902,12 +1068,12 @@ These four methods have the same names on each host. An application references o
 
 - **The key.** The called crumb runs under the key that the context provider of the caller gives. In a crumb, and inside `RunningCrumbContext.Enter`, this is the key of the running context. Otherwise it is `"default"`, unless the application has a provider of its own.
 - **The flags and properties.** The called crumb gets a copy of those of the running context, as they are when the call is made. What it changes does not come back to its caller.
-- **The values of properties.** A `string`, a `bool`, a number, a `Guid`, a `DateTime` and a `DateTimeOffset` arrive with their type on each host. Anything else works only where the host says so. Orleans takes what it can copy and serialize. A host that stores the context as JSON cannot do that.
+- **The values of properties.** A `string`, a `bool`, a number, a `Guid`, a `DateTime` and a `DateTimeOffset` arrive with their type on each host. Anything else works only where the host says so. Orleans takes what it can copy and serialize. TickerQ writes the context as JSON, and refuses another type.
 - **The id.** Each run has an id of its own, also when the host repeats one that failed. It is a GUID of version 7 (`Guid.CreateVersion7()`), because the journal finds a run by the day in its id. A host that has ids of its own keeps them beside it. `StartCrumbAsync` returns the id of the run that it starts.
 - **The input** can be of a class that derives from the one that the crumb declares, or implements it. **The output** has to be of the same type, and can be ignored.
 - **A wrong call.** A key that is not registered is a `KeyNotFoundException`, and an input or an output that does not fit is an `InvalidCastException`.
 - **A start.** The task of `StartCrumbAsync` ends when the host has taken the crumb over. A failure of the crumb is in the log and the journal.
-- **`IsSingleAndSynchronized`.** The calls under one context key run one after the other. The host says how far this reaches: on Orleans it is the whole cluster.
+- **`IsSingleAndSynchronized`.** The calls under one context key run one after the other. The host says how far this reaches: on Orleans it is the whole cluster, on TickerQ the process. A crumb that would wait for itself gets a failure.
 - **A crumb that returns no task** runs on a thread of the pool, and can block there until a call ends.
 
 What the types of inputs and outputs need is the matter of the host. `[GenerateSerializer]` is a rule of Orleans only.
@@ -917,7 +1083,7 @@ What the types of inputs and outputs need is the matter of the host. `[GenerateS
 An event can reach a crumb in two ways. Both keep the same contract, and there is no interface to implement:
 
 - **A native trigger of the host**, such as the one of an Azure Function. The generator reads the attributes of the crumb and writes the trigger.
-- **A scheduler or a polling of its own**, as on Orleans. It gets the events from `IEventRegistry` and calls the `Executor` of each one. The delegate needs the services of a scope.
+- **A scheduler or a polling of its own**, as on Orleans and TickerQ. It gets the events from `IEventRegistry` and calls the `Executor` of each one. The delegate needs the services of a scope.
 
 | | Time | Message | Volume |
 |---|---|---|---|
@@ -941,8 +1107,8 @@ An event can reach a crumb in two ways. Both keep the same contract, and there i
 - A volume event starts a default crumb for new entities, and a synchronised one for changed entities too. The path filter is the glob of [Volumes](#volumes).
 - Each run of an event has a span `crumble.event` of the kind `Producer`, with the status `Error` after a failure, and counts once in the metric `crumble.events`. The id of a message and the path of an entity are only on the span.
 
-**On Orleans**, and not promised by others:
+**On Orleans and TickerQ**, and not promised by others:
 
 - Only the crumbs that failed run again for a message.
 - A slow or failed crumb delays no other occurrence and no other entity.
-- All [limits and settings](#events) of its three implementations.
+- All [limits and settings](#events) of the three implementations, with the [differences](#events-in-one-process) between the two.

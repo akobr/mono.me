@@ -8,6 +8,10 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>true</IsPackable>
+    <Description>The volumes of Crumble in Azure Blob Storage: a volume is a container, and a path is the name of a blob.</Description>
+    <PackageTags>$(PackageTags);crumble;azure-storage;blobs</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,7 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="42.Crumble.Events.Volume.AzureStorageBlobs.Orleans" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.AzureStorageBlobs" />
     <InternalsVisibleTo Include="42.Crumble.Volume.AzureStorageBlobs.UnitTests" />
   </ItemGroup>
 

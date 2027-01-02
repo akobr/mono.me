@@ -1,9 +1,10 @@
 name: Crumble.AllTests
 
-# The tests of Crumble (src/Crumble): the unit tests of the source generator, the shared and the Orleans runtime, the
-# events, the blob volumes and the table journal, crumbs on a second host without Orleans, and the runtime's integration
-# tests on an Orleans cluster that runs inside the test process. The job `tests` needs no Docker, network service or secret. The jobs `journal`, `queues` and `volumes` run the integration tests
-# of the table journal, of the message events, and of the volume events and the blob volumes on Azurite in a container.
+# The tests of Crumble (src/Crumble): the unit tests of the source generators, the shared runtime, the ones for Orleans and
+# TickerQ, the events, the blob volumes and the table journal, crumbs on a host that only the tests have, and the integration
+# tests of both runtimes inside the test process: on an Orleans cluster, and in applications with TickerQ. The job `tests`
+# needs no Docker, network service or secret. The jobs `journal`, `queues` and `volumes` run the integration tests of the table
+# journal, of the message events, and of the volume events and the blob volumes on Azurite in a container.
 #
 # On main, only after a push that touches Crumble or what it builds on. The workflow starts on every pull request, but the
 # jobs `tests`, `journal`, `queues` and `volumes` are skipped when the pull request touches none of that.
@@ -105,6 +106,10 @@ jobs:
       - name: Source generator unit tests
         run: dotnet test --project src/Crumble/SourceGenerator.Orleans/test --report-trx --results-directory TestResults/generator
 
+      - name: Source generator unit tests for TickerQ
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/SourceGenerator.TickerQ/test --report-trx --results-directory TestResults/generator-tickerq
+
       - name: Crumbs on a second host
         if: ${{ !cancelled() }}
         run: dotnet test --project src/Crumble/SourceGenerator.Shared/test --report-trx --results-directory TestResults/host
@@ -121,17 +126,41 @@ jobs:
         if: ${{ !cancelled() }}
         run: dotnet test --project src/Crumble/Runtime.Orleans/testint --report-trx --results-directory TestResults/cluster
 
+      - name: TickerQ runtime unit tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Runtime.TickerQ/test --report-trx --results-directory TestResults/runtime-tickerq
+
+      - name: TickerQ runtime integration tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Runtime.TickerQ/testint --report-trx --results-directory TestResults/application
+
       - name: Time event unit tests
         if: ${{ !cancelled() }}
-        run: dotnet test --project src/Crumble/Events.Time.Orleans/test --report-trx --results-directory TestResults/time
+        run: dotnet test --project src/Crumble/Events.Time/test --report-trx --results-directory TestResults/time
+
+      - name: Time event unit tests on Orleans
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Events.Time.Orleans/test --report-trx --results-directory TestResults/time-orleans
+
+      - name: Time event integration tests on TickerQ
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Events.Time.TickerQ/testint --report-trx --results-directory TestResults/time-tickerq
 
       - name: Message event unit tests
         if: ${{ !cancelled() }}
-        run: dotnet test --project src/Crumble/Events.Message.AzureStorageQueue.Orleans/test --report-trx --results-directory TestResults/message
+        run: dotnet test --project src/Crumble/Events.Message.AzureStorageQueue/test --report-trx --results-directory TestResults/message
+
+      - name: Message event unit tests on Orleans
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Events.Message.AzureStorageQueue.Orleans/test --report-trx --results-directory TestResults/message-orleans
 
       - name: Volume event unit tests
         if: ${{ !cancelled() }}
-        run: dotnet test --project src/Crumble/Events.Volume.AzureStorageBlobs.Orleans/test --report-trx --results-directory TestResults/volume
+        run: dotnet test --project src/Crumble/Events.Volume.AzureStorageBlobs/test --report-trx --results-directory TestResults/volume
+
+      - name: Volume event unit tests on Orleans
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Events.Volume.AzureStorageBlobs.Orleans/test --report-trx --results-directory TestResults/volume-orleans
 
       - name: Blob volume unit tests
         if: ${{ !cancelled() }}
@@ -198,8 +227,12 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Message event integration tests
+      - name: Message event integration tests on Orleans
         run: dotnet test --project src/Crumble/Events.Message.AzureStorageQueue.Orleans/testint --report-trx --results-directory TestResults/queues
+
+      - name: Message event integration tests on TickerQ
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Events.Message.AzureStorageQueue.TickerQ/testint --report-trx --results-directory TestResults/queues-tickerq
 
       - name: Test results
         if: failure()
@@ -228,8 +261,12 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Volume event integration tests
+      - name: Volume event integration tests on Orleans
         run: dotnet test --project src/Crumble/Events.Volume.AzureStorageBlobs.Orleans/testint --report-trx --results-directory TestResults/volumes
+
+      - name: Volume event integration tests on TickerQ
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Events.Volume.AzureStorageBlobs.TickerQ/testint --report-trx --results-directory TestResults/volumes-tickerq
 
       - name: Blob volume integration tests
         if: ${{ !cancelled() }}

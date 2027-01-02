@@ -27,6 +27,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Development\src\Development.csproj" />
     <ProjectReference Include="..\..\Orleans.Silo\src\Orleans.Silo.csproj" />
+    <ProjectReference Include="..\..\TickerQ.Application\src\TickerQ.Application.csproj" />
   </ItemGroup>
 
 </Project>

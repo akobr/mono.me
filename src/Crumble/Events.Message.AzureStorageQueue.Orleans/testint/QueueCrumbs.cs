@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
 
-namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.IntegrationTests;
+namespace _42.Crumble.Events.Message.AzureStorageQueue.IntegrationTests;
 
 /// <summary>
-/// The crumbs of the tests, for each test a queue of its own. They keep their runs in <see cref="Runs"/>: the silos run in
-/// this process.
+/// The crumbs of the tests, for each test a queue of its own. They keep their runs in <see cref="Runs"/>, because each host runs
+/// in this process. They are the same on each host.
 /// </summary>
 public class QueueCrumbs
 {

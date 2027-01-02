@@ -35,6 +35,11 @@
     <ProjectReference Include="..\testhost\SourceGenerator.InProcess.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- what CallTests.cs calls the service of the host: Runtime.TickerQ/testint runs the same file on TickerQ -->
+    <Using Include="_42.Crumble.InProcess.InProcessCrumbRunner" Alias="CrumbRunner" />
+  </ItemGroup>
+
   <!-- A project reference does not bring the build files of a package; the NuGet package imports this by itself. -->
   <Import Project="..\src\build\42.Crumble.SourceGenerator.targets" />
 

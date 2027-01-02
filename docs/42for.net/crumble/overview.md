@@ -28,7 +28,7 @@ public Task DoScheduledWork(DateTime dueTime)
 }
 ```
 
-It starts at the first check of the schedule after this time, which on Orleans is every 10 minutes by default. See [events](/crumble/events#time-event).
+On Orleans it starts at the first check of the schedule after this time, which is every 10 minutes by default. On TickerQ it starts on time. See [events](/crumble/events#time-event).
 
 ### Volume event
 
@@ -42,7 +42,7 @@ public Task DoWorkOnEntity(string path)
 }
 ```
 
-It starts at one of the next checks of the volume, which on Orleans is checked every 10 minutes by default. See [events](/crumble/events#volume-event).
+It starts at one of the next checks of the volume, which is checked every 10 minutes by default. See [events](/crumble/events#volume-event).
 
 ### Message event
 
@@ -58,4 +58,4 @@ public Task DoMessageWork(MessageModel message)
 
 ## Use it in your application
 
-When you put together your crumbs orchestration, you can take it into your application. It can be a serverless architecture built on Azure Applications, a pure distributed system powered by Orleans, or a monolithic application on the .NET platform. The only thing you have to do is register it with your `IServiceCollection` by calling `.AddCrumbs()` for every library with crumbs, and to add the events you use, such as `.AddTimeEvents()` for time events on Orleans. The generation for different architectures can be achieved by referencing the corresponding source generator package.
+When you put together your crumbs orchestration, you can take it into your application. It can be a serverless architecture built on Azure Applications, a pure distributed system powered by Orleans, or a monolithic application on the .NET platform. The only thing you have to do is register it with your `IServiceCollection` by calling `.AddCrumbs()` for every library with crumbs, and to add the events you use, such as `.AddTimeEvents()` for time events. The generation for different architectures can be achieved by referencing the corresponding source generator package.

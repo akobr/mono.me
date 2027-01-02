@@ -99,6 +99,27 @@ public class SweepPageTests
         polling.Started.ShouldBe(SevenStarts);
     }
 
+    /// <summary>The state comes along from memory, so only the grain can say that the storage does not have it.</summary>
+    [Fact]
+    public async Task A_position_that_was_not_stored_is_written_first_after_a_move_to_another_silo()
+    {
+        var polling = await StartWithSevenAsync();
+        polling.OnWrite = static () => throw new InvalidOperationException("storage");
+        await polling.TickAsync();
+        await polling.TurnAsync();
+        polling.Calls.Clear();
+
+        polling.Move(On(null));
+        await polling.TickAsync();
+        await polling.TurnAsync();
+        polling.Calls.ShouldBe(["write"]);
+        polling.Started.ShouldBe(SevenStarts[..3]);
+
+        polling.OnWrite = static () => Task.CompletedTask;
+        await polling.SweepAsync();
+        polling.Started.ShouldBe(SevenStarts);
+    }
+
     [Fact]
     public async Task The_end_of_a_sweep_that_cannot_be_stored_starts_nothing_again()
     {

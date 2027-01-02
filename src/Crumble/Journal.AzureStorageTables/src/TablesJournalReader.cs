@@ -14,7 +14,7 @@ public class TablesJournalReader(
     IServiceProvider services)
 {
     private readonly TableClient _runs = tables.GetTableClient(JournalStorage.TableName);
-    private readonly JsonSerializerOptions _options = JournalJson.CreateReadOptions(settings.Value.SerializerOptions);
+    private readonly JsonSerializerOptions _options = CompleteJson.CreateReadOptions(settings.Value.SerializerOptions);
 
     /// <summary>Finds a run by the id that <see cref="IFlowClient"/> returned for it, or that the log has for a failure.</summary>
     /// <param name="executionId">The id of the execution, a GUID of version 7.</param>
@@ -116,7 +116,7 @@ public class TablesJournalReader(
         try
         {
             // The serializer leaves out what it cannot set, such as a property with a private setter, and says nothing.
-            if (document.RootElement.Deserialize<TValue>(_options) is { } value && JournalJson.IsComplete(document.RootElement, value, _options))
+            if (document.RootElement.Deserialize<TValue>(_options) is { } value && CompleteJson.IsComplete(document.RootElement, value, _options))
             {
                 return value;
             }

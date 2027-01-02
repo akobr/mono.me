@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.Events.Volume.AzureStorageBlobs</AssemblyName>
+    <RootNamespace>_42.Crumble</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>true</IsPackable>
+    <Description>The part of the volume events of Crumble on Azure Blob Storage that does not depend on a host: the path filter, the sweep over the new blobs of a container, the settings, and a polling for hosts of one process.</Description>
+    <PackageTags>$(PackageTags);crumble;events;azure-storage;blobs</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Storage.Blobs" />
+    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Runtime.Core\src\Runtime.Core.csproj" />
+    <ProjectReference Include="..\..\Volume.AzureStorageBlobs\src\Volume.AzureStorageBlobs.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.AzureStorageBlobs.Orleans" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.UnitTests" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.AzureStorageBlobs.Orleans.IntegrationTests" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.AzureStorageBlobs.TickerQ" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.AzureStorageBlobs.TickerQ.IntegrationTests" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Volume.AzureStorageBlobs.UnitTests" />
+    <InternalsVisibleTo Include="42.Crumble.Runtime.Orleans.IntegrationTests" />
+  </ItemGroup>
+
+</Project>

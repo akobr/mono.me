@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.SourceGenerator.TickerQ</AssemblyName>
+
+    <IsPackable>true</IsPackable>
+    <Description>Source generator of Crumble for TickerQ: turns methods marked with [Crumb] into background jobs of one .NET process, with typed executors and registrations.</Description>
+    <PackageTags>$(PackageTags);crumble;tickerq;source-generator</PackageTags>
+  </PropertyGroup>
+
+  <!-- everything that is the same for each host: the source, the setup of the package and the targets file -->
+  <Import Project="..\..\SourceGenerator.Shared\src\SourceGenerator.Shared.props" />
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="42.Crumble.SourceGenerator.TickerQ.UnitTests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The crumbs of the Playground without Orleans: one console application, which runs them as jobs of TickerQ. -->
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.Playground.TickerQ.Application</AssemblyName>
+    <RootNamespace>_42.Crumble.Playground.Standalone</RootNamespace>
+
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Azure.Data.Tables" />
+    <PackageReference Include="Aspire.Azure.Storage.Blobs" />
+    <PackageReference Include="Aspire.Azure.Storage.Queues" />
+    <!-- only the attributes that one model of the examples has for Orleans: no grain, silo or client -->
+    <PackageReference Include="Microsoft.Orleans.Serialization.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Aspire.ServiceDefaults\src\Aspire.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\..\Events.Message.AzureStorageQueue.TickerQ\src\Events.Message.AzureStorageQueue.TickerQ.csproj" />
+    <ProjectReference Include="..\..\..\Events.Time.TickerQ\src\Events.Time.TickerQ.csproj" />
+    <ProjectReference Include="..\..\..\Events.Volume.AzureStorageBlobs.TickerQ\src\Events.Volume.AzureStorageBlobs.TickerQ.csproj" />
+    <ProjectReference Include="..\..\..\Journal.AzureStorageTables\src\Journal.AzureStorageTables.csproj" />
+    <ProjectReference Include="..\..\..\OpenTelemetry\src\OpenTelemetry.csproj" />
+    <ProjectReference Include="..\..\..\Runtime.TickerQ\src\Runtime.TickerQ.csproj" />
+    <ProjectReference Include="..\..\..\SourceGenerator.TickerQ\src\SourceGenerator.TickerQ.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\..\..\Volume.AzureStorageBlobs\src\Volume.AzureStorageBlobs.csproj" />
+  </ItemGroup>
+
+  <!-- The same files as in the project for Orleans. An application has the one or the other, so links are only for this demo. -->
+  <ItemGroup>
+    <Compile Include="..\..\Examples\src\*.cs" LinkBase="Crumbs" />
+    <Using Include="Orleans" />
+  </ItemGroup>
+
+  <!-- A project reference does not bring the build files of a package; the NuGet package imports this by itself. -->
+  <Import Project="..\..\..\SourceGenerator.Shared\src\build\42.Crumble.SourceGenerator.targets" />
+
+</Project>

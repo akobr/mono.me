@@ -15,14 +15,26 @@
   </Folder>
   <Folder Name="/Crumble/">
     <Project Path="src/Crumble/Abstractions/src/Abstractions.csproj" />
+    <Project Path="src/Crumble/Events.Message.AzureStorageQueue/src/Events.Message.AzureStorageQueue.csproj" />
+    <Project Path="src/Crumble/Events.Message.AzureStorageQueue/test/Events.Message.AzureStorageQueue.UnitTests.csproj" />
     <Project Path="src/Crumble/Events.Message.AzureStorageQueue.Orleans/src/Events.Message.AzureStorageQueue.Orleans.csproj" />
     <Project Path="src/Crumble/Events.Message.AzureStorageQueue.Orleans/test/Events.Message.AzureStorageQueue.Orleans.UnitTests.csproj" />
     <Project Path="src/Crumble/Events.Message.AzureStorageQueue.Orleans/testint/Events.Message.AzureStorageQueue.Orleans.IntegrationTests.csproj" />
+    <Project Path="src/Crumble/Events.Message.AzureStorageQueue.TickerQ/src/Events.Message.AzureStorageQueue.TickerQ.csproj" />
+    <Project Path="src/Crumble/Events.Message.AzureStorageQueue.TickerQ/testint/Events.Message.AzureStorageQueue.TickerQ.IntegrationTests.csproj" />
+    <Project Path="src/Crumble/Events.Time/src/Events.Time.csproj" />
+    <Project Path="src/Crumble/Events.Time/test/Events.Time.UnitTests.csproj" />
     <Project Path="src/Crumble/Events.Time.Orleans/src/Events.Time.Orleans.csproj" />
     <Project Path="src/Crumble/Events.Time.Orleans/test/Events.Time.Orleans.UnitTests.csproj" />
+    <Project Path="src/Crumble/Events.Time.TickerQ/src/Events.Time.TickerQ.csproj" />
+    <Project Path="src/Crumble/Events.Time.TickerQ/testint/Events.Time.TickerQ.IntegrationTests.csproj" />
+    <Project Path="src/Crumble/Events.Volume.AzureStorageBlobs/src/Events.Volume.AzureStorageBlobs.csproj" />
+    <Project Path="src/Crumble/Events.Volume.AzureStorageBlobs/test/Events.Volume.AzureStorageBlobs.UnitTests.csproj" />
     <Project Path="src/Crumble/Events.Volume.AzureStorageBlobs.Orleans/src/Events.Volume.AzureStorageBlobs.Orleans.csproj" />
     <Project Path="src/Crumble/Events.Volume.AzureStorageBlobs.Orleans/test/Events.Volume.AzureStorageBlobs.Orleans.UnitTests.csproj" />
     <Project Path="src/Crumble/Events.Volume.AzureStorageBlobs.Orleans/testint/Events.Volume.AzureStorageBlobs.Orleans.IntegrationTests.csproj" />
+    <Project Path="src/Crumble/Events.Volume.AzureStorageBlobs.TickerQ/src/Events.Volume.AzureStorageBlobs.TickerQ.csproj" />
+    <Project Path="src/Crumble/Events.Volume.AzureStorageBlobs.TickerQ/testint/Events.Volume.AzureStorageBlobs.TickerQ.IntegrationTests.csproj" />
     <Project Path="src/Crumble/Journal.AzureStorageTables/src/Journal.AzureStorageTables.csproj" />
     <Project Path="src/Crumble/Journal.AzureStorageTables/test/Journal.AzureStorageTables.UnitTests.csproj" />
     <Project Path="src/Crumble/Journal.AzureStorageTables/testint/Journal.AzureStorageTables.IntegrationTests.csproj" />
@@ -32,10 +44,15 @@
     <Project Path="src/Crumble/Runtime.Orleans/src/Runtime.Orleans.csproj" />
     <Project Path="src/Crumble/Runtime.Orleans/test/Runtime.Orleans.UnitTests.csproj" />
     <Project Path="src/Crumble/Runtime.Orleans/testint/Runtime.Orleans.IntegrationTests.csproj" />
+    <Project Path="src/Crumble/Runtime.TickerQ/src/Runtime.TickerQ.csproj" />
+    <Project Path="src/Crumble/Runtime.TickerQ/test/Runtime.TickerQ.UnitTests.csproj" />
+    <Project Path="src/Crumble/Runtime.TickerQ/testint/Runtime.TickerQ.IntegrationTests.csproj" />
     <Project Path="src/Crumble/SourceGenerator.Orleans/src/SourceGenerator.Orleans.csproj" />
     <Project Path="src/Crumble/SourceGenerator.Orleans/test/SourceGenerator.Orleans.UnitTests.csproj" />
     <Project Path="src/Crumble/SourceGenerator.Shared/test/SourceGenerator.Shared.UnitTests.csproj" />
     <Project Path="src/Crumble/SourceGenerator.Shared/testhost/SourceGenerator.InProcess.csproj" />
+    <Project Path="src/Crumble/SourceGenerator.TickerQ/src/SourceGenerator.TickerQ.csproj" />
+    <Project Path="src/Crumble/SourceGenerator.TickerQ/test/SourceGenerator.TickerQ.UnitTests.csproj" />
     <Project Path="src/Crumble/Volume.Abstractions/src/Volume.Abstractions.csproj" />
     <Project Path="src/Crumble/Volume.AzureStorageBlobs/src/Volume.AzureStorageBlobs.csproj" />
     <Project Path="src/Crumble/Volume.AzureStorageBlobs/test/Volume.AzureStorageBlobs.UnitTests.csproj" />
@@ -47,6 +64,7 @@
     <Project Path="src/Crumble/Playground/Development/src/Development.csproj" />
     <Project Path="src/Crumble/Playground/Examples/src/Examples.csproj" />
     <Project Path="src/Crumble/Playground/Orleans.Silo/src/Orleans.Silo.csproj" />
+    <Project Path="src/Crumble/Playground/TickerQ.Application/src/TickerQ.Application.csproj" />
   </Folder>
   <Folder Name="/Games/">
     <Project Path="src/Games/Cetris/src/Cetris.csproj" />

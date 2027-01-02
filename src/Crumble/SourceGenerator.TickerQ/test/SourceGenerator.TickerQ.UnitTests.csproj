@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What is only of TickerQ. The tests of the shared source are in SourceGenerator.Orleans/test, and the crumbs that run are in
+       Runtime.TickerQ/testint. -->
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.SourceGenerator.TickerQ.UnitTests</AssemblyName>
+    <RootNamespace>_42.Crumble.SourceGenerator.TickerQ.UnitTests</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- xUnit v3 on Microsoft.Testing.Platform: the tests are an executable, and 'dotnet run' takes the options of 'dotnet test'. -->
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\SourceGenerator.TickerQ.csproj" />
+    <!-- What the tested sources compile against. -->
+    <ProjectReference Include="..\..\Runtime.TickerQ\src\Runtime.TickerQ.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\SourceGenerator.Orleans\test\InMemoryText.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+</Project>

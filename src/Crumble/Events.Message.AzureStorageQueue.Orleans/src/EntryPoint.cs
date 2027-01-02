@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Options;
 
 namespace _42.Crumble;
 
@@ -16,18 +15,8 @@ public static class EntryPoint
     /// </remarks>
     public static IServiceCollection AddMessageEvents(this IServiceCollection @this, Action<MessagePoolingSettings>? configure = null)
     {
-        var settings = @this.AddOptions<MessagePoolingSettings>().ValidateOnStart();
-
-        if (configure is not null)
-        {
-            settings.Configure(configure);
-        }
-
-        @this.TryAddEnumerable(
-        [
-            ServiceDescriptor.Singleton<IValidateOptions<MessagePoolingSettings>, MessagePoolingSettingsValidator>(),
-            ServiceDescriptor.Singleton<ILifecycleParticipant<ISiloLifecycle>, MessageEventsBootstrap>(),
-        ]);
+        @this.AddMessagePolling(configure);
+        @this.TryAddEnumerable(ServiceDescriptor.Singleton<ILifecycleParticipant<ISiloLifecycle>, MessageEventsBootstrap>());
 
         return @this;
     }

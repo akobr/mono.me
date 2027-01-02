@@ -1,7 +1,7 @@
 using Azure.Storage.Queues;
 using Xunit;
 
-namespace _42.Crumble.Events.Message.AzureStorageQueue.Orleans.IntegrationTests;
+namespace _42.Crumble.Events.Message.AzureStorageQueue.IntegrationTests;
 
 public abstract class QueueTest
 {

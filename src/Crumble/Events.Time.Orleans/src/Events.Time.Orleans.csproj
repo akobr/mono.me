@@ -11,12 +11,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Cronos" />
     <PackageReference Include="Microsoft.Orleans.Reminders" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\Abstractions\src\Abstractions.csproj" />
+    <ProjectReference Include="..\..\Events.Time\src\Events.Time.csproj" />
     <ProjectReference Include="..\..\Runtime.Orleans\src\Runtime.Orleans.csproj" />
   </ItemGroup>
 

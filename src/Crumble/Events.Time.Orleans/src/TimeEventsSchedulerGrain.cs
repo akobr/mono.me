@@ -1,7 +1,4 @@
-﻿using System.Diagnostics;
-using System.Globalization;
-using Cronos;
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orleans.Reminders;
@@ -43,6 +40,9 @@ public class TimeEventsSchedulerGrain(
     /// because the new one first has to find out that the others are gone.
     /// </summary>
     private static readonly TimeSpan JoinTime = TimeSpan.FromMinutes(1);
+
+    /// <summary>The executors get the services of this grain.</summary>
+    private readonly TimeEventStarter _starter = new((model, occurrence) => model.Executor(serviceProvider, occurrence), logger);
 
     public IGrainContext GrainContext { get; } = context;
 
@@ -89,7 +89,7 @@ public class TimeEventsSchedulerGrain(
         }
 
         persistence.State = new SchedulerState(tick);
-        await StartCrumbsAsync(start, tick);
+        await _starter.StartCrumbsAsync(TimeEventSchedule.ReadAll(registry, logger), start, tick);
         await WriteLastTickAsync(tick);
 
         if (status.Period != settings.CurrentValue.SchedulingInterval)
@@ -186,77 +186,6 @@ public class TimeEventsSchedulerGrain(
             logger.LogWarning(exception, "Unable to find out since when the cluster is up.");
             return false;
         }
-    }
-
-    private Task StartCrumbsAsync(DateTime start, DateTime end)
-    {
-        var events = registry.GetEvents<TimeEventAttribute, DateTime>();
-        return Task.WhenAll(events.Select(model => StartOccurrencesAsync(model, start, end)));
-    }
-
-    private async Task StartOccurrencesAsync(EventModel<TimeEventAttribute, DateTime> model, DateTime start, DateTime end)
-    {
-        foreach (var occurrence in GetOccurrences(model, start, end))
-        {
-            await StartCrumbAsync(model, occurrence);
-        }
-    }
-
-    private IEnumerable<DateTime> GetOccurrences(EventModel<TimeEventAttribute, DateTime> model, DateTime start, DateTime end)
-    {
-        var timeZoneId = model.Event.TimeZone ?? "UTC";
-
-        if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var timeZone))
-        {
-            logger.LogWarning("Unable to find time zone '{TimeZoneId}' for crumb of key '{CrumbKey}'.", timeZoneId, model.CrumbKey);
-            return [];
-        }
-
-        if (!CronExpression.TryParse(model.Event.Cron, CronFormat.Standard, out var cron))
-        {
-            logger.LogWarning("Unable to parse cron expression '{Cron}' for crumb of key '{CrumbKey}'.", model.Event.Cron, model.CrumbKey);
-            return [];
-        }
-
-        return cron.GetOccurrences(start, end, timeZone, fromInclusive: false, toInclusive: true);
-    }
-
-    private async Task StartCrumbAsync(EventModel<TimeEventAttribute, DateTime> model, DateTime occurrenceUtc)
-    {
-        using var activity = Telemetry.ActivitySource.StartActivity("crumble.event", ActivityKind.Producer);
-
-        if (activity is not null)
-        {
-            activity.AddTag("eventType", EventKeys.Time);
-            activity.AddTag("eventTimeUtc", occurrenceUtc);
-        }
-
-        string outcome;
-
-        try
-        {
-            // many events are due at a full hour, so the time alone does not say which one it was
-            var context = new CrumbExecutionContext();
-            context.SetEvent(EventKeys.Time, model.CrumbKey, occurrenceUtc.ToString("O", CultureInfo.InvariantCulture));
-
-            using (RunningCrumbContext.Enter(context))
-            {
-                await model.Executor(serviceProvider, occurrenceUtc);
-            }
-
-            outcome = "success";
-        }
-        catch (Exception exception)
-        {
-            logger.LogError(exception, "Unable to start crumb of key '{CrumbKey}' that is due at {Occurrence:u}.", model.CrumbKey, occurrenceUtc);
-            activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
-            outcome = "failure";
-        }
-
-        Telemetry.Events.Add(
-            1,
-            new KeyValuePair<string, object?>("outcome", outcome),
-            new KeyValuePair<string, object?>("eventType", EventKeys.Time));
     }
 
     private async Task<bool> HasReminderAsync()

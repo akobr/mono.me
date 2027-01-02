@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.Events.Message.AzureStorageQueue</AssemblyName>
+    <RootNamespace>_42.Crumble</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>true</IsPackable>
+    <Description>The part of the message events of Crumble that does not depend on a host: polls the Azure Storage queues of the crumbs, settles their messages and has the settings. An application references the package of its host.</Description>
+    <PackageTags>$(PackageTags);crumble</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Storage.Queues" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Runtime.Core\src\Runtime.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="42.Crumble.Events.Message.AzureStorageQueue.Orleans" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Message.AzureStorageQueue.TickerQ" />
+    <InternalsVisibleTo Include="42.Crumble.Events.Message.AzureStorageQueue.UnitTests" />
+  </ItemGroup>
+
+</Project>

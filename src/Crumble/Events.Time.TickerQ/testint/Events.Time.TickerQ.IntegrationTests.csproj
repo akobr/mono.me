@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Applications on TickerQ in the process of the tests. The test moves the clock of the time events, while TickerQ has the real one. -->
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.Events.Time.TickerQ.IntegrationTests</AssemblyName>
+    <RootNamespace>_42.Crumble.Events.Time.TickerQ.IntegrationTests</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- xUnit v3 on Microsoft.Testing.Platform: the tests are an executable, and 'dotnet run' takes the options of 'dotnet test'. -->
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\Events.Time.TickerQ.csproj" />
+    <ProjectReference Include="..\..\SourceGenerator.TickerQ\src\SourceGenerator.TickerQ.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Events.Time\test\TestClock.cs" Link="TestClock.cs" />
+  </ItemGroup>
+
+  <!-- A project reference does not bring the build files of a package; the NuGet package imports this by itself. -->
+  <Import Project="..\..\SourceGenerator.Shared\src\build\42.Crumble.SourceGenerator.targets" />
+
+</Project>

@@ -12,4 +12,11 @@ public class CrumbExecutionContext : ICrumbExecutionContext
     public ISet<string> Flags { get; set; } = new HashSet<string>(StringComparer.Ordinal);
 
     public IDictionary<string, object> Properties { get; set; } = new Dictionary<string, object>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// After it, a call that was made under this context does not begin its crumb any more. An event that gives up after a while
+    /// sets it, or the crumb would run later for nobody. A host of one process has to follow it. On Orleans the response timeout
+    /// does the same.
+    /// </summary>
+    public CancellationToken TurnLimit { get; init; }
 }

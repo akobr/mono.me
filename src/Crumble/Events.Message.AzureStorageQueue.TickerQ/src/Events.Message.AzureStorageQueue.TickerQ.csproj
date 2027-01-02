@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.Events.Message.AzureStorageQueue.TickerQ</AssemblyName>
+    <RootNamespace>_42.Crumble</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>true</IsPackable>
+    <Description>Message events of Crumble on TickerQ: an application of one process runs its crumbs for the messages of their Azure Storage queues.</Description>
+    <PackageTags>$(PackageTags);crumble;tickerq</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Events.Message.AzureStorageQueue\src\Events.Message.AzureStorageQueue.csproj" />
+    <ProjectReference Include="..\..\Runtime.TickerQ\src\Runtime.TickerQ.csproj" />
+  </ItemGroup>
+
+</Project>
