@@ -14,8 +14,10 @@ namespace _42.Monorepo.Cli.Processes;
 
 public sealed class ProcessRunner(IFileSystem fileSystem, IProcessEnvironment processEnvironment, IHostApplicationLifetime lifetime) : IProcessRunner
 {
-    // What a program ends with after Ctrl+C: a signal elsewhere and in the tools of git, STATUS_CONTROL_C_EXIT on Windows.
+    // What a program ends with after Ctrl+C: a signal elsewhere and in the tools of git, STATUS_CONTROL_C_EXIT on Windows. The
+    // signal SIGTERM ends it too, when a pipeline sends it to all processes of a job.
     private const int INTERRUPTED_EXIT_CODE = 130;
+    private const int TERMINATED_EXIT_CODE = 143;
     private const int INTERRUPTED_EXIT_CODE_OF_WINDOWS = unchecked((int)0xC000013A);
 
     public async Task<ProcessResult> RunAsync(
@@ -58,8 +60,8 @@ public sealed class ProcessRunner(IFileSystem fileSystem, IProcessEnvironment pr
         await process.WaitForExitAsync();
         ProcessResult result = new(process.ExitCode, await output, await error);
 
-        // The program can see Ctrl+C before the host does.
-        if (result.ExitCode is INTERRUPTED_EXIT_CODE or INTERRUPTED_EXIT_CODE_OF_WINDOWS
+        // The program can see it before the host does.
+        if (result.ExitCode is INTERRUPTED_EXIT_CODE or TERMINATED_EXIT_CODE or INTERRUPTED_EXIT_CODE_OF_WINDOWS
             || (stopping.IsCancellationRequested && !result.IsSuccess))
         {
             throw new OperationCanceledException($"'{program}' was stopped.");

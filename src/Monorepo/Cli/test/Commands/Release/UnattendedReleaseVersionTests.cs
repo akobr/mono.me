@@ -101,6 +101,34 @@ public class UnattendedReleaseVersionTests
         await scenario.ShouldStopAsync(exitCode, message, "release", "--yes");
     }
 
+    /// <summary>
+    /// The fix was released as 1.0.1 from the branch for the old version. It is in no release of this branch, and only the merge
+    /// shows it.
+    /// </summary>
+    [Fact]
+    public async Task AMergedFixThatAnotherBranchHasReleased_NeedsAVersion()
+    {
+        using var scenario = ReleaseScenario.CreateReleased();
+        var repository = scenario.Git.Repository;
+        var start = repository.Head.Tip;
+        scenario.Git.Commit("feat!: a");
+        scenario.Git.Commit("release: release of Shop/v.2.0.0");
+        var target = repository.Head.Tip;
+        repository.ApplyTag("Shop/v.2.0.0");
+        GitCommands.Checkout(repository, repository.CreateBranch("support", start));
+        scenario.Git.Commit("fix: b");
+        var fix = repository.Head.Tip;
+        scenario.Git.Commit("release: release of Shop/v.1.0.1");
+        repository.ApplyTag("Shop/v.1.0.1");
+        GitCommands.Checkout(repository, repository.Branches["main"]);
+        var tree = repository.ObjectDatabase.MergeCommits(target, fix, new MergeTreeOptions()).Tree;
+        repository.Reset(
+            ResetMode.Hard, repository.ObjectDatabase.CreateCommit(fix.Author, fix.Committer, "Merge branch 'hotfix'", tree, [target, fix], prettifyMessage: false));
+        scenario.Git.Push();
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "All changes of 'src/Shop' since 2.0.0 are unknown (1)", "release", "--yes");
+    }
+
     [Fact]
     public async Task TheFirstRelease_NeedsAVersion()
     {

@@ -120,6 +120,9 @@ public class ReleaseCommitsTests
 
         Find(git, merge).ShouldBe([(release.Sha, "Shop/v.1.0.0")]);
 
+        var revert = CreateCommit(git, $"Revert it\n\nThis reverts commit {release.Sha}.", CreateDate(5), merge);
+        Find(git, revert).ShouldBeEmpty();
+
         // The commits of this branch have other messages, so only the merge says that it is a release.
         var change = CreateCommit(git, "prepare it", CreateDate(5), merge);
         var onlyMerge = CreateCommit(git, SECOND, CreateDate(6), merge, change);

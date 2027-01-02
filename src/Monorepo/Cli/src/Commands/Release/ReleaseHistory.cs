@@ -50,6 +50,19 @@ public sealed class ReleaseHistory(IGitHistoryService historyService, IOptions<R
     }
 
     /// <summary>
+    /// Determines whether the branch has more changes since its own last release than the ones that count. The others were released
+    /// from another branch, such as a fix for an old version that was merged to both.
+    /// </summary>
+    /// <param name="releasesOfThisBranch">The releases in the history of the current branch.</param>
+    /// <param name="folder">The folder of the item in the repository.</param>
+    /// <param name="changes">The changes that count.</param>
+    public bool HasChangesOfOtherReleases(IEnumerable<IRelease> releasesOfThisBranch, string folder, ReleaseChanges changes)
+    {
+        var allChanges = GetChangesSince(releasesOfThisBranch, folder);
+        return allChanges.Greatest > changes.Greatest || allChanges.Unknown.Count > changes.Unknown.Count;
+    }
+
+    /// <summary>
     /// Gets the releases whose commits are in the history of the current branch.
     /// </summary>
     public static IReadOnlyList<IRelease> GetReleasesOfThisBranch(IRepository repository, IReadOnlyList<IRelease> releases)

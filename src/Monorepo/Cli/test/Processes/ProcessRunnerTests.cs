@@ -79,6 +79,18 @@ public class ProcessRunnerTests
     }
 
     /// <summary>
+    /// Ctrl+C and SIGTERM can go to all processes at once, and then the program is often the first one that ends.
+    /// </summary>
+    [Theory]
+    [InlineData(130)]
+    [InlineData(143)]
+    public async Task AProgramThatWasStoppedItself_IsNoFailure(int exitCode)
+    {
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => _runner.RunAsync("git", ["-c", $"alias.stop=!exit {exitCode}", "stop"], Path.GetTempPath(), _noVariables));
+    }
+
+    /// <summary>
     /// Also what the program has started itself is stopped.
     /// </summary>
     [Fact]

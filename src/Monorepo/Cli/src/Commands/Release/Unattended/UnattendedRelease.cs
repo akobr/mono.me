@@ -231,10 +231,11 @@ public sealed class UnattendedRelease(
         IReadOnlyList<(Commit Commit, string Tag)> releaseCommits)
     {
         var allReleases = await item.GetAllReleasesAsync();
-        var lastOfThisBranch = ReleaseHistory.GetReleasesOfThisBranch(repository, allReleases) is [var last, ..] ? last : null;
+        var releasesOfThisBranch = ReleaseHistory.GetReleasesOfThisBranch(repository, allReleases);
+        var lastOfThisBranch = releasesOfThisBranch is [var last, ..] ? last : null;
         var basis = history.Read(repository, allReleases, item.Record.RepoRelativePath);
         var definedVersion = await item.TryGetDefinedVersionAsync();
-        var version = requestedVersion ?? CalculateVersion(repository, item.Record, basis, lastOfThisBranch, definedVersion, releaseCommits);
+        var version = requestedVersion ?? CalculateVersion(repository, item.Record, basis, releasesOfThisBranch, definedVersion, releaseCommits);
 
         if (lastOfThisBranch is not null && version.Version.ComparePrecedenceTo(lastOfThisBranch.Version) <= 0)
         {
@@ -256,11 +257,11 @@ public sealed class UnattendedRelease(
     /// <summary>
     /// Calculates the version, and refuses every case in which a person would have to decide.
     /// </summary>
-    private static VersionTemplate CalculateVersion(
+    private VersionTemplate CalculateVersion(
         LibGit2Sharp.IRepository repository,
         IRecord record,
         ReleaseBasis basis,
-        IRelease? lastOfThisBranch,
+        IReadOnlyList<IRelease> releasesOfThisBranch,
         IVersionTemplate? definedVersion,
         IReadOnlyList<(Commit Commit, string Tag)> releaseCommits)
     {
@@ -272,12 +273,16 @@ public sealed class UnattendedRelease(
             throw ReleaseStoppedException.WrongInput($"'{folder}' has no release yet. Say its first version, for example: --version {definedVersion?.Template ?? Constants.DEFAULT_INITIAL_VERSION}");
         }
 
-        if (lastRelease != lastOfThisBranch)
+        if (lastRelease != releasesOfThisBranch.FirstOrDefault())
         {
             throw ReleaseStoppedException.WrongInput($"The last release {lastRelease.Version} is not in the history of this branch, so the next version cannot be calculated. Say it with --version.");
         }
 
-        if (changes.IsEmpty || (changes.Greatest is ReleaseChange.None && changes.Harmless.Count < 1 && changes.Unknown.All(commit => IsOnlyMerge(repository, commit, folder))))
+        if (changes.IsEmpty
+            || (changes.Greatest is ReleaseChange.None
+                && changes.Harmless.Count < 1
+                && changes.Unknown.All(commit => IsOnlyMerge(repository, commit, folder))
+                && !history.HasChangesOfOtherReleases(releasesOfThisBranch, folder, changes)))
         {
             throw ReleaseStoppedException.NothingToDo($"Nothing to release: no commit has changed '{folder}' since {lastRelease.Version}.");
         }
@@ -309,12 +314,26 @@ public sealed class UnattendedRelease(
         {
             [_] or [] => false,
             var parents when parents.Any(HasSameFolder) => true,
-            [var first, var second] => repository.ObjectDatabase.MergeCommits(first, second, new MergeTreeOptions()) is { Status: MergeTreeStatus.Succeeded } merge
-                && merge.Tree[folder]?.Target.Id == commit[folder]?.Target.Id,
+            [var first, var second] => MergeAgain(first, second) is { } tree && tree[folder]?.Target.Id == commit[folder]?.Target.Id,
             _ => false,
         };
 
         bool HasSameFolder(Commit parent) => parent[folder]?.Target.Id == commit[folder]?.Target.Id;
+
+        Tree? MergeAgain(Commit first, Commit second)
+        {
+            try
+            {
+                return repository.ObjectDatabase.MergeCommits(first, second, new MergeTreeOptions()) is { Status: MergeTreeStatus.Succeeded } merge
+                    ? merge.Tree
+                    : null;
+            }
+            catch (NotFoundException)
+            {
+                // A clone with a filter, such as 'blob:none', does not have all files, and only git itself can get them.
+                return null;
+            }
+        }
     }
 
     // A release is known only by its tag. Until the merged release commit has one, its changes would be released again.

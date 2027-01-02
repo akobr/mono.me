@@ -194,6 +194,15 @@ public class GitCommandLineTests
         exception.Message.ShouldBe("fatal: unable to access 'https://example.com/shop.git/'\nerror: http://example.com failed");
     }
 
+    [Fact]
+    public async Task AnError_HasTheOutputOfAHookToo()
+    {
+        Answer(1, "2 tests have failed\n", "error: failed to push some refs\n");
+
+        (await Should.ThrowAsync<GitCommandException>(() => _git.PushAsync("repository", "origin")))
+            .Message.ShouldBe("2 tests have failed\nerror: failed to push some refs");
+    }
+
     /// <summary>
     /// The output of a hook comes before the reason of git, so the end says the most.
     /// </summary>

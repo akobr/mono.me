@@ -218,6 +218,28 @@ public class TagCommandTests
         scenario.Errors.ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// The beta is in another branch, so it does not say that the releases of this branch have their tags.
+    /// </summary>
+    [Fact]
+    public async Task Yes_NamesTheOtherReleasesAlsoWithAHigherTagInAnotherBranch()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        var repository = scenario.Git.Repository;
+        GitCommands.Checkout(repository, repository.CreateBranch("next"));
+        scenario.Git.Commit("release: release of Shop/v.2.0.0-beta.1");
+        repository.ApplyTag("Shop/v.2.0.0-beta.1");
+        GitCommands.Checkout(repository, repository.Branches["main"]);
+        scenario.Git.Commit(MESSAGE);
+        scenario.Git.Commit("release: release of Shop/Api/v.1.0.0");
+        scenario.Git.Push();
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        scenario.Git.Remote.Tags["Shop/Api/v.1.0.0"].ShouldNotBeNull();
+        scenario.Errors.ShouldContain($"\n  - {TAG} (commit ");
+    }
+
     [Theory]
     [InlineData("Shop")]
     [InlineData("Shop/v.1.1.0/x")]

@@ -175,9 +175,10 @@ public sealed partial class GitCommandLine(IProcessRunner processRunner, IProces
 
     private static string GetOutput(ProcessResult result, string[] arguments)
     {
+        // The hook 'pre-push' can write its reason to the normal output.
         return result.IsSuccess
             ? result.Output
-            : throw new GitCommandException(HideCredentials($"git {string.Join(' ', arguments)}"), result.Error);
+            : throw new GitCommandException(HideCredentials($"git {string.Join(' ', arguments)}"), $"{result.Output}\n{result.Error}");
     }
 
     /// <summary>

@@ -53,7 +53,7 @@ public sealed class UnattendedTag(
 
         if (requestedTag is null)
         {
-            WarnAboutOtherReleases(releases, tag, refs);
+            WarnAboutOtherReleases(repository, releases, tag, refs);
         }
 
         EnsureIsPushed(repository, commit, tag, remote, branch, tip);
@@ -112,11 +112,13 @@ public sealed class UnattendedTag(
 
     // A run sees only the release that was merged last. When two of them are merged shortly after each other, nobody would notice
     // that one has no tag.
-    private void WarnAboutOtherReleases(IEnumerable<(Commit Commit, string Tag)> releases, string tag, RemoteRefs refs)
+    private void WarnAboutOtherReleases(IRepository repository, IEnumerable<(Commit Commit, string Tag)> releases, string tag, RemoteRefs refs)
     {
         var others = releases
             .DistinctBy(release => release.Tag, StringComparer.OrdinalIgnoreCase)
-            .Where(release => !release.Tag.EqualsOrdinalIgnoreCase(tag) && IsAfterLastTag(release.Tag))
+            .Where(release => !release.Tag.EqualsOrdinalIgnoreCase(tag)
+                && !refs.Tags.Keys.Contains(release.Tag, StringComparer.OrdinalIgnoreCase)
+                && IsAfterLastTag(release.Tag))
             .Select(release => $"- {release.Tag} (commit {release.Commit.Sha[..7]})")
             .ToList();
 
@@ -131,9 +133,16 @@ public sealed class UnattendedTag(
             var prefix = releaseTag[..(releaseTag.LastIndexOf('/') + "/v.".Length)];
             VersionText.TryParse(releaseTag[prefix.Length..], out var version);
 
-            return refs.Tags.Keys
-                .Where(existing => existing.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                .All(existing => !VersionText.TryParse(existing[prefix.Length..], out var released) || released.ComparePrecedenceTo(version) < 0);
+            return !refs.Tags.Any(existing => existing.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && VersionText.TryParse(existing.Key[prefix.Length..], out var released)
+                && released.ComparePrecedenceTo(version) > 0
+                && IsInThisBranch(existing.Value));
+        }
+
+        // Another branch can have a higher version, such as a beta, and it says nothing about this one.
+        bool IsInThisBranch(string id)
+        {
+            return repository.Lookup<Commit>(id) is { } commit && repository.ObjectDatabase.FindMergeBase(commit, repository.Head.Tip) == commit;
         }
     }
 

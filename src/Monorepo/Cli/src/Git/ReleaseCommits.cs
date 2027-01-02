@@ -47,12 +47,11 @@ public static partial class ReleaseCommits
         }
 
         // GitHub can give the title of the pull request to the merge commit. The release is then the commit that it has brought in,
-        // and not the merge, which can have other changes too.
+        // and not the merge, which can have other changes too. This is so also when that commit was reverted later.
         bool HasMergedRelease(int index, string tag)
         {
             return history.IsMerge(index)
                 && history.GetCommitsOfMerge(index).Any(merged => merged != index
-                    && !reverted.Contains(merged)
                     && ReleaseCommit.FindTag(history[merged].MessageShort) == tag);
         }
     }
