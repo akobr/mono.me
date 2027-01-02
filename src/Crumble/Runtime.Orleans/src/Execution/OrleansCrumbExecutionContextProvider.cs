@@ -1,21 +1,15 @@
-﻿namespace _42.Crumble;
+namespace _42.Crumble;
 
 /// <summary>
-/// Gives the execution context of the crumb that runs in the current asynchronous flow: the object its executor
-/// prepared, which the middleware, the tracer and the journal get too.
+/// The provider of a silo and of a client. Outside a running crumb, such as in a grain that is not a crumb, a new context has
+/// the flags and properties of the current Orleans request context.
 /// </summary>
-/// <remarks>
-/// Outside a running crumb, such as in a client, a test or a grain that is not a crumb, <see cref="ContextKey"/> is
-/// <see langword="null"/>, which generated executors take as <c>"default"</c>, and each call of
-/// <see cref="GetExecutionContext"/> gives a new context with the key <c>"default"</c> and the flags and properties of
-/// the current Orleans request context.
-/// </remarks>
-public class OrleansCrumbExecutionContextProvider : ICrumbExecutionContextProvider
+public class OrleansCrumbExecutionContextProvider : RunningCrumbExecutionContextProvider
 {
-    public string? ContextKey => RunningCrumbContext.Current?.ContextKey;
-
-    public ICrumbExecutionContext GetExecutionContext()
+    protected override ICrumbExecutionContext CreateContext()
     {
-        return RunningCrumbContext.Current ?? OrleansCrumbExecutionContext.FromRequestContext();
+        var context = OrleansCrumbExecutionContext.FromRequestContext();
+        context.ContextKey = GetContextKey() ?? CrumbExecutionContext.DefaultContextKey;
+        return context;
     }
 }

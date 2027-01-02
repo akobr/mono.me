@@ -74,6 +74,6 @@ public class CrumbKeyTests
         var outcome = GeneratorRunner.Run(new GeneratorRunOptions { IncludeOrleans = false }, source);
 
         outcome.Errors.ShouldBeEmpty();
-        return outcome.CrumbleText("GrainKeys");
+        return outcome.CrumbleText("CrumbKeys");
     }
 }

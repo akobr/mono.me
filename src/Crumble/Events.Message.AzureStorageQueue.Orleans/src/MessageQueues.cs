@@ -5,9 +5,6 @@ namespace _42.Crumble;
 /// <summary>The queues that crumbs listen to, and their names in Azure Storage.</summary>
 internal static partial class MessageQueues
 {
-    /// <summary>The queue of a <see cref="MessageEventAttribute"/> that names none.</summary>
-    public const string DefaultKey = "messages";
-
     private const string PoisonSuffix = "-poison";
 
     // Azure allows 3 to 63 characters, and the poison queue needs its suffix
@@ -35,7 +32,7 @@ internal static partial class MessageQueues
         }
     }
 
-    private static string GetKey(EventModel<MessageEventAttribute, MessageModel> receiver) => receiver.Event.QueueKey ?? DefaultKey;
+    private static string GetKey(EventModel<MessageEventAttribute, MessageModel> receiver) => receiver.Event.QueueKey ?? EventKeys.DefaultQueueKey;
 
     [GeneratedRegex(@"\A[a-z0-9]+(-[a-z0-9]+)*\z", RegexOptions.CultureInvariant)]
     private static partial Regex QueueName();

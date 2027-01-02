@@ -106,7 +106,16 @@ Each execution carries a context: a unique id, a context key, a set of flags and
 
 The **context key** partitions work. It is part of the identity of an execution, so the same crumb under two context keys runs independently. A natural use is one context key per tenant or per project.
 
-The first call of a chain chooses the key, for example with an executor created with `CrumbExecutionContextProvider.FromContextKey("tenant-a")`, and `"default"` without one. A crumb then calls the next crumbs under its own key, through their executors or through the flow client, and a volume client injected into a crumb works for that crumb's context. Each crumb starts with the flags and properties its caller's context has when the call is made. [architecture.md](architecture.md#runtime-executing-a-crumb) lists the limits, such as a synchronised crumb that calls itself under the same key.
+The first call of a chain chooses the key, and it is `"default"` without one:
+
+```csharp
+using (RunningCrumbContext.Enter(new CrumbExecutionContext { ContextKey = "tenant-a" }))
+{
+    await flow.StartCrumbAsync(CrumbKeys.Reports.Create);
+}
+```
+
+A crumb then calls the next crumbs under its own key, through their executors or through the flow client, and a volume client injected into a crumb works for that crumb's context. Each crumb starts with the flags and properties its caller's context has when the call is made. [architecture.md](architecture.md#runtime-executing-a-crumb) lists the limits, such as a synchronised crumb that calls itself under the same key.
 
 ### Synchronised crumbs
 
@@ -178,7 +187,7 @@ On Orleans, crumbs, generated grains and your own Orleans types all live in one 
 - **The method is the contract.** No base class, no interface to implement, and no framework types are required in a crumb's signature.
 - **Compile time over runtime.** Discovery and wiring are generated. Runtime reflection is avoided as a goal, and mistakes should surface as build errors.
 - **Few concepts.** One unit of work and three kinds of event.
-- **Portable by construction.** Code that depends on a host is generated or lives in a runtime package, never in a crumb.
+- **Portable by construction.** Code that depends on a host is generated or lives in a runtime package, never in a crumb. A host can ask something of the types that a crumb takes and returns: on Orleans they need `[GenerateSerializer]`, and the build says so. [What a host has to do](architecture.md#what-a-host-has-to-do) has what is the same on each host.
 - **Observable by default.** Tracing and metrics are part of the pipeline, not something added later for each job.
 
 ## Choosing a host

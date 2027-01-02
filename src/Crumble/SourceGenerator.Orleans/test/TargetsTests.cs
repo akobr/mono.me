@@ -15,29 +15,32 @@ public class TargetsTests
     [InlineData("BuildingByReSharper=true")] // a build started by Rider or ReSharper, which runs the compiler
     public async Task Sources_are_passed_as_additional_files(params string[] properties)
     {
-        (await GetAdditionalFilesAsync(properties)).ShouldBe(["Crumbs.cs"]);
+        (await GetAdditionalFilesAsync(GeneratorRunner.PackageTargetsFile, properties)).ShouldBe(["Crumbs.cs"]);
     }
 
-    [Fact]
-    public async Task The_code_analysis_of_rider_gets_only_the_marker()
+    [Theory]
+    [InlineData(GeneratorRunner.PackageTargetsFile)]
+    [InlineData(GeneratorRunner.SharedTargetsFile)]
+    public async Task The_code_analysis_of_rider_gets_only_the_targets_file(string targetsFile)
     {
         // the values as Rider writes them
-        var files = await GetAdditionalFilesAsync("BuildingByReSharper=True", "SkipCompilerExecution=True");
+        var files = await GetAdditionalFilesAsync(targetsFile, "BuildingByReSharper=True", "SkipCompilerExecution=True");
 
-        files.ShouldBe([GrainSourceGenerator.ReadsCompilationFileName]);
+        files.ShouldBe([targetsFile]);
+        CrumbSourceGenerator.IsTargetsFile(targetsFile).ShouldBeTrue();
     }
 
     [Fact]
     public async Task The_compiler_takes_the_replaced_calls_and_the_interceptors_of_the_project()
     {
-        var namespaces = await RunMsBuildAsync("-getProperty:InterceptorsNamespaces");
+        var namespaces = await RunMsBuildAsync(GeneratorRunner.PackageTargetsFile, "-getProperty:InterceptorsNamespaces");
 
         namespaces.Trim().Split(';').ShouldBe(["Own.Namespace", FlowInterceptorEmitter.Namespace]);
     }
 
-    private static async Task<string[]> GetAdditionalFilesAsync(params string[] properties)
+    private static async Task<string[]> GetAdditionalFilesAsync(string targetsFile, params string[] properties)
     {
-        var output = await RunMsBuildAsync(["-t:CrumbleCollectSources", "-getItem:AdditionalFiles", .. properties.Select(static property => $"-p:{property}")]);
+        var output = await RunMsBuildAsync(targetsFile, ["-t:CrumbleCollectSources", "-getItem:AdditionalFiles", .. properties.Select(static property => $"-p:{property}")]);
         using var document = JsonDocument.Parse(output);
 
         return document.RootElement
@@ -48,7 +51,7 @@ public class TargetsTests
             .ToArray();
     }
 
-    private static async Task<string> RunMsBuildAsync(params string[] arguments)
+    private static async Task<string> RunMsBuildAsync(string targetsFile, params string[] arguments)
     {
         var token = TestContext.Current.CancellationToken;
         var start = new ProcessStartInfo("dotnet")
@@ -58,7 +61,7 @@ public class TargetsTests
             UseShellExecute = false,
         };
 
-        foreach (var argument in (string[])["msbuild", "Consumer.proj", .. arguments])
+        foreach (var argument in (string[])["msbuild", "Consumer.proj", $"-p:TargetsFile={targetsFile}", .. arguments])
         {
             start.ArgumentList.Add(argument);
         }

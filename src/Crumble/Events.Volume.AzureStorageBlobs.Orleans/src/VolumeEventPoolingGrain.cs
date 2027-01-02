@@ -336,10 +336,15 @@ internal sealed class VolumeEventPoolingGrain(
         try
         {
             // the path is right only in this volume, so both travel along the chain of crumbs
-            var context = OrleansCrumbExecutionContext.FromRequestContext();
+            var context = new CrumbExecutionContext();
             context.Properties[VolumeKeys.PropertyName] = _volumeKey;
             context.SetEvent(EventKeys.Volume, _volumeKey, blobPath);
-            await model.Executor(services, blobPath);
+
+            using (RunningCrumbContext.Enter(context))
+            {
+                await model.Executor(services, blobPath);
+            }
+
             _count.Started++;
             outcome = "success";
         }

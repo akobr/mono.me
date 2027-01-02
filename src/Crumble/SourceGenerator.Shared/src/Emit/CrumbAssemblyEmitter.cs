@@ -1,0 +1,288 @@
+using System.Collections.Immutable;
+using System.Text;
+using _42.Crumble.SourceGenerator.Model;
+
+namespace _42.Crumble.SourceGenerator.Emit;
+
+/// <summary>
+/// Writes what exists once per assembly. These files use no type as written by the user except in the registration
+/// of events, which go through the fully qualified executors, so they do not depend on the using directives of a file.
+/// </summary>
+internal static class CrumbAssemblyEmitter
+{
+    public static IEnumerable<(string HintName, string Source)> Emit(ImmutableArray<CrumbFileModel> files, CrumbHost host)
+    {
+        if (files.IsDefaultOrEmpty)
+        {
+            yield break;
+        }
+
+        // the order of the additional files is not guaranteed, the output must not depend on it
+        var classes = files
+            .OrderBy(static file => file.HintName, StringComparer.Ordinal)
+            .SelectMany(static file => file.Classes)
+            .ToArray();
+
+        var entryNamespace = FindEntryNamespace(classes.Select(static @class => @class.Namespace));
+        var suffix = $"{MurmurHash3.Hash32(Encoding.UTF8.GetBytes(entryNamespace)):x8}";
+
+        yield return ("CrumbExecutors.g.cs", EmitExecutorParts(classes, host.Service));
+        yield return ("CrumbKeys.g.cs", EmitKeys(classes));
+        yield return ("EventRegistrations.g.cs", EmitEventRegistrations(classes, entryNamespace, suffix));
+        yield return ("ExecutorTypeRegistrations.g.cs", EmitExecutorRegistrations(classes, entryNamespace, suffix));
+        yield return ("CrumblesEntryPoint.g.cs", EmitEntryPoint(host, entryNamespace, suffix));
+
+        foreach (var file in host.EmitAssemblyFiles(classes, entryNamespace, suffix))
+        {
+            yield return file;
+        }
+    }
+
+    /// <summary>Writes a file with one extension method, which returns what it extends.</summary>
+    public static string WrapInExtensionClass(string @namespace, string className, string signature, string body)
+    {
+        var source = new StringBuilder();
+        source.AppendLine(GeneratedCode.Header);
+        WriteOpenNamespace(source, @namespace);
+        source.AppendLine(GeneratedCode.Attribute);
+        source.AppendLine($"public static class {className}");
+        source.AppendLine("{");
+        source.AppendLine($"    {signature}");
+        source.AppendLine("    {");
+        source.Append(body);
+        source.AppendLine("        return @this;");
+        source.AppendLine("    }");
+        source.AppendLine("}");
+        WriteCloseNamespace(source, @namespace);
+        return source.ToString();
+    }
+
+    /// <summary>
+    /// The namespace of <c>AddCrumbs()</c>: the longest one common to all crumbs, or the first one when they share none.
+    /// </summary>
+    private static string FindEntryNamespace(IEnumerable<string> namespaces)
+    {
+        var sorted = namespaces.Distinct(StringComparer.Ordinal).OrderBy(static @namespace => @namespace, StringComparer.Ordinal).ToArray();
+        var common = sorted[0].Split('.');
+
+        foreach (var @namespace in sorted.Skip(1))
+        {
+            var parts = @namespace.Split('.');
+            var length = 0;
+
+            while (length < common.Length && length < parts.Length && common[length] == parts[length])
+            {
+                length++;
+            }
+
+            common = common.Take(length).ToArray();
+        }
+
+        return common.Length > 0 ? string.Join(".", common) : sorted[0];
+    }
+
+    private static string EmitExecutorParts(IReadOnlyCollection<CrumbClassModel> classes, ExecutorService service)
+    {
+        var source = new StringBuilder();
+        source.AppendLine(GeneratedCode.Header);
+
+        foreach (var group in classes.GroupBy(static @class => (@class.Namespace, @class.Name)))
+        {
+            WriteOpenNamespace(source, group.Key.Namespace);
+            source.AppendLine(GeneratedCode.Attribute);
+            source.AppendLine($"public partial interface I{group.Key.Name}Executor");
+            source.AppendLine("{");
+            source.AppendLine("    // no member");
+            source.AppendLine("}");
+            source.AppendLine();
+            source.AppendLine(GeneratedCode.Attribute);
+            source.AppendLine($"public partial class {group.Key.Name}Executor");
+            source.AppendLine("{");
+            source.AppendLine($"    private readonly {service.Type} {service.Field};");
+            source.AppendLine($"    private readonly {GeneratedCode.ContextProvider}? {GeneratedCode.ContextProviderField};");
+            source.AppendLine();
+            source.AppendLine($"    public {group.Key.Name}Executor(");
+            source.AppendLine($"        {service.Type} {service.Name},");
+            source.AppendLine($"        {GeneratedCode.ContextProvider}? contextProvider)");
+            source.AppendLine("    {");
+            source.AppendLine($"        {service.Field} = {service.Name};");
+            source.AppendLine($"        {GeneratedCode.ContextProviderField} = contextProvider;");
+            source.AppendLine("    }");
+            source.AppendLine("}");
+            WriteCloseNamespace(source, group.Key.Namespace);
+        }
+
+        return source.ToString();
+    }
+
+    private static string EmitKeys(IReadOnlyCollection<CrumbClassModel> classes)
+    {
+        var source = new StringBuilder();
+        source.AppendLine(GeneratedCode.Header);
+
+        foreach (var @namespace in classes.GroupBy(static @class => @class.Namespace))
+        {
+            WriteOpenNamespace(source, @namespace.Key);
+            source.AppendLine(GeneratedCode.Attribute);
+            source.AppendLine("public static class CrumbKeys");
+            source.AppendLine("{");
+
+            foreach (var group in @namespace.GroupBy(static @class => @class.Name))
+            {
+                source.AppendLine($"    public static class {GeneratedCode.Identifier(group.Key)}");
+                source.AppendLine("    {");
+                var names = new HashSet<string>(StringComparer.Ordinal);
+
+                foreach (var crumb in group.SelectMany(static @class => @class.Crumbs))
+                {
+                    var name = names.Add(crumb.Method)
+                        ? GeneratedCode.Identifier(crumb.Method)
+                        : $"{crumb.Method}_{MurmurHash3.Hash32(Encoding.UTF8.GetBytes(crumb.Key)):x8}";
+
+                    source.AppendLine($"        public const string {name} = {GeneratedCode.Literal(crumb.Key)};");
+                }
+
+                source.AppendLine("    }");
+                source.AppendLine();
+            }
+
+            source.AppendLine("}");
+            WriteCloseNamespace(source, @namespace.Key);
+        }
+
+        return source.ToString();
+    }
+
+    private static string EmitEventRegistrations(IEnumerable<CrumbClassModel> classes, string @namespace, string suffix)
+    {
+        var body = new StringBuilder();
+
+        foreach (var @class in classes)
+        {
+            foreach (var crumb in @class.Crumbs)
+            {
+                foreach (var @event in crumb.Events)
+                {
+                    WriteEvent(body, @class, crumb, @event);
+                }
+            }
+        }
+
+        return WrapInExtensionClass(
+            @namespace,
+            $"EventRegistryExtensions_{suffix}",
+            "public static global::_42.Crumble.IEventRegister RegisterEvents(this global::_42.Crumble.IEventRegister @this)",
+            body.ToString());
+    }
+
+    private static void WriteEvent(StringBuilder body, CrumbClassModel @class, CrumbModel crumb, CrumbEventModel @event)
+    {
+        if (crumb.InputType is null)
+        {
+            // an event always passes its input, CRUMB0006 reports a crumb that takes none
+            return;
+        }
+
+        string eventType;
+        string inputType;
+        string initializer;
+
+        // an event only starts its crumb and does not wait for it, a call through the executor would
+        var service = "global::_42.Crumble.IFlowClient";
+        var call = $"StartCrumbAsync({GeneratedCode.Literal(crumb.Key)}, input)";
+
+        switch (@event.Type)
+        {
+            case CrumbEventType.Time:
+                eventType = "global::_42.Crumble.TimeEventAttribute";
+                inputType = "global::System.DateTime";
+                initializer = $"new {eventType}({GeneratedCode.Literal(@event.Cron!)}) {{ TimeZone = {GeneratedCode.LiteralOrNull(@event.TimeZone)} }}";
+                break;
+
+            case CrumbEventType.Message:
+                eventType = "global::_42.Crumble.MessageEventAttribute";
+                inputType = "global::_42.Crumble.MessageModel";
+                initializer = $"new {eventType}() {{ QueueKey = {GeneratedCode.LiteralOrNull(@event.ContextKey)} }}";
+
+                // a message is deleted only after its crumb has succeeded
+                service = $"{@class.GlobalPrefix}I{@class.Name}Executor";
+                call = $"{GeneratedCode.Identifier(crumb.Method)}({(crumb.IsInputString ? "input.MessageText" : "input")})";
+                break;
+
+            case CrumbEventType.Volume:
+                eventType = "global::_42.Crumble.VolumeEventAttribute";
+                inputType = "string";
+                initializer = $"new {eventType}() {{ VolumeKey = {GeneratedCode.LiteralOrNull(@event.ContextKey)}, PathFilter = {GeneratedCode.LiteralOrNull(@event.Filter)} }}";
+                break;
+
+            default:
+                return;
+        }
+
+        body.AppendLine($"        @this.RegisterEvent(new global::_42.Crumble.EventModel<{eventType}, {inputType}>()");
+        body.AppendLine("        {");
+        body.AppendLine($"            Event = {initializer},");
+        body.AppendLine($"            CrumbKey = {GeneratedCode.Literal(crumb.Key)},");
+
+        if (crumb.IsSingleAndSynchronized)
+        {
+            body.AppendLine("            IsSingleAndSynchronized = true,");
+        }
+
+        body.AppendLine("            Executor = (services, input) =>");
+        body.AppendLine("            {");
+        body.AppendLine($"                var service = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<{service}>(services);");
+        body.AppendLine($"                return service.{call};");
+        body.AppendLine("            },");
+        body.AppendLine("        });");
+    }
+
+    private static string EmitExecutorRegistrations(IEnumerable<CrumbClassModel> classes, string @namespace, string suffix)
+    {
+        var body = new StringBuilder();
+
+        foreach (var @class in classes.GroupBy(static @class => @class.FullName).Select(static group => group.First()))
+        {
+            body.AppendLine($"        global::Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddTransient<{@class.GlobalPrefix}I{@class.Name}Executor, {@class.GlobalPrefix}{@class.Name}Executor>(@this);");
+        }
+
+        return WrapInExtensionClass(
+            @namespace,
+            $"ExecutorsTypeRegistryExtensions_{suffix}",
+            "public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection RegisterExecutors(this global::Microsoft.Extensions.DependencyInjection.IServiceCollection @this)",
+            body.ToString());
+    }
+
+    private static string EmitEntryPoint(CrumbHost host, string @namespace, string suffix)
+    {
+        var body = new StringBuilder();
+        body.AppendLine("        @this.RegisterExecutors();");
+        host.WriteRegistrations(body);
+        body.AppendLine("        global::Microsoft.Extensions.DependencyInjection.OptionsServiceCollectionExtensions.Configure<global::_42.Crumble.EventRegistryOptions>(@this, config => config.RegisterEvents());");
+
+        return WrapInExtensionClass(
+            @namespace,
+            $"CrumblesEntryPoint_{suffix}",
+            "public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection AddCrumbs(this global::Microsoft.Extensions.DependencyInjection.IServiceCollection @this)",
+            body.ToString());
+    }
+
+    private static void WriteOpenNamespace(StringBuilder source, string @namespace)
+    {
+        if (@namespace.Length > 0)
+        {
+            source.AppendLine($"namespace {GeneratedCode.Namespace(@namespace)}");
+            source.AppendLine("{");
+        }
+    }
+
+    private static void WriteCloseNamespace(StringBuilder source, string @namespace)
+    {
+        if (@namespace.Length > 0)
+        {
+            source.AppendLine("}");
+        }
+
+        source.AppendLine();
+    }
+}

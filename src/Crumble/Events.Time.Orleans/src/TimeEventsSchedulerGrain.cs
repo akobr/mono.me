@@ -236,10 +236,14 @@ public class TimeEventsSchedulerGrain(
         try
         {
             // many events are due at a full hour, so the time alone does not say which one it was
-            OrleansCrumbExecutionContext
-                .FromRequestContext()
-                .SetEvent(EventKeys.Time, model.CrumbKey, occurrenceUtc.ToString("O", CultureInfo.InvariantCulture));
-            await model.Executor(serviceProvider, occurrenceUtc);
+            var context = new CrumbExecutionContext();
+            context.SetEvent(EventKeys.Time, model.CrumbKey, occurrenceUtc.ToString("O", CultureInfo.InvariantCulture));
+
+            using (RunningCrumbContext.Enter(context))
+            {
+                await model.Executor(serviceProvider, occurrenceUtc);
+            }
+
             outcome = "success";
         }
         catch (Exception exception)

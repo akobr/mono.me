@@ -13,6 +13,12 @@ namespace _42.Crumble.SourceGenerator.UnitTests;
 /// </summary>
 internal static class GeneratorRunner
 {
+    /// <summary>The name of the targets file in the package, which NuGet imports only under the name of the package.</summary>
+    public const string PackageTargetsFile = "42.Crumble.SourceGenerator.Orleans.targets";
+
+    /// <summary>The name of the same file in this repository, where each generator shares it.</summary>
+    public const string SharedTargetsFile = "42.Crumble.SourceGenerator.targets";
+
     private static readonly ImmutableArray<MetadataReference> References =
         ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
         .Split(Path.PathSeparator)
@@ -23,7 +29,7 @@ internal static class GeneratorRunner
     public static CSharpParseOptions ParseOptions { get; } = new CSharpParseOptions(LanguageVersion.Latest)
         .WithFeatures([new("InterceptorsNamespaces", FlowInterceptorEmitter.Namespace)]);
 
-    public static AdditionalText ReadsCompilationMarker { get; } = new InMemoryText($"C:/package/build/{GrainSourceGenerator.ReadsCompilationFileName}", "<Project />");
+    public static AdditionalText ReadsCompilationMarker { get; } = CreateMarker(PackageTargetsFile);
 
     public static GeneratorOutcome Run(params string[] sources) => Run(new GeneratorRunOptions(), sources);
 
@@ -38,7 +44,7 @@ internal static class GeneratorRunner
 
         IEnumerable<AdditionalText> additionalTexts = options switch
         {
-            { ReadsCompilation: true } => [ReadsCompilationMarker],
+            { ReadsCompilationBy: { } targetsFile } => [CreateMarker(targetsFile)],
             { IncludeSourcesAsAdditionalFiles: true } => files.Select(static file => new InMemoryText(file.Path, file.Text)),
             _ => [],
         };
@@ -73,6 +79,8 @@ internal static class GeneratorRunner
             References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
     }
+
+    private static InMemoryText CreateMarker(string targetsFile) => new($"C:/package/build/{targetsFile}", "<Project />");
 
     private sealed class OtherGenerator(string hintName, string source) : IIncrementalGenerator
     {

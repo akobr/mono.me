@@ -27,7 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\src\Events.Volume.AzureStorageBlobs.Orleans.csproj" />
-    <ProjectReference Include="..\..\SourceGenerator.Orleans\src\SourceGenerator.Orleans.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" SetTargetFramework="TargetFramework=netstandard2.0" />
+    <ProjectReference Include="..\..\SourceGenerator.Orleans\src\SourceGenerator.Orleans.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 
   <ItemGroup>
@@ -36,6 +36,6 @@
   </ItemGroup>
 
   <!-- A project reference does not bring the build files of a package; the NuGet package imports this by itself. -->
-  <Import Project="..\..\SourceGenerator.Orleans\src\build\42.Crumble.SourceGenerator.Orleans.targets" />
+  <Import Project="..\..\SourceGenerator.Shared\src\build\42.Crumble.SourceGenerator.targets" />
 
 </Project>

@@ -1,4 +1,5 @@
-﻿using Orleans.Runtime;
+﻿using Orleans;
+using Orleans.Runtime;
 
 namespace _42.Crumble;
 
@@ -28,7 +29,7 @@ public class OrleansCrumbExecutionContext : ICrumbExecutionContext
 
     public Guid Id { get; init; } = Guid.CreateVersion7();
 
-    public string ContextKey { get; set; } = "default";
+    public string ContextKey { get; set; } = CrumbExecutionContext.DefaultContextKey;
 
     public ISet<string> Flags => _flags;
 
@@ -60,6 +61,22 @@ public class OrleansCrumbExecutionContext : ICrumbExecutionContext
         {
             Id = executionId ?? Guid.CreateVersion7(),
         };
+    }
+
+    /// <summary>
+    /// Creates the context of the crumb that <paramref name="grain"/> is about to run: the key is the key of the grain, and
+    /// the flags and properties come from Orleans' request context, which carries them from the calling crumb.
+    /// </summary>
+    /// <param name="grain">The grain that the source generator wrote for the crumb.</param>
+    /// <param name="executionId">The id its caller already knows, or <see langword="null"/> for a new one.</param>
+    public static OrleansCrumbExecutionContext FromGrain(Grain grain, Guid? executionId = null)
+    {
+        using var activity = Telemetry.ActivitySource.StartActivity("crumble.crumb.context-creation");
+
+        // TODO: [P2] work with flags and properties in a better way if possible
+        var context = FromRequestContext(executionId);
+        context.ContextKey = grain.GetPrimaryKeyString();
+        return context;
     }
 
     /// <summary>

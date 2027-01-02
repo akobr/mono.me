@@ -9,15 +9,21 @@ namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 public sealed class ScheduleLog
 {
     private readonly ConcurrentQueue<(string Crumb, string Occurrence)> _runs = new();
+    private readonly ConcurrentQueue<ICrumbExecutionContext> _contexts = new();
     private TaskCompletionSource? _gate;
 
     /// <summary>Gets what <see cref="ScheduledCrumbs.Slow"/> waits for.</summary>
     public Task Gate => _gate?.Task ?? Task.CompletedTask;
 
+    /// <summary>Gets the contexts that the runs of <see cref="ScheduledCrumbs.EveryFiveMinutes"/> had.</summary>
+    public IReadOnlyCollection<ICrumbExecutionContext> Contexts => _contexts;
+
     /// <summary>Makes <see cref="ScheduledCrumbs.Slow"/> wait until <see cref="ReleaseSlow"/>.</summary>
     public void HoldSlow() => _gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public void ReleaseSlow() => _gate?.TrySetResult();
+
+    public void AddContext(ICrumbExecutionContext context) => _contexts.Enqueue(context);
 
     public void Add(string crumb, DateTime occurrence)
     {

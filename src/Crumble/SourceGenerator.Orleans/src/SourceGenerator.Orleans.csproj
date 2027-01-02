@@ -2,37 +2,17 @@
 
   <PropertyGroup>
     <AssemblyName>42.Crumble.SourceGenerator.Orleans</AssemblyName>
-    <RootNamespace>_42.Crumble.SourceGenerator</RootNamespace>
-
-    <IsRoslynComponent>true</IsRoslynComponent>
-    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
-
-    <TargetFramework>netstandard2.0</TargetFramework>
-    <LangVersion>latest</LangVersion>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-
-    <!-- RS2008: no release tracking of the analyzer rules, they are listed in CrumbDiagnostics -->
-    <NoWarn>$(NoWarn);RS2008</NoWarn>
 
     <IsPackable>true</IsPackable>
     <Description>Source generator of Crumble for Orleans: turns methods marked with [Crumb] into grains, typed executors and registrations, in the same project as the Orleans code generator.</Description>
     <PackageTags>$(PackageTags);crumble;orleans;source-generator</PackageTags>
-    <DevelopmentDependency>true</DevelopmentDependency>
-    <IncludeBuildOutput>false</IncludeBuildOutput>
-    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
-    <NoPackageAnalysis>true</NoPackageAnalysis>
   </PropertyGroup>
 
-  <ItemGroup>
-    <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="build\42.Crumble.SourceGenerator.Orleans.targets" Pack="true" PackagePath="build/" />
-    <InternalsVisibleTo Include="42.Crumble.SourceGenerator.Orleans.UnitTests" />
-  </ItemGroup>
+  <!-- everything that is the same for each host: the source, the setup of the package and the targets file -->
+  <Import Project="..\..\SourceGenerator.Shared\src\SourceGenerator.Shared.props" />
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <InternalsVisibleTo Include="42.Crumble.SourceGenerator.Orleans.UnitTests" />
   </ItemGroup>
 
 </Project>

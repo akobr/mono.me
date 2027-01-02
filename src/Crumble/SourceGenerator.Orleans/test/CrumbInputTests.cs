@@ -230,8 +230,8 @@ public class CrumbInputTests
             """);
 
         outcome.ProxyNames.Count().ShouldBe(2);
-        outcome.CrumbleText("GrainKeys").ShouldContain("public const string A");
-        outcome.CrumbleText("GrainKeys").ShouldContain("public const string B");
+        outcome.CrumbleText("CrumbKeys").ShouldContain("public const string A");
+        outcome.CrumbleText("CrumbKeys").ShouldContain("public const string B");
     }
 
     [Fact]
@@ -379,7 +379,7 @@ public class CrumbInputTests
                                     public class C { [Crumb(Key = @"folder\""name")] public void A() { } }
                                     """);
 
-        outcome.CrumbleText("GrainKeys").ShouldContain("""
+        outcome.CrumbleText("CrumbKeys").ShouldContain("""
                                                        "folder\\\"name"
                                                        """);
     }
@@ -549,7 +549,7 @@ public class CrumbInputTests
         var outcome = GeneratorRunner.Run(usings + " public class C { [_42.Crumble.Crumb] public Task A() => default!; }");
 
         outcome.CrumbleException.ShouldBeNull();
-        outcome.CrumbleText("GrainKeys").ShouldContain("C.A.");
+        outcome.CrumbleText("CrumbKeys").ShouldContain("C.A.");
     }
 
     [Theory]
@@ -676,7 +676,7 @@ public class CrumbInputTests
     [Theory]
     [InlineData("public class Order { [Crumb] public void ItemAdd() { } }", "public class OrderItem { [Crumb] public void Add() { } }", "D.Order.ItemAdd()", "D.OrderItem.Add()")]
     [InlineData("public partial class C { [Crumb] public void Run() { } }", "public partial class C { [Crumb] public void Run(string input) { } }", "D.C.Run()", "D.C.Run(string)")]
-    public void Crumbs_that_would_share_a_grain_name_are_reported(string first, string second, string firstCrumb, string secondCrumb)
+    public void Crumbs_whose_generated_code_would_have_the_same_name_are_reported(string first, string second, string firstCrumb, string secondCrumb)
     {
         var outcome = GeneratorRunner.Run(Usings + "namespace D; " + first, Usings + "namespace D; " + second);
 

@@ -356,7 +356,7 @@ public class FlowCallTests
     public void Calls_are_replaced_in_the_code_analysis_of_rider(bool usePreCompilationPhase)
     {
         var outcome = GeneratorRunner.Run(
-            new GeneratorRunOptions { ReadsCompilation = true, UsePreCompilationPhase = usePreCompilationPhase, IncludeOrleans = false },
+            new GeneratorRunOptions { ReadsCompilationBy = GeneratorRunner.PackageTargetsFile, UsePreCompilationPhase = usePreCompilationPhase, IncludeOrleans = false },
             CallerOf("flow.ExecuteCrumbAsync(crumbs.Ping)"));
 
         outcome.Errors.ShouldBeEmpty();

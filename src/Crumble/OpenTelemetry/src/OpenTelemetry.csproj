@@ -15,7 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Runtime.Orleans\src\Runtime.Orleans.csproj" />
+    <ProjectReference Include="..\..\Runtime.Core\src\Runtime.Core.csproj" />
   </ItemGroup>
 
 </Project>

@@ -18,8 +18,6 @@ namespace _42.Crumble;
 /// </remarks>
 public static class CrumbGrainFactoryExtensions
 {
-    private const string DefaultContextKey = "default";
-
     private static readonly ConditionalWeakTable<IGrainFactory, ConcurrentDictionary<Type, GrainIds>> KnownGrains = new();
 
     /// <summary>Gets the grain of a crumb by its generated interface.</summary>
@@ -57,7 +55,7 @@ public static class CrumbGrainFactoryExtensions
 
     private static string GetContextKey(ICrumbExecutionContextProvider? contextProvider)
     {
-        return contextProvider?.ContextKey ?? DefaultContextKey;
+        return contextProvider?.ContextKey ?? CrumbExecutionContext.DefaultContextKey;
     }
 
     private static TGrain Remember<TGrain>(ConcurrentDictionary<Type, GrainIds> known, Type grainInterfaceType, TGrain grain)

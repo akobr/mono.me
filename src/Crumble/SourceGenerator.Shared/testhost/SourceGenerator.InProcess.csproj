@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The generator of a second host, which runs the crumbs in the process. Only the tests use it: it shows that another
+       host needs no more than a CrumbHost, and that the source of the generator has nothing of Orleans. -->
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.SourceGenerator.InProcess</AssemblyName>
+
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <Import Project="..\src\SourceGenerator.Shared.props" />
+
+</Project>

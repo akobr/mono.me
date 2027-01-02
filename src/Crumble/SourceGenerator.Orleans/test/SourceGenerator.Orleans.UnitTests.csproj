@@ -37,9 +37,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The targets file next to a project that imports it, for TargetsTests. -->
+    <!-- The targets file next to a project that imports it, for TargetsTests: under its name here, and under the one in the package. -->
     <None Include="Assets\Consumer.proj" Link="Consumer.proj" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\src\build\42.Crumble.SourceGenerator.Orleans.targets" Link="42.Crumble.SourceGenerator.Orleans.targets" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\SourceGenerator.Shared\src\build\42.Crumble.SourceGenerator.targets" Link="42.Crumble.SourceGenerator.targets" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\SourceGenerator.Shared\src\build\42.Crumble.SourceGenerator.targets" Link="42.Crumble.SourceGenerator.Orleans.targets" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
