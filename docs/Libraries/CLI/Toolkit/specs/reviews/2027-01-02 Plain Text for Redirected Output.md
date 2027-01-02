@@ -56,6 +56,19 @@ Four reviews (the toolkit, the tools that use it, the tests with CI, the documen
 | A table leaves out the columns that do not fit, without a notice | Was so before; documented |
 | With `Console.SetOut(Console.Error)` and only the output redirected, messages are not wrapped at the width of the terminal | Accepted and in the comment of `WritesToConsole`; no tool of the repository is affected |
 
+A review by Grok on the pull request followed, with 11 findings. Each was checked against the code and with runs on a real console and with redirected output:
+
+| Finding | Result |
+|---|---|
+| The comment of `WritesToConsole` promised plain text for every writer of `Console.SetOut` | Corrected: on a console the rows are still rendered for the console |
+| `Write` continues the line in plain text and starts a new row on a console | Documented in the readme of the package; no command of `sform` or `mrepo` is affected |
+| Progress bars crash in the same way | Not so: a bar draws nothing when the output is redirected. Only `WriteLine` of a bar needs a console, which the readme says now |
+| A spelling mistake in the text of a test | Corrected there; the messages of `sform` have it too, see below |
+| `WritesToConsole` as a default member of `IExtendedConsole` | Not taken: the only other implementation was `SformConsole`, and three tests want "no console" from any other one |
+| A test of the padding for wide cells of a table | Not taken: tables never lost characters, so the test would pass with the mistake too |
+| Two writers (`System.Console.Out` and `IConsole.Out`), `PlatformNotSupportedException`, the internal constructor for tests, the error output at the end of a captured run | Not taken: no effect on Windows, Linux or macOS, or done on purpose |
+| The version of the next release | No change here, see below |
+
 ## Checks
 
 On Windows 11, Debug, on 2 January 2027:
@@ -76,4 +89,7 @@ Not checked by hand: Linux and macOS. The tests run on Linux in CI.
 
 - **`sform` checks only the input before a question.** With only the output redirected from a terminal, a command that asks ends with the error of Sharprompt instead of the hint. `mrepo` checks neither.
 - `ThemedError` of the toolkit takes the color for unimportant text (`LowlightColor`), not `ErrorColor`.
-- The fix reaches the users of the packages `42.CLI.Toolkit` and `42.Monorepo.Cli` with their next release.
+- `WriteLine` and `WriteErrorLine` of a progress bar need a console. Without one on Windows, the message is lost or the bar fails when it ends. Nothing in the repository calls them.
+- A table whose columns have a fixed size fails when they are wider than the output. It did before, and no tool has such a table.
+- Seven commands of `sform` say "You account is not registered". Its tests and the test case SGN-OUT-05 expect this text, so it is a change of its own.
+- The fix reaches the users of the packages `42.CLI.Toolkit` and `42.Monorepo.Cli` with their next release. For the toolkit, `mrepo release` counts from the tag 1.0.0 and will offer 1.0.1, which NuGet.org already has: pick `change version`, and at least 1.1.0, because the package also moves from .NET 8 to .NET 10.

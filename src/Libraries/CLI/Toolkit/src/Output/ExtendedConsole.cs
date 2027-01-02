@@ -60,7 +60,8 @@ public class ExtendedConsole : IExtendedConsole
 
     /// <summary>
     /// Gets a value indicating whether the standard output of the process goes to a console. When it does not, the output is
-    /// plain text, also when <see cref="System.Console.SetOut"/> sends it to another stream.
+    /// plain text. A writer set with <see cref="System.Console.SetOut"/> does not count: on a console, documents are still
+    /// rendered for the console, and a row as wide as the console is not ended in that writer.
     /// </summary>
     public bool WritesToConsole => !Console.IsOutputRedirected && _hasConsoleWidth.Value;
 

@@ -83,7 +83,9 @@ If needed, there are more specialized interfaces:
 When the standard output goes to a file, a pipe or a program (`tool > file.txt`, `tool | grep x`, a CI step), the text and the tables are plain text:
 
 - each row is a line of its own, without colors and without spaces at its end;
-- a row is at most 250 characters wide, or as wide as the environment variable `COLUMNS` says (at least 20). A longer text continues on the next line. A table leaves out the columns that do not fit, so set a larger `COLUMNS` for long values.
+- a row is at most 250 characters wide, or as wide as the environment variable `COLUMNS` says (at least 20). A longer text continues on the next line. A table leaves out the columns that do not fit, so set a larger `COLUMNS` for long values;
+- `Write` leaves the line open, so the next text continues on it, but on a console it starts on a new row. Pass all parts of a line to one call of `WriteLine`;
+- a progress bar draws nothing. Write messages with the console, not with `WriteLine` of the bar, which needs a console.
 
 This also works when the process has no console at all. `ExtendedConsole.WritesToConsole` tells you which of the two it is.
 

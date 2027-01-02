@@ -123,10 +123,10 @@ public class ExtendedConsoleTests
     {
         var console = Create();
 
-        console.Write("You account is not registered, call ", "sform account register".ThemedHighlight(console.Theme));
+        console.Write("Your account is not registered, call ", "sform account register".ThemedHighlight(console.Theme));
         console.WriteLine();
 
-        Lines().ShouldBe(["  You account is not registered, call sform account register"]);
+        Lines().ShouldBe(["  Your account is not registered, call sform account register"]);
     }
 
     // A tool that sends its output elsewhere (System.Console.SetOut) after the console was made.
