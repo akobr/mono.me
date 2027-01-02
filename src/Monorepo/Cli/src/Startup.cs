@@ -150,6 +150,7 @@ namespace _42.Monorepo.Cli
             services.AddSingleton<PlainOutput>();
             services.AddSingleton<ReleaseHistory>();
             services.AddSingleton<UnattendedRelease>();
+            services.AddSingleton<UnattendedTag>();
         }
 
         private static void ConfigureOpStrategies(IOpStrategiesRegister register)

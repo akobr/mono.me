@@ -1,0 +1,278 @@
+using _42.Monorepo.Cli.UnitTests.Testing;
+using LibGit2Sharp;
+using Shouldly;
+using Xunit;
+using GitCommands = LibGit2Sharp.Commands;
+
+namespace _42.Monorepo.Cli.UnitTests.Commands.Release;
+
+/// <summary>
+/// The tag of a merged release, with and without questions.
+/// </summary>
+[Collection(nameof(MrepoToolCollection))]
+public class TagCommandTests
+{
+    private const string TAG = "Shop/v.1.1.0";
+    private const string MESSAGE = $"release: release of {TAG}";
+
+    [Theory]
+    [InlineData(MESSAGE)]
+    [InlineData($"{MESSAGE} (#12)")]
+    [InlineData($"{MESSAGE}\n\nReleases it.\n\nCo-authored-by: Somebody <a@example.com>")]
+    public async Task Yes_TagsTheReleaseCommitAndPushesTheTag(string message)
+    {
+        using var scenario = ReleaseScenario.CreateReleased(message, "fix: after the release");
+        var commit = scenario.Git.Repository.Lookup<Commit>("HEAD~1");
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeTagged(scenario, commit);
+        scenario.Output.ShouldBe($"Tagged commit {commit.Sha[..7]} as {TAG}, here and on 'origin'.\n");
+        scenario.Errors.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The whole way with a pull request: the release, a merge as GitHub does it, and the tag.
+    /// </summary>
+    [Theory]
+    [InlineData("merge")]
+    [InlineData("rebase")]
+    [InlineData("squash")]
+    public async Task Yes_AfterThePullRequestOfARelease(string way)
+    {
+        using var scenario = ReleaseScenario.CreateReleased("feat: a");
+        (await scenario.RunAsync("release", "--yes", "--publish", "pr")).ShouldBe(ExitCodes.SUCCESS);
+        var release = scenario.Git.Remote.Branches[$"release/{TAG}"].Tip;
+        scenario.Git.Commit("fix: in the meantime");
+        scenario.Git.Push();
+
+        var repository = scenario.Git.Repository;
+        var signature = new Signature("GitHub", "noreply@github.com", DateTimeOffset.UnixEpoch.AddYears(60));
+        var source = repository.Lookup<Commit>(release.Sha);
+        var target = repository.Head.Tip;
+        var tree = repository.ObjectDatabase.MergeCommits(target, source, new MergeTreeOptions()).Tree;
+        var merged = way switch
+        {
+            "merge" => repository.ObjectDatabase.CreateCommit(signature, signature, $"Merge pull request #7 from demo/release/{TAG}\n\n{MESSAGE}", tree, [target, source], false),
+            "rebase" => repository.ObjectDatabase.CreateCommit(source.Author, signature, source.Message, tree, [target], false),
+            _ => repository.ObjectDatabase.CreateCommit(signature, signature, $"{MESSAGE} (#7)", tree, [target], false),
+        };
+        repository.Reset(ResetMode.Hard, merged);
+        scenario.Git.Push();
+
+        (await scenario.RunAsync("release", "tag", TAG, "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeTagged(scenario, way is "merge" ? source : merged);
+        scenario.Git.Repository.Head.Tip.Sha.ShouldBe(merged.Sha);
+
+        // The next release starts at the tag. Only a merge commit shows that the fix is not a part of the release.
+        (await scenario.RunAsync("release", "--dry-run")).ShouldBe(way is "merge" ? ExitCodes.SUCCESS : ExitCodes.WARNING_NO_WORK_NEEDED);
+        scenario.Output.Contains("Version:       1.1.1\n").ShouldBe(way is "merge");
+    }
+
+    [Fact]
+    public async Task Yes_IsNothingToDoForTheSecondTime()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        await scenario.ShouldStopAsync(ExitCodes.WARNING_NO_WORK_NEEDED, $"Nothing to tag: '{TAG}' is already on 'origin'.", "release", "tag", "--yes");
+        await scenario.ShouldStopAsync(ExitCodes.WARNING_NO_WORK_NEEDED, $"Nothing to tag: '{TAG}' is already on 'origin'.", "release", "tag", TAG, "-n");
+    }
+
+    /// <summary>
+    /// Somebody has created the tag by hand, as an object with a message of its own.
+    /// </summary>
+    [Fact]
+    public async Task Yes_KnowsAnAnnotatedTag()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        scenario.Git.Repository.ApplyTag(TAG, new Signature("Test", "test@example.com", DateTimeOffset.UnixEpoch), "the release");
+        scenario.Git.Push();
+
+        await scenario.ShouldStopAsync(ExitCodes.WARNING_NO_WORK_NEEDED, "Nothing to tag", "release", "tag", "--yes");
+    }
+
+    [Fact]
+    public async Task Yes_PushesATagThatIsOnlyInTheClone()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        scenario.Git.Repository.ApplyTag(TAG);
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeTagged(scenario, scenario.Git.Repository.Head.Tip);
+    }
+
+    [Theory]
+    [InlineData(true, "is already at another commit in this clone")]
+    [InlineData(false, $"because '{TAG}' is already on 'origin' at commit")]
+    public async Task Yes_NeverMovesATag(bool isInClone, string message)
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        (isInClone ? scenario.Git.Repository : scenario.Git.Remote).Tags.Add(TAG, scenario.Git.Repository.Lookup<Commit>("HEAD~1").Sha);
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, message, "release", "tag", "--yes");
+    }
+
+    /// <summary>
+    /// The second release is merged before the first one has its tag.
+    /// </summary>
+    [Fact]
+    public async Task Yes_TagsTheRequestedRelease()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE, "fix: a", "release: release of Shop/Api/v.3.0.0");
+        var commit = scenario.Git.Repository.Lookup<Commit>("HEAD~2");
+
+        (await scenario.RunAsync("release", "tag", TAG, "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeTagged(scenario, commit);
+        scenario.Git.Remote.Tags["Shop/Api/v.3.0.0"].ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("Shop/v.9.0.0")]
+    [InlineData("shop/v.1.1.0")]
+    public async Task Yes_ForARequestedReleaseThatIsNotThere_Fails(string tag)
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, $"There is no release commit for '{tag}' in 'main'", "release", "tag", tag, "--yes");
+    }
+
+    [Fact]
+    public async Task Yes_WithoutAnyRelease_IsNothingToDo()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a", "release: 2.0", "release: release of everything");
+
+        await scenario.ShouldStopAsync(ExitCodes.WARNING_NO_WORK_NEEDED, "Nothing to tag: there is no release commit in 'main'.", "release", "tag", "--yes");
+    }
+
+    [Fact]
+    public async Task Yes_DoesNotTagAReleaseThatWasReverted()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        scenario.Git.Commit($"Revert \"{MESSAGE}\"\n\nThis reverts commit {scenario.Git.Repository.Head.Tip.Sha}.");
+        scenario.Git.Push();
+
+        await scenario.ShouldStopAsync(ExitCodes.WARNING_NO_WORK_NEEDED, "Nothing to tag", "release", "tag", "--yes");
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "or it was reverted", "release", "tag", TAG, "--yes");
+    }
+
+    [Fact]
+    public async Task Yes_ForAReleaseThatIsNotPushed_Fails()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        scenario.Git.Commit(MESSAGE);
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "is not in 'main' on 'origin'. Merge or push it first.", "release", "tag", "--yes");
+    }
+
+    /// <summary>
+    /// The branch goes on while the pipeline runs, and that does not change the release.
+    /// </summary>
+    [Fact]
+    public async Task Yes_WorksWhenTheRemoteIsAhead()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE, "fix: a");
+        scenario.Git.Repository.Reset(ResetMode.Hard, "HEAD~1");
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeTagged(scenario, scenario.Git.Repository.Head.Tip);
+    }
+
+    [Fact]
+    public async Task Yes_InAnotherBranch_IsTheWrongPlace()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        GitCommands.Checkout(scenario.Git.Repository, scenario.Git.Repository.CreateBranch("topic"));
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_PLACE, "The branch 'topic' is not one to release from.", "release", "tag", "--yes");
+    }
+
+    [Fact]
+    public async Task Yes_WhenThePushIsRefused_ChangesNothing()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        scenario.AddHook("pre-receive", "echo 'tags are protected' >&2; exit 1");
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, $"The tag '{TAG}' could not be pushed to 'origin'. Nothing has changed.", "release", "tag", "--yes");
+
+        scenario.Errors.ShouldContain("tags are protected");
+    }
+
+    [Fact]
+    public async Task DryRun_ShowsTheTagAndChangesNothing()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+
+        await scenario.ShouldPassAndChangeNothingAsync("release", "tag", "--dry-run");
+
+        scenario.Output.ShouldContain($"would get the tag {TAG}, here and on 'origin'.\n");
+    }
+
+    [Theory]
+    [InlineData(TAG)]
+    [InlineData("--remote", "upstream")]
+    public async Task WithQuestions_TheAnswersOfAPipelineAreRefused(params string[] arguments)
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "Add --yes", ["release", "tag", .. arguments]);
+    }
+
+    [Fact]
+    public async Task WithQuestions_TagsTheLastCommitWithoutAPush()
+    {
+        using var scenario = ReleaseScenario.CreateReleased($"{MESSAGE} (#12)");
+        var console = new ScriptedConsole();
+
+        (await MrepoTool.RunAsync(scenario.Git, ".", console, "release", "tag")).ShouldBe(ExitCodes.SUCCESS);
+
+        scenario.Git.Repository.Tags[TAG].Target.Sha.ShouldBe(scenario.Git.Repository.Head.Tip.Sha);
+        scenario.Git.Remote.Tags[TAG].ShouldBeNull();
+        console.Output.ShouldContain($"git push origin {TAG}");
+    }
+
+    [Theory]
+    [InlineData("y", "HEAD~1")]
+    [InlineData("n", "HEAD")]
+    public async Task WithQuestions_AsksWhenTheReleaseIsNotTheLastCommit(string answer, string expected)
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE, "fix: a");
+        var console = new ScriptedConsole(("Do you want to tag the release commit", answer));
+
+        (await MrepoTool.RunAsync(scenario.Git, ".", console, "release", "tag")).ShouldBe(ExitCodes.SUCCESS);
+
+        scenario.Git.Repository.Tags[TAG].Target.Sha.ShouldBe(scenario.Git.Repository.Lookup<Commit>(expected).Sha);
+    }
+
+    [Fact]
+    public async Task WithQuestions_WithoutATerminal_StopsBeforeTheQuestion()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE, "fix: a");
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "there is no terminal", "release", "tag");
+    }
+
+    [Theory]
+    [InlineData("release: 2.0")]
+    [InlineData("release:")]
+    [InlineData("release: release of a new world")]
+    public async Task WithQuestions_AnotherCommitThatStartsWithRelease_IsNoRelease(string message)
+    {
+        using var scenario = ReleaseScenario.CreateReleased(message);
+        var console = new ScriptedConsole();
+
+        (await MrepoTool.RunAsync(scenario.Git, ".", console, "release", "tag")).ShouldBe(ExitCodes.ERROR_WRONG_PLACE);
+
+        console.Output.ShouldContain("No release commit has been found.");
+    }
+
+    private static void ShouldBeTagged(ReleaseScenario scenario, Commit commit)
+    {
+        scenario.Git.Repository.Tags[TAG].PeeledTarget.Sha.ShouldBe(commit.Sha);
+        scenario.Git.Remote.Tags[TAG].PeeledTarget.Sha.ShouldBe(commit.Sha);
+    }
+}
