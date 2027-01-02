@@ -2,6 +2,8 @@ using _42.Monorepo.Cli.Processes;
 using _42.Monorepo.Cli.UnitTests.Testing;
 using LibGit2Sharp;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Moq;
 using Shouldly;
 
 namespace _42.Monorepo.Cli.UnitTests.Commands.Release;
@@ -20,13 +22,19 @@ internal sealed class ReleaseScenario : IDisposable
     public ReleaseScenario(string version = "1.0.0")
     {
         Git = new GitSandbox("0.1");
+        Processes = new ScriptedProcesses(Stopping.Token);
         WriteVersion(version);
         Git.Commit("feat: give the shop its version");
     }
 
     public GitSandbox Git { get; }
 
-    public ScriptedProcesses Processes { get; } = new();
+    public ScriptedProcesses Processes { get; }
+
+    /// <summary>
+    /// Gets what stops the tool, as Ctrl+C does.
+    /// </summary>
+    public CancellationTokenSource Stopping { get; } = new();
 
     public string Output { get; private set; } = string.Empty;
 
@@ -54,6 +62,15 @@ internal sealed class ReleaseScenario : IDisposable
         return scenario;
     }
 
+    /// <summary>
+    /// Stops the tool, as Ctrl+C does: in a thread of its own, which waits until the tool is done.
+    /// </summary>
+    public void Stop()
+    {
+        _ = Task.Run(Stopping.Cancel);
+        Stopping.Token.WaitHandle.WaitOne();
+    }
+
     public void WriteVersion(string version)
     {
         Git.Write(VERSION_FILE, $$"""{ "version": "{{version}}", "inherit": true, "pathFilters": [ "." ] }""");
@@ -70,12 +87,54 @@ internal sealed class ReleaseScenario : IDisposable
 
         try
         {
-            return await MrepoTool.RunAsync(Git, folder, console, services => services.AddSingleton<IProcessRunner>(Processes), arguments);
+            return await MrepoTool.RunAsync(Git, folder, console, ReplaceServices, arguments);
         }
         finally
         {
             (Output, Errors) = (console.Output, console.Errors);
         }
+
+        void ReplaceServices(IServiceCollection services)
+        {
+            services.AddSingleton<IProcessRunner>(Processes);
+            services.AddSingleton(Mock.Of<IHostApplicationLifetime>(lifetime => lifetime.ApplicationStopping == Stopping.Token));
+        }
+    }
+
+    /// <summary>
+    /// Adds a second repository that the remote 'origin' is pushed to.
+    /// </summary>
+    public void AddMirror()
+    {
+        const string key = "remote.origin.pushurl";
+        Git.Repository.Config.Add(key, Git.Remote.Info.Path.Replace('\\', '/'));
+        Git.Repository.Config.Add(key, "https://example.com/mirror.git");
+    }
+
+    /// <summary>
+    /// Commits something that is not a file, and pushes it. In the working tree nothing changes, because there it needs rights that
+    /// not every user of Windows has.
+    /// </summary>
+    public async Task CommitEntryAsync(string path, Mode mode)
+    {
+        var (repository, parent) = (Git.Repository, Git.Repository.Head.Tip);
+        var tree = TreeDefinition.From(parent);
+
+        if (mode is Mode.GitLink)
+        {
+            tree.AddGitLink(path, parent.Id);
+        }
+        else
+        {
+            using var content = new MemoryStream("elsewhere"u8.ToArray());
+            tree.Add(path, repository.ObjectDatabase.CreateBlob(content), mode);
+        }
+
+        var commit = repository.ObjectDatabase.CreateCommit(
+            parent.Author, parent.Committer, "fix: link it", repository.ObjectDatabase.CreateTree(tree), [parent], prettifyMessage: false);
+        repository.Refs.UpdateTarget(MAIN, commit.Sha);
+        await ProcessRunners.Create().RunAsync("git", ["read-tree", "HEAD"], Git.Path, new Dictionary<string, string>());
+        Git.Push();
     }
 
     /// <summary>
@@ -108,7 +167,12 @@ internal sealed class ReleaseScenario : IDisposable
     /// </summary>
     public void AddHook(string name, string script)
     {
-        var path = Path.Combine(Git.Remote.Info.Path, "hooks", name);
+        AddHook(Git.Remote, name, script);
+    }
+
+    public static void AddHook(Repository repository, string name, string script)
+    {
+        var path = Path.Combine(repository.Info.Path, "hooks", name);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, $"#!/bin/sh\n{script}\n");
 
@@ -145,5 +209,6 @@ internal sealed class ReleaseScenario : IDisposable
     public void Dispose()
     {
         Git.Dispose();
+        Stopping.Dispose();
     }
 }

@@ -104,6 +104,64 @@ public class TagCommandTests
         ShouldBeTagged(scenario, scenario.Git.Repository.Head.Tip);
     }
 
+    /// <summary>
+    /// The tag has a message, so it must not get to the remote as another tag with the same name.
+    /// </summary>
+    [Fact]
+    public async Task Yes_PushesAnAnnotatedTagAsItIs()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        var tag = scenario.Git.Repository.ApplyTag(TAG, new Signature("Test", "test@example.com", DateTimeOffset.UnixEpoch), "the release");
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        var remoteTag = scenario.Git.Remote.Tags[TAG];
+        remoteTag.IsAnnotated.ShouldBeTrue();
+        remoteTag.Annotation.Sha.ShouldBe(tag.Annotation.Sha);
+        remoteTag.PeeledTarget.Sha.ShouldBe(scenario.Git.Repository.Head.Tip.Sha);
+    }
+
+    /// <summary>
+    /// The options are the same ones, so both places have to mean the same.
+    /// </summary>
+    [Fact]
+    public async Task TheOptionsBeforeTheName_Count()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+
+        await scenario.ShouldPassAndChangeNothingAsync("release", "--dry-run", "tag");
+        scenario.Output.ShouldContain($"would get the tag {TAG}");
+        await scenario.ShouldPassAndChangeNothingAsync("release", "--dry-run", "tag", "--yes");
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "There is no remote 'upstream'.", "release", "--yes", "--remote", "upstream", "tag");
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "Add --yes", "release", "--remote", "origin", "tag");
+        await scenario.ShouldStopAsync(
+            ExitCodes.ERROR_WRONG_INPUT, "--version and --publish are only for 'mrepo release'.", "release", "--version", "1.1.0", "tag", "--yes");
+        await scenario.ShouldStopAsync(
+            ExitCodes.ERROR_WRONG_INPUT, "--version and --publish are only for 'mrepo release'.", "release", "--yes", "--publish", "pr", "tag");
+
+        (await scenario.RunAsync("release", "--yes", "tag")).ShouldBe(ExitCodes.SUCCESS);
+
+        ShouldBeTagged(scenario, scenario.Git.Repository.Head.Tip);
+    }
+
+    [Fact]
+    public async Task Yes_ToARemoteWithTwoRepositories_IsRefused()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        scenario.AddMirror();
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "The remote 'origin' is pushed to 2 repositories", "release", "tag", "--yes");
+    }
+
+    [Fact]
+    public async Task AStopDuringThePush_IsNoSuccess()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        scenario.Processes.BeforePush = scenario.Stop;
+
+        await scenario.ShouldStopAsync(ExitCodes.WARNING_ABORTED, $"Stopped during the push, so the tag '{TAG}' can be on 'origin' or not.", "release", "tag", "--yes");
+    }
+
     [Theory]
     [InlineData(true, "is already at another commit in this clone")]
     [InlineData(false, $"because '{TAG}' is already on 'origin' at commit")]

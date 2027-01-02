@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using _42.Monorepo.Cli.Processes;
+using _42.Monorepo.Cli.Triggers;
 using LibGit2Sharp;
 
 namespace _42.Monorepo.Cli.Git;
@@ -13,23 +14,37 @@ namespace _42.Monorepo.Cli.Git;
 /// The installed git. It knows the credentials of the user, which LibGit2Sharp does not: credential helpers, SSH keys, and the
 /// token of a CI/CD job. It never asks for them.
 /// </summary>
-public sealed partial class GitCommandLine(IProcessRunner processRunner)
+public sealed partial class GitCommandLine(IProcessRunner processRunner, IProcessEnvironment processEnvironment)
 {
-    // The last helper, so git asks it only when nothing else has an answer. It is silent without gh.
-    private const string GITHUB_CREDENTIAL_HELPER =
-        "credential.helper=!f() { command -v gh >/dev/null 2>&1 && gh auth git-credential \"$@\"; }; f";
+    private const string CALL_GH = "command -v gh >/dev/null 2>&1 && gh auth git-credential \"$@\"";
 
     private static readonly Dictionary<string, string> _environment = new()
     {
         ["GIT_TERMINAL_PROMPT"] = "0",
         ["GCM_INTERACTIVE"] = "never",
 
-        // The messages are shown next to the English ones of this tool.
+        // The messages are shown next to the English ones of this tool, and some of them are read.
         ["LC_ALL"] = "C.UTF-8",
     };
 
+    private Dictionary<string, string>? _environmentForRemotes;
+
     [GeneratedRegex(@"(?<=://)[^/@\s]+@", RegexOptions.CultureInvariant)]
     private static partial Regex UrlCredentialsRegex { get; }
+
+    // No helper has an answer, and nobody can be asked.
+    [GeneratedRegex(@"could not read (Username|Password) for", RegexOptions.CultureInvariant)]
+    private static partial Regex NoCredentialsRegex { get; }
+
+    [GeneratedRegex(@"Authentication failed for", RegexOptions.CultureInvariant)]
+    private static partial Regex WrongCredentialsRegex { get; }
+
+    [GeneratedRegex(@"\A[A-Za-z0-9.-]+(:\d+)?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex HostRegex { get; }
+
+    // The program at the start of a command line for a shell.
+    [GeneratedRegex("""\A\s*(?:"(?<program>[^"]+)"|'(?<program>[^']+)'|(?<program>\S+))""", RegexOptions.CultureInvariant)]
+    private static partial Regex ProgramRegex { get; }
 
     [GeneratedRegex(@"\A(?<name>.*) <(?<email>[^<>]*)> (?<time>\d+) (?<sign>[+-])(?<hours>\d\d)(?<minutes>\d\d)\z", RegexOptions.CultureInvariant)]
     private static partial Regex IdentityRegex { get; }
@@ -40,7 +55,7 @@ public sealed partial class GitCommandLine(IProcessRunner processRunner)
     /// <exception cref="GitCommandException">The remote cannot be read.</exception>
     public async Task<RemoteRefs> ReadRemoteRefsAsync(string repositoryPath, string remote)
     {
-        return RemoteRefs.Parse(await RunWithCredentialsAsync(repositoryPath, "ls-remote", "--heads", "--tags", remote));
+        return RemoteRefs.Parse(await RunOnRemoteAsync(repositoryPath, "ls-remote", "--heads", "--tags", remote));
     }
 
     /// <summary>
@@ -48,22 +63,23 @@ public sealed partial class GitCommandLine(IProcessRunner processRunner)
     /// </summary>
     /// <param name="repositoryPath">The root of the repository.</param>
     /// <param name="remote">The name of the remote.</param>
-    /// <param name="refs">The commits with the full names of their refs on the remote.</param>
+    /// <param name="refs">The commits or tags with the full names of their refs on the remote.</param>
     /// <exception cref="GitCommandException">Nothing was pushed.</exception>
-    public Task PushAsync(string repositoryPath, string remote, params (Commit Commit, string Ref)[] refs)
+    public Task PushAsync(string repositoryPath, string remote, params (GitObject Object, string Ref)[] refs)
     {
-        return RunWithCredentialsAsync(
+        return RunOnRemoteAsync(
             repositoryPath,
-            ["push", "--atomic", "--no-follow-tags", remote, .. refs.Select(item => $"{item.Commit.Sha}:{item.Ref}")]);
+            ["push", "--atomic", "--no-follow-tags", remote, .. refs.Select(item => $"{item.Object.Sha}:{item.Ref}")]);
     }
 
     /// <summary>
-    /// Gets the URL that the remote is pushed to, without a user and a password.
+    /// Gets the URLs that the remote is pushed to, without a user and a password. Mostly it is one.
     /// </summary>
     /// <exception cref="GitCommandException">There is no such remote.</exception>
-    public async Task<string> GetPushUrlAsync(string repositoryPath, string remote)
+    public async Task<IReadOnlyList<string>> GetPushUrlsAsync(string repositoryPath, string remote)
     {
-        return HideCredentials((await RunAsync(repositoryPath, "remote", "get-url", "--push", remote)).Trim());
+        return HideCredentials(await RunAsync(repositoryPath, "remote", "get-url", "--push", "--all", remote))
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     /// <summary>
@@ -105,7 +121,7 @@ public sealed partial class GitCommandLine(IProcessRunner processRunner)
     /// <summary>
     /// Creates a branch and switches to it. Files with other changes stay as they are.
     /// </summary>
-    /// <exception cref="GitCommandException">Nothing has changed.</exception>
+    /// <exception cref="GitCommandException">Nothing has changed, or a hook has failed after the switch.</exception>
     public Task SwitchToNewBranchAsync(string repositoryPath, string branch, Commit commit)
     {
         return RunAsync(repositoryPath, "switch", "--no-track", "--create", branch, commit.Sha);
@@ -116,17 +132,103 @@ public sealed partial class GitCommandLine(IProcessRunner processRunner)
         return UrlCredentialsRegex.Replace(text, string.Empty);
     }
 
-    private Task<string> RunWithCredentialsAsync(string repositoryPath, params string[] arguments)
+    /// <summary>
+    /// Runs a command that talks to the remote. When git has no credentials, or wrong ones, it is run again with the ones of gh.
+    /// </summary>
+    private async Task<string> RunOnRemoteAsync(string repositoryPath, params string[] arguments)
     {
-        return RunAsync(repositoryPath, ["-c", "core.askPass=", "-c", GITHUB_CREDENTIAL_HELPER, .. arguments]);
+        _environmentForRemotes ??= await CreateEnvironmentForRemotesAsync(repositoryPath);
+        var result = await processRunner.RunAsync("git", arguments, repositoryPath, _environmentForRemotes);
+
+        if (!result.IsSuccess && (NoCredentialsRegex.IsMatch(result.Error) || WrongCredentialsRegex.IsMatch(result.Error)))
+        {
+            var secondResult = await processRunner.RunAsync("git", [.. CreateOptionsForGitHub(), .. arguments], repositoryPath, _environmentForRemotes);
+
+            // When gh has no answer either, the first message says more.
+            if (secondResult.IsSuccess || !NoCredentialsRegex.IsMatch(secondResult.Error))
+            {
+                result = secondResult;
+            }
+        }
+
+        return GetOutput(result, arguments);
     }
 
     private async Task<string> RunAsync(string repositoryPath, params string[] arguments)
     {
-        var result = await processRunner.RunAsync("git", arguments, repositoryPath, _environment);
+        return GetOutput(await processRunner.RunAsync("git", arguments, repositoryPath, _environment), arguments);
+    }
 
+    private static string GetOutput(ProcessResult result, string[] arguments)
+    {
         return result.IsSuccess
             ? result.Output
             : throw new GitCommandException($"git {string.Join(' ', arguments)}", result.Error);
+    }
+
+    /// <summary>
+    /// Creates the options that make gh the only credential helper. Together with the helpers of the user it would not be enough
+    /// to read the token: git gives the credentials that have worked to all helpers, and most of them save them.
+    /// </summary>
+    private IEnumerable<string> CreateOptionsForGitHub()
+    {
+        // The empty value removes the helpers before it.
+        yield return "-c";
+        yield return "credential.helper=";
+
+        // gh would answer with the token for an enterprise server to any other server too.
+        yield return "-c";
+        yield return $"credential.helper=!f() {{ unset GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; {CALL_GH}; }}; f";
+
+        if (processEnvironment.GetVariable("GH_HOST") is { } host && HostRegex.IsMatch(host))
+        {
+            yield return "-c";
+            yield return $"credential.https://{host}.helper=!f() {{ {CALL_GH}; }}; f";
+        }
+    }
+
+    /// <summary>
+    /// Creates the variables that stop git, and the programs it starts, from asking: a question would block a pipeline for ever.
+    /// </summary>
+    private async Task<Dictionary<string, string>> CreateEnvironmentForRemotesAsync(string repositoryPath)
+    {
+        var environment = new Dictionary<string, string>(_environment);
+
+        // A pipeline can give its credentials with this program. The one of an editor opens a window, and so do the ones that git
+        // takes from other places when the variable is missing.
+        if (string.IsNullOrEmpty(processEnvironment.GetVariable("GIT_ASKPASS")) || processEnvironment.GetVariable("VSCODE_GIT_ASKPASS_MAIN") is not null)
+        {
+            environment["GIT_ASKPASS"] = string.Empty;
+        }
+
+        if (await FindOpenSshAsync(repositoryPath) is { } sshCommand)
+        {
+            environment["GIT_SSH_COMMAND"] = $"{sshCommand} -o BatchMode=yes";
+        }
+
+        return environment;
+    }
+
+    /// <summary>
+    /// Finds the command for SSH in the places where git looks, in the same order.
+    /// </summary>
+    /// <returns>The command, or null when it is another program than OpenSSH, whose options are not known.</returns>
+    private async Task<string?> FindOpenSshAsync(string repositoryPath)
+    {
+        var command = processEnvironment.GetVariable("GIT_SSH_COMMAND");
+
+        if (string.IsNullOrWhiteSpace(command))
+        {
+            // It ends with 1 when the setting is missing.
+            command = (await processRunner.RunAsync("git", ["config", "--get", "core.sshCommand"], repositoryPath, _environment)).Output.Trim();
+        }
+
+        if (string.IsNullOrWhiteSpace(command))
+        {
+            return string.IsNullOrEmpty(processEnvironment.GetVariable("GIT_SSH")) ? "ssh" : null;
+        }
+
+        var program = ProgramRegex.Match(command).Groups["program"].Value.Split('/', '\\')[^1];
+        return program.ToLowerInvariant() is "ssh" or "ssh.exe" ? command : null;
     }
 }

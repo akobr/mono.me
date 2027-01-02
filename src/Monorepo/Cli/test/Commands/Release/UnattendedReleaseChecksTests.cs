@@ -201,6 +201,78 @@ public class UnattendedReleaseChecksTests
         (scenario.Output + scenario.Errors).ShouldNotContain("secret-token");
     }
 
+    /// <summary>
+    /// A URL instead of a name can come from a variable of a pipeline, with a password in it.
+    /// </summary>
+    [Theory]
+    [InlineData("https://robot:secret-token@example.com/shop.git", "There is no remote 'https://example.com/shop.git'.")]
+    [InlineData("upstream", "There is no remote 'upstream'.")]
+    [InlineData("", "There is no remote ''.")]
+    public async Task ARemoteThatIsNotThere_IsRefusedWithoutItsPassword(string remote, string message)
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, message, "release", "--yes", "--remote", remote);
+        scenario.Errors.ShouldNotContain("secret-token");
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "There is no release commit", "release", "tag", "Shop/v.1.1.0", "--yes", "--remote", remote);
+    }
+
+    /// <summary>
+    /// Git pushes to one after another, so the first one would have the release when the second one refuses it.
+    /// </summary>
+    [Theory]
+    [InlineData("push")]
+    [InlineData("pr")]
+    public async Task ARemoteWithTwoRepositories_IsRefused(string publishing)
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        scenario.AddMirror();
+
+        await scenario.ShouldStopAsync(
+            ExitCodes.ERROR_WRONG_INPUT, "The remote 'origin' is pushed to 2 repositories", "release", "--dry-run", "--publish", publishing);
+        await scenario.ShouldPassAndChangeNothingAsync("release", "--dry-run", "--publish", "branch");
+    }
+
+    /// <summary>
+    /// The release was done again on another commit, and this clone still has the old tag.
+    /// </summary>
+    [Fact]
+    public async Task ATagAtAnotherCommitThanOnTheRemote_IsRefused()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a", "fix: b");
+        scenario.Git.Remote.Refs.UpdateTarget("refs/tags/Shop/v.1.0.0", scenario.Git.Repository.Lookup<Commit>("HEAD~1").Sha);
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "Run 'git fetch --tags --force origin'", "release", "--yes");
+
+        scenario.Errors.ShouldEndWith("\n  - Shop/v.1.0.0\n");
+    }
+
+    /// <summary>
+    /// The release commit would replace it by a folder with only the notes.
+    /// </summary>
+    [Theory]
+    [InlineData("docs", Mode.SymbolicLink)]
+    [InlineData("docs", Mode.GitLink)]
+    [InlineData("docs/Shop", Mode.GitLink)]
+    [InlineData("docs/Shop/release-notes", Mode.NonExecutableFile)]
+    public async Task ALinkOrASubmoduleInsteadOfTheFolderOfTheNotes_IsRefused(string path, Mode mode)
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        await scenario.CommitEntryAsync(path, mode);
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, $"because '{path}' is no folder in git", "release", "--dry-run");
+    }
+
+    [Fact]
+    public async Task AVersionFileThatIsALink_IsRefused()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        await scenario.CommitEntryAsync(ReleaseScenario.VERSION_FILE, Mode.SymbolicLink);
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, $"The file '{ReleaseScenario.VERSION_FILE}' is a link in git", "release", "--dry-run");
+    }
+
     [Fact]
     public async Task NoIdentity_IsRefused()
     {

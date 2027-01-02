@@ -44,9 +44,10 @@ internal static class ReleaseChecks
     /// <returns>The refs, and the id of the last commit of the branch.</returns>
     public static async Task<(RemoteRefs Refs, string Tip)> ReadRemoteAsync(IRepository repository, GitCommandLine git, string repositoryPath, string remote, string branch)
     {
-        if (repository.Network.Remotes[remote] is null)
+        if (!HasRemote(repository, remote))
         {
-            throw ReleaseStoppedException.WrongInput($"There is no remote '{remote}'. Use --remote with one of 'git remote'.");
+            // The value can be a URL with a password.
+            throw ReleaseStoppedException.WrongInput($"There is no remote '{GitCommandLine.HideCredentials(remote)}'. Use --remote with one of 'git remote'.");
         }
 
         RemoteRefs refs;
@@ -63,6 +64,28 @@ internal static class ReleaseChecks
         return refs.Branches.TryGetValue(branch, out var tip)
             ? (refs, tip)
             : throw ReleaseStoppedException.WrongInput($"The remote '{remote}' has no branch '{branch}'. Push it first.");
+    }
+
+    /// <summary>
+    /// Determines whether the clone has the remote. LibGit2Sharp cannot be asked for it by a text that is no valid name.
+    /// </summary>
+    public static bool HasRemote(IRepository repository, string remote)
+    {
+        return repository.Network.Remotes.Any(existing => existing.Name == remote);
+    }
+
+    /// <summary>
+    /// Ensures that the remote is one repository. With more of them, git pushes to one after another, and the first ones would have
+    /// the release when a later one refuses it.
+    /// </summary>
+    public static async Task EnsureHasOnePushUrlAsync(GitCommandLine git, string repositoryPath, string remote)
+    {
+        var urls = await git.GetPushUrlsAsync(repositoryPath, remote);
+
+        if (urls.Count > 1)
+        {
+            throw ReleaseStoppedException.WrongInput($"The remote '{remote}' is pushed to {urls.Count} repositories, so a release could end in only some of them. Use --remote with a remote that has one URL.");
+        }
     }
 
     /// <summary>

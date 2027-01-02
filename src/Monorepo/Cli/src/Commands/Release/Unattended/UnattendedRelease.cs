@@ -15,6 +15,7 @@ using _42.Monorepo.Cli.Triggers.Output;
 using _42.Monorepo.Cli.Triggers.Planning;
 using _42.Monorepo.Cli.Versioning;
 using LibGit2Sharp;
+using Microsoft.Extensions.Hosting;
 
 namespace _42.Monorepo.Cli.Commands.Release.Unattended;
 
@@ -29,8 +30,9 @@ public sealed class UnattendedRelease(
     IGitRepositoryService repositoryService,
     ReleaseHistory history,
     GitCommandLine git,
-    GitHubCommandLine gitHub)
-    : UnattendedOperation(output)
+    GitHubCommandLine gitHub,
+    IHostApplicationLifetime lifetime)
+    : UnattendedOperation(output, lifetime)
 {
     private string RepositoryPath => context.Repository.Record.Path;
 
@@ -52,6 +54,7 @@ public sealed class UnattendedRelease(
         var remoteRefs = await ReadRemoteAsync(repository, request, branch, itemName);
         var preview = await CreatePreviewAsync(repository, item, versionFilePath, request.Version);
         EnsureNamesAreFree(repository, remoteRefs, preview, request);
+        EnsureIsInFolders(repository, preview.NotesRepoPath);
 
         var author = await GetIdentityAsync("GIT_AUTHOR_IDENT");
         var committer = await GetIdentityAsync("GIT_COMMITTER_IDENT");
@@ -86,8 +89,7 @@ public sealed class UnattendedRelease(
                 break;
 
             default:
-                await git.SwitchToNewBranchAsync(RepositoryPath, preview.Branch, commit);
-                Output.WriteLine($"The branch {preview.Branch} is ready and checked out. Nothing has been pushed.");
+                await CreateBranchAsync(repository, commit, preview.Branch);
                 break;
         }
     }
@@ -138,9 +140,14 @@ public sealed class UnattendedRelease(
 
         var path = GetRepositoryPath(versionFilePath);
 
-        if (repository.Head.Tip[path] is null)
+        if (repository.Head.Tip[path] is not { } versionFile)
         {
             throw ReleaseStoppedException.WrongInput($"The file '{path}' is not in the last commit. Commit it first. The letter case of the folder counts too.");
+        }
+
+        if (versionFile.Mode is not (Mode.NonExecutableFile or Mode.ExecutableFile))
+        {
+            throw ReleaseStoppedException.WrongInput($"The file '{path}' is a link in git, and the release would replace it. Make it a file first.");
         }
 
         if (repository.RetrieveStatus(path) is not FileStatus.Unaltered)
@@ -149,10 +156,24 @@ public sealed class UnattendedRelease(
         }
     }
 
+    // The release commit is made of the objects of git, where a folder would replace a link or a submodule without a word.
+    private static void EnsureIsInFolders(LibGit2Sharp.IRepository repository, string path)
+    {
+        for (var end = path.IndexOf('/'); end > 0; end = path.IndexOf('/', end + 1))
+        {
+            var folder = path[..end];
+
+            if (repository.Head.Tip[folder] is { TargetType: not TreeEntryTargetType.Tree })
+            {
+                throw ReleaseStoppedException.WrongInput($"The file '{path}' cannot be created, because '{folder}' is no folder in git. It is a file, a link or a submodule.");
+            }
+        }
+    }
+
     /// <returns>The refs of the remote, or null when there is none and nothing would be pushed.</returns>
     private async Task<RemoteRefs?> ReadRemoteAsync(LibGit2Sharp.IRepository repository, ReleaseRequest request, string branch, string itemName)
     {
-        if (request.Publishing is ReleasePublishing.Branch && repository.Network.Remotes[request.Remote] is null)
+        if (request.Publishing is ReleasePublishing.Branch && !ReleaseChecks.HasRemote(repository, request.Remote))
         {
             return null;
         }
@@ -170,17 +191,40 @@ public sealed class UnattendedRelease(
                 : $"The branch '{branch}' is not at the same commit as on '{remote}', so changes would be missing in the release. Run 'git pull --tags {remote} {branch}' first.");
         }
 
-        var tagPrefix = ReleasePreview.GetTagPrefix(itemName);
-        var localTags = repository.Tags.Select(tag => tag.FriendlyName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var missingTags = refs.Tags.Keys
-            .Where(tag => tag.StartsWith(tagPrefix, StringComparison.OrdinalIgnoreCase)
-                && VersionText.TryParse(tag[tagPrefix.Length..], out _)
-                && !localTags.Contains(tag))
+        EnsureHasTagsOfRemote(repository, refs, remote, ReleasePreview.GetTagPrefix(itemName));
+
+        if (request.Publishing is not ReleasePublishing.Branch)
+        {
+            await ReleaseChecks.EnsureHasOnePushUrlAsync(git, RepositoryPath, remote);
+        }
+
+        return refs;
+    }
+
+    // The last release is found by the tags of this clone.
+    private static void EnsureHasTagsOfRemote(LibGit2Sharp.IRepository repository, RemoteRefs refs, string remote, string tagPrefix)
+    {
+        var localTags = repository.Tags
+            .Where(tag => tag.FriendlyName.StartsWith(tagPrefix, StringComparison.OrdinalIgnoreCase))
+            .ToLookup(tag => tag.FriendlyName, tag => tag.PeeledTarget.Sha, StringComparer.OrdinalIgnoreCase);
+        var remoteTags = refs.Tags
+            .Where(tag => tag.Key.StartsWith(tagPrefix, StringComparison.OrdinalIgnoreCase)
+                && VersionText.TryParse(tag.Key[tagPrefix.Length..], out _))
             .ToList();
 
-        return missingTags.Count < 1
-            ? refs
-            : throw ReleaseStoppedException.WrongInput($"The clone does not have all tags of '{remote}', so the last release would be a wrong one. Run 'git fetch --tags {remote}' first. Missing:\n{CreateList(missingTags)}");
+        var missingTags = remoteTags.Where(tag => !localTags.Contains(tag.Key)).Select(tag => tag.Key).ToList();
+
+        if (missingTags.Count > 0)
+        {
+            throw ReleaseStoppedException.WrongInput($"The clone does not have all tags of '{remote}', so the last release would be a wrong one. Run 'git fetch --tags {remote}' first. Missing:\n{CreateList(missingTags)}");
+        }
+
+        var movedTags = remoteTags.Where(tag => !localTags[tag.Key].Contains(tag.Value)).Select(tag => tag.Key).ToList();
+
+        if (movedTags.Count > 0)
+        {
+            throw ReleaseStoppedException.WrongInput($"Some tags are at another commit than on '{remote}', so the changes since the last release would be wrong ones. Run 'git fetch --tags --force {remote}' to take the ones of the remote. Different:\n{CreateList(movedTags)}");
+        }
     }
 
     private async Task<ReleasePreview> CreatePreviewAsync(LibGit2Sharp.IRepository repository, IItem item, string versionFilePath, VersionTemplate? requestedVersion)
@@ -231,7 +275,7 @@ public sealed class UnattendedRelease(
             throw ReleaseStoppedException.WrongInput($"The last release {lastRelease.Version} is not in the history of this branch, so the next version cannot be calculated. Say it with --version.");
         }
 
-        if (changes.IsEmpty)
+        if (changes.IsEmpty || (changes.Greatest is ReleaseChange.None && changes.Harmless.Count < 1 && changes.Unknown.All(commit => IsOnlyMerge(repository, commit, folder))))
         {
             throw ReleaseStoppedException.NothingToDo($"Nothing to release: no commit has changed '{folder}' since {lastRelease.Version}.");
         }
@@ -250,6 +294,16 @@ public sealed class UnattendedRelease(
         }
 
         return VersionTemplate.CreateLike(definedVersion, lastRelease.Version.GetNext(changes.Greatest));
+    }
+
+    // Such a merge has nothing of its own. It brings commits that count by themselves, or the release commit of a pull request.
+    private static bool IsOnlyMerge(LibGit2Sharp.IRepository repository, Commit change, string folder)
+    {
+        // The report has read it from a repository that is closed already.
+        var commit = repository.Lookup<Commit>(change.Id);
+
+        return commit.Parents.Count() > 1
+            && commit.Parents.Any(parent => parent[folder]?.Target.Id == commit[folder]?.Target.Id);
     }
 
     // A release is known only by its tag. Until the merged release commit has one, its changes would be released again.
@@ -338,7 +392,7 @@ public sealed class UnattendedRelease(
     {
         try
         {
-            return await gitHub.FindRepositoryAsync(RepositoryPath, await git.GetPushUrlAsync(RepositoryPath, remote));
+            return await gitHub.FindRepositoryAsync(RepositoryPath, (await git.GetPushUrlsAsync(RepositoryPath, remote))[0]);
         }
         catch (ProcessNotFoundException)
         {
@@ -369,6 +423,10 @@ public sealed class UnattendedRelease(
         {
             await git.PushAsync(RepositoryPath, remote, (commit, $"refs/heads/{branch}"), (commit, $"refs/tags/{preview.Tag}"));
         }
+        catch (OperationCanceledException)
+        {
+            throw ReleaseStoppedException.Aborted($"Stopped during the push, so the release can be on '{remote}' or not. Look if it has the tag '{preview.Tag}'. Nothing has changed in this clone.");
+        }
         catch (GitCommandException exception)
         {
             throw ReleaseStoppedException.WrongInput($"The push to '{remote}' failed, so nothing has been released, and nothing has changed in this clone. When the branch '{branch}' takes only pull requests, use '--publish pr'.\n{exception.Message}");
@@ -381,16 +439,37 @@ public sealed class UnattendedRelease(
         {
             await git.FastForwardAsync(RepositoryPath, commit);
         }
-        catch (GitCommandException exception)
+        catch (Exception exception) when (exception is GitCommandException or OperationCanceledException)
         {
             // The release is out, so this is no failure any more.
             Output.WriteLine($"The branch '{branch}' of this clone could not follow. Run 'git pull {remote} {branch}'.");
-
-            foreach (var line in exception.Message.Split('\n'))
-            {
-                Output.WriteLine($"  {line}");
-            }
+            ShowDetails(exception.Message);
         }
+    }
+
+    private async Task CreateBranchAsync(LibGit2Sharp.IRepository repository, Commit commit, string branch)
+    {
+        try
+        {
+            await git.SwitchToNewBranchAsync(RepositoryPath, branch, commit);
+        }
+        catch (GitCommandException exception) when (IsReady())
+        {
+            // Only a hook has failed, and git runs it after the switch.
+            ShowDetails(exception.Message);
+        }
+        catch (OperationCanceledException) when (!IsReady())
+        {
+            throw ReleaseStoppedException.Aborted($"Stopped before the branch {branch} was ready. Look at 'git status'.");
+        }
+        catch (OperationCanceledException)
+        {
+            // It was too late.
+        }
+
+        Output.WriteLine($"The branch {branch} is ready and checked out. Nothing has been pushed.");
+
+        bool IsReady() => repository.Head.FriendlyName == branch && repository.Head.Tip == commit;
     }
 
     private async Task OpenPullRequestAsync(Commit commit, ReleasePreview preview, string branch, string remote, string gitHubRepository)
@@ -398,6 +477,10 @@ public sealed class UnattendedRelease(
         try
         {
             await git.PushAsync(RepositoryPath, remote, (commit, $"refs/heads/{preview.Branch}"));
+        }
+        catch (OperationCanceledException)
+        {
+            throw ReleaseStoppedException.Aborted($"Stopped during the push, so the branch '{preview.Branch}' can be on '{remote}' or not. There is no pull request. Delete the branch before the next try: git push {remote} --delete {preview.Branch}");
         }
         catch (GitCommandException exception)
         {
@@ -410,7 +493,7 @@ public sealed class UnattendedRelease(
         var body = $"""
             Releases `{preview.Tag}`. The release notes are in `{preview.NotesRepoPath}` of this pull request.
 
-            The merge is the release. Keep the message of the commit, `{message}`, because the tag is created from it:
+            The merge is the release. Merge it before other changes of {preview.ItemName}, because its notes would not have them. Keep the message of the commit, `{message}`, because the tag is created from it:
 
             ```bash
             mrepo release tag {preview.Tag} --yes
@@ -422,6 +505,10 @@ public sealed class UnattendedRelease(
             var address = await gitHub.CreatePullRequestAsync(RepositoryPath, new PullRequest(gitHubRepository, branch, preview.Branch, message, body));
             Output.WriteLine($"The pull request is open: {address}");
             Output.WriteLine($"Its merge is the release. Then run: mrepo release tag {preview.Tag} --yes");
+        }
+        catch (OperationCanceledException)
+        {
+            throw ReleaseStoppedException.Aborted($"Stopped. The branch '{preview.Branch}' is on '{remote}', and its pull request can be open or not.");
         }
         catch (GitCommandException exception)
         {
@@ -461,6 +548,14 @@ public sealed class UnattendedRelease(
         }
 
         Output.WriteLine();
+    }
+
+    private void ShowDetails(string text)
+    {
+        foreach (var line in text.Split('\n'))
+        {
+            Output.WriteLine($"  {line}");
+        }
     }
 
     private string GetRepositoryPath(string fullPath)

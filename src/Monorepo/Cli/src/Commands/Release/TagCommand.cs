@@ -47,14 +47,28 @@ namespace _42.Monorepo.Cli.Commands.Release
         [Option("--remote <NAME>", CommandOptionType.SingleValue, Description = "With --yes: the remote to push to, by default 'origin'.")]
         public string? Remote { get; set; }
 
+        /// <summary>
+        /// Gets or sets the command above this one. In 'mrepo release --dry-run tag' it has the option.
+        /// </summary>
+        public ReleaseCommand? Parent { get; set; }
+
         protected override Task<int> ExecuteAsync()
         {
-            if (IsConfirmed || IsDryRun)
+            if (Parent is { Version: not null } or { Publishing: not null })
             {
-                return _unattendedTag.ExecuteAsync(Tag, Remote ?? DEFAULT_REMOTE, IsDryRun);
+                _output.WriteError("--version and --publish are only for 'mrepo release'. A tag has the version of its release commit.");
+                return Task.FromResult(ExitCodes.ERROR_WRONG_INPUT);
             }
 
-            if (Tag is not null || Remote is not null)
+            var isDryRun = IsDryRun || Parent is { IsDryRun: true };
+            var remote = Remote ?? Parent?.Remote;
+
+            if (isDryRun || IsConfirmed || Parent is { IsConfirmed: true })
+            {
+                return _unattendedTag.ExecuteAsync(Tag, remote ?? DEFAULT_REMOTE, isDryRun);
+            }
+
+            if (Tag is not null || remote is not null)
             {
                 _output.WriteError("The name of a tag and --remote are only for the command without questions. Add --yes, or --dry-run to see what would happen.");
                 return Task.FromResult(ExitCodes.ERROR_WRONG_INPUT);

@@ -60,10 +60,72 @@ public class ReleaseCommitsTests
         Find(git, git.Repository.Head.Tip).Select(release => release.Tag).ShouldBe(["Shop/v.1.1.0", "Shop/v.1.0.0"]);
     }
 
+    /// <summary>
+    /// Both releases wait in their pull requests at the same time. The dates say when they were created, and not what was merged.
+    /// </summary>
+    [Fact]
+    public void TheReleaseThatWasMergedLast_IsTheFirstOne()
+    {
+        using var git = new GitSandbox("1.0");
+        var start = git.Repository.Head.Tip;
+        var older = CreateCommit(git, FIRST, CreateDate(2), start);
+        var newer = CreateCommit(git, SECOND, CreateDate(3), start);
+        var firstMerge = CreateCommit(git, "Merge pull request #2", CreateDate(4), start, newer);
+        var secondMerge = CreateCommit(git, "Merge pull request #1", CreateDate(5), firstMerge, older);
+        var head = CreateCommit(git, "fix: a", CreateDate(6), secondMerge);
+
+        Find(git, head).ShouldBe([(older.Sha, "Shop/v.1.0.0"), (newer.Sha, "Shop/v.1.1.0")]);
+        Find(git, firstMerge).ShouldBe([(newer.Sha, "Shop/v.1.1.0")]);
+    }
+
+    /// <summary>
+    /// 'git revert -m 1' names only the merge, and the release is one of the commits that it has brought in.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARevertedMergeOfARelease_IsLeftOut(bool isRevertMerged)
+    {
+        using var git = new GitSandbox("1.0");
+        var start = git.Repository.Head.Tip;
+        var first = CreateCommit(git, FIRST, CreateDate(2), start);
+        var second = CreateCommit(git, SECOND, CreateDate(3), start);
+        var merge = CreateCommit(git, "Merge pull request #2", CreateDate(4), first, second);
+        var revert = CreateCommit(
+            git,
+            $"Revert \"Merge pull request #2\"\n\nThis reverts commit {merge.Sha}, reversing\nchanges made to {first.Sha}.",
+            CreateDate(5),
+            merge);
+        var head = isRevertMerged ? CreateCommit(git, "Merge pull request #3", CreateDate(6), merge, revert) : revert;
+
+        Find(git, merge).ShouldBe([(second.Sha, "Shop/v.1.1.0"), (first.Sha, "Shop/v.1.0.0")]);
+        Find(git, head).ShouldBe([(first.Sha, "Shop/v.1.0.0")]);
+
+        // The revert is taken back, so the release is there again.
+        var reapply = CreateCommit(git, $"Reapply it\n\nThis reverts commit {revert.Sha}.", CreateDate(7), head);
+        Find(git, reapply).Select(release => release.Tag).ShouldBe(["Shop/v.1.1.0", "Shop/v.1.0.0"]);
+    }
+
+    /// <summary>
+    /// The message can name a commit that the clone does not have.
+    /// </summary>
+    [Fact]
+    public void ARevertOfAnUnknownMerge_DoesNotMatter()
+    {
+        using var git = new GitSandbox("1.0");
+        git.Commit(FIRST);
+        var (merge, parent) = (new string('a', 40), new string('b', 40));
+        git.Commit($"Revert it\n\nThis reverts commit {merge}, reversing\nchanges made to {parent}.");
+
+        Find(git, git.Repository.Head.Tip).Count.ShouldBe(1);
+    }
+
     private static List<(string Commit, string Tag)> Find(GitSandbox git, Commit head)
     {
         return git.Repository.GetReleaseCommits(head).Select(release => (release.Commit.Sha, release.Tag)).ToList();
     }
+
+    private static DateTimeOffset CreateDate(int month) => new(2026, month, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static Commit CreateCommit(GitSandbox git, string message, DateTimeOffset date, params Commit[] parents)
     {

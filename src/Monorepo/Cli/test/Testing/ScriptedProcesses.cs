@@ -9,7 +9,13 @@ internal sealed class ScriptedProcesses : IProcessRunner
 {
     public const string PULL_REQUEST = "https://github.com/demo/shop/pull/7";
 
-    private readonly ProcessRunner _runner = new();
+    private readonly ProcessRunner _runner;
+
+    /// <param name="stopping">Says that the tool was stopped with Ctrl+C.</param>
+    public ScriptedProcesses(CancellationToken stopping)
+    {
+        _runner = ProcessRunners.Create(stopping);
+    }
 
     /// <summary>
     /// Gets the calls of all programs, each with its arguments in one line.

@@ -38,6 +38,30 @@ public class UnattendedReleaseVersionTests
             "--yes");
     }
 
+    /// <summary>
+    /// The merge commit of a release pull request comes after the tag, and its message says no kind of change.
+    /// </summary>
+    [Theory]
+    [InlineData(false, ExitCodes.WARNING_NO_WORK_NEEDED, "Nothing to release: no commit has changed 'src/Shop' since 1.1.0.")]
+    [InlineData(true, ExitCodes.ERROR_WRONG_INPUT, "All changes of 'src/Shop' since 1.1.0 are unknown (1)")]
+    public async Task OnlyAMerge_IsNothingToDo(bool hasOwnChange, int exitCode, string message)
+    {
+        using var scenario = ReleaseScenario.CreateReleased("feat: a");
+        var repository = scenario.Git.Repository;
+        var target = repository.Head.Tip;
+        scenario.Git.Commit("release: release of Shop/v.1.1.0");
+        var release = repository.Head.Tip;
+        scenario.Git.Commit("something");
+        var tree = (hasOwnChange ? repository.Head.Tip : release).Tree;
+        var merge = repository.ObjectDatabase.CreateCommit(
+            release.Author, release.Committer, "Merge pull request #7 from demo/release/Shop/v.1.1.0", tree, [target, release], prettifyMessage: false);
+        repository.Reset(ResetMode.Hard, merge);
+        repository.Tags.Add("Shop/v.1.1.0", release);
+        scenario.Git.Push();
+
+        await scenario.ShouldStopAsync(exitCode, message, "release", "--yes");
+    }
+
     [Fact]
     public async Task TheFirstRelease_NeedsAVersion()
     {

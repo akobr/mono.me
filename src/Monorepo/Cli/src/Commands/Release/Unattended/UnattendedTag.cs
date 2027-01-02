@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using _42.Monorepo.Cli.Extensions;
@@ -5,6 +6,7 @@ using _42.Monorepo.Cli.Git;
 using _42.Monorepo.Cli.Operations;
 using _42.Monorepo.Cli.Triggers.Output;
 using LibGit2Sharp;
+using Microsoft.Extensions.Hosting;
 
 namespace _42.Monorepo.Cli.Commands.Release.Unattended;
 
@@ -16,8 +18,9 @@ public sealed class UnattendedTag(
     ICommandContext context,
     IGitRepositoryService repositoryService,
     ReleaseHistory history,
-    GitCommandLine git)
-    : UnattendedOperation(output)
+    GitCommandLine git,
+    IHostApplicationLifetime lifetime)
+    : UnattendedOperation(output, lifetime)
 {
     private string RepositoryPath => context.Repository.Record.Path;
 
@@ -47,6 +50,7 @@ public sealed class UnattendedTag(
 
         var (refs, tip) = await ReleaseChecks.ReadRemoteAsync(repository, git, RepositoryPath, remote, branch);
         EnsureIsPushed(repository, commit, tag, remote, branch, tip);
+        await ReleaseChecks.EnsureHasOnePushUrlAsync(git, RepositoryPath, remote);
 
         var localTag = repository.Tags.FirstOrDefault(existing => existing.FriendlyName.EqualsOrdinalIgnoreCase(tag));
         var localCommit = localTag?.PeeledTarget.Sha;
@@ -70,10 +74,15 @@ public sealed class UnattendedTag(
             return;
         }
 
-        // First the remote, so a push that is refused leaves the clone as it was.
+        // First the remote, so a push that is refused leaves the clone as it was. A tag of this clone can have a message, which
+        // is in an object of its own.
         try
         {
-            await git.PushAsync(RepositoryPath, remote, (commit, $"refs/tags/{tag}"));
+            await git.PushAsync(RepositoryPath, remote, ((GitObject?)localTag?.Annotation ?? commit, $"refs/tags/{tag}"));
+        }
+        catch (OperationCanceledException)
+        {
+            throw ReleaseStoppedException.Aborted($"Stopped during the push, so the tag '{tag}' can be on '{remote}' or not. Run the command again: it pushes the tag when it is missing.");
         }
         catch (GitCommandException exception)
         {

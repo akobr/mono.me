@@ -13,5 +13,7 @@ public sealed class ReleaseStoppedException(int exitCode, string message) : Exce
 
     public static ReleaseStoppedException WrongPlace(string message) => new(ExitCodes.ERROR_WRONG_PLACE, message);
 
+    public static ReleaseStoppedException Aborted(string message) => new(ExitCodes.WARNING_ABORTED, message);
+
     public static ReleaseStoppedException NothingToDo(string message) => new(ExitCodes.WARNING_NO_WORK_NEEDED, message);
 }

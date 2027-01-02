@@ -74,19 +74,20 @@ namespace _42.Monorepo.Cli.Commands.Release
         // Before the base, which writes its message in a way that needs a console.
         protected override async Task<int?> ExecutePreconditionsAsync()
         {
-            if (!IsUnattended)
-            {
-                if (GetReasonAgainstQuestions() is not { } reason)
-                {
-                    return await base.ExecutePreconditionsAsync();
-                }
+            Context.TryFailedIfInvalid();
 
-                _output.WriteError(reason);
-                return ExitCodes.ERROR_WRONG_INPUT;
+            if (IsUnattended)
+            {
+                return null;
             }
 
-            Context.TryFailedIfInvalid();
-            return null;
+            if (GetReasonAgainstQuestions() is not { } reason)
+            {
+                return await base.ExecutePreconditionsAsync();
+            }
+
+            _output.WriteError(reason);
+            return ExitCodes.ERROR_WRONG_INPUT;
         }
 
         protected override async Task<int> ExecuteAsync()

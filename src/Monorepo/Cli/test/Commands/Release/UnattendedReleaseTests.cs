@@ -1,3 +1,4 @@
+using _42.Monorepo.Cli.Processes;
 using _42.Monorepo.Cli.Triggers;
 using _42.Monorepo.Cli.UnitTests.Testing;
 using LibGit2Sharp;
@@ -232,8 +233,25 @@ public class UnattendedReleaseTests
         git.Read(ReleaseScenario.GetNotesPath("1.1.0")).ShouldContain("add the cart");
         git.Repository.RetrieveStatus().ShouldHaveSingleItem().FilePath.ShouldBe("src/Shop/new.txt");
         git.Remote.Branches.ShouldHaveSingleItem().Tip.Sha.ShouldBe(parent.Sha);
-        scenario.Processes.Calls.ShouldNotContain(call => call.Contains(" push "));
+        scenario.Processes.Calls.ShouldNotContain(call => call.StartsWith("git push "));
         scenario.Output.ShouldEndWith("\nThe branch release/Shop/v.1.1.0 is ready and checked out. Nothing has been pushed.\n");
+    }
+
+    /// <summary>
+    /// Git runs the hook after the switch, and ends with its exit code.
+    /// </summary>
+    [Fact]
+    public async Task Branch_IsReadyAlsoWhenAHookFails()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        ReleaseScenario.AddHook(scenario.Git.Repository, "post-checkout", "echo no packages for you >&2; exit 3");
+
+        (await scenario.RunAsync("release", "--yes", "--publish", "branch")).ShouldBe(ExitCodes.SUCCESS);
+
+        scenario.Git.Repository.Head.FriendlyName.ShouldBe("release/Shop/v.1.0.1");
+        scenario.Output.ShouldContain("  no packages for you\n");
+        scenario.Output.ShouldEndWith("\nThe branch release/Shop/v.1.0.1 is ready and checked out. Nothing has been pushed.\n");
+        scenario.Errors.ShouldBeEmpty();
     }
 
     [Fact]
@@ -310,6 +328,32 @@ public class UnattendedReleaseTests
         scenario.Errors.ShouldContain("Resource not accessible by integration");
     }
 
+    /// <summary>
+    /// Ctrl+C, or a pipeline that is cancelled: nobody knows what the remote has got, so the message says where to look.
+    /// </summary>
+    [Theory]
+    [InlineData("push", "Look if it has the tag 'Shop/v.1.0.1'.")]
+    [InlineData("pr", "There is no pull request.")]
+    public async Task AStopDuringThePush_IsNoSuccess(string publishing, string message)
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        scenario.Processes.BeforePush = scenario.Stop;
+
+        await scenario.ShouldStopAsync(ExitCodes.WARNING_ABORTED, message, "release", "--yes", "--publish", publishing);
+
+        scenario.Errors.ShouldStartWith("Error: Stopped during the push");
+        scenario.Errors.ShouldContain("can be on 'origin' or not");
+    }
+
+    [Fact]
+    public async Task AStopBeforeThePush_ChangesNothing()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        scenario.Stop();
+
+        await scenario.ShouldStopAsync(ExitCodes.WARNING_ABORTED, "Stopped. Nothing has changed.", "release", "--yes");
+    }
+
     [Theory]
     [InlineData("push")]
     [InlineData("pr")]
@@ -324,7 +368,11 @@ public class UnattendedReleaseTests
         scenario.Output.ShouldContain("- add the cart");
         scenario.Output.ShouldEndWith("\nDry run: nothing has been changed.\n");
         scenario.Processes.Calls.ShouldAllBe(call =>
-            call.Contains(" ls-remote ") || call.Contains(" var GIT_") || call.Contains(" remote get-url ") || call.StartsWith("gh repo view "));
+            call.StartsWith("git ls-remote ")
+            || call.StartsWith("git remote get-url ")
+            || call.StartsWith("git config --get ")
+            || call.Contains(" var GIT_")
+            || call.StartsWith("gh repo view "));
     }
 
     [Fact]
@@ -361,7 +409,9 @@ public class UnattendedReleaseTests
             scenario.Git,
             ReleaseScenario.SHOP,
             console,
-            services => services.AddSingleton(Mock.Of<IProcessEnvironment>(environment => environment.GetVariable("GITHUB_ACTIONS") == "true")),
+            services => services
+                .AddSingleton(Mock.Of<IProcessEnvironment>(environment => environment.GetVariable("GITHUB_ACTIONS") == "true"))
+                .AddSingleton<IProcessRunner>(scenario.Processes),
             "release",
             "--yes",
             "--version",

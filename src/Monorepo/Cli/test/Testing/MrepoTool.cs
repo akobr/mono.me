@@ -62,6 +62,7 @@ internal static class MrepoTool
 
         // The tests can run in a job of GitHub Actions, which would change the messages.
         services.AddSingleton(Mock.Of<IProcessEnvironment>());
+        services.AddSingleton(Mock.Of<IHostApplicationLifetime>());
         replaceServices(services);
 
         await using var provider = services.BuildServiceProvider();
