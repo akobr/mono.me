@@ -348,7 +348,7 @@ A pipeline cannot notice that something looks wrong, so these checks are stricte
 - The folder is a workstead or a project **with its own `version.json`**. The whole repository can be released only with questions.
 - The branch is one of `release.branches`, and it is checked out, not only its commit.
 - The clone has the whole history, every release tag of the item that the remote has, at the same commit, and **the same last commit**. A release tag that is only in the clone counts too, so push it or delete it first.
-- The remote is one repository. With a second push URL the release could end in only one of them. When the remote is fetched from one repository and pushed to another one, the second one counts.
+- The remote is one repository. With a second push URL the release could end in only one of them. When the remote is fetched from one repository and pushed to another one, such as a fork, the second one counts. `git fetch origin` does not read that one, so get its commits and tags by its URL.
 - Nothing is staged, and `version.json` has no change without a commit. Other changes do not matter, and they do not get into the release.
 - The version is higher than the last one. Its tag, its notes and its branch do not exist yet.
 - The folder of the notes, such as `docs/Shop`, is no link and no submodule, and neither is `version.json`.
@@ -377,7 +377,7 @@ The name and the e-mail of the commit come from `git config`, or from the variab
 | -- | -- |
 | `0` | Done: released, the pull request is open, or the dry run has found a release |
 | `42` | Nothing to release, or nothing to tag |
-| `40` | Stopped with Ctrl+C, or by the signal `SIGTERM`, as when a pipeline is cancelled. During a push the release can be on the remote or not, so look there |
+| `40` | Stopped with Ctrl+C, or by the signal `SIGTERM`. During a push the release can be on the remote or not, so look there |
 | anything else | Failed. `2` is a check that did not pass or a refused push, `3` the wrong folder or branch |
 
 The reason of a failure is on the error output. In GitHub Actions it is an annotation of the run. Nothing to release, or nothing to tag, is no failure, and its message is a normal line of the output.
@@ -427,6 +427,7 @@ jobs:
 
 - **The published version of the tool does not have these options yet.** Pack and install [the newest code](mrepo-cli.md#install-the-newest-code) in a step of the workflow.
 - To release after every merge, start the workflow with `push` to `main` instead, and write the folder into it.
+- When you cancel a run, the release can still go through, because GitHub stops only the shell of the step. Look if the tag is there.
 - Two runs at the same time do no harm. One of them wins, the other one fails and can run again.
 - **A push with the token of GitHub Actions starts no other workflow**, neither for the commit nor for the tag. When a [trigger](triggers.md#releases) has to build the release, give `actions/checkout` the `token` of a GitHub App or of a person.
 - When `main` takes only pull requests, the push is refused. Let that app or person bypass the rule, or open a pull request.
