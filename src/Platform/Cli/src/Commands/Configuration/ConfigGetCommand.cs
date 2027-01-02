@@ -199,7 +199,7 @@ public class ConfigGetCommand : BaseContextCommand
         }
         else if (payload.Length == 0)
         {
-            // As raw as the text: Alba needs a console, which a redirected run in CI does not have.
+            // As raw as the text, without the margin and the color of a rendered line.
             Console.WriteRaw("\nThe configuration has no values.\n");
         }
         else

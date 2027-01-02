@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Clients;
 using Shouldly;
@@ -16,6 +17,7 @@ namespace _42.Platform.Cli.UnitTests;
 // The built sform started the way a program starts it: standard input, output and error all redirected, so on Windows
 // the process has no console at all. Every themed line used to crash it there at Console.BufferWidth (exit 1, "Total
 // mayhem"), before anything a test could read. The build of the CLI sits next to the tests (a project reference).
+// Platform.Cli.UnitTests.yml runs these tests on Windows too.
 public sealed class ProgramProcessTests : IDisposable
 {
     private readonly string _home = Path.Combine(Path.GetTempPath(), "sform-process-" + Guid.NewGuid().ToString("N"));
@@ -41,6 +43,20 @@ public sealed class ProgramProcessTests : IDisposable
         result.Lines.ShouldContain("  Signed in as machine m1 with an API key (STORYTELLER_API_KEY).");
         result.Lines.ShouldContain("  Project org1.proj1 with default view.");
         result.Output.ShouldNotContain("not-a-real-secret");
+    }
+
+    // A header, a line and a table, without an API: the captured table has a line for each row.
+    [Fact]
+    public async Task TheLocalSettings_AreATable_WithALineForEachRow()
+    {
+        var result = await RunAsync(["account", "settings"]);
+
+        result.ExitCode.ShouldBe(ExitCodes.SUCCESS, result.ToString());
+        result.Output.ShouldNotContain("Total mayhem");
+        result.Lines[0].ShouldBe("# Settings");
+        result.Lines.ShouldContain(line => Regex.IsMatch(line, "^ +Key +Value +Source$"), result.ToString());
+        result.Lines.ShouldContain(line => Regex.IsMatch(line, @"^ +output\.icons +auto +default$"), result.ToString());
+        result.Lines.ShouldContain(line => Regex.IsMatch(line, @"^ +output\.projectSettings +project +default$"), result.ToString());
     }
 
     // GEN-CLI-04, and SFORM_general__baseUrl: the API of the run is the closed port, which is a service failure.

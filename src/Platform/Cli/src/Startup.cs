@@ -68,7 +68,7 @@ namespace _42.Platform.Cli
                 new ConsoleFileSystemTracer()));
 #endif
 
-            services.AddSingleton<IExtendedConsole, SformConsole>();
+            services.AddSingleton<IExtendedConsole, ExtendedConsole>();
             services.AddHttpClient();
             services.ConfigureHttpClientDefaults(builder => builder.AddHttpMessageHandler(() => new RequestTargetHandler()));
             ConfigureMachineSignIn(services);

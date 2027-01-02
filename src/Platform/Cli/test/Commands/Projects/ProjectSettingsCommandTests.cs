@@ -217,7 +217,7 @@ public class ProjectSettingsCommandTests
         var output = new System.IO.StringWriter();
         var inner = new Mock<IConsole>();
         inner.SetupGet(console => console.Out).Returns(output);
-        var console = new SformConsole(inner.Object, () => null, _ => null);
+        var console = new ExtendedConsole(inner.Object, () => null, _ => null);
 
         console.WriteProjectSettings(
             ProjectSettingsFixture.ProjectKey,
@@ -309,7 +309,7 @@ public class ProjectSettingsCommandTests
     [InlineData(false, false, null, false)]
     public void TypeColors_AreShownOnAConsoleWithoutNoColor(bool hasConsole, bool redirected, string? noColor, bool shown)
     {
-        var console = new SformConsole(Mock.Of<IConsole>(inner => inner.IsOutputRedirected == redirected), () => hasConsole ? 120 : null, _ => null);
+        var console = new ExtendedConsole(Mock.Of<IConsole>(inner => inner.IsOutputRedirected == redirected), () => hasConsole ? 120 : null, _ => null);
         var variables = new Dictionary<string, string?> { [SformVariables.NO_COLOR] = noColor };
 
         console.ShowsTypeColors(name => variables.GetValueOrDefault(name)).ShouldBe(shown);
@@ -336,7 +336,7 @@ public class ProjectSettingsCommandTests
         _environment[SformVariables.ICONS] = icons;
         _environment["WT_SESSION"] = windowsTerminal ? "1" : null;
         var inner = new ColorRecordingConsole(isUtf8 ? new UTF8Encoding(false) : Encoding.Latin1) { IsOutputRedirected = redirected };
-        var console = new SformConsole(inner, () => hasConsole ? 120 : null, _ => null);
+        var console = new ExtendedConsole(inner, () => hasConsole ? 120 : null, _ => null);
 
         console.ShowsTypeIcons(Switches()).ShouldBe(shown);
     }

@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.CLI.Toolkit.Output;
 using _42.Platform.Cli.Authentication;
 using _42.Platform.Cli.Commands;
 using _42.Platform.Cli.Configuration;
@@ -505,15 +506,15 @@ public class ProjectSettingsProviderTests
     }
 
     [Fact]
-    public void OutputTerminal_OfAnSformConsole_ReadsItsWidthAndEncoding()
+    public void OutputTerminal_OfTheConsole_ReadsItsWidthAndEncoding()
     {
         var inner = new ColorRecordingConsole(new UTF8Encoding(false));
 
-        var withConsole = OutputTerminal.Of(new SformConsole(inner, () => 120, _ => null));
+        var withConsole = OutputTerminal.Of(new ExtendedConsole(inner, () => 120, _ => null));
         withConsole.HasConsole().ShouldBeTrue();
         TerminalCapabilities.IsUtf8(withConsole.OutputEncoding()).ShouldBeTrue();
 
-        OutputTerminal.Of(new SformConsole(inner, () => null, _ => null)).HasConsole().ShouldBeFalse();
+        OutputTerminal.Of(new ExtendedConsole(inner, () => null, _ => null)).HasConsole().ShouldBeFalse();
     }
 
     // sform story -t > tree.txt or | grep from a terminal: standard input or error is still the console, so it has a width,
@@ -523,7 +524,7 @@ public class ProjectSettingsProviderTests
     {
         var inner = new ColorRecordingConsole(new UTF8Encoding(false)) { IsOutputRedirected = true };
 
-        var terminal = OutputTerminal.Of(new SformConsole(inner, () => 120, _ => null));
+        var terminal = OutputTerminal.Of(new ExtendedConsole(inner, () => 120, _ => null));
 
         terminal.HasConsole().ShouldBeFalse();
         terminal.TakesEscapeCodes().ShouldBeFalse();
@@ -535,7 +536,7 @@ public class ProjectSettingsProviderTests
         var inner = new ColorRecordingConsole(new UTF8Encoding(false)) { IsOutputRedirected = true };
         _environment["COLORTERM"] = "truecolor";
 
-        var display = await CreateProvider(terminal: OutputTerminal.Of(new SformConsole(inner, () => 120, _ => null)))
+        var display = await CreateProvider(terminal: OutputTerminal.Of(new ExtendedConsole(inner, () => 120, _ => null)))
             .GetDisplayAsync(TestContext.Current.CancellationToken);
 
         display.ShouldBeSameAs(ProjectDisplay.BuiltIn);

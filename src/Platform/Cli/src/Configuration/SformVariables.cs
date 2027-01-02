@@ -27,9 +27,6 @@ public static class SformVariables
     // The environment of the host; honoured by a build from source (Debug), which runs as Development without it.
     public const string DOTNET_ENVIRONMENT = "DOTNET_ENVIRONMENT";
 
-    // The width of the output when sform has no console at all (SformConsole).
-    public const string COLUMNS = "COLUMNS";
-
     // Any non-empty value turns the colors of annotation types off (https://no-color.org).
     public const string NO_COLOR = "NO_COLOR";
 

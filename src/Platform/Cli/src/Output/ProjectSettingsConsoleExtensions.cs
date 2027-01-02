@@ -96,7 +96,7 @@ public static class ProjectSettingsConsoleExtensions
     // unless NO_COLOR has a value.
     public static bool ShowsTypeColors(this IExtendedConsole @this, Func<string, string?> getVariable)
     {
-        return @this is SformConsole { WritesToConsole: true }
+        return @this is ExtendedConsole { WritesToConsole: true }
             && string.IsNullOrEmpty(getVariable(SformVariables.NO_COLOR));
     }
 
@@ -105,7 +105,7 @@ public static class ProjectSettingsConsoleExtensions
     // console output of the other commands shows them.
     public static bool ShowsTypeIcons(this IExtendedConsole @this, OutputSwitches switches)
     {
-        return @this is SformConsole { WritesToConsole: true }
+        return @this is ExtendedConsole { WritesToConsole: true }
             && switches.ShowsIcons(@this.Console.Out?.Encoding);
     }
 

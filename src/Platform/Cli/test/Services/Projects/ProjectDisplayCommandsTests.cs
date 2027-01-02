@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.CLI.Toolkit.Output;
 using _42.Platform.Cli.Commands.Configuration;
 using _42.Platform.Cli.Commands.KeyValues;
 using _42.Platform.Cli.Commands.Storyteller;
@@ -403,7 +404,7 @@ public class ProjectDisplayCommandsTests
             .ReturnsAsync(new AnnotationsResponse_Execution { Annotations = [execution] });
 
         var inner = new ColorRecordingConsole();
-        var console = new SformConsole(inner, () => 120, _ => null);
+        var console = new ExtendedConsole(inner, () => 120, _ => null);
         var command = new StorytellerListCommand(console, _fixture.Api.Object, _fixture.Context.Object, new StubProjectSettings(display))
         {
             ShowAsTree = true,

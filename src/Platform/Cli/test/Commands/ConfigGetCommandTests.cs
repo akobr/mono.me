@@ -215,7 +215,7 @@ public class ConfigGetCommandTests
         _error.ToString().ShouldBeEmpty();
     }
 
-    // Alba needs a console, which a run in CI does not have; the note is as plain as the text.
+    // The note is as plain as the text: no rendered line with its margin and color.
     [Fact]
     public async Task Format_OfAConfigurationWithoutValues_SaysSo_WithoutTheConsoleRenderer()
     {

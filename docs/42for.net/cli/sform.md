@@ -679,7 +679,7 @@ Outside `sform project settings`, the settings change only what `sform` shows a 
   - what `sform` accepts: type codes and keys in arguments and options, `--tree-root subject|sbt|responsibility|rst`, the `--type` of `project settings set`, `-x` paths, input files, and dates in options;
   - help and error texts;
   - machine-readable output: `--format`, `--json`, `--content-only`, `-e` files, `story export`, `config export` and `kv export`;
-  - any output without a console (see [Run without a terminal](#run-without-a-terminal)), and any output redirected to a file or a pipe, also from a terminal (`sform story -t > tree.txt`, `sform story history sbt.northwind | grep 2026`). There `sform` prints the built-in names and dates without colors and icons, byte for byte as before, and makes no request for the settings.
+  - any output without a console (see [Run without a terminal](#run-without-a-terminal)), and any output redirected to a file or a pipe, also from a terminal (`sform story -t > tree.txt`, `sform story history sbt.northwind | grep 2026`). There `sform` prints the built-in names and dates as [plain text](#run-without-a-terminal), without colors and icons, and makes no request for the settings.
 
 **Colors.** Tables use the nearest of the 16 console colors:
 
@@ -779,7 +779,7 @@ Any other command that reaches a deleted organization, project or view ends with
 
 A missing value ends with `2`, as when it is missing on the command line; a confirmation, or a command that needs a terminal, with `43`. A command still checks what comes before its question and ends with that code: `sform account register` of a registered user says so and ends with `0`, `account points delete` and `story views delete` print the preview first (a target that does not exist ends with `2`), `account points purge` of a target that is not deleted ends with `2` and of a purged one with `42`, `story kv import` with nothing to change and `story config patch -i` with an empty patch end with `42`, and an unknown key or a missing file with `2`; `story kv import` shows its plan before it stops. The edit commands, and `story config patch` without `-i`, stop before the editor opens, so no edit is lost to a question nobody can answer. An edit command without a configured editor (and without `$VISUAL` or `$EDITOR`) stops with `43` too and names `sform account settings editor` to set one. `-e` of a `get` command rewrites an existing file without asking. Standard input is read only where an option asks for it (`--stdin`, `--password-stdin`); `sform run` leaves it to the program it starts.
 
-Without any console at all, as when a program redirects standard input, output and error, `sform` writes its output as plain text: lines of at most `COLUMNS` characters (250 when it is not set), without trailing spaces.
+When standard output goes to a file, a pipe or a program, also from a terminal (`sform story > list.txt`), `sform` writes its text and tables as plain text: each row is a line of its own, at most `COLUMNS` characters wide (250 when it is not set), without trailing spaces.
 
 With standard output redirected, `sform account` draws no QR code: the prompt is its address, its code and the expiry, as without a QR code (see [Sign in](#sign-in)).
 
@@ -863,7 +863,7 @@ The session is encrypted for your user: with DPAPI on Windows, in the Keychain o
 | `SFORM_BROWSER`, then `BROWSER` | The program `sform account --browser` opens the sign-in page with, see [Sign in](#sign-in) |
 | `SFORM_QR_CODE` | `never`: no QR codes in `sform account` (the sign-in page, and the admin UI for an account that is not registered); `auto`, the default, draws them in a terminal large enough, see [Sign in](#sign-in) |
 | `SFORM_<section>__<key>` | A setting of `app.config.json` for this run, e.g. `SFORM_general__baseUrl` for the address of the API; it wins over the files. Because it decides where your sign-in goes, every command says on standard error when the API address (`general.baseUrl`) or a sign-in setting (`authentication.*`) comes from the environment |
-| `COLUMNS` | The width of the output when `sform` has no console at all |
+| `COLUMNS` | The width of the text and the tables when standard output goes to a file, a pipe or a program: a number, at least 20; 250 when it is not set |
 | `SFORM_PROJECT_SETTINGS` | `project` or `builtin`: whether the console output follows the project settings. It wins over `output.projectSettings`, see [Turn them off](#turn-them-off) |
 | `SFORM_ICONS` | `auto`, `always` or `never`: the icons of the project's types in the console output. It wins over `output.icons`, see [Project settings](#project-settings) |
 | `NO_COLOR` | Any value: no colors of the project's types and no QR codes of `sform account`; the other colors of `sform` stay |
