@@ -92,7 +92,7 @@ A name of a script cannot contain a colon: `test:unit` is ignored without a mess
 
 | Property | Meaning | Default |
 | -- | -- | -- |
-| `branches` | Regular expressions of the branches from which you release. They are compared with the full name, such as `refs/heads/main`. Write `^` and `$`, because `main` alone also matches `feature/domain-main` | none: `mrepo release` asks on every branch if you want to go on, and `mrepo release tag` works on none |
+| `branches` | Regular expressions of the branches from which you release. They are compared with the full name, such as `refs/heads/main`. Write `^` and `$`, because `main` alone also matches `feature/domain-main` | none: `mrepo release` asks on every branch if you want to go on. `mrepo release --yes` and `mrepo release tag` work on none |
 | `changes` | Which types of commits make which change: the lists `major`, `minor`, `patch` and `harmless`. A type that is in no list is an [unknown change](commit-messages.md#unknown-changes) | none, every commit is an unknown change |
 | `issueUrlTemplate` | The address of an issue, `{0}` is replaced by its id. With it the [issues in commit messages](commit-messages.md#links-to-issues) become links in the release notes. Another placeholder than `{0}` crashes the release | none |
 | `createReleaseBranch` | Only if the preview of `mrepo release` shows the line `Branch: …`. The tool asks about the branch in any case | `false` |

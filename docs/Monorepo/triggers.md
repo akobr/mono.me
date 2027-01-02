@@ -213,6 +213,8 @@ The item comes from the message, not from the changed files. The items below it 
 
 A release commit that was reverted in the same range does not count.
 
+A pipeline can create this commit too, see [release from a pipeline](releasing.md#release-from-a-pipeline). When it pushes with the token of GitHub Actions, GitHub starts no workflow for the commit, so no event starts either.
+
 ## GitHub Actions
 
 The composite action [`src/Monorepo/GitHubAction`](../../src/Monorepo/GitHubAction/README.md) runs `mrepo` in a workflow. A repository needs one workflow, which never changes when you add an item or an event:

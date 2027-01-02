@@ -4,7 +4,7 @@ The list of currently supported features:
 
 - [versioning](versioning.md) based on git
 - [centralized management of dependencies](dependency-management.md)
-- [releasing](releasing.md) with release notes generated from the commits
+- [releasing](releasing.md) with release notes generated from the commits, with questions or [from a pipeline](releasing.md#release-from-a-pipeline)
 - [machine-friendly builds](building.md)
 - [CI/CD builds triggered by commits](triggers.md): only what a change affects, with the reason for each build
 - [The history of these builds](triggers.md#look-back): what past commits should have started, as text, JSON or a page

@@ -25,7 +25,7 @@ dotnet tool install 42.Monorepo.Cli --global --prerelease
 | **Version and release** | |
 | [`show versions`](#show-versions) | Shows all forms of the current version |
 | [`new version`](#new-version), [`update version`](#update-version) | Creates or changes `version.json` |
-| [`release`](#release), [`release tag`](#release-tag) | Prepares a release, and tags it after the merge |
+| [`release`](#release), [`release tag`](#release-tag) | Prepares a release, and tags it after the merge, with questions or without |
 | **CI/CD** | |
 | [`trigger plan`](#trigger-plan), [`trigger run`](#trigger-run) | Shows which builds the commits start, and runs one of them |
 | [`trigger history`](#trigger-history) | Shows which builds past commits should have started |
@@ -35,7 +35,7 @@ dotnet tool install 42.Monorepo.Cli --global --prerelease
 - **The current folder decides.** The commands work with the current item: the project, the workstead or the repository of your folder. In `src/Shop/Api` a command works with the project `Api`, in `src/Shop` with the workstead, and in the root with the whole repository. See [structure](structure.md#how-the-tool-sees-the-folders).
 - **The commands ask** for everything that is missing.
 - **Most commands need a terminal**, also the ones that do not ask. When the output goes to a file or a pipe, such as `mrepo list > list.txt`, they crash on Windows and lose most of the text on Linux.
-- **In CI/CD use only `build`, `run` and `trigger …`.** `build` asks too, when the item has no [script](building.md#scripts) and no [`Directory.Build.proj`](building.md#traversal-files), so prepare one of them first.
+- **In CI/CD use only `build`, `run`, `trigger …`, and `release` and `release tag` with `--yes` or `--dry-run`.** `build` asks too, when the item has no [script](building.md#scripts) and no [`Directory.Build.proj`](building.md#traversal-files), so prepare one of them first.
 - **Some commands have a short name**, written below their heading: `mrepo b -t` is `mrepo build --test`.
 - `mrepo --help` lists the commands, `mrepo <command> --help` shows the options, and `mrepo --version` the version of the tool.
 - `mrepo new`, `mrepo show`, `mrepo update` and `mrepo fix` work without the second word too. `new` picks what makes sense in the current folder: a repository, a workstead or a project. The others ask.
@@ -209,11 +209,33 @@ A release does not need it, `mrepo release` changes the file itself. It also [do
 
 ### `release`
 
+```bash
+mrepo release          # asks, and prepares the release in a branch
+mrepo release --yes    # asks nothing, releases and pushes
+```
+
 Short name `r`. Prepares the release of the current item: the version, the release notes, a branch and a commit. The whole process is described in [releasing](releasing.md).
+
+| Option | |
+| -- | -- |
+| `-y`, `--yes` | Ask nothing, and release. When something is missing or wrong, stop before the first change |
+| `-n`, `--dry-run` | Ask nothing. Check everything and show the release, but change nothing |
+| `--version <version>` | Release this version. Works with questions too |
+| `--publish <how>` | Without questions: `push` the commit and the tag, the default, open a pull request (`pr`), or only create a local `branch` |
+| `--remote <name>` | Without questions: the remote, `origin` by default |
+
+See [release from a pipeline](releasing.md#release-from-a-pipeline) for the checks, the sign-in and examples.
 
 ### `release tag`
 
-Creates the git tag for the last release commit, [right after it is merged](releasing.md#3-tag-the-release). It is a required step, and it does not push the tag.
+Creates the git tag for the last release commit, [after it is merged](releasing.md#3-tag-the-release). It is a required step. Without an option it does not push the tag.
+
+| Argument or option | |
+| -- | -- |
+| `<tag>` | Without questions: the release to tag, such as `Shop/v.1.1.0`, instead of the last one |
+| `-y`, `--yes` | Ask nothing. Create the tag and push it |
+| `-n`, `--dry-run` | Ask nothing. Show the tag, but change nothing |
+| `--remote <name>` | Without questions: the remote, `origin` by default |
 
 ## CI/CD
 
@@ -272,10 +294,10 @@ Runs the script of one event of the plan.
 | -- | -- |
 | `0` | Done |
 | `1` | The tool crashed |
-| `2` | Wrong input: an unknown script, a package that is not on nuget.org, a mistake in `mrepo.json` |
+| `2` | Wrong input: an unknown script, a package that is not on nuget.org, a mistake in `mrepo.json`, a release without questions that cannot go on |
 | `3` | Wrong place: outside of a mono-repository, a branch that cannot be released, nothing to build |
-| `40` | You ended the command by an answer, `trigger history` with Ctrl+C, or `mrepo release` has found no changes |
-| `42` | Nothing to do, for example the release already has its tag |
+| `40` | You ended the command by an answer, or with Ctrl+C: `trigger history`, or a release without questions |
+| `42` | Nothing to do, for example `mrepo release` has found no changes, or the release already has its tag |
 | `-1` | The command or an option is not known, or the value of an option is missing or wrong. It is `255` on Linux and macOS |
 
 `build`, `run` and `trigger run` end with the exit code of the script when it fails, which can be any number.
@@ -295,6 +317,8 @@ Versions and releases:
 
 - `new version 1.0.0` ignores the version in the command and writes `0.1-alpha` without a question. Run `mrepo new version`, then it asks for the version.
 - `update version 2.0.0` ignores the version in the command too, but it asks for it. In the root it does not count the commits, and offers the current version.
+- **`release` and `release tag` have no options**, so they cannot run in a pipeline. Without changes `release` ends with `40`, not with `42`.
+- `release tag` crashes when the message of the release commit ends with the number of a pull request, such as `(#12)`, or has another text. Remove the number before you confirm a squash. It looks only into the last 200 commits, and after a merge commit it can find an older release and say `There is nothing to tag`. In both cases tag the commit [by hand](releasing.md#a-release-has-no-tag), and not with `mrepo release tag`.
 - `release` writes a version with two parts to `version.json`, such as `0.1` for `0.1.1`, and then the packages do not have the version of the tag. Type the version with three parts with `change version` in every release. When the file already has two parts, correct it by hand and commit it before the release.
 - `release` does not offer the [final version](releasing.md#prerelease-versions) after a prerelease. After `2.0.0-beta.1` it offers `2.0.1-beta.1` for a fix. Pick `change version` and type `2.0.0`. When nothing has changed since the beta, it ends with `No changes has been detected`: commit a change in the folder of the item first, for the root in `src`. The notes have only the changes since the last beta.
 - `release` counts a [prerelease of another branch](releasing.md#a-prerelease-of-another-branch) too. After `2.0.0-beta.1` in the branch `next` it offers `2.0.1-beta.1` for a fix on `main`. Pick `change version` and type `1.0.4`, not `2.0.0`. The changes from before the start of `next` are missing in the notes, so add them by hand.
