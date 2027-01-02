@@ -25,6 +25,8 @@ namespace _42.Monorepo.Cli.Commands.Release
     [Subcommand(typeof(TagCommand))]
     public class ReleaseCommand : BaseSourceCommand
     {
+        private const int MAX_SHOWN_STAGED_CHANGES = 20;
+
         private readonly IFileSystem _fileSystem;
         private readonly IGitRepositoryService _repositoryService;
         private readonly IGitHistoryService _historyService;
@@ -269,8 +271,7 @@ namespace _42.Monorepo.Cli.Commands.Release
                         break;
 
                     case "release it!":
-                        await ProcessReleaseAsync(preview);
-                        return ExitCodes.SUCCESS;
+                        return await ProcessReleaseAsync(preview);
 
                     default:
                         Console.WriteImportant("The release has been aborted.");
@@ -332,12 +333,18 @@ namespace _42.Monorepo.Cli.Commands.Release
             Console.WriteLine();
         }
 
-        private async Task ProcessReleaseAsync(ReleasePreview preview)
+        private async Task<int> ProcessReleaseAsync(ReleasePreview preview)
         {
             Console.WriteLine();
             var inBranch = Console.Confirm("Should I automatically prepare a commit and a new branch", true);
 
             Console.WriteLine();
+
+            // Before the first file is written, so a release that stops here changes nothing.
+            if (inBranch && HasOtherStagedChanges())
+            {
+                return ExitCodes.WARNING_ABORTED;
+            }
 
             if (preview.IsVersionFileOutdated)
             {
@@ -356,33 +363,52 @@ namespace _42.Monorepo.Cli.Commands.Release
 
             if (inBranch)
             {
-                if (PrepareInGit(preview))
-                {
-                    Console.WriteLine($"Branch:  {preview.Branch}");
-                    Console.WriteLine("...the branch is ready and checked out.".ThemedLowlight(Console.Theme));
-                }
-
-                return;
+                PrepareInGit(preview);
+                Console.WriteLine($"Branch:  {preview.Branch}");
+                Console.WriteLine("...the branch is ready and checked out.".ThemedLowlight(Console.Theme));
+                return ExitCodes.SUCCESS;
             }
 
             Console.WriteLine();
             Console.WriteLine("Don't forget to create the tag after a merge:");
             Console.WriteLine($"    {preview.Tag}".ThemedHighlight(Console.Theme));
             Console.WriteLine();
+            return ExitCodes.SUCCESS;
         }
 
-        private bool PrepareInGit(ReleasePreview preview)
+        /// <summary>
+        /// Shows the staged changes. A commit takes all of them, so the release commit would have more than the release.
+        /// </summary>
+        private bool HasOtherStagedChanges()
         {
             using var repository = _repositoryService.BuildRepository();
-            var statuses = repository.RetrieveStatus();
+            var changes = StagedChange.ReadAll(repository);
 
-            if (statuses.Staged.Any())
+            if (changes.Count < 1)
             {
-                Console.WriteImportant("There are already files in the staging area, please do the changes manually.");
                 return false;
             }
 
+            Console.WriteImportant("Other changes are staged, and they would get into the release commit:");
+
+            foreach (var change in changes.Take(MAX_SHOWN_STAGED_CHANGES))
+            {
+                Console.WriteLine($"  {change.Kind + ":",-13} {change.Path}");
+            }
+
+            if (changes.Count > MAX_SHOWN_STAGED_CHANGES)
+            {
+                Console.WriteLine($"  … and {changes.Count - MAX_SHOWN_STAGED_CHANGES} more");
+            }
+
+            Console.WriteLine("Nothing has been changed. Commit or unstage them, then start the release again.");
+            return true;
+        }
+
+        private void PrepareInGit(ReleasePreview preview)
+        {
 #if !DEBUG || TESTING
+            using var repository = _repositoryService.BuildRepository();
             var branch = repository.CreateBranch(preview.Branch);
             LibGit2Sharp.Commands.Checkout(repository, branch);
 
@@ -395,7 +421,6 @@ namespace _42.Monorepo.Cli.Commands.Release
             var signature = gitConfig.BuildSignature(DateTimeOffset.Now);
             repository.Commit($"release: release of {preview.Tag}", signature, signature);
 #endif
-            return true;
         }
 
         private void ChangeVersion(ReleasePreview preview, IItem item, VersionTemplate offeredVersion)
