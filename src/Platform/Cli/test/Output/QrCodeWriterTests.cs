@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.IO.Abstractions.TestingHelpers;
 using System.Linq;
+using _42.CLI.Toolkit.Output;
 using _42.Platform.Cli.Configuration;
 using _42.Platform.Cli.Output;
 using _42.Platform.Cli.UnitTests.Commands;
+using McMaster.Extensions.CommandLineUtils;
 using Moq;
 using Shouldly;
 using Xunit;
@@ -221,21 +225,19 @@ public class QrCodeWriterTests
         QrCodeWriter.CountCaptionLines(PromptCaption(), width).ShouldBe(expected);
     }
 
-    // The count is the toolkit's own: its documents get a margin of two columns on each side, and Alba wraps them at the
-    // width of the console. From 32 columns, the least width of any code (version 1, 29 columns with the quiet zone).
+    // The count is the toolkit's own. Its plain text wraps the lines as a console of the same width does. From 32 columns,
+    // the least width of any code (version 1, 29 columns with the quiet zone).
     [Fact]
-    public void CaptionLines_AreTheLinesAlbaRendersTheCaptionInto()
+    public void CaptionLines_AreTheLinesTheToolkitRendersTheCaptionInto()
     {
         var mismatches = new List<string>();
 
         for (var width = 32; width <= 130; width++)
         {
-            var document = new Alba.CsConsoleFormat.Document { Margin = new Alba.CsConsoleFormat.Thickness(2, 0, 2, 0) };
-            document.Children.Add(PromptCaption());
-            var text = Alba.CsConsoleFormat.ConsoleRenderer.RenderDocumentToText(
-                document,
-                new Alba.CsConsoleFormat.TextRenderTarget(),
-                new Alba.CsConsoleFormat.Rect(0, 0, width, Alba.CsConsoleFormat.Size.Infinity));
+            var output = new StringWriter();
+            var columns = width.ToString(CultureInfo.InvariantCulture);
+            new ExtendedConsole(Mock.Of<IConsole>(console => console.Out == output), () => null, _ => columns).WriteLine(PromptCaption());
+            var text = output.ToString();
             var rendered = text.Split('\n').Count(line => line.Trim().Length > 0);
             var counted = QrCodeWriter.CountCaptionLines(PromptCaption(), width);
 

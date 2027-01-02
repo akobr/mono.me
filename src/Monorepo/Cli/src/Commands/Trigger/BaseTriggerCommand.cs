@@ -11,8 +11,8 @@ using McMaster.Extensions.CommandLineUtils;
 namespace _42.Monorepo.Cli.Commands.Trigger;
 
 /// <summary>
-/// The base of the commands for triggers. They write plain lines instead of rendered documents, which need a real console, and
-/// everything they show goes through <see cref="LogText"/>.
+/// The base of the commands for triggers. They write plain lines instead of rendered documents, which have a margin and are
+/// wrapped, and everything they show goes through <see cref="LogText"/>.
 /// </summary>
 public abstract class BaseTriggerCommand : BaseCommand
 {

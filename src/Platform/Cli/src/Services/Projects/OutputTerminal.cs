@@ -1,7 +1,6 @@
 using System;
 using System.Text;
 using _42.CLI.Toolkit.Output;
-using _42.Platform.Cli.Output;
 using Spectre.Console;
 
 namespace _42.Platform.Cli.Services.Projects;
@@ -14,7 +13,7 @@ internal sealed record OutputTerminal(Func<bool> HasConsole, Func<Encoding?> Out
     public static OutputTerminal Of(IExtendedConsole console)
     {
         return new OutputTerminal(
-            () => console is SformConsole { WritesToConsole: true },
+            () => console is ExtendedConsole { WritesToConsole: true },
             () => console.Console?.Out?.Encoding,
             () => console.Console is { IsOutputRedirected: false }
                 && (!OperatingSystem.IsWindows() || AnsiConsole.Profile.Capabilities.Ansi));

@@ -34,8 +34,8 @@ dotnet tool install 42.Monorepo.Cli --global --prerelease
 
 - **The current folder decides.** The commands work with the current item: the project, the workstead or the repository of your folder. In `src/Shop/Api` a command works with the project `Api`, in `src/Shop` with the workstead, and in the root with the whole repository. See [structure](structure.md#how-the-tool-sees-the-folders).
 - **The commands ask** for everything that is missing.
-- **Most commands need a terminal**, also the ones that do not ask. When the output goes to a file or a pipe, such as `mrepo list > list.txt`, they crash on Windows and lose most of the text on Linux.
-- **In CI/CD use only `build`, `run` and `trigger …`.** `build` asks too, when the item has no [script](building.md#scripts) and no [`Directory.Build.proj`](building.md#traversal-files), so prepare one of them first.
+- **Only the questions need a terminal.** When the output goes to a file or a pipe, such as `mrepo list > list.txt`, it is plain text: each row is a line of its own, at most 250 characters wide, or as wide as the environment variable `COLUMNS` says.
+- **In CI/CD use `build`, `run` and `trigger …`**, and the commands that only show something, such as `list`. `build` asks too, when the item has no [script](building.md#scripts) and no [`Directory.Build.proj`](building.md#traversal-files), so prepare one of them first.
 - **Some commands have a short name**, written below their heading: `mrepo b -t` is `mrepo build --test`.
 - `mrepo --help` lists the commands, `mrepo <command> --help` shows the options, and `mrepo --version` the version of the tool.
 - `mrepo new`, `mrepo show`, `mrepo update` and `mrepo fix` work without the second word too. `new` picks what makes sense in the current folder: a repository, a workstead or a project. The others ask.
@@ -289,6 +289,7 @@ The newest version on NuGet is `1.2.0-g946c3335e0` from March 2024. This documen
 - It needs the .NET 8 runtime, and creates projects for .NET 8 and test projects for .NET 6. Change `TargetFramework` in the test project to `net8.0`, otherwise the tests need the .NET 6 runtime and cannot reference the tested project.
 - **`build` and `run` work only on Windows.** On Linux and macOS they crash, because the tool starts the program `powershell`.
 - There are no `trigger` commands.
+- **Most commands need a terminal**, also the ones that do not ask. When the output goes to a file or a pipe, they crash on Windows and lose most of the text on Linux. In CI/CD use only `build` and `run`.
 - `new project` does not offer TUnit, and `dotnetVersion` in `mrepo.json` is ignored.
 
 Versions and releases:

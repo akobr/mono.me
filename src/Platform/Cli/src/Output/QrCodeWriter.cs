@@ -11,7 +11,7 @@ namespace _42.Platform.Cli.Output;
 // The QR code of an address on the standard output, dark on light whatever the theme of the terminal: a scanner needs
 // dark modules on a light ground, and the theme's own colors would invert the code on a dark theme. The caption goes
 // through the toolkit; the code goes to the inner console as it is (Alba would lay it out), in UTF-8 for the half blocks.
-// It is drawn only where a phone can scan it: a console (SformConsole.WritesToConsole), with colors (no NO_COLOR, no
+// It is drawn only where a phone can scan it: a console (ExtendedConsole.WritesToConsole), with colors (no NO_COLOR, no
 // TERM=dumb), wide and tall enough, unless SFORM_QR_CODE=never.
 public sealed class QrCodeWriter : IQrCodeWriter
 {

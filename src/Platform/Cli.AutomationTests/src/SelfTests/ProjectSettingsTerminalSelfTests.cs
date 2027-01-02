@@ -9,9 +9,10 @@ namespace _42.Platform.Cli.AutomationTests.SelfTests;
 
 // The project settings in the console output, with the built sform in a pseudo terminal against a stub of the API whose
 // project names its subjects Company (pink, the icon building-2): the terminal shows them. The same command with only its
-// standard output redirected to a file (sform … > file typed in the terminal: standard input and error stay the console,
-// so sform still has its width) writes the built-in output to the file, byte for byte without colors, symbols or escape
-// codes, and makes no request for the settings (spec 7.2 of the project settings).
+// standard output redirected to a file (sform … > file typed in the terminal: standard input and error stay the console)
+// writes the built-in output to the file as plain text: no colors, symbols or escape codes, and each row of a table is a
+// line of its own, although the terminal still has a width. It makes no request for the settings (spec 7.2 of the project
+// settings).
 [Category(CliCategories.SelfTest)]
 [Category(CliCategories.Terminal)]
 public sealed class ProjectSettingsTerminalSelfTests
@@ -29,9 +30,9 @@ public sealed class ProjectSettingsTerminalSelfTests
     private const string NoAnnotations = """{ "Annotations": [] }""";
 
     // The row of sbt in the table of project settings: its color, then its icon after a symbol (an emoji, or "?" where
-    // the code page of the console has none) or alone.
+    // the code page of the console has none) or alone, where it is the whole line.
     private static readonly Regex RowWithSymbol = new(@"pink\s+\S+\s+i-lucide-building-2", RegexOptions.CultureInvariant);
-    private static readonly Regex PlainRow = new(@"sbt\s+Subject\s+Company\s+Companies\s+pink\s+i-lucide-building-2", RegexOptions.CultureInvariant);
+    private static readonly Regex PlainRow = new(@"^ +sbt +Subject +Company +Companies +pink +i-lucide-building-2\r?$", RegexOptions.CultureInvariant | RegexOptions.Multiline);
 
     // The tree's tag of the subject: the project's name in the terminal, the built-in tag in the redirected file, which
     // gets no escape codes even with COLORTERM=truecolor. The runs have NO_COLOR (SformProcessEnvironment), so the colors

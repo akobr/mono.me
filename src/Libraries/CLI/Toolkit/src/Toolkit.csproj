@@ -26,4 +26,10 @@
     <PackageReference Include="ShellProgressBar" />
   </ItemGroup>
 
+  <!-- Their consoles get the width of the terminal and the variables from the test. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="42.CLI.Toolkit.UnitTests" />
+    <InternalsVisibleTo Include="42.Platform.Cli.UnitTests" />
+  </ItemGroup>
+
 </Project>
