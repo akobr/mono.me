@@ -124,6 +124,21 @@ Found by CodeRabbit, and not changed:
 - **`-o BatchMode=no` in the SSH command of the user wins.** Somebody has written it on purpose.
 - A hook that leaves a program running in the background can hold the command. The program keeps the output open.
 - After a stop in the middle of a push, the next `release tag` does not create the missing tag in the clone. `mrepo release` then says to get the tags.
+- Somebody else can push the same tag at the same moment, at the same commit but with another message. The command then ends with a success, because the release has its tag. A tag with another message counts as the same one everywhere else too.
+
+Found by Grok in the pull request, and fixed:
+
+- **After the push, a problem with the tag of the clone ended as a crash**, and the command did not say that the release is out. The `git fetch` of an editor is enough for it, because it can get the new tag first. Now this is a success, and when the clone cannot have the tag, the message says how to create it.
+- **`--publish` took values that are none**: `0`, `push,pr`, and an empty text, which an empty variable of a pipeline gives. `0` and the empty text pushed to the current branch.
+- The guide says that the release commit is not signed, and that the workflow with a pull request is not for a run after every merge.
+- The help of `--publish` and `--remote` names `--dry-run` too.
+
+Found by Grok, and not changed:
+
+- **A password in a separate push URL is in the arguments of `git ls-remote`**, and other users of the computer can see it there. The same is true for every `git push origin`: git starts `git remote-http origin <URL with the password>` itself. The proposed way, a remote in the variables `GIT_CONFIG_*`, shows it too. Both were tried on Linux.
+- **More release pull requests of one item can be open.** A check for any branch `release/<item>/v.*` would stop every release after a merged branch that nobody has deleted, and it would mix the releases of `main` and `support/1.x`. Two of them conflict in `version.json`, so nothing wrong gets released.
+- **The workflow of the tag stays green when other releases have no tag.** It writes a warning with their names, and the next `mrepo release --yes` of such an item stops with the command to run. To create all of them without a question is too much, because a tag can start a build and a publishing.
+- The message "only its tag is missing" was said to be wrong when the tag is at another commit. This case is refused before it, with another message.
 
 Not fixed, because it is older than this change or needs a very unusual repository:
 
@@ -135,7 +150,7 @@ Not fixed, because it is older than this change or needs a very unusual reposito
 
 ## Checks
 
-- **Tests:** 1,083 on Windows, 1,080 passed and 3 skipped, the same 3 as before. 248 of them are new. They pass on Linux too, in the pull request.
+- **Tests:** 1,093 on Windows, 1,090 passed and 3 skipped, the same 3 as before. 258 of them are new. They pass on Linux too, in the pull request.
 - **Dry run with the real history and GitHub:** `release --dry-run` in `src/Monorepo` offers 1.2.0 in 1.8 s, and `release tag --dry-run` ends with 42 in 1.5 s, without a warning.
 - **Sign-in:** with a local HTTP server and a stand-in for `gh`: a good, a wrong and an old saved password, and no password. Nothing was saved. SSH with an unknown host fails in less than a second.
 - **Stopping:** Ctrl+C at eight moments on Windows, `SIGTERM` and `SIGHUP` in Docker with .NET 10, also `SIGTERM` to all processes at once. Always 40, nothing on the remote, and no process left.

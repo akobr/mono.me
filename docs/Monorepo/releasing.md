@@ -371,6 +371,8 @@ Neither git nor `gh` asks for a password. Without a sign-in the command fails. A
 
 The name and the e-mail of the commit come from `git config`, or from the variables `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL`.
 
+**The release commit is not signed**, also when `commit.gpgsign` is on. A branch that requires signed commits refuses the push.
+
 ### The exit codes
 
 | Code | Meaning |
@@ -454,6 +456,8 @@ And one more option in its command. The other lines stay as they are:
 ```yaml
           mrepo release --yes --publish pr ${VERSION:+--version "$VERSION"} || code=$?
 ```
+
+Start it by hand when you want to release, and **not after every merge**. While the pull request of `1.0.1` is open, a run after a new feature opens another one for `1.1.0`. Only one of them can be merged, because both change `version.json`, so close the older one. A run after the merge of the release itself can come before its tag, and then it fails.
 
 GitHub allows it only after you check `Allow GitHub Actions to create and approve pull requests` in the settings of the repository. The workflows of a pull request that was opened with this token wait until somebody presses `Approve workflows to run`. With the token of a GitHub App or of a person they start at once.
 
