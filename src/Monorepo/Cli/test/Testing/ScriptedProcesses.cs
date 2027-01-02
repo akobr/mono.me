@@ -10,11 +10,13 @@ internal sealed class ScriptedProcesses : IProcessRunner
     public const string PULL_REQUEST = "https://github.com/demo/shop/pull/7";
 
     private readonly ProcessRunner _runner;
+    private readonly CancellationToken _stopping;
 
     /// <param name="stopping">Says that the tool was stopped with Ctrl+C.</param>
     public ScriptedProcesses(CancellationToken stopping)
     {
         _runner = ProcessRunners.Create(stopping);
+        _stopping = stopping;
     }
 
     /// <summary>
@@ -32,6 +34,11 @@ internal sealed class ScriptedProcesses : IProcessRunner
     /// </summary>
     public Action BeforePush { get; set; } = () => { };
 
+    /// <summary>
+    /// Gets or sets what happens just before a call of any program, which is given with its arguments in one line.
+    /// </summary>
+    public Action<string> BeforeCall { get; set; } = _ => { };
+
     public ProcessResult RepositoryAnswer { get; set; } = new(0, "https://github.com/demo/shop\n", string.Empty);
 
     public ProcessResult PullRequestAnswer { get; set; } = new(0, $"{PULL_REQUEST}\n", string.Empty);
@@ -41,6 +48,7 @@ internal sealed class ScriptedProcesses : IProcessRunner
     public Task<ProcessResult> RunAsync(string program, IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string> environment)
     {
         Calls.Add($"{program} {string.Join(' ', arguments)}");
+        BeforeCall(Calls[^1]);
 
         if (program is "git")
         {
@@ -64,7 +72,7 @@ internal sealed class ScriptedProcesses : IProcessRunner
 
             case ["pr", "create", ..]:
                 PullRequestArguments = arguments;
-                return Task.FromResult(PullRequestAnswer);
+                return _stopping.IsCancellationRequested ? Task.FromCanceled<ProcessResult>(_stopping) : Task.FromResult(PullRequestAnswer);
 
             default:
                 throw new InvalidOperationException($"Not in the script: {Calls[^1]}");

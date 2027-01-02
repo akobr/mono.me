@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using _42.Monorepo.Cli.Extensions;
 using _42.Monorepo.Cli.Git;
 using _42.Monorepo.Cli.Operations;
 using _42.Monorepo.Cli.Triggers.Output;
+using _42.Monorepo.Cli.Versioning;
 using LibGit2Sharp;
 using Microsoft.Extensions.Hosting;
 
@@ -37,9 +39,8 @@ public sealed class UnattendedTag(
         using var repository = repositoryService.BuildRepository();
         var branch = ReleaseChecks.GetReleaseBranch(repository, history);
 
-        var (commit, tag) = repository
-            .GetReleaseCommits(repository.Head.Tip)
-            .FirstOrDefault(release => requestedTag is null || release.Tag == requestedTag);
+        var releases = repository.Head.Tip.GetReleaseCommits().ToList();
+        var (commit, tag) = releases.FirstOrDefault(release => requestedTag is null || release.Tag == requestedTag);
 
         if (commit is null)
         {
@@ -48,9 +49,14 @@ public sealed class UnattendedTag(
                 : ReleaseStoppedException.WrongInput($"There is no release commit for '{requestedTag}' in '{branch}', or it was reverted. Its message has to be 'release: release of {requestedTag}'. Is it merged, and is the clone up to date?");
         }
 
-        var (refs, tip) = await ReleaseChecks.ReadRemoteAsync(repository, git, RepositoryPath, remote, branch);
+        var (refs, tip) = await ReleaseChecks.ReadRemoteAsync(repository, git, RepositoryPath, remote, branch, isForPush: true);
+
+        if (requestedTag is null)
+        {
+            WarnAboutOtherReleases(releases, tag, refs);
+        }
+
         EnsureIsPushed(repository, commit, tag, remote, branch, tip);
-        await ReleaseChecks.EnsureHasOnePushUrlAsync(git, RepositoryPath, remote);
 
         var localTag = repository.Tags.FirstOrDefault(existing => existing.FriendlyName.EqualsOrdinalIgnoreCase(tag));
         var localCommit = localTag?.PeeledTarget.Sha;
@@ -67,6 +73,11 @@ public sealed class UnattendedTag(
                 : ReleaseStoppedException.WrongInput($"The tag '{tag}' cannot be created, because '{existingTag}' is already on '{remote}' at commit {refs.Tags[existingTag][..7]}. The release commit is {commit.Sha[..7]}.");
         }
 
+        if (localTag is null && ReleaseChecks.FindInTheWay(repository.Tags.Select(existing => existing.FriendlyName), tag) is { } tagInTheWay)
+        {
+            throw ReleaseStoppedException.WrongInput($"The tag '{tag}' cannot be created, because '{tagInTheWay}' exists in this clone.");
+        }
+
         if (isDryRun)
         {
             Output.WriteLine($"Commit {commit.Sha[..7]} would get the tag {tag}, here and on '{remote}'.");
@@ -76,6 +87,8 @@ public sealed class UnattendedTag(
 
         // First the remote, so a push that is refused leaves the clone as it was. A tag of this clone can have a message, which
         // is in an object of its own.
+        Output.WriteLine($"Pushing to '{remote}'...");
+
         try
         {
             await git.PushAsync(RepositoryPath, remote, ((GitObject?)localTag?.Annotation ?? commit, $"refs/tags/{tag}"));
@@ -95,6 +108,33 @@ public sealed class UnattendedTag(
         }
 
         Output.WriteLine($"Tagged commit {commit.Sha[..7]} as {tag}, here and on '{remote}'.");
+    }
+
+    // A run sees only the release that was merged last. When two of them are merged shortly after each other, nobody would notice
+    // that one has no tag.
+    private void WarnAboutOtherReleases(IEnumerable<(Commit Commit, string Tag)> releases, string tag, RemoteRefs refs)
+    {
+        var others = releases
+            .DistinctBy(release => release.Tag, StringComparer.OrdinalIgnoreCase)
+            .Where(release => !release.Tag.EqualsOrdinalIgnoreCase(tag) && IsAfterLastTag(release.Tag))
+            .Select(release => $"- {release.Tag} (commit {release.Commit.Sha[..7]})")
+            .ToList();
+
+        if (others.Count > 0)
+        {
+            Output.WriteWarning($"These releases have no tag yet. Create each one with 'mrepo release tag <tag> --yes':\n{string.Join('\n', others)}");
+        }
+
+        bool IsAfterLastTag(string releaseTag)
+        {
+            // The last part is the version, such as 'v.1.1.0'.
+            var prefix = releaseTag[..(releaseTag.LastIndexOf('/') + "/v.".Length)];
+            VersionText.TryParse(releaseTag[prefix.Length..], out var version);
+
+            return refs.Tags.Keys
+                .Where(existing => existing.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .All(existing => !VersionText.TryParse(existing[prefix.Length..], out var released) || released.ComparePrecedenceTo(version) < 0);
+        }
     }
 
     // The tag would be the only way to a commit that the branch of the others does not have.

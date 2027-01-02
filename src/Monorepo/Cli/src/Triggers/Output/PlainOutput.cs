@@ -20,23 +20,37 @@ public sealed class PlainOutput(IExtendedConsole console, IProcessEnvironment en
     /// <param name="message">The message. Its other lines belong to the first one.</param>
     public void WriteError(string message)
     {
-        if (GitHubActionsContextProvider.IsActive(environment))
-        {
-            WriteAnnotation("error", message);
-            return;
-        }
+        WriteProblem("error", "Error", message);
+    }
 
-        var lines = message.ReplaceLineEndings("\n").Split('\n');
-        console.Console.Error.WriteLine(LogText.CreateLine($"Error: {lines[0]}"));
-
-        foreach (var line in lines.Skip(1))
-        {
-            console.Console.Error.WriteLine(LogText.CreateLine($"  {line}"));
-        }
+    /// <summary>
+    /// Writes a warning in the same way as an error.
+    /// </summary>
+    /// <param name="message">The message. Its other lines belong to the first one.</param>
+    public void WriteWarning(string message)
+    {
+        WriteProblem("warning", "Warning", message);
     }
 
     public void WriteAnnotation(string level, string message)
     {
         console.Console.Out.WriteLine(LogText.CreateAnnotation(level, message));
+    }
+
+    private void WriteProblem(string level, string label, string message)
+    {
+        if (GitHubActionsContextProvider.IsActive(environment))
+        {
+            WriteAnnotation(level, message);
+            return;
+        }
+
+        var lines = message.ReplaceLineEndings("\n").Split('\n');
+        console.Console.Error.WriteLine(LogText.CreateLine($"{label}: {lines[0]}"));
+
+        foreach (var line in lines.Skip(1))
+        {
+            console.Console.Error.WriteLine(LogText.CreateLine($"  {line}"));
+        }
     }
 }

@@ -21,7 +21,7 @@ public sealed class GitHubCommandLine(IProcessRunner processRunner)
     /// Finds the repository on GitHub. This also proves that gh is signed in and sees it.
     /// </summary>
     /// <param name="repositoryPath">The root of the local repository.</param>
-    /// <param name="remoteUrl">The URL of the remote, in any form that git takes.</param>
+    /// <param name="remoteUrl">The URL of the remote, in any form that git takes, but without an alias of the SSH settings.</param>
     /// <returns>The address of the repository, such as https://github.com/akobr/mono.me.</returns>
     /// <exception cref="GitCommandException">It is not there, or gh may not read it.</exception>
     public Task<string> FindRepositoryAsync(string repositoryPath, string remoteUrl)

@@ -35,7 +35,7 @@ public class UnattendedReleaseTests
         git.Repository.RetrieveStatus().IsDirty.ShouldBeFalse();
         git.Read(ReleaseScenario.GetNotesPath(version)).ShouldContain("add the cart");
         scenario.Errors.ShouldBeEmpty();
-        scenario.Output.ShouldEndWith($"\nReleased Shop/v.{version} at commit {commit.Sha[..7]}.\n");
+        scenario.Output.ShouldEndWith($"\nPushing to 'origin'...\nReleased Shop/v.{version} at commit {commit.Sha[..7]}.\n");
     }
 
     [Fact]
@@ -129,6 +129,18 @@ public class UnattendedReleaseTests
         ReleaseScenario.ReadFile(commit, ReleaseScenario.VERSION_FILE).ShouldNotContain("\r");
         ReleaseScenario.ReadFile(commit, ReleaseScenario.GetNotesPath("1.0.1")).ShouldNotContain("\r");
         scenario.Git.Repository.RetrieveStatus().IsDirty.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Push_GoesToTheRepositoryOfThePush()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        using var fork = scenario.PushToFork();
+
+        (await scenario.RunAsync("release", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        fork.Tags["Shop/v.1.0.1"].Target.Sha.ShouldBe(fork.Branches["main"].Tip.Sha);
+        scenario.Git.Remote.Tags["Shop/v.1.0.1"].ShouldBeNull();
     }
 
     /// <summary>
@@ -345,6 +357,58 @@ public class UnattendedReleaseTests
         scenario.Errors.ShouldContain("can be on 'origin' or not");
     }
 
+    /// <summary>
+    /// The host ends the process as soon as the handlers of Ctrl+C are done, so one of them has to wait for the message.
+    /// </summary>
+    [Fact]
+    public async Task AStop_WaitsForTheEndOfTheCommand()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        var (stop, isWaiting) = (Task.CompletedTask, false);
+        scenario.Processes.BeforePush = () =>
+        {
+            stop = Task.Run(scenario.Stopping.Cancel);
+            scenario.Stopping.Token.WaitHandle.WaitOne();
+            isWaiting = !stop.Wait(TimeSpan.FromMilliseconds(500));
+        };
+
+        (await scenario.RunAsync("release", "--yes")).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        isWaiting.ShouldBeTrue();
+        await stop.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>
+    /// The release is out, so the end is a success.
+    /// </summary>
+    [Fact]
+    public async Task AStopAfterThePush_IsStillReleased()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        scenario.Processes.BeforeCall = StopBefore(scenario, "git merge --ff-only");
+
+        (await scenario.RunAsync("release", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        scenario.Git.Remote.Tags["Shop/v.1.0.1"].ShouldNotBeNull();
+        scenario.Git.Repository.Tags["Shop/v.1.0.1"].ShouldNotBeNull();
+        scenario.Output.ShouldContain("Released Shop/v.1.0.1");
+        scenario.Output.ShouldContain("The branch 'main' of this clone could not follow.");
+    }
+
+    [Theory]
+    [InlineData("pr", "gh pr create", "Stopped. The branch 'release/Shop/v.1.0.1' is on 'origin', and its pull request can be open or not.")]
+    [InlineData("branch", "git switch", "Stopped before the branch release/Shop/v.1.0.1 was ready.")]
+    public async Task AStopInTheLastStep_SaysWhereToLook(string publishing, string call, string message)
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        scenario.Processes.BeforeCall = StopBefore(scenario, call);
+
+        (await scenario.RunAsync("release", "--yes", "--publish", publishing)).ShouldBe(ExitCodes.WARNING_ABORTED);
+
+        scenario.Errors.ShouldContain(message);
+        (scenario.Git.Remote.Branches["release/Shop/v.1.0.1"] is not null).ShouldBe(publishing is "pr");
+    }
+
     [Fact]
     public async Task AStopBeforeThePush_ChangesNothing()
     {
@@ -420,5 +484,16 @@ public class UnattendedReleaseTests
         exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
         console.Output.ShouldContain("::error::The version 0.9.0 is not higher than the last release 1.0.0.");
         console.Errors.ShouldBeEmpty();
+    }
+
+    private static Action<string> StopBefore(ReleaseScenario scenario, string start)
+    {
+        return call =>
+        {
+            if (call.StartsWith(start, StringComparison.Ordinal))
+            {
+                scenario.Stop();
+            }
+        };
     }
 }

@@ -40,6 +40,8 @@ internal sealed class ReleaseScenario : IDisposable
 
     public string Errors { get; private set; } = string.Empty;
 
+    public string ForkPath { get; private set; } = string.Empty;
+
     /// <summary>
     /// Creates a shop with the release 1.0.0, the changes since then, and all of it on the remote.
     /// </summary>
@@ -109,6 +111,26 @@ internal sealed class ReleaseScenario : IDisposable
         const string key = "remote.origin.pushurl";
         Git.Repository.Config.Add(key, Git.Remote.Info.Path.Replace('\\', '/'));
         Git.Repository.Config.Add(key, "https://example.com/mirror.git");
+    }
+
+    /// <summary>
+    /// Creates a copy of the remote, and pushes 'origin' there. It is still fetched from the first one.
+    /// </summary>
+    /// <returns>The copy, which has the path <see cref="ForkPath"/>.</returns>
+    public Repository PushToFork()
+    {
+        ForkPath = Path.Combine(Git.Path, ".git", "fork");
+        Repository.Clone(Git.Remote.Info.Path, ForkPath, new CloneOptions { IsBare = true });
+        Git.Repository.Config.Add("remote.origin.pushurl", ForkPath.Replace('\\', '/'));
+        return new Repository(ForkPath);
+    }
+
+    /// <summary>
+    /// Makes the clone one with only the last commit, as actions/checkout does by default.
+    /// </summary>
+    public void MakeShallow()
+    {
+        File.WriteAllText(Path.Combine(Git.Path, ".git", "shallow"), $"{Git.Repository.Head.Tip.Sha}\n");
     }
 
     /// <summary>

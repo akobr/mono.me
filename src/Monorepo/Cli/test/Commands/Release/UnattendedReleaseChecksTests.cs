@@ -74,12 +74,41 @@ public class UnattendedReleaseChecksTests
     public async Task AShallowClone_IsRefused()
     {
         using var scenario = ReleaseScenario.CreateReleased("fix: a");
-        var gitFolder = Path.Combine(scenario.Git.Path, ".git");
-        File.WriteAllText(Path.Combine(gitFolder, "shallow"), $"{scenario.Git.Repository.Head.Tip.Sha}\n");
+        scenario.MakeShallow();
 
         (await scenario.RunAsync("release", "--yes")).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
 
         scenario.Errors.ShouldContain("'fetch-depth: 0' of actions/checkout");
+    }
+
+    /// <summary>
+    /// As after 'git init', or after a switch to a new branch without a history.
+    /// </summary>
+    [Fact]
+    public async Task ARepositoryWithoutACommit_IsRefused()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        scenario.Git.Repository.Refs.Remove(ReleaseScenario.MAIN);
+
+        (await scenario.RunAsync("release", "--yes")).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        scenario.Errors.ShouldBe("Error: The repository has no commit yet.\n");
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        scenario.Errors.ShouldBe("Error: The repository has no commit yet.\n");
+    }
+
+    /// <summary>
+    /// The remote is fetched from one repository and pushed to another one, such as a fork, which has its own branch.
+    /// </summary>
+    [Fact]
+    public async Task ARepositoryOfThePushThatIsBehind_IsRefused()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a", "fix: b");
+        using var fork = scenario.PushToFork();
+        fork.Refs.UpdateTarget(ReleaseScenario.MAIN, scenario.Git.Repository.Lookup<Commit>("HEAD~1").Sha);
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "The branch 'main' has commits that are not on 'origin'.", "release", "--yes");
+        await scenario.ShouldPassAndChangeNothingAsync("release", "--dry-run", "--publish", "branch");
     }
 
     [Theory]
@@ -297,6 +326,12 @@ public class UnattendedReleaseChecksTests
         scenario.Processes.RepositoryAnswer = new(4, string.Empty, "To get started with GitHub CLI, please run:  gh auth login");
         await scenario.ShouldStopAsync(
             ExitCodes.ERROR_WRONG_INPUT, "Sign in with 'gh auth login', or set GH_TOKEN.", "release", "--dry-run", "--publish", "pr");
+
+        // A server that is only in the SSH settings of the user.
+        scenario.Processes.RepositoryAnswer = new(1, string.Empty, "error connecting to work\ncheck your internet connection or https://githubstatus.com");
+        await scenario.ShouldStopAsync(
+            ExitCodes.ERROR_WRONG_INPUT, "not an alias of the SSH settings.\n  error connecting to work\n", "release", "--dry-run", "--publish", "pr");
+        scenario.Errors.ShouldNotContain("Sign in");
     }
 
     [Fact]

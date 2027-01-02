@@ -62,6 +62,45 @@ public class UnattendedReleaseVersionTests
         await scenario.ShouldStopAsync(exitCode, message, "release", "--yes");
     }
 
+    /// <summary>
+    /// The project in the workstead was released while the pull request was open. Its files are in the folder of the workstead too,
+    /// so the folder after the merge is not the one of any parent, but nobody has changed it in the merge.
+    /// </summary>
+    [Theory]
+    [InlineData(false, ExitCodes.WARNING_NO_WORK_NEEDED, "Nothing to release")]
+    [InlineData(true, ExitCodes.ERROR_WRONG_INPUT, "All changes of 'src/Shop' since 1.1.0 are unknown (1)")]
+    public async Task AMergeThatMixesBothSides_IsNothingToDo(bool hasOwnChange, int exitCode, string message)
+    {
+        using var scenario = ReleaseScenario.CreateReleased("feat: a");
+        var repository = scenario.Git.Repository;
+        var start = repository.Head.Tip;
+        scenario.Git.Commit("release: release of Shop/v.1.1.0");
+        var release = repository.Head.Tip;
+        repository.Tags.Add("Shop/v.1.1.0", release);
+        repository.Reset(ResetMode.Hard, start);
+        scenario.Git.Write("src/Shop/Api/version.json", """{ "version": "0.3.0" }""");
+        scenario.Git.Commit("release: release of Shop/Api/v.0.3.0");
+        var target = repository.Head.Tip;
+        repository.Tags.Add("Shop/Api/v.0.3.0", target);
+
+        var tree = repository.ObjectDatabase.MergeCommits(target, release, new MergeTreeOptions()).Tree;
+
+        if (hasOwnChange)
+        {
+            using var content = new MemoryStream("by hand"u8.ToArray());
+            var definition = TreeDefinition.From(tree);
+            definition.Add("src/Shop/by-hand.txt", repository.ObjectDatabase.CreateBlob(content), Mode.NonExecutableFile);
+            tree = repository.ObjectDatabase.CreateTree(definition);
+        }
+
+        var merge = repository.ObjectDatabase.CreateCommit(
+            release.Author, release.Committer, "Merge pull request #7 from demo/release/Shop/v.1.1.0", tree, [target, release], prettifyMessage: false);
+        repository.Reset(ResetMode.Hard, merge);
+        scenario.Git.Push();
+
+        await scenario.ShouldStopAsync(exitCode, message, "release", "--yes");
+    }
+
     [Fact]
     public async Task TheFirstRelease_NeedsAVersion()
     {
@@ -133,6 +172,29 @@ public class UnattendedReleaseVersionTests
         await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, expected, "release", "--yes");
         await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, "only its tag is missing", "release", "--yes", "--version", "1.0.1");
         await scenario.ShouldPassAndChangeNothingAsync("release", "--dry-run", "--version", "1.0.2");
+    }
+
+    /// <summary>
+    /// A prerelease counts only in the branches that have it. Here the same commit came to this branch as another one.
+    /// </summary>
+    [Fact]
+    public async Task APrereleaseThatWasRebased_NeedsAVersion()
+    {
+        using var scenario = ReleaseScenario.CreateReleased("fix: a");
+        var repository = scenario.Git.Repository;
+        GitCommands.Checkout(repository, repository.CreateBranch("next"));
+        scenario.Git.Commit("release: release of Shop/v.2.0.0-beta.1");
+        var release = repository.Head.Tip;
+        repository.ApplyTag("Shop/v.2.0.0-beta.1");
+        GitCommands.Checkout(repository, repository.Branches["main"]);
+        scenario.Git.Commit("release: release of Shop/v.2.0.0-beta.1");
+        scenario.Git.Commit("fix: b");
+        scenario.Git.Push();
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, $"but its tag is at commit {release.Sha[..7]} of another one.", "release", "--yes");
+
+        scenario.Errors.ShouldNotContain("release tag");
+        await scenario.ShouldPassAndChangeNothingAsync("release", "--dry-run", "--version", "2.0.0-beta.2");
     }
 
     [Theory]

@@ -25,6 +25,7 @@ public sealed partial class GitCommandLine(IProcessRunner processRunner, IProces
 
         // The messages are shown next to the English ones of this tool, and some of them are read.
         ["LC_ALL"] = "C.UTF-8",
+        ["LANGUAGE"] = string.Empty,
     };
 
     private Dictionary<string, string>? _environmentForRemotes;
@@ -56,6 +57,19 @@ public sealed partial class GitCommandLine(IProcessRunner processRunner, IProces
     public async Task<RemoteRefs> ReadRemoteRefsAsync(string repositoryPath, string remote)
     {
         return RemoteRefs.Parse(await RunOnRemoteAsync(repositoryPath, "ls-remote", "--heads", "--tags", remote));
+    }
+
+    /// <summary>
+    /// Reads the branches and the tags of the repository that the remote is pushed to. It can be another one than the remote is
+    /// fetched from, such as a fork.
+    /// </summary>
+    /// <exception cref="GitCommandException">The remote cannot be read.</exception>
+    public async Task<RemoteRefs> ReadPushedRefsAsync(string repositoryPath, string remote)
+    {
+        var fetchUrl = (await RunAsync(repositoryPath, "remote", "get-url", remote)).Trim();
+        var pushUrl = (await RunAsync(repositoryPath, "remote", "get-url", "--push", remote)).Trim();
+
+        return await ReadRemoteRefsAsync(repositoryPath, pushUrl == fetchUrl ? remote : pushUrl);
     }
 
     /// <summary>
@@ -163,7 +177,7 @@ public sealed partial class GitCommandLine(IProcessRunner processRunner, IProces
     {
         return result.IsSuccess
             ? result.Output
-            : throw new GitCommandException($"git {string.Join(' ', arguments)}", result.Error);
+            : throw new GitCommandException(HideCredentials($"git {string.Join(' ', arguments)}"), result.Error);
     }
 
     /// <summary>
@@ -223,12 +237,24 @@ public sealed partial class GitCommandLine(IProcessRunner processRunner, IProces
             command = (await processRunner.RunAsync("git", ["config", "--get", "core.sshCommand"], repositoryPath, _environment)).Output.Trim();
         }
 
-        if (string.IsNullOrWhiteSpace(command))
+        if (!string.IsNullOrWhiteSpace(command))
         {
-            return string.IsNullOrEmpty(processEnvironment.GetVariable("GIT_SSH")) ? "ssh" : null;
+            return IsOpenSsh(ProgramRegex.Match(command).Groups["program"].Value) ? command : null;
         }
 
-        var program = ProgramRegex.Match(command).Groups["program"].Value.Split('/', '\\')[^1];
-        return program.ToLowerInvariant() is "ssh" or "ssh.exe" ? command : null;
+        // This one is a path and not a command for a shell.
+        var path = processEnvironment.GetVariable("GIT_SSH");
+
+        if (string.IsNullOrEmpty(path))
+        {
+            return "ssh";
+        }
+
+        return IsOpenSsh(path) ? $"'{path.Replace("'", "'\\''", StringComparison.Ordinal)}'" : null;
+
+        static bool IsOpenSsh(string program)
+        {
+            return program.Split('/', '\\')[^1].ToLowerInvariant() is "ssh" or "ssh.exe";
+        }
     }
 }

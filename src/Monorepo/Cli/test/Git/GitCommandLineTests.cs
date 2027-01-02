@@ -52,6 +52,8 @@ public class GitCommandLineTests
         _environments[0]["GIT_TERMINAL_PROMPT"].ShouldBe("0");
         _environments[0]["GCM_INTERACTIVE"].ShouldBe("never");
         _environments[0]["GIT_ASKPASS"].ShouldBeEmpty();
+        _environments[0]["LC_ALL"].ShouldBe("C.UTF-8");
+        _environments[0]["LANGUAGE"].ShouldBeEmpty();
         _environments[0]["GIT_SSH_COMMAND"].ShouldBe("ssh -o BatchMode=yes");
     }
 
@@ -131,6 +133,11 @@ public class GitCommandLineTests
     [InlineData("'/usr/bin/ssh'", null, "", "'/usr/bin/ssh' -o BatchMode=yes")]
     [InlineData("plink -batch", null, "", null)]
     [InlineData(null, "C:\\PuTTY\\plink.exe", "", null)]
+    [InlineData(null, "C:\\Windows\\System32\\OpenSSH\\ssh.exe", "", "'C:\\Windows\\System32\\OpenSSH\\ssh.exe' -o BatchMode=yes")]
+    [InlineData(null, "/opt/the tools/ssh", "", "'/opt/the tools/ssh' -o BatchMode=yes")]
+    [InlineData(null, "/opt/it's/ssh", "", "'/opt/it'\\''s/ssh' -o BatchMode=yes")]
+    [InlineData(null, "/opt/it's/tortoise", "", null)]
+    [InlineData(null, "/usr/bin/ssh", "ssh -4", "ssh -4 -o BatchMode=yes")]
     public async Task Ssh_NeverAsks(string? command, string? program, string setting, string? expected)
     {
         _variables.Setup(variables => variables.GetVariable("GIT_SSH_COMMAND")).Returns(command);
@@ -185,6 +192,44 @@ public class GitCommandLineTests
         var exception = await Should.ThrowAsync<GitCommandException>(() => _git.ReadRemoteRefsAsync("repository", "origin"));
 
         exception.Message.ShouldBe("fatal: unable to access 'https://example.com/shop.git/'\nerror: http://example.com failed");
+    }
+
+    /// <summary>
+    /// The output of a hook comes before the reason of git, so the end says the most.
+    /// </summary>
+    [Theory]
+    [InlineData(17, 17, "line 5")]
+    [InlineData(18, 17, "... 2 more lines ...")]
+    [InlineData(500, 17, "... 484 more lines ...")]
+    public async Task ALongError_HasItsStartAndItsEnd(int count, int expectedCount, string fifth)
+    {
+        Answer(1, string.Empty, string.Join('\n', Enumerable.Range(1, count).Select(number => $"line {number}")));
+
+        var exception = await Should.ThrowAsync<GitCommandException>(() => _git.ReadRemoteRefsAsync("repository", "origin"));
+
+        var lines = exception.Message.Split('\n');
+        lines.Length.ShouldBe(expectedCount);
+        lines[0].ShouldBe("line 1");
+        lines[4].ShouldBe(fifth);
+        lines[^1].ShouldBe($"line {count}");
+    }
+
+    /// <summary>
+    /// Git reads the refs by the URL for a fetch, and the release goes to the one for a push.
+    /// </summary>
+    [Theory]
+    [InlineData("https://robot:secret@example.com/fork.git\n", "https://robot:secret@example.com/fork.git")]
+    [InlineData("https://example.com/shop.git\n", "origin")]
+    public async Task ReadPushedRefs_ReadsTheRepositoryOfThePush(string pushUrl, string expected)
+    {
+        Answer(0, "https://example.com/shop.git\n");
+        Answer(0, pushUrl);
+        Answer(128, string.Empty);
+
+        var exception = await Should.ThrowAsync<GitCommandException>(() => _git.ReadPushedRefsAsync("repository", "origin"));
+
+        _calls[^1].ShouldBe(["ls-remote", "--heads", "--tags", expected]);
+        exception.Message.ShouldNotContain("secret");
     }
 
     [Fact]

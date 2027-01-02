@@ -52,8 +52,9 @@ public sealed class UnattendedRelease(
 
         var itemName = item.Record.GetHierarchicalName();
         var remoteRefs = await ReadRemoteAsync(repository, request, branch, itemName);
-        var preview = await CreatePreviewAsync(repository, item, versionFilePath, request.Version);
-        EnsureNamesAreFree(repository, remoteRefs, preview, request);
+        var releaseCommits = repository.Head.Tip.GetReleaseCommits().ToList();
+        var preview = await CreatePreviewAsync(repository, item, versionFilePath, request.Version, releaseCommits);
+        EnsureNamesAreFree(repository, remoteRefs, preview, request, releaseCommits);
         EnsureIsInFolders(repository, preview.NotesRepoPath);
 
         var author = await GetIdentityAsync("GIT_AUTHOR_IDENT");
@@ -179,7 +180,8 @@ public sealed class UnattendedRelease(
         }
 
         var remote = request.Remote;
-        var (refs, tip) = await ReleaseChecks.ReadRemoteAsync(repository, git, RepositoryPath, remote, branch);
+        var (refs, tip) = await ReleaseChecks.ReadRemoteAsync(
+            repository, git, RepositoryPath, remote, branch, isForPush: request.Publishing is not ReleasePublishing.Branch);
 
         if (tip != repository.Head.Tip.Sha)
         {
@@ -192,12 +194,6 @@ public sealed class UnattendedRelease(
         }
 
         EnsureHasTagsOfRemote(repository, refs, remote, ReleasePreview.GetTagPrefix(itemName));
-
-        if (request.Publishing is not ReleasePublishing.Branch)
-        {
-            await ReleaseChecks.EnsureHasOnePushUrlAsync(git, RepositoryPath, remote);
-        }
-
         return refs;
     }
 
@@ -227,13 +223,18 @@ public sealed class UnattendedRelease(
         }
     }
 
-    private async Task<ReleasePreview> CreatePreviewAsync(LibGit2Sharp.IRepository repository, IItem item, string versionFilePath, VersionTemplate? requestedVersion)
+    private async Task<ReleasePreview> CreatePreviewAsync(
+        LibGit2Sharp.IRepository repository,
+        IItem item,
+        string versionFilePath,
+        VersionTemplate? requestedVersion,
+        IReadOnlyList<(Commit Commit, string Tag)> releaseCommits)
     {
         var allReleases = await item.GetAllReleasesAsync();
         var lastOfThisBranch = ReleaseHistory.GetReleasesOfThisBranch(repository, allReleases) is [var last, ..] ? last : null;
         var basis = history.Read(repository, allReleases, item.Record.RepoRelativePath);
         var definedVersion = await item.TryGetDefinedVersionAsync();
-        var version = requestedVersion ?? CalculateVersion(repository, item.Record, basis, lastOfThisBranch, definedVersion);
+        var version = requestedVersion ?? CalculateVersion(repository, item.Record, basis, lastOfThisBranch, definedVersion, releaseCommits);
 
         if (lastOfThisBranch is not null && version.Version.ComparePrecedenceTo(lastOfThisBranch.Version) <= 0)
         {
@@ -260,10 +261,11 @@ public sealed class UnattendedRelease(
         IRecord record,
         ReleaseBasis basis,
         IRelease? lastOfThisBranch,
-        IVersionTemplate? definedVersion)
+        IVersionTemplate? definedVersion,
+        IReadOnlyList<(Commit Commit, string Tag)> releaseCommits)
     {
         var (folder, changes) = (record.RepoRelativePath, basis.Changes);
-        EnsureLastReleaseIsTagged(repository, record, basis.LastRelease);
+        EnsureLastReleaseIsTagged(repository, record, basis.LastRelease, releaseCommits);
 
         if (basis.LastRelease is not { } lastRelease)
         {
@@ -296,33 +298,54 @@ public sealed class UnattendedRelease(
         return VersionTemplate.CreateLike(definedVersion, lastRelease.Version.GetNext(changes.Greatest));
     }
 
-    // Such a merge has nothing of its own. It brings commits that count by themselves, or the release commit of a pull request.
+    // Such a merge has nothing of its own: git would merge the folder in the same way again. It brings commits that count by
+    // themselves, or the release commit of a pull request.
     private static bool IsOnlyMerge(LibGit2Sharp.IRepository repository, Commit change, string folder)
     {
         // The report has read it from a repository that is closed already.
         var commit = repository.Lookup<Commit>(change.Id);
 
-        return commit.Parents.Count() > 1
-            && commit.Parents.Any(parent => parent[folder]?.Target.Id == commit[folder]?.Target.Id);
+        return commit.Parents.ToList() switch
+        {
+            [_] or [] => false,
+            var parents when parents.Any(HasSameFolder) => true,
+            [var first, var second] => repository.ObjectDatabase.MergeCommits(first, second, new MergeTreeOptions()) is { Status: MergeTreeStatus.Succeeded } merge
+                && merge.Tree[folder]?.Target.Id == commit[folder]?.Target.Id,
+            _ => false,
+        };
+
+        bool HasSameFolder(Commit parent) => parent[folder]?.Target.Id == commit[folder]?.Target.Id;
     }
 
     // A release is known only by its tag. Until the merged release commit has one, its changes would be released again.
-    private static void EnsureLastReleaseIsTagged(LibGit2Sharp.IRepository repository, IRecord record, IRelease? lastRelease)
+    private static void EnsureLastReleaseIsTagged(
+        LibGit2Sharp.IRepository repository, IRecord record, IRelease? lastRelease, IReadOnlyList<(Commit Commit, string Tag)> releaseCommits)
     {
         var tagPrefix = ReleasePreview.GetTagPrefix(record.GetHierarchicalName());
-        var (commit, tag) = repository
-            .GetReleaseCommits(repository.Head.Tip)
+        var (commit, tag) = releaseCommits
             .FirstOrDefault(release => release.Tag.StartsWith(tagPrefix, StringComparison.OrdinalIgnoreCase)
                 && VersionText.TryParse(release.Tag[tagPrefix.Length..], out var version)
                 && (lastRelease is null || version.ComparePrecedenceTo(lastRelease.Version) > 0));
 
-        if (commit is not null)
+        if (commit is null)
         {
-            throw ReleaseStoppedException.WrongInput($"The release {tag} has no tag yet (commit {commit.Sha[..7]}), so its changes would be released again. Create the tag with 'mrepo release tag {tag} --yes', or say another version with --version.");
+            return;
         }
+
+        // Only the prerelease of another branch, because a stable one counts from any branch.
+        var existingTag = repository.Tags.FirstOrDefault(existing => existing.FriendlyName.EqualsOrdinalIgnoreCase(tag));
+
+        throw ReleaseStoppedException.WrongInput(existingTag is null
+            ? $"The release {tag} has no tag yet (commit {commit.Sha[..7]}), so its changes would be released again. Create the tag with 'mrepo release tag {tag} --yes', or say another version with --version."
+            : $"The release {tag} is in this branch (commit {commit.Sha[..7]}), but its tag is at commit {existingTag.PeeledTarget.Sha[..7]} of another one. A rebase or a squash does that. Only you know the next version, so say it with --version.");
     }
 
-    private void EnsureNamesAreFree(LibGit2Sharp.IRepository repository, RemoteRefs? remoteRefs, ReleasePreview preview, ReleaseRequest request)
+    private void EnsureNamesAreFree(
+        LibGit2Sharp.IRepository repository,
+        RemoteRefs? remoteRefs,
+        ReleasePreview preview,
+        ReleaseRequest request,
+        IReadOnlyList<(Commit Commit, string Tag)> releaseCommits)
     {
         var (tag, branch, remote) = (preview.Tag, preview.Branch, request.Remote);
 
@@ -341,9 +364,7 @@ public sealed class UnattendedRelease(
             throw ReleaseStoppedException.WrongInput(CreateMessage("tag", tag, remoteTag, $"on '{remote}'"));
         }
 
-        var (earlierCommit, _) = repository
-            .GetReleaseCommits(repository.Head.Tip)
-            .FirstOrDefault(release => release.Tag.EqualsOrdinalIgnoreCase(tag));
+        var (earlierCommit, _) = releaseCommits.FirstOrDefault(release => release.Tag.EqualsOrdinalIgnoreCase(tag));
 
         if (earlierCommit is not null)
         {
@@ -400,7 +421,12 @@ public sealed class UnattendedRelease(
         }
         catch (GitCommandException exception)
         {
-            throw ReleaseStoppedException.WrongInput($"The GitHub CLI cannot open a pull request on '{remote}'. Sign in with 'gh auth login', or set GH_TOKEN.\n{exception.Message}");
+            // Gh knows an alias of SSH only in the remotes of a clone, and not in a URL.
+            var advice = exception.Message.Contains("error connecting to", StringComparison.OrdinalIgnoreCase)
+                ? "The server cannot be reached. The URL of the remote has to name the server itself, and not an alias of the SSH settings."
+                : "Sign in with 'gh auth login', or set GH_TOKEN.";
+
+            throw ReleaseStoppedException.WrongInput($"The GitHub CLI cannot open a pull request on '{remote}'. {advice}\n{exception.Message}");
         }
     }
 
@@ -419,6 +445,9 @@ public sealed class UnattendedRelease(
 
     private async Task PushAsync(LibGit2Sharp.IRepository repository, Commit commit, ReleasePreview preview, string branch, string remote)
     {
+        // The hook 'pre-push' of the clone can take a while, and it can ask at the terminal.
+        Output.WriteLine($"Pushing to '{remote}'...");
+
         try
         {
             await git.PushAsync(RepositoryPath, remote, (commit, $"refs/heads/{branch}"), (commit, $"refs/tags/{preview.Tag}"));
@@ -474,6 +503,8 @@ public sealed class UnattendedRelease(
 
     private async Task OpenPullRequestAsync(Commit commit, ReleasePreview preview, string branch, string remote, string gitHubRepository)
     {
+        Output.WriteLine($"Pushing to '{remote}'...");
+
         try
         {
             await git.PushAsync(RepositoryPath, remote, (commit, $"refs/heads/{preview.Branch}"));

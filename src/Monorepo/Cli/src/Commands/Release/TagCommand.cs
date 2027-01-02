@@ -6,6 +6,7 @@ using _42.Monorepo.Cli.Extensions;
 using _42.Monorepo.Cli.Git;
 using _42.Monorepo.Cli.Operations;
 using _42.Monorepo.Cli.Triggers.Output;
+using _42.Monorepo.Cli.Triggers.Ranges;
 using McMaster.Extensions.CommandLineUtils;
 
 namespace _42.Monorepo.Cli.Commands.Release
@@ -89,7 +90,13 @@ namespace _42.Monorepo.Cli.Commands.Release
                 return ExitCodes.ERROR_WRONG_PLACE;
             }
 
-            var (releaseCommit, releaseName) = repo.GetReleaseCommits(repo.Head.Tip).FirstOrDefault();
+            if (repo.IsShallow())
+            {
+                _output.WriteError(ReleaseChecks.SHALLOW_MESSAGE);
+                return ExitCodes.ERROR_WRONG_INPUT;
+            }
+
+            var (releaseCommit, releaseName) = repo.Head.Tip.GetReleaseCommits().FirstOrDefault();
 
             if (releaseCommit is null)
             {

@@ -107,6 +107,27 @@ public class ReleaseCommitsTests
     }
 
     /// <summary>
+    /// GitHub can be set to give the title of the pull request to its merge commit, which has other changes of the branch too.
+    /// </summary>
+    [Fact]
+    public void AMergeWithTheMessageOfItsRelease_IsNoReleaseItself()
+    {
+        using var git = new GitSandbox("1.0");
+        var start = git.Repository.Head.Tip;
+        var other = CreateCommit(git, "fix: in the meantime", CreateDate(2), start);
+        var release = CreateCommit(git, FIRST, CreateDate(3), start);
+        var merge = CreateCommit(git, $"{FIRST} (#2)", CreateDate(4), other, release);
+
+        Find(git, merge).ShouldBe([(release.Sha, "Shop/v.1.0.0")]);
+
+        // The commits of this branch have other messages, so only the merge says that it is a release.
+        var change = CreateCommit(git, "prepare it", CreateDate(5), merge);
+        var onlyMerge = CreateCommit(git, SECOND, CreateDate(6), merge, change);
+
+        Find(git, onlyMerge).ShouldBe([(onlyMerge.Sha, "Shop/v.1.1.0"), (release.Sha, "Shop/v.1.0.0")]);
+    }
+
+    /// <summary>
     /// The message can name a commit that the clone does not have.
     /// </summary>
     [Fact]
@@ -122,7 +143,7 @@ public class ReleaseCommitsTests
 
     private static List<(string Commit, string Tag)> Find(GitSandbox git, Commit head)
     {
-        return git.Repository.GetReleaseCommits(head).Select(release => (release.Commit.Sha, release.Tag)).ToList();
+        return head.GetReleaseCommits().Select(release => (release.Commit.Sha, release.Tag)).ToList();
     }
 
     private static DateTimeOffset CreateDate(int month) => new(2026, month, 1, 0, 0, 0, TimeSpan.Zero);

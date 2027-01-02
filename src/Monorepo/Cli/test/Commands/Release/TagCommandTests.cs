@@ -27,7 +27,7 @@ public class TagCommandTests
         (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
 
         ShouldBeTagged(scenario, commit);
-        scenario.Output.ShouldBe($"Tagged commit {commit.Sha[..7]} as {TAG}, here and on 'origin'.\n");
+        scenario.Output.ShouldBe($"Pushing to 'origin'...\nTagged commit {commit.Sha[..7]} as {TAG}, here and on 'origin'.\n");
         scenario.Errors.ShouldBeEmpty();
     }
 
@@ -186,6 +186,79 @@ public class TagCommandTests
 
         ShouldBeTagged(scenario, commit);
         scenario.Git.Remote.Tags["Shop/Api/v.3.0.0"].ShouldBeNull();
+    }
+
+    /// <summary>
+    /// Two releases are merged shortly after each other, and the pipeline of the first one sees both of them.
+    /// </summary>
+    [Fact]
+    public async Task Yes_NamesTheOtherReleasesWithoutATag()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(
+            "release: release of Shop/v.0.9.0", "release: release of Shop/Api/v.3.0.0", "release: release of v.2.0.0", MESSAGE);
+        var (api, root) = (scenario.Git.Repository.Lookup<Commit>("HEAD~2").Sha[..7], scenario.Git.Repository.Lookup<Commit>("HEAD~1").Sha[..7]);
+        var expected = $"""
+            Warning: These releases have no tag yet. Create each one with 'mrepo release tag <tag> --yes':
+              - v.2.0.0 (commit {root})
+              - Shop/Api/v.3.0.0 (commit {api})
+
+            """.ReplaceLineEndings("\n");
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+        scenario.Errors.ShouldBe(expected);
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.WARNING_NO_WORK_NEEDED);
+        scenario.Errors.ShouldBe(expected);
+
+        (await scenario.RunAsync("release", "tag", "v.2.0.0", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+        scenario.Errors.ShouldBeEmpty();
+        (await scenario.RunAsync("release", "tag", "Shop/Api/v.3.0.0", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.WARNING_NO_WORK_NEEDED);
+        scenario.Errors.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Shop")]
+    [InlineData("Shop/v.1.1.0/x")]
+    public async Task Yes_WithATagInTheWay_IsRefused(string tag)
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        scenario.Git.Repository.Tags.Remove("Shop/v.1.0.0");
+        scenario.Git.Repository.ApplyTag(tag);
+        var message = $"The tag '{TAG}' cannot be created, because '{tag}' exists in this clone.";
+
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, message, "release", "tag", "--yes");
+        await scenario.ShouldStopAsync(ExitCodes.ERROR_WRONG_INPUT, message, "release", "tag", "--dry-run");
+    }
+
+    /// <summary>
+    /// The remote is fetched from one repository and pushed to another one, so only the second one says what is there.
+    /// </summary>
+    [Fact]
+    public async Task Yes_LooksAtTheRepositoryOfThePush()
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE);
+        using var fork = scenario.PushToFork();
+        scenario.Git.Remote.Tags.Add(TAG, scenario.Git.Repository.Head.Tip.Sha);
+
+        (await scenario.RunAsync("release", "tag", "--yes")).ShouldBe(ExitCodes.SUCCESS);
+
+        fork.Tags[TAG].Target.Sha.ShouldBe(scenario.Git.Repository.Head.Tip.Sha);
+        await scenario.ShouldStopAsync(ExitCodes.WARNING_NO_WORK_NEEDED, "Nothing to tag", "release", "tag", "--yes");
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData("--yes")]
+    public async Task AShallowClone_IsRefused(params string[] arguments)
+    {
+        using var scenario = ReleaseScenario.CreateReleased(MESSAGE, "fix: a");
+        scenario.MakeShallow();
+
+        (await scenario.RunAsync(["release", "tag", .. arguments])).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+
+        scenario.Errors.ShouldContain("'fetch-depth: 0' of actions/checkout");
     }
 
     [Theory]

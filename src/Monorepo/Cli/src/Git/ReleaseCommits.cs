@@ -16,90 +16,57 @@ public static partial class ReleaseCommits
     private static partial Regex RevertRegex { get; }
 
     /// <summary>
-    /// Gets the release commits with the names of their tags. The one that got into the branch as the last one is the first one
-    /// here. A release that was reverted later is left out, also when a merge with it was reverted.
+    /// Gets the release commits of a branch with the names of their tags. The one that got into the branch as the last one is the
+    /// first one here. A release that was reverted later is left out, also when a merge with it was reverted.
     /// </summary>
-    /// <param name="repository">The repository.</param>
     /// <param name="head">The last commit of the branch.</param>
-    public static IEnumerable<(Commit Commit, string Tag)> GetReleaseCommits(this IRepository repository, Commit head)
+    public static IEnumerable<(Commit Commit, string Tag)> GetReleaseCommits(this Commit head)
     {
-        var reverted = new HashSet<ObjectId>();
+        var history = new BranchHistory(head);
+        var reverted = new HashSet<int>();
 
-        foreach (var commit in GetCommitsByArrival(head))
+        for (var index = history.Count - 1; index >= 0; index--)
         {
             // A revert that was reverted itself does not count either.
-            if (reverted.Contains(commit.Id))
+            if (reverted.Contains(index))
             {
                 continue;
             }
 
+            var commit = history[index];
+
             foreach (Match match in RevertRegex.Matches(commit.Message))
             {
-                reverted.UnionWith(GetRevertedCommits(repository, match));
+                reverted.UnionWith(GetRevertedCommits(history, match));
             }
 
-            if (ReleaseCommit.FindTag(commit.MessageShort) is { } tag)
+            if (ReleaseCommit.FindTag(commit.MessageShort) is { } tag && !HasMergedRelease(index, tag))
             {
                 yield return (commit, tag);
             }
         }
+
+        // GitHub can give the title of the pull request to the merge commit. The release is then the commit that it has brought in,
+        // and not the merge, which can have other changes too.
+        bool HasMergedRelease(int index, string tag)
+        {
+            return history.IsMerge(index)
+                && history.GetCommitsOfMerge(index).Any(merged => merged != index
+                    && !reverted.Contains(merged)
+                    && ReleaseCommit.FindTag(history[merged].MessageShort) == tag);
+        }
     }
 
-    /// <summary>
-    /// Gets the commits by the order in which they got into the branch, the last one first. The dates do not say it: a release can
-    /// wait in its pull request while another one is created and merged.
-    /// </summary>
-    private static Stack<Commit> GetCommitsByArrival(Commit head)
+    private static IEnumerable<int> GetRevertedCommits(BranchHistory history, Match revert)
     {
-        var commits = new Stack<Commit>();
-        var visited = new HashSet<ObjectId>();
-        var toProcess = new Stack<(Commit Commit, bool AreParentsDone)>();
-        toProcess.Push((head, false));
-
-        while (toProcess.TryPop(out var item))
+        // A commit that is not in the branch does not matter.
+        if (history.Find(revert.Groups["id"].Value) is not { } index)
         {
-            if (item.AreParentsDone)
-            {
-                commits.Push(item.Commit);
-                continue;
-            }
-
-            if (!visited.Add(item.Commit.Id))
-            {
-                continue;
-            }
-
-            toProcess.Push((item.Commit, true));
-
-            // The first parent is the branch before a merge, so it has to be the first one from the stack.
-            foreach (var parent in item.Commit.Parents.Reverse())
-            {
-                toProcess.Push((parent, false));
-            }
+            return [];
         }
 
-        return commits;
-    }
-
-    private static IEnumerable<ObjectId> GetRevertedCommits(IRepository repository, Match revert)
-    {
-        var id = new ObjectId(revert.Groups["id"].Value);
-
-        if (!revert.Groups["parent"].Success
-            || repository.Lookup<Commit>(id) is not { } merge
-            || repository.Lookup<Commit>(revert.Groups["parent"].Value) is not { } parent)
-        {
-            return [id];
-        }
-
-        // All that the merge has brought in. Without ExcludeReachableFrom, which can miss a commit when the dates are not in order.
-        return GetIds(merge).Except(GetIds(parent));
-
-        IEnumerable<ObjectId> GetIds(Commit commit)
-        {
-            return repository.Commits
-                .QueryBy(new CommitFilter { IncludeReachableFrom = commit, SortBy = CommitSortStrategies.None })
-                .Select(reachable => reachable.Id);
-        }
+        return revert.Groups["parent"].Success && history.Find(revert.Groups["parent"].Value) is { } parent
+            ? history.GetCommitsOfMerge(index, parent)
+            : [index];
     }
 }

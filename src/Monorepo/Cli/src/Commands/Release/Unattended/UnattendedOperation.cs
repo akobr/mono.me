@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Monorepo.Cli.Git;
@@ -9,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 namespace _42.Monorepo.Cli.Commands.Release.Unattended;
 
 /// <summary>
-/// The base of what runs without questions: every end has a message and an exit code, also Ctrl+C.
+/// The base of what runs without questions: every end has a message and an exit code, also Ctrl+C and the end by a signal.
 /// </summary>
 public abstract class UnattendedOperation(PlainOutput output, IHostApplicationLifetime lifetime)
 {
@@ -20,6 +21,10 @@ public abstract class UnattendedOperation(PlainOutput output, IHostApplicationLi
     protected async Task<int> RunAsync(Func<Task> operation)
     {
         using var isDone = new ManualResetEventSlim();
+
+        // The host knows only Ctrl+C. The others would end this process at once, and a push would go on without it.
+        using var termination = StopOn(PosixSignal.SIGTERM);
+        using var hangup = StopOn(PosixSignal.SIGHUP);
 
         // After Ctrl+C the host would end the process without waiting for the message, and with the exit code 0.
         await using var registration = lifetime.ApplicationStopping.Register(() => isDone.Wait(_maxTimeToStop));
@@ -32,6 +37,15 @@ public abstract class UnattendedOperation(PlainOutput output, IHostApplicationLi
         {
             isDone.Set();
         }
+    }
+
+    private PosixSignalRegistration StopOn(PosixSignal signal)
+    {
+        return PosixSignalRegistration.Create(signal, context =>
+        {
+            context.Cancel = true;
+            lifetime.StopApplication();
+        });
     }
 
     private async Task<int> RunToItsEndAsync(Func<Task> operation)
