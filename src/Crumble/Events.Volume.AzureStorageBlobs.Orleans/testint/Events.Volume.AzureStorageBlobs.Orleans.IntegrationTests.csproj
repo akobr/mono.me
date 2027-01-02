@@ -27,7 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\src\Events.Volume.AzureStorageBlobs.Orleans.csproj" />
-    <ProjectReference Include="..\..\SourceGenerator.Orleans\src\SourceGenerator.Orleans.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" SetTargetFramework="TargetFramework=netstandard2.0" />
+    <ProjectReference Include="..\..\SourceGenerator.Orleans\src\SourceGenerator.Orleans.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 
   <ItemGroup>
