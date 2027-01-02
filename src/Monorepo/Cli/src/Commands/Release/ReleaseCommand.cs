@@ -269,8 +269,7 @@ namespace _42.Monorepo.Cli.Commands.Release
                         break;
 
                     case "release it!":
-                        await ProcessReleaseAsync(preview);
-                        return ExitCodes.SUCCESS;
+                        return await ProcessReleaseAsync(preview);
 
                     default:
                         Console.WriteImportant("The release has been aborted.");
@@ -332,12 +331,18 @@ namespace _42.Monorepo.Cli.Commands.Release
             Console.WriteLine();
         }
 
-        private async Task ProcessReleaseAsync(ReleasePreview preview)
+        private async Task<int> ProcessReleaseAsync(ReleasePreview preview)
         {
             Console.WriteLine();
             var inBranch = Console.Confirm("Should I automatically prepare a commit and a new branch", true);
 
             Console.WriteLine();
+
+            // Before the files are written, because without the commit the user would have to restore them.
+            if (inBranch && !CanCreateBranch(preview.Branch))
+            {
+                return ExitCodes.WARNING_ABORTED;
+            }
 
             if (preview.IsVersionFileOutdated)
             {
@@ -362,13 +367,39 @@ namespace _42.Monorepo.Cli.Commands.Release
                     Console.WriteLine("...the branch is ready and checked out.".ThemedLowlight(Console.Theme));
                 }
 
-                return;
+                return ExitCodes.SUCCESS;
             }
 
             Console.WriteLine();
             Console.WriteLine("Don't forget to create the tag after a merge:");
             Console.WriteLine($"    {preview.Tag}".ThemedHighlight(Console.Theme));
             Console.WriteLine();
+            return ExitCodes.SUCCESS;
+        }
+
+        private bool CanCreateBranch(string branchName)
+        {
+            using var repository = _repositoryService.BuildRepository();
+            var branchesInTheWay = repository.GetBranchesInTheWayOf(branchName);
+
+            if (branchesInTheWay.Count < 1)
+            {
+                return true;
+            }
+
+            var oldBranches = $"{(branchesInTheWay.Count > 1 ? "branches" : "branch")} {string.Join(", ", branchesInTheWay)}";
+            Console.WriteImportant(
+                "The branch ",
+                branchName.ThemedHighlight(Console.Theme),
+                branchesInTheWay.Contains(branchName)
+                    ? " already exists."
+                    : $" cannot be created because of the existing {oldBranches}.");
+
+            // Only a branch above has a shorter name, such as 'release'. It is in the way of every version, and somebody can need it.
+            Console.WriteLine(branchesInTheWay.Any(name => name.Length < branchName.Length)
+                ? $"Nothing has been changed. Rename or delete the {oldBranches}, another version does not help."
+                : $"Nothing has been changed. Delete the {oldBranches}, or start the release again and pick 'change version'.");
+            return false;
         }
 
         private bool PrepareInGit(ReleasePreview preview)
