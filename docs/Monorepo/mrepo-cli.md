@@ -274,7 +274,7 @@ Runs the script of one event of the plan.
 | `1` | The tool crashed |
 | `2` | Wrong input: an unknown script, a package that is not on nuget.org, a mistake in `mrepo.json` |
 | `3` | Wrong place: outside of a mono-repository, a branch that cannot be released, nothing to build |
-| `40` | You ended the command by an answer, `trigger history` with Ctrl+C, or `mrepo release` has found no changes |
+| `40` | You ended the command by an answer, `trigger history` with Ctrl+C, or `mrepo release` has stopped: it has found no changes, other files are staged, or a git operation such as a merge is in progress |
 | `42` | Nothing to do, for example the release already has its tag |
 | `-1` | The command or an option is not known, or the value of an option is missing or wrong. It is `255` on Linux and macOS |
 
@@ -300,6 +300,7 @@ Versions and releases:
 - `release` counts a [prerelease of another branch](releasing.md#a-prerelease-of-another-branch) too. After `2.0.0-beta.1` in the branch `next` it offers `2.0.1-beta.1` for a fix on `main`. Pick `change version` and type `1.0.4`, not `2.0.0`. The changes from before the start of `next` are missing in the notes, so add them by hand.
 - `release` can list changes that have already been released, and offer a wrong version, after the merge of a branch that started more than 100 commits before the last release. Rebase old branches before the merge, and check the notes in the preview.
 - `release` stops reading after about 1,000 [unknown changes](commit-messages.md#unknown-changes). A breaking change behind them is not in the notes, and the offered version can be too low.
+- `release` puts a staged new, deleted or renamed file into the release commit without a message. At a staged change of an existing file it makes no commit, but it has already written `version.json` and the notes, and it ends with exit code `0`. It also does not notice a merge in progress: with nothing staged, the release commit becomes a merge commit, and the changes of the other branch are lost. Check `git status` before you start.
 
 Scripts and errors:
 

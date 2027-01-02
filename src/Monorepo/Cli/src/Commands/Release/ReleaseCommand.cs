@@ -12,6 +12,7 @@ using _42.Monorepo.Cli.Git;
 using _42.Monorepo.Cli.Model;
 using _42.Monorepo.Cli.Model.Items;
 using _42.Monorepo.Cli.Operations;
+using _42.Monorepo.Cli.Triggers.Output;
 using _42.Monorepo.Cli.Versioning;
 using LibGit2Sharp;
 using McMaster.Extensions.CommandLineUtils;
@@ -25,6 +26,8 @@ namespace _42.Monorepo.Cli.Commands.Release
     [Subcommand(typeof(TagCommand))]
     public class ReleaseCommand : BaseSourceCommand
     {
+        private const int MAX_SHOWN_STAGED_CHANGES = 20;
+
         private readonly IFileSystem _fileSystem;
         private readonly IGitRepositoryService _repositoryService;
         private readonly IGitHistoryService _historyService;
@@ -269,8 +272,7 @@ namespace _42.Monorepo.Cli.Commands.Release
                         break;
 
                     case "release it!":
-                        await ProcessReleaseAsync(preview);
-                        return ExitCodes.SUCCESS;
+                        return await ProcessReleaseAsync(preview);
 
                     default:
                         Console.WriteImportant("The release has been aborted.");
@@ -332,12 +334,18 @@ namespace _42.Monorepo.Cli.Commands.Release
             Console.WriteLine();
         }
 
-        private async Task ProcessReleaseAsync(ReleasePreview preview)
+        private async Task<int> ProcessReleaseAsync(ReleasePreview preview)
         {
             Console.WriteLine();
             var inBranch = Console.Confirm("Should I automatically prepare a commit and a new branch", true);
 
             Console.WriteLine();
+
+            // Before the first file is written, so a release that stops here changes nothing.
+            if (inBranch && !CanCommit())
+            {
+                return ExitCodes.WARNING_ABORTED;
+            }
 
             if (preview.IsVersionFileOutdated)
             {
@@ -356,33 +364,73 @@ namespace _42.Monorepo.Cli.Commands.Release
 
             if (inBranch)
             {
-                if (PrepareInGit(preview))
-                {
-                    Console.WriteLine($"Branch:  {preview.Branch}");
-                    Console.WriteLine("...the branch is ready and checked out.".ThemedLowlight(Console.Theme));
-                }
-
-                return;
+                PrepareInGit(preview);
+                Console.WriteLine($"Branch:  {preview.Branch}");
+                Console.WriteLine("...the branch is ready and checked out.".ThemedLowlight(Console.Theme));
+                return ExitCodes.SUCCESS;
             }
 
             Console.WriteLine();
             Console.WriteLine("Don't forget to create the tag after a merge:");
             Console.WriteLine($"    {preview.Tag}".ThemedHighlight(Console.Theme));
             Console.WriteLine();
+            return ExitCodes.SUCCESS;
         }
 
-        private bool PrepareInGit(ReleasePreview preview)
+        private bool CanCommit()
         {
             using var repository = _repositoryService.BuildRepository();
-            var statuses = repository.RetrieveStatus();
+            var changes = StagedChange.ReadAll(repository);
+            var operation = repository.Info.CurrentOperation;
 
-            if (statuses.Staged.Any())
+            // After 'git commit' or 'git reset' in a conflict LibGit2Sharp sees no operation, but the next commits of a cherry-pick wait.
+            var hasWaitingCommits = _fileSystem.Directory.Exists(_fileSystem.Path.Combine(repository.Info.Path, "sequencer"));
+
+            // The commit would end the operation: a merge counts as done without the changes of the other branch, and a rebase
+            // forgets its other commits. A bisect only loses its log, and git lets you switch the branch during a bisect too.
+            if (operation is not (CurrentOperation.None or CurrentOperation.Bisect) || hasWaitingCommits)
             {
-                Console.WriteImportant("There are already files in the staging area, please do the changes manually.");
+                Console.WriteImportant("A merge, a rebase or another git operation is in progress.");
+                Console.WriteLine("The release commit would end it, so nothing has been changed.");
+                Console.WriteLine("Finish or abort it, 'git status' shows how. Then start the release again.");
+
+                // Git finishes such a merge without a question.
+                if (operation is CurrentOperation.Merge && changes.Count < 1)
+                {
+                    Console.WriteLine("If you have unstaged its files, stage them again first, or they get lost.");
+                }
+
                 return false;
             }
 
+            // A commit takes all staged changes, so the release commit would have more than the release.
+            if (changes.Count < 1)
+            {
+                return true;
+            }
+
+            Console.WriteImportant("Other changes are staged, and they would get into the release commit:");
+
+            foreach (var change in changes.Take(MAX_SHOWN_STAGED_CHANGES))
+            {
+                // Plain text: the layout of the console would break a long path into several lines.
+                Console.Console.Out.WriteLine(LogText.EscapeControls($"    {change.Kind + ":",-13} {change.Path}"));
+            }
+
+            if (changes.Count > MAX_SHOWN_STAGED_CHANGES)
+            {
+                Console.WriteLine($"  ... and {changes.Count - MAX_SHOWN_STAGED_CHANGES} more");
+            }
+
+            Console.WriteLine("Nothing has been changed.");
+            Console.WriteLine("Commit or unstage them, then start the release again.");
+            return false;
+        }
+
+        private void PrepareInGit(ReleasePreview preview)
+        {
 #if !DEBUG || TESTING
+            using var repository = _repositoryService.BuildRepository();
             var branch = repository.CreateBranch(preview.Branch);
             LibGit2Sharp.Commands.Checkout(repository, branch);
 
@@ -395,7 +443,6 @@ namespace _42.Monorepo.Cli.Commands.Release
             var signature = gitConfig.BuildSignature(DateTimeOffset.Now);
             repository.Commit($"release: release of {preview.Tag}", signature, signature);
 #endif
-            return true;
         }
 
         private void ChangeVersion(ReleasePreview preview, IItem item, VersionTemplate offeredVersion)
