@@ -150,12 +150,13 @@ builder.Services
 
 The folder is a full path, and you create it yourself. A new file starts its crumbs whether it was created there, moved, copied or unpacked from an archive.
 
-- **Register a folder on a disk, and not its mount point.** On Linux the mount point of a disk that is not mounted is usually an empty folder. Use `/mnt/data/my-volume` and not `/mnt/data`: without the disk this folder is missing, so crumbs get an exception when they read or write files, and the files start nothing when the disk comes back.
-- **If the volume has to be the mount point, mount the disk before the first start.** Otherwise all files of the disk are new later. Once your application knows the files, a disk that is away for a while starts nothing, as long as nobody writes into the empty folder.
+- **Register a folder on a disk, and not its mount point.** On Linux the mount point of a disk that is not mounted is usually an empty folder. Use `/mnt/data/my-volume` and not `/mnt/data`: without the disk this folder is missing, so crumbs get an exception when they read or write files, and the files that are still the same start nothing when the disk comes back. Make sure that this folder exists only on the disk, and not below the empty mount point too.
+- **If the volume has to be the mount point, mount the disk before the first start.** Otherwise all files of the disk are new later. Once your application knows the files, a disk that is away for a while starts nothing for the files that are still the same, as long as nobody writes into the empty folder.
 - **Hide a file until it is complete.** When a program writes a file slowly, let it use a name that your filter does not match, such as `scan.pdf.tmp`, and rename the file at the end. Otherwise a crumb can start with half of the file. `WriteContent` and `WriteModel` of the `IVolumeClient` do this for you.
 - **All silos must see the same files.** The path can differ from silo to silo. Network shares, such as NFS, SMB or Azure Files, have not been tested yet.
 - **Mind the number of files.** The grain storage keeps 16 bytes for each file in the volume, in one entry. Azure Table storage takes about 40,000 files, and Redis or Blob Storage many more. Delete or move the files that you no longer need.
 - **Some names are refused on every system**, because they don't work on all of them: for example names with a `:` or a `?`, with a dot or a space at the end, or `con.txt`. Such files start no crumb, and neither do files behind a link.
+- **Let only programs that you trust write into the folder.** Your crumbs read what is in it, and a program that exchanges files and links at the right moment can lead them to a file outside.
 - **Close a file before you replace it.** On Windows, a crumb cannot replace the file it has read while the stream is still open.
 
 ### Volumes in both stores

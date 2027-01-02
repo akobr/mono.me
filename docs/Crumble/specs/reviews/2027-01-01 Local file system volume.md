@@ -195,6 +195,32 @@ CodeRabbit has 13 comments on the pull request. They were taken as a second opin
 | Four tests wait for a time and not for what has to happen, or leave something open when they fail | Fixed |
 | Three tests use files without `IFileSystem` | Stays. It has no rights of Windows, no handles and no archives, and a program that unpacks an archive does not know it either |
 
+### Grok
+
+On 2027-01-02 a review by Grok was checked in the same way. It is of the commit `cc1929225`, so some of it was fixed or documented before it was read. Four things in it held:
+
+| Finding | Result |
+|---|---|
+| A file is replaced without a flush, so after a power loss it can be empty or have half of its content | Fixed. `WriteContent` flushes to the disk before it renames (`Content_is_on_the_disk_before_it_replaces_the_file`). On Windows with an SSD a write took 2 to 7 ms longer |
+| Hard links are not detected | True, and nothing tells one from a file. The documentation now says that only programs that you trust should be able to write into the folder |
+| The comment in `KnownFiles` says too much about hashes of 64 bits | True. Somebody can make two names of their own that look the same, but not one that looks like the file of somebody else. The comment says so now |
+| An empty mount point counts as the first listing | Known and documented. To wait for the first file would make the first file of each new inbox an old one. The advice to use a folder on the disk was not complete: this folder must not exist below the mount point too. CodeRabbit's second review had found this as well, and that a file which changed while its disk was away is new |
+
+The others did not hold, or stay as they are:
+
+| Finding | Why |
+|---|---|
+| Tests of the rights fail on Windows | Fixed in `758866bfe`, the next commit, in the way that the finding proposes. CI passes since then |
+| Threads pile up when a disk does not answer | They do not. 100 ticks during a listing that hung started no second one, because the sweep still runs. A timeout like the one for blobs would leave a blocked thread behind each time, because .NET cannot cancel a listing. What does hold is that the polling of this volume stands still. Issue 424-615 has it for network shares |
+| A link can be exchanged between the check and the opening | Documented, see CodeRabbit above |
+| `.partial` files stay after a crash | Documented. A sweep that deletes them could delete the one of a slow writer |
+| `Configure<VolumePoolingSettings>()` without a name has no effect | Planned and documented. No package was released, and `AddVolumeEvents()` is gone, so an application has to change this place anyway |
+| The parts that were asked for are lost when the grain moves | Known, see "Code review" above. Taking them along helps only when Orleans migrates the grain, and a silo that stops mostly deactivates it |
+| Upper and lower case, the reminder of the old store, the new name of the tag `path` | Intended and documented |
+| The `LateTimes` tests run only on Linux | They run on Windows too |
+| `ConfigureAwait(false)` is missing in some places | These run inside `Task.Run`, where there is no turn of a grain to go back to |
+| The state is stored after every page | Only after a page that has started a crumb. Otherwise a crash would start the crumbs of several pages again |
+
 ## Not checked
 
 - **Network shares.** The plan leaves them out, and the documentation says so.

@@ -6,8 +6,9 @@ namespace _42.Crumble;
 
 /// <summary>The files that a sweep has seen, by their folder: two numbers for each, and not its name.</summary>
 /// <remarks>
-/// The numbers are the start of a SHA-256, so they are the same in each version of .NET, and nobody can give a file a name
-/// that looks known.
+/// The numbers are the start of a SHA-256, so they are the same in each version of .NET, and nobody can find a name that looks
+/// like the one of another known file. With 64 bits somebody can make two names of their own that look the same, after some
+/// billion tries. Then the second file counts as a change of the first one, which harms only their own files.
 /// </remarks>
 internal sealed class KnownFiles
 {
