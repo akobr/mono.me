@@ -11,7 +11,7 @@ The versions here are steps of the plan, not versions of the published package. 
 
 ## Version 1.2
 
-- add a possibility to drive the entire release process fully automated from CI/CD processes
+- the entire release process [without a person from a CI/CD pipeline](https://github.com/akobr/mono.me/blob/main/docs/Monorepo/releasing.md#release-from-a-pipeline) (done in the `main` branch)
 - performance updates for large repositories
 - extend configurability
 

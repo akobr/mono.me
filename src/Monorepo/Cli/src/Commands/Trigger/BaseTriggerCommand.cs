@@ -5,17 +5,17 @@ using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
 using _42.Monorepo.Cli.Triggers;
 using _42.Monorepo.Cli.Triggers.Output;
-using _42.Monorepo.Cli.Triggers.Ranges;
 using McMaster.Extensions.CommandLineUtils;
 
 namespace _42.Monorepo.Cli.Commands.Trigger;
 
 /// <summary>
-/// The base of the commands for triggers. They write plain lines instead of rendered documents, which need a real console, and
-/// everything they show goes through <see cref="LogText"/>.
+/// The base of the commands for triggers. They write only a <see cref="PlainOutput"/>.
 /// </summary>
 public abstract class BaseTriggerCommand : BaseCommand
 {
+    private readonly PlainOutput _output;
+
     protected BaseTriggerCommand(
         IExtendedConsole console,
         ICommandContext context,
@@ -25,6 +25,7 @@ public abstract class BaseTriggerCommand : BaseCommand
     {
         ProcessEnvironment = processEnvironment;
         FileSystem = fileSystem;
+        _output = new PlainOutput(console, processEnvironment);
     }
 
     protected IProcessEnvironment ProcessEnvironment { get; }
@@ -48,28 +49,20 @@ public abstract class BaseTriggerCommand : BaseCommand
 
     protected void WriteLine(string line)
     {
-        Console.Console.Out.WriteLine(LogText.CreateLine(line));
+        _output.WriteLine(line);
     }
 
     protected void WriteErrors(IEnumerable<string> messages)
     {
-        var isGitHub = GitHubActionsContextProvider.IsActive(ProcessEnvironment);
-
         foreach (var message in messages)
         {
-            if (isGitHub)
-            {
-                WriteAnnotation("error", message);
-                continue;
-            }
-
-            Console.Console.Error.WriteLine(LogText.CreateLine($"Error: {message}"));
+            _output.WriteError(message);
         }
     }
 
     protected void WriteAnnotation(string level, string message)
     {
-        Console.Console.Out.WriteLine(LogText.CreateAnnotation(level, message));
+        _output.WriteAnnotation(level, message);
     }
 
     /// <summary>

@@ -33,4 +33,12 @@ public static class VersionText
         version = null;
         return false;
     }
+
+    /// <summary>
+    /// Creates the message for a text that is no version.
+    /// </summary>
+    public static string GetInvalidMessage(string? text)
+    {
+        return $"'{text}' is not a version. Use a format such as 1.0, 1.0.0 or 1.0-beta.1.";
+    }
 }

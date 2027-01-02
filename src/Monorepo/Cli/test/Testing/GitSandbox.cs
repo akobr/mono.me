@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using LibGit2Sharp;
 using GitCommands = LibGit2Sharp.Commands;
@@ -20,6 +21,7 @@ internal sealed class GitSandbox : IDisposable
         """;
 
     private readonly string _root;
+    private Repository? _remote;
     private int _commitCount;
 
     /// <param name="version">The version in the version.json of the root, or null for a repository without the file.</param>
@@ -50,6 +52,59 @@ internal sealed class GitSandbox : IDisposable
     public string Path { get; }
 
     public Repository Repository { get; }
+
+    /// <summary>
+    /// Gets the repository without a working tree that is the remote 'origin'.
+    /// </summary>
+    public Repository Remote => _remote ?? throw new InvalidOperationException("Push first.");
+
+    /// <summary>
+    /// Pushes all branches and tags to the remote 'origin', which is created by the first push.
+    /// </summary>
+    public void Push()
+    {
+        if (_remote is null)
+        {
+            var path = System.IO.Path.Combine(_root, "origin.git");
+            LibGit2Sharp.Repository.Init(path, isBare: true);
+            _remote = new Repository(path);
+            _remote.Refs.UpdateTarget("HEAD", "refs/heads/main");
+            Repository.Network.Remotes.Add("origin", path);
+        }
+
+        var refs = Repository.Refs
+            .Where(reference => reference.IsLocalBranch || reference.IsTag)
+            .Select(reference => $"{reference.CanonicalName}:{reference.CanonicalName}");
+
+        Repository.Network.Push(Repository.Network.Remotes["origin"], refs, new PushOptions());
+    }
+
+    /// <summary>
+    /// Describes everything that a command could change: the refs of both repositories, and the files with their states.
+    /// </summary>
+    public string Describe()
+    {
+        var files = Directory
+            .EnumerateFiles(Path, "*", SearchOption.AllDirectories)
+            .Select(file => System.IO.Path.GetRelativePath(Path, file).Replace('\\', '/'))
+            .Where(file => !file.StartsWith(".git/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .Select(file => $"{file} {Repository.RetrieveStatus(file)} {Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(System.IO.Path.Combine(Path, file))))}");
+
+        return string.Join('\n', [
+            $"HEAD {Repository.Refs.Head.TargetIdentifier}",
+            .. DescribeRefs(Repository),
+            "remote",
+            .. _remote is null ? [] : DescribeRefs(_remote),
+            "files",
+            .. files,
+        ]);
+
+        static IEnumerable<string> DescribeRefs(Repository repository)
+        {
+            return repository.Refs.Select(reference => $"{reference.CanonicalName} {reference.TargetIdentifier}");
+        }
+    }
 
     public void Write(string path, string text)
     {
@@ -98,6 +153,7 @@ internal sealed class GitSandbox : IDisposable
     public void Dispose()
     {
         Repository.Dispose();
+        _remote?.Dispose();
 
         // Git writes its objects read-only, which Windows does not delete.
         foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))

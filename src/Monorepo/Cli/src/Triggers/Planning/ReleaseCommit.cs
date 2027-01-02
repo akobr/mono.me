@@ -1,11 +1,13 @@
 using System;
 using System.Text.RegularExpressions;
 using _42.Monorepo.Cli.Triggers.Snapshots;
+using _42.Monorepo.Cli.Versioning;
+using LibGit2Sharp;
 
 namespace _42.Monorepo.Cli.Triggers.Planning;
 
 /// <summary>
-/// Reads what a release commit of <c>mrepo release</c> releases: <c>release: release of Monorepo/v.1.2.0</c>.
+/// Writes and reads what a release commit of <c>mrepo release</c> releases: <c>release: release of Monorepo/v.1.2.0</c>.
 /// </summary>
 internal static partial class ReleaseCommit
 {
@@ -15,6 +17,34 @@ internal static partial class ReleaseCommit
     // linear, whatever somebody writes into a commit.
     [GeneratedRegex(@"release of (?:(?<name>\S.*)/)?v\.\d\S*(?:\s+\(#\d+\))?\s*\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex SubjectRegex { get; }
+
+    // The same with the exact start, because a tag cannot be corrected later.
+    [GeneratedRegex(@"\Arelease: release of (?<tag>(?:\S.*/)?v\.(?<version>\d\S*))(?:\s+\(#\d+\))?\s*\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
+    private static partial Regex ExactSubjectRegex { get; }
+
+    /// <summary>
+    /// Creates the message of a release commit.
+    /// </summary>
+    public static string CreateMessage(string tag)
+    {
+        return $"{TYPE}: release of {tag}";
+    }
+
+    /// <summary>
+    /// Finds the tag that belongs to a release commit.
+    /// </summary>
+    /// <returns>The name of the tag; null when this is no release commit, or git does not allow the name.</returns>
+    public static string? FindTag(string subject)
+    {
+        var match = ExactSubjectRegex.Match(subject);
+        var tag = match.Groups["tag"].Value;
+
+        var isTag = match.Success
+            && VersionText.TryParse(match.Groups["version"].Value, out _)
+            && Reference.IsValidName($"refs/tags/{tag}");
+
+        return isTag ? tag : null;
+    }
 
     /// <summary>
     /// Finds the released item.

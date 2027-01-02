@@ -47,6 +47,9 @@ The next version and the release notes are made from the git history, just with 
 mrepo release
 # when the release is merged, tag it; the next release needs the tag
 mrepo release tag
+
+# or all of it without a question, for example from a pipeline
+mrepo release --yes
 ```
 
 <YouTubeVideo id="gJ6Vk2Hny5w" title="mrepo: prepare a release and its notes" />

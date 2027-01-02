@@ -8,13 +8,22 @@ namespace _42.Monorepo.Cli.Commands.Release
 {
     public class ReleasePreview
     {
+        private const string ROOT_NAME = ".";
+
+        /// <summary>
+        /// Gets or sets the name of the released item, such as 'Shop/Api', or '.' for the whole repository.
+        /// </summary>
+        public string ItemName { get; set; } = ROOT_NAME;
+
         public VersionTemplate VersionDefinition { get; set; } = new("1.0");
 
-        public string Tag { get; set; } = string.Empty;
+        public string Tag => $"{GetTagPrefix(ItemName)}{VersionDefinition.Version}";
 
-        public string Branch { get; set; } = string.Empty;
+        public string Branch => $"release/{Tag}";
 
-        public string NotesRepoPath { get; set; } = string.Empty;
+        public string NotesRepoPath => ItemName is ROOT_NAME
+            ? $"docs/release-notes/{VersionDefinition.Version}.md"
+            : $"docs/{ItemName}/release-notes/{VersionDefinition.Version}.md";
 
         public IRelease? PreviousRelease { get; set; }
 
@@ -49,5 +58,13 @@ namespace _42.Monorepo.Cli.Commands.Release
         public ReleaseChanges Changes => VersionDefinition.Version.IsPrerelease
             ? ChangesSinceLastRelease
             : ChangesSinceStableRelease;
+
+        /// <summary>
+        /// Gets what the tags of all releases of an item start with.
+        /// </summary>
+        public static string GetTagPrefix(string itemName)
+        {
+            return itemName is ROOT_NAME ? "v." : $"{itemName}/v.";
+        }
     }
 }

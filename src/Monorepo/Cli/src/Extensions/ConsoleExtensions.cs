@@ -40,7 +40,7 @@ namespace _42.Monorepo.Cli.Extensions
 
         public static void WriteInvalidVersion(this IExtendedConsole @this, string? text)
         {
-            @this.WriteImportant(GetInvalidVersionMessage(text).ThemedError(@this.Theme));
+            @this.WriteImportant(VersionText.GetInvalidMessage(text).ThemedError(@this.Theme));
         }
 
         private static ValidationResult ValidateVersion(object? input)
@@ -49,12 +49,7 @@ namespace _42.Monorepo.Cli.Extensions
 
             return VersionText.TryParse(text, out _)
                 ? ValidationResult.Success!
-                : new ValidationResult(GetInvalidVersionMessage(text));
-        }
-
-        private static string GetInvalidVersionMessage(string? text)
-        {
-            return $"'{text}' is not a version. Use a format such as 1.0, 1.0.0 or 1.0-beta.1.";
+                : new ValidationResult(VersionText.GetInvalidMessage(text));
         }
     }
 }

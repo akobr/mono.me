@@ -1,7 +1,7 @@
-using System.Diagnostics;
-using _42.Monorepo.Cli.UnitTests.Triggers.Testing;
+using _42.Monorepo.Cli.UnitTests.Testing;
 using Shouldly;
 using Xunit;
+using GitSandbox = _42.Monorepo.Cli.UnitTests.Triggers.Testing.GitSandbox;
 
 namespace _42.Monorepo.Cli.UnitTests;
 
@@ -67,14 +67,14 @@ public sealed class ProgramTests : IDisposable
             File.WriteAllText(file, configuration);
         }
 
-        var (exitCode, output, error) = await RunInAsync(Path.Combine(path, "src"), "trigger", "history", "HEAD~0..main");
+        var (exitCode, output, error) = await ToolProcess.RunAsync(Path.Combine(path, "src"), "trigger", "history", "HEAD~0..main");
 
         error.ShouldBeEmpty();
         output.ShouldContain("only outside");
         exitCode.ShouldBe(ExitCodes.SUCCESS);
 
         // The parser takes the names of the commands in any case.
-        (_, output, _) = await RunInAsync(Path.Combine(path, "src"), "Trigger", "History", "HEAD..HEAD", "--as", "pull-request");
+        (_, output, _) = await ToolProcess.RunAsync(Path.Combine(path, "src"), "Trigger", "History", "HEAD..HEAD", "--as", "pull-request");
         output.ShouldStartWith("Replayed as pull requests from 'topic' to 'main'");
     }
 
@@ -89,7 +89,7 @@ public sealed class ProgramTests : IDisposable
         File.WriteAllText(Path.Combine(_git.Path, "mrepo.json"), "{ broken");
         File.WriteAllText(Path.Combine(_git.Path, "history.rsp"), text);
 
-        var (exitCode, output, error) = await RunInAsync(_git.Path, ["@history.rsp", .. others]);
+        var (exitCode, output, error) = await ToolProcess.RunAsync(_git.Path, ["@history.rsp", .. others]);
 
         error.ShouldBeEmpty();
         output.ShouldContain("second");
@@ -140,31 +140,12 @@ public sealed class ProgramTests : IDisposable
     {
         var folder = Path.GetDirectoryName(_git.Path)!;
 
-        (await RunInAsync(folder, "trigger", "history")).ExitCode.ShouldBe(ExitCodes.ERROR_WRONG_PLACE);
+        (await ToolProcess.RunAsync(folder, "trigger", "history")).ExitCode.ShouldBe(ExitCodes.ERROR_WRONG_PLACE);
     }
 
     private async Task<(int ExitCode, string Error)> RunAsync(params string[] arguments)
     {
-        var (exitCode, _, error) = await RunInAsync(_git.Path, arguments);
+        var (exitCode, _, error) = await ToolProcess.RunAsync(_git.Path, arguments);
         return (exitCode, error);
-    }
-
-    private static async Task<(int ExitCode, string Output, string Error)> RunInAsync(string folder, params string[] arguments)
-    {
-        var startInfo = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "42.Monorepo.Cli.dll"), .. arguments])
-        {
-            WorkingDirectory = folder,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-
-        // The tests can run in a job of GitHub Actions, and this repository is not the one of the job.
-        startInfo.Environment.Remove("GITHUB_ACTIONS");
-
-        using var process = Process.Start(startInfo).ShouldNotBeNull();
-        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-        var error = await process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
-        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
-        return (process.ExitCode, await output, error);
     }
 }
