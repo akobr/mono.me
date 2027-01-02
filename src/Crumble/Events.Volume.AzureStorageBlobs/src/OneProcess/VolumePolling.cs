@@ -54,14 +54,23 @@ internal sealed class VolumePolling(
 
         while (goesOn && await WaitForHostAsync(stopping))
         {
+            var hasSettings = false;
+
             try
             {
                 _interval = settings.CurrentValue.PoolingInterval;
+                hasSettings = true;
                 goesOn = store.Position is null ? await FindPositionAsync(stopping) : await sweeper.HandlePageAsync(stopping);
             }
             catch (Exception exception) when (stopping.IsCancellationRequested || !host.TakesCalls)
             {
                 logger.LogInformation(exception, "No crumb can start now. A page of the volume '{VolumeKey}' is given up, and it is listed again later.", volumeKey);
+            }
+            catch (Exception exception) when (hasSettings && (store.Position is null || !sweeper.IsStored))
+            {
+                // the volume itself can be fine, so the log has to name the other container
+                logger.LogWarning(exception, "Unable to read or write the position of the volume '{VolumeKey}', which is in the container '{ContainerName}' of the same account. Until this works, no more crumbs of the volume start. The application needs the right to read and write there, and to create this container when it is missing. The next interval tries again.", volumeKey, BlobVolumeSweepStore.ContainerName);
+                goesOn = false;
             }
             catch (Exception exception)
             {

@@ -12,6 +12,8 @@ namespace _42.Crumble.Events.Volume.AzureStorageBlobs.UnitTests;
 /// <summary>When a host of one process sweeps its volumes, and what it does when the storage fails.</summary>
 public class PollingTests
 {
+    private const string PositionWarning = "Warning: Unable to read or write the position of the volume 'documents', which is in the container 'crumble-volume-events'";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
 
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
@@ -217,7 +219,7 @@ public class PollingTests
         application.Positions.OnRead = static _ => throw new AggregateException(new RequestFailedException("no connection"));
 
         (await application.StartAndWaitAsync()).ShouldBe(Interval);
-        application.Log.Entries.ShouldHaveSingleItem().ShouldStartWith("Warning: Unable to finish a page of the volume 'documents'.");
+        application.Log.Entries.ShouldHaveSingleItem().ShouldStartWith(PositionWarning);
         application.Stored.ShouldBeNull();
         application.Volume.Put("new");
         await application.PassAndSweepAsync();
@@ -227,6 +229,22 @@ public class PollingTests
         await application.PassAndSweepAsync();
 
         application.Started.ShouldBe(["crumb new"]);
+    }
+
+    /// <summary>Somebody would look for a right that the application has.</summary>
+    [Fact]
+    public async Task A_setting_that_cannot_be_read_is_no_failure_of_the_position()
+    {
+        await using var application = new TestApplication(On("documents"));
+        application.Positions.OnRead = static _ => throw new RequestFailedException(503, "busy");
+        await application.StartAndWaitAsync();
+        application.Positions.OnRead = static _ => Task.CompletedTask;
+
+        application.Change(static _ => throw new InvalidOperationException("no time"));
+        await application.PassAndSweepAsync();
+
+        application.Log.Entries.First().ShouldStartWith(PositionWarning);
+        application.Log.Entries.Last().ShouldStartWith("Warning: Unable to finish a page of the volume 'documents'.");
     }
 
     [Fact]
@@ -304,6 +322,8 @@ public class PollingTests
         await application.PassAndSweepAsync();
         await application.PassAndSweepAsync();
         application.Started.ShouldBe(SevenStarts[..3]);
+        application.Log.Entries.Count().ShouldBe(2);
+        application.Log.Entries.ShouldAllBe(static entry => entry.StartsWith(PositionWarning));
 
         application.Positions.OnWrite = static _ => Task.CompletedTask;
         await application.PassAndSweepAsync();
@@ -332,7 +352,7 @@ public class PollingTests
         application.Pass(Second);
 
         (await application.Clock.NextWaitAsync()).ShouldBe(TimeSpan.FromMinutes(9));
-        application.Log.Entries.ShouldHaveSingleItem().ShouldStartWith("Warning: Unable to finish a page");
+        application.Log.Entries.ShouldHaveSingleItem().ShouldStartWith(PositionWarning);
     }
 
     /// <summary>The crumbs would otherwise belong to the trace of the start, and see the values of whoever started the application.</summary>
