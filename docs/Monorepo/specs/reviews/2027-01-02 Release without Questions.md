@@ -110,9 +110,24 @@ The code was reviewed in three rounds by several reviewers, and another one trie
 - **A release that was taken back got its tag again**, when its merge commit had the title of the pull request.
 - **A tag was lost when two release pull requests were merged shortly after each other**, in the example workflow.
 
+Found by CodeRabbit in the pull request, and fixed:
+
+- **A push that failed was always reported as "nothing has been released".** The connection can break after the remote has taken the release. Now the tool looks at the remote after a failed push. When the release is there, it goes on, and when the remote cannot be read, the message says so.
+- **`release tag` could believe an old state of the remote.** When the clone does not know the last commit of the remote, the tool now gets it, without a change of a branch or a tag.
+- Ctrl+C before the start of the command waited for 10 seconds.
+- After a release that the clone could not follow, the hint is `git merge --ff-only <tag>`. It works for a fork too.
+- The tests do not use variables such as `GIT_DIR`.
+
+Found by CodeRabbit, and not changed:
+
+- **Relative folders in `PATH` stay there for `gh` and `ssh`.** Hooks of the user can need them, for example `node_modules/.bin`.
+- **`-o BatchMode=no` in the SSH command of the user wins.** Somebody has written it on purpose.
+- A hook that leaves a program running in the background can hold the command. The program keeps the output open.
+- After a stop in the middle of a push, the next `release tag` does not create the missing tag in the clone. `mrepo release` then says to get the tags.
+
 Not fixed, because it is older than this change or needs a very unusual repository:
 
-- With a fork as the push URL, the hints `git fetch --tags origin` and `git pull` read the other repository. The guide says it. `release tag` can also push a tag to a fork that does not have the release commit, when the clone does not know the last commit of the fork.
+- With a fork as the push URL, the hints `git fetch --tags origin` and `git pull` read the other repository. The guide says it.
 - With `url.<mirror>.insteadOf` and `pushInsteadOf` of the same URL, the checks read the mirror.
 - After an unknown change and then more than 200 merges, `mrepo release --yes` can say that there is nothing to release. The report has only 200 commits without a type.
 - `mrepo release` crashes when a tag such as `Shop/v.notes` points to a file and not to a commit.
@@ -120,7 +135,7 @@ Not fixed, because it is older than this change or needs a very unusual reposito
 
 ## Checks
 
-- **Tests:** 1,076 on Windows, 1,073 passed and 3 skipped, the same 3 as before. 241 of them are new.
+- **Tests:** 1,083 on Windows, 1,080 passed and 3 skipped, the same 3 as before. 248 of them are new. They pass on Linux too, in the pull request.
 - **Dry run with the real history and GitHub:** `release --dry-run` in `src/Monorepo` offers 1.2.0 in 1.8 s, and `release tag --dry-run` ends with 42 in 1.5 s, without a warning.
 - **Sign-in:** with a local HTTP server and a stand-in for `gh`: a good, a wrong and an old saved password, and no password. Nothing was saved. SSH with an unknown host fails in less than a second.
 - **Stopping:** Ctrl+C at eight moments on Windows, `SIGTERM` and `SIGHUP` in Docker with .NET 10, also `SIGTERM` to all processes at once. Always 40, nothing on the remote, and no process left.
